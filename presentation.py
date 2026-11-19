@@ -176,7 +176,7 @@ def build_presentation(template_bytes: bytes, replacements: dict, slide_count: i
         for shape in slide.shapes:
             _replace_in_shape(shape, replacements)
 
-    remaining = sorted(set(re.findall(r"\{\{[A-Z0-9_]+\}\}", _all_text(presentation))))
+    remaining = sorted(set(re.findall(r"\{\{[^{}]+\}\}", _all_text(presentation))))
     if remaining:
         raise ValueError("Shablonda almashtirilmagan belgilar qoldi: " + ", ".join(remaining[:12]))
     if len(presentation.slides) != slide_count:
