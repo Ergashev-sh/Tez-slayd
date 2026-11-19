@@ -14,11 +14,13 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.types import (
-    BotCommand, BotCommandScopeChat, BotCommandScopeDefault, Document,
+    BotCommand, BotCommandScopeChat, BotCommandScopeDefault, Document, BufferedInputFile,
     CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton,
     Message, ReplyKeyboardMarkup,
 )
 from dotenv import load_dotenv
+
+from presentation import build_presentation, generate_slide_content
 
 from storage import (
     get_setting, get_topic, init_storage_schema, register_user,
@@ -48,6 +50,7 @@ class PresentationForm(StatesGroup):
     template = State()
     topic = State()
     author = State()
+    group = State()
 
 
 TEMPLATES = {
@@ -129,6 +132,13 @@ def template_keyboard() -> InlineKeyboardMarkup:
 def skip_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="⏭ O‘tkazib yuborish", callback_data="author:skip")],
+        [InlineKeyboardButton(text="✖️ Bekor qilish", callback_data="flow:cancel")],
+    ])
+
+
+def group_skip_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⏭ Guruhni o‘tkazib yuborish", callback_data="group:skip")],
         [InlineKeyboardButton(text="✖️ Bekor qilish", callback_data="flow:cancel")],
     ])
 
@@ -514,9 +524,9 @@ async def receive_topic(message: Message, state: FSMContext) -> None:
     await state.update_data(topic=topic)
     await state.set_state(PresentationForm.author)
     await message.answer(
-        "👤 <b>4/4 — Muallif ma’lumoti</b>\n\n"
+        "👤 <b>4/5 — Muallif ma’lumoti</b>\n\n"
         "Taqdimot muallifining ism-familiyasini yuboring.\n"
-        "Agar muallif ko‘rsatilmasin desangiz, quyidagi tugmani bosing:",
+        "Agar muallif ko‘rsatilmasin desangiz, o‘tkazib yuboring:",
         reply_markup=skip_keyboard(),
     )
 
@@ -528,15 +538,15 @@ async def topic_not_text(message: Message) -> None:
 
 async def save_request(
     message: Message, state: FSMContext, author: str | None,
-    user_id: int, username: str | None, bot: Bot,
+    user_id: int, username: str | None, bot: Bot, group: str | None = None,
 ) -> None:
     data = await state.get_data()
     with get_db() as conn:
         cursor = conn.execute(
             """
             INSERT INTO presentation_requests
-            (telegram_id, username, slide_count, template_code, template_name, topic, author)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            (telegram_id, username, slide_count, template_code, template_name, topic, author, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'processing')
             """,
             (user_id, username, data["slide_count"], data["template_code"],
              data["template_name"], data["topic"], author),
@@ -544,45 +554,130 @@ async def save_request(
         request_id = cursor.lastrowid
 
     await state.clear()
-    await message.answer(
-        "🎉 <b>So‘rovingiz qabul qilindi!</b>\n\n"
+    status_message = await message.answer(
+        "⚙️ <b>TAQDIMOT TAYYORLANMOQDA</b>\n\n"
         f"🆔 Buyurtma: <code>#{request_id}</code>\n"
-        f"📄 Slaydlar: <b>{data['slide_count']} ta</b>\n"
-        f"🎨 Dizayn: <b>{data['template_name']}</b>\n"
-        f"📝 Mavzu: {html.escape(data['topic'])}\n"
-        f"👤 Muallif: {html.escape(author or 'Ko‘rsatilmagan')}\n\n"
-        "⚙️ Hozircha buyurtma ma’lumotlari saqlandi. AI orqali PPTX/PDF yaratish moduli hali ulanmagan.",
-        reply_markup=main_menu(user_id),
+        "Gemini mavzu bo‘yicha matnlarni tayyorlayapti va PowerPoint shabloniga joylayapti.\n"
+        "Iltimos, biroz kuting..."
     )
-    archived = await archive_text(
-        bot, "orders",
-        f"📝 Yangi buyurtma #{request_id}\n"
-        f"Telegram ID: {user_id}\nUsername: @{username or 'yo‘q'}\n"
-        f"Slayd: {data['slide_count']}\nDizayn: {data['template_name']}\n"
-        f"Mavzu: {data['topic']}\nMuallif: {author or 'ko‘rsatilmagan'}",
+    try:
+        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        replacements = await asyncio.to_thread(
+            generate_slide_content, api_key, data["topic"], author or "", group or "",
+            int(data["slide_count"]),
+        )
+        template_id = data.get("template_id")
+        if template_id:
+            with get_db() as conn:
+                template_row = conn.execute(
+                    "SELECT telegram_file_id, original_file_name FROM presentation_templates "
+                    "WHERE id=? AND is_active=1", (template_id,)
+                ).fetchone()
+            if not template_row:
+                raise RuntimeError("Tanlangan shablon topilmadi yoki faol emas.")
+            tg_file = await bot.get_file(template_row["telegram_file_id"])
+            downloaded = await bot.download_file(tg_file.file_path)
+            template_bytes = downloaded.read()
+        else:
+            default_template = BASE_DIR / "Presentation1.pptx"
+            if not default_template.exists():
+                raise RuntimeError(
+                    "Standart Presentation1.pptx shabloni topilmadi. Admin PowerPoint shablon yuklashi kerak."
+                )
+            template_bytes = await asyncio.to_thread(default_template.read_bytes)
+
+        pptx_bytes = await asyncio.to_thread(
+            build_presentation, template_bytes, replacements, int(data["slide_count"])
+        )
+        filename = f"TezSlayd_{request_id}.pptx"
+        await message.answer_document(
+            BufferedInputFile(pptx_bytes, filename=filename),
+            caption=(
+                f"✅ <b>TAQDIMOT TAYYOR!</b>\n"
+                f"📝 {html.escape(data['topic'])}\n"
+                f"📄 {data['slide_count']} ta slayd\n"
+                f"🎨 {html.escape(data['template_name'])}"
+            ),
+        )
+        with get_db() as conn:
+            conn.execute("UPDATE presentation_requests SET status='completed' WHERE id=?", (request_id,))
+        await archive_text(
+            bot, "presentations",
+            f"✅ Tayyor taqdimot #{request_id}\nFoydalanuvchi: {user_id}\n"
+            f"Mavzu: {data['topic']}\nSlayd: {data['slide_count']}\n"
+            f"Muallif: {author or 'ko‘rsatilmagan'}\nGuruh: {group or 'ko‘rsatilmagan'}",
+        )
+    except Exception as exc:
+        logger.exception("Taqdimot yaratishda xato, buyurtma #%s", request_id)
+        with get_db() as conn:
+            conn.execute("UPDATE presentation_requests SET status='failed' WHERE id=?", (request_id,))
+        await status_message.edit_text(
+            "❌ <b>TAQDIMOT YARATILMADI</b>\n\n"
+            f"Buyurtma: <code>#{request_id}</code>\n"
+            f"Sabab: {html.escape(str(exc)[:700])}\n\n"
+            "Muammo bartaraf etilgach, qayta urinib ko‘ring."
+        )
+    await message.answer("Bosh menyu:", reply_markup=main_menu(user_id))
+
+
+async def ask_group(message: Message, state: FSMContext) -> None:
+    await state.set_state(PresentationForm.group)
+    await message.answer(
+        "🏷 <b>5/5 — Guruh raqami</b>\n\n"
+        "Guruhingizni kiriting. Masalan: 105-guruh\n"
+        "Agar kerak bo‘lmasa, o‘tkazib yuboring.",
+        reply_markup=group_skip_keyboard(),
     )
-    if not archived:
-        logger.info("Buyurtma #%s omborxonaga yuborilmadi.", request_id)
 
 
 @dp.message(PresentationForm.author, F.text)
-async def receive_author(message: Message, state: FSMContext, bot: Bot) -> None:
+async def receive_author(message: Message, state: FSMContext) -> None:
     author = message.text.strip()
     if len(author) > 120:
         await message.answer("Ism-familiya 120 belgidan oshmasin.")
         return
-    await save_request(message, state, author or None, message.from_user.id, message.from_user.username, bot)
+    await state.update_data(author=author or None)
+    await ask_group(message, state)
 
 
 @dp.callback_query(PresentationForm.author, F.data == "author:skip")
-async def skip_author(callback: CallbackQuery, state: FSMContext, bot: Bot) -> None:
+async def skip_author(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
-    await save_request(callback.message, state, None, callback.from_user.id, callback.from_user.username, bot)
+    await state.update_data(author=None)
+    await ask_group(callback.message, state)
 
 
 @dp.message(PresentationForm.author)
 async def author_not_text(message: Message) -> None:
     await message.answer("Ism-familiyani matn ko‘rinishida yuboring yoki «O‘tkazib yuborish» tugmasini bosing.")
+
+
+@dp.message(PresentationForm.group, F.text)
+async def receive_group(message: Message, state: FSMContext, bot: Bot) -> None:
+    group = message.text.strip()
+    if len(group) > 60:
+        await message.answer("Guruh nomi 60 belgidan oshmasin.")
+        return
+    data = await state.get_data()
+    await save_request(
+        message, state, data.get("author"), message.from_user.id,
+        message.from_user.username, bot, group or None,
+    )
+
+
+@dp.callback_query(PresentationForm.group, F.data == "group:skip")
+async def skip_group(callback: CallbackQuery, state: FSMContext, bot: Bot) -> None:
+    await callback.answer()
+    data = await state.get_data()
+    await save_request(
+        callback.message, state, data.get("author"), callback.from_user.id,
+        callback.from_user.username, bot, None,
+    )
+
+
+@dp.message(PresentationForm.group)
+async def group_not_text(message: Message) -> None:
+    await message.answer("Guruh raqamini matn ko‘rinishida yuboring yoki o‘tkazib yuboring.")
 
 
 @dp.message(Command("cancel"))
