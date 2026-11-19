@@ -184,7 +184,6 @@ def template_admin_keyboard() -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text="📤 Yangi shablon yuklash", callback_data="admin:template_upload")],
         [InlineKeyboardButton(text="📚 Shablonlar ro‘yxati", callback_data="admin:template_list")],
         [InlineKeyboardButton(text="📥 Shablon fayllarini olish", callback_data="admin:template_downloads")],
-        [InlineKeyboardButton(text="📥 Shablon fayllarini olish", callback_data="admin:template_downloads")],
         [InlineKeyboardButton(text="📌 Shablon belgilari qo‘llanmasi", callback_data="admin:template_help")],
         [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")],
     ])
@@ -827,8 +826,7 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
         await callback.message.answer(
             "🎨 <b>SHABLONLAR BOSHQARUVI</b>\n\n"
             "15 slaydli PPTX faylni yuklang. Maxsus belgilar qo‘ysangiz, bot ularni to‘g‘ridan-to‘g‘ri almashtiradi; belgilarsiz shablonda Gemini matn bloklari va slayd joylashuvini tahlil qiladi. "
-            "Fayllar omborxona guruhidagi templates mavzusiga yuboriladi, "
-            "bot esa Telegram file_id va nomini saqlaydi.",
+            "Asl shablon SQLite bazasida BLOB sifatida saqlanadi va nusxasi omborxona guruhidagi templates mavzusiga yuboriladi.",
             reply_markup=template_admin_keyboard(),
         )
         return
