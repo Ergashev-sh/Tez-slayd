@@ -321,8 +321,8 @@ async def save_request(
         f"🆔 Buyurtma: <code>#{request_id}</code>\n"
         f"📄 Slaydlar: <b>{data['slide_count']} ta</b>\n"
         f"🎨 Dizayn: <b>{data['template_name']}</b>\n"
-        f"📝 Mavzu: {data['topic']}\n"
-        f"👤 Muallif: {author or 'Ko‘rsatilmagan'}\n\n"
+        f"📝 Mavzu: {html.escape(data['topic'])}\n"
+        f"👤 Muallif: {html.escape(author or 'Ko‘rsatilmagan')}\n\n"
         "⚙️ Hozircha buyurtma ma’lumotlari saqlandi. AI orqali PPTX/PDF yaratish moduli hali ulanmagan.",
         reply_markup=main_menu(user_id),
     )
