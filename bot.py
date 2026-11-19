@@ -104,18 +104,26 @@ def slide_keyboard() -> InlineKeyboardMarkup:
 
 
 def template_keyboard() -> InlineKeyboardMarkup:
-    rows = [
-        [InlineKeyboardButton(
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id, name, description, preview_file_id FROM presentation_templates "
+            "WHERE is_active=1 ORDER BY id DESC"
+        ).fetchall()
+    if rows:
+        buttons = [[InlineKeyboardButton(
+            text=f"🎨 {row['name'][:45]}",
+            callback_data=f"dbtemplate:{row['id']}"
+        )] for row in rows]
+    else:
+        buttons = [[InlineKeyboardButton(
             text=f"{details[0]} — {details[1]}",
             callback_data=f"template:{code}",
-        )]
-        for code, details in TEMPLATES.items()
-    ]
-    rows.append([
+        )] for code, details in TEMPLATES.items()]
+    buttons.append([
         InlineKeyboardButton(text="⬅️ Orqaga", callback_data="flow:slides"),
         InlineKeyboardButton(text="✖️ Bekor qilish", callback_data="flow:cancel"),
     ])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
 def skip_keyboard() -> InlineKeyboardMarkup:
@@ -406,6 +414,73 @@ async def choose_slide_count(callback: CallbackQuery, state: FSMContext) -> None
         "Quyidagi uslublardan birini tanlang:",
         reply_markup=template_keyboard(),
     )
+
+
+@dp.callback_query(PresentationForm.template, F.data.startswith("dbtemplate:"))
+async def choose_uploaded_template(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    try:
+        template_id = int(callback.data.split(":", 1)[1])
+    except (ValueError, IndexError):
+        await callback.message.answer("Shablon raqami noto‘g‘ri.")
+        return
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, name, description, preview_file_id FROM presentation_templates "
+            "WHERE id=? AND is_active=1", (template_id,)
+        ).fetchone()
+    if not row:
+        await callback.message.answer("Bu shablon faol emas yoki topilmadi.", reply_markup=template_keyboard())
+        return
+    await state.update_data(
+        template_code=f"uploaded_{template_id}",
+        template_name=row["name"],
+        template_id=template_id,
+    )
+    markup = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Shu shablonni tanlash", callback_data=f"dbtemplate_select:{template_id}")],
+        [InlineKeyboardButton(text="⬅️ Boshqa shablon", callback_data="dbtemplate_back")],
+    ])
+    caption = f"🎨 <b>{html.escape(row['name'])}</b>\n{html.escape(row['description'] or 'Tayyor PowerPoint shabloni')}"
+    if row["preview_file_id"]:
+        await callback.message.answer_photo(row["preview_file_id"], caption=caption, reply_markup=markup)
+    else:
+        await callback.message.answer(caption + "\n\n<i>Hozircha oldindan ko‘rish rasmi yo‘q.</i>", reply_markup=markup)
+
+
+@dp.callback_query(PresentationForm.template, F.data.startswith("dbtemplate_select:"))
+async def confirm_uploaded_template(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    try:
+        template_id = int(callback.data.split(":", 1)[1])
+    except (ValueError, IndexError):
+        await callback.message.answer("Shablon raqami noto‘g‘ri.")
+        return
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, name FROM presentation_templates WHERE id=? AND is_active=1",
+            (template_id,)
+        ).fetchone()
+    if not row:
+        await callback.message.answer("Shablon topilmadi yoki faol emas.")
+        return
+    await state.update_data(
+        template_code=f"uploaded_{template_id}",
+        template_name=row["name"],
+        template_id=template_id,
+    )
+    await state.set_state(PresentationForm.topic)
+    await callback.message.answer(
+        f"✅ Tanlangan shablon: <b>{html.escape(row['name'])}</b>\n\n"
+        "📝 <b>3/4 — Mavzuni kiriting</b>\n"
+        "Taqdimot mavzusini yuboring."
+    )
+
+
+@dp.callback_query(PresentationForm.template, F.data == "dbtemplate_back")
+async def uploaded_template_back(callback: CallbackQuery) -> None:
+    await callback.answer()
+    await callback.message.answer("🎨 Shablonni tanlang:", reply_markup=template_keyboard())
 
 
 @dp.callback_query(PresentationForm.template, F.data.startswith("template:"))
