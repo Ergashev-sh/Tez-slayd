@@ -182,6 +182,7 @@ def template_admin_keyboard() -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text="📤 Yangi shablon yuklash", callback_data="admin:template_upload")],
         [InlineKeyboardButton(text="📚 Shablonlar ro‘yxati", callback_data="admin:template_list")],
         [InlineKeyboardButton(text="📥 Shablon fayllarini olish", callback_data="admin:template_downloads")],
+        [InlineKeyboardButton(text="📥 Shablon fayllarini olish", callback_data="admin:template_downloads")],
         [InlineKeyboardButton(text="📌 Shablon belgilari qo‘llanmasi", callback_data="admin:template_help")],
         [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")],
     ])
@@ -273,20 +274,30 @@ async def my_presentations(message: Message) -> None:
     with get_db() as conn:
         rows = conn.execute(
             """
-            SELECT id, slide_count, template_name, topic, status, created_at
-            FROM presentation_requests
-            WHERE telegram_id = ?
+            SELECT id, request_id, telegram_file_id, caption
+            FROM archived_files
+            WHERE telegram_id=? AND file_type='presentation'
             ORDER BY id DESC LIMIT 10
             """,
             (message.from_user.id,),
         ).fetchall()
     if not rows:
         await message.answer(
-            "📁 Sizda hali taqdimot buyurtmalari yo‘q.\n"
-            "Yangi taqdimot yaratish tugmasini bosib boshlashingiz mumkin.",
+            "📁 Sizda hali tayyor taqdimot yo‘q.\n"
+            "Yangi taqdimot yaratganingizdan keyin fayllaringiz shu yerda paydo bo‘ladi.",
             reply_markup=main_menu(message.from_user.id),
         )
         return
+    await message.answer("📁 <b>OXIRGI TAQDIMOTLARINGIZ</b>\nTelegram arxiv guruhidan chaqirilmoqda...")
+    sent_count = 0
+    for row in rows:
+        try:
+            caption = row["caption"] or f"Taqdimot #{row['request_id'] or row['id']}"
+            await message.answer_document(row["telegram_file_id"], caption=caption[:900])
+            sent_count += 1
+        except Exception:
+            logger.exception("Arxiv fayli qayta yuborilmadi: %s", row["id"])
+    await message.answer(f"✅ {sent_count} ta taqdimot yuborildi.", reply_markup=main_menu(message.from_user.id))
     status_names = {
         "pending": "⏳ Kutilmoqda",
         "processing": "⚙️ Tayyorlanmoqda",
@@ -851,6 +862,10 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext) -> None:
         )
         return
 
+    if action == "admin:template_downloads":
+        await send_templates_to_admin(bot, callback.from_user.id)
+        return
+
     if action == "admin:template_list":
         with get_db() as conn:
             rows = conn.execute(
@@ -1113,6 +1128,37 @@ async def receive_template_file(message: Message, bot: Bot) -> None:
         "Shablon admin ro‘yxatiga qo‘shildi.",
         reply_markup=template_admin_keyboard(),
     )
+
+
+async def send_templates_to_admin(bot: Bot, admin_id: int) -> None:
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id,name,original_file_name,file_data,telegram_file_id FROM presentation_templates ORDER BY id DESC"
+        ).fetchall()
+    if not rows:
+        await bot.send_message(admin_id, "Hozircha shablonlar yo‘q.")
+        return
+    await bot.send_message(admin_id, f"📥 <b>{len(rows)} ta shablon fayli</b>")
+    for row in rows:
+        try:
+            if row["file_data"]:
+                await bot.send_document(
+                    admin_id, BufferedInputFile(bytes(row["file_data"]), filename=row["original_file_name"]),
+                    caption=f"🎨 #{row['id']} · {html.escape(row['name'])}",
+                )
+            elif row["telegram_file_id"]:
+                await bot.send_document(admin_id, row["telegram_file_id"],
+                    caption=f"🎨 #{row['id']} · {html.escape(row['name'])}")
+        except Exception:
+            logger.exception("Admin uchun shablon yuborilmadi: %s", row["id"])
+
+
+@dp.message(Command("shablonlar"))
+async def admin_templates_command(message: Message, bot: Bot) -> None:
+    if not is_admin(message.from_user.id):
+        await message.answer("⛔ Bu buyruq faqat administrator uchun.")
+        return
+    await send_templates_to_admin(bot, message.from_user.id)
 
 
 @dp.message(Command("ombor"))
