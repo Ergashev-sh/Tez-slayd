@@ -303,7 +303,7 @@ async def my_presentations(message: Message) -> None:
         )
         return
     await message.answer(
-        "📁 <b>MENING TAqdimOTLARIM</b>\n\n"
+        "📁 <b>MENING TAQDIMOTLARIM</b>\n\n"
         "Kerakli taqdimotni tanlang. Fayl Telegram arxiv guruhidan qayta yuboriladi:",
         reply_markup=user_presentations_keyboard(rows),
     )
@@ -623,7 +623,8 @@ async def save_request(
         template_info = await asyncio.to_thread(inspect_template, template_bytes)
         if template_info["slide_count"] != 15:
             raise RuntimeError("Hozircha 15 slaydli PowerPoint shabloni talab qilinadi.")
-        await progress(20, "Shablon bazadan olindi va tuzilishi tekshirildi.")
+        await progress(20, "Shablon bazadan olindi.")
+        await progress(30, "Slaydlar, matn bloklari va joylashuvlar tahlil qilindi.")
 
         replacements = await asyncio.to_thread(
             generate_slide_content, api_key, data["topic"], author or "", group or "", int(data["slide_count"])
