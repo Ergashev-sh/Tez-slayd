@@ -270,12 +270,25 @@ async def menu_new_presentation(message: Message, state: FSMContext) -> None:
     )
 
 
+def user_presentations_keyboard(rows) -> InlineKeyboardMarkup:
+    buttons = []
+    for row in rows:
+        caption = row["caption"] or f"Taqdimot #{row['request_id'] or row['id']}"
+        topic = caption.splitlines()[2] if len(caption.splitlines()) > 2 else caption
+        topic = topic.replace("Mavzu: ", "")[:32]
+        buttons.append([InlineKeyboardButton(
+            text=f"📄 #{row['request_id'] or row['id']} · {topic}",
+            callback_data=f"myfile:{row['id']}",
+        )])
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
 @dp.message(F.text == "📁 Mening taqdimotlarim")
 async def my_presentations(message: Message) -> None:
     with get_db() as conn:
         rows = conn.execute(
             """
-            SELECT id, request_id, telegram_file_id, caption
+            SELECT id, request_id, caption
             FROM archived_files
             WHERE telegram_id=? AND file_type='presentation'
             ORDER BY id DESC LIMIT 10
@@ -289,38 +302,37 @@ async def my_presentations(message: Message) -> None:
             reply_markup=main_menu(message.from_user.id),
         )
         return
-    await message.answer("📁 <b>OXIRGI TAQDIMOTLARINGIZ</b>\nTelegram arxiv guruhidan chaqirilmoqda...")
-    sent_count = 0
-    for row in rows:
-        try:
-            caption = row["caption"] or f"Taqdimot #{row['request_id'] or row['id']}"
-            await message.answer_document(row["telegram_file_id"], caption=caption[:900])
-            sent_count += 1
-        except Exception:
-            logger.exception("Arxiv fayli qayta yuborilmadi: %s", row["id"])
-    await message.answer(f"✅ {sent_count} ta taqdimot yuborildi.", reply_markup=main_menu(message.from_user.id))
-    status_names = {
-        "pending": "⏳ Kutilmoqda",
-        "processing": "⚙️ Tayyorlanmoqda",
-        "completed": "✅ Tayyor",
-        "failed": "❌ Xatolik",
-    }
-    items = []
-    for row in rows:
-        topic = html.escape(row["topic"] or "")
-        if len(topic) > 90:
-            topic = topic[:87] + "..."
-        status = status_names.get(row["status"], html.escape(row["status"]))
-        items.append(
-            f"🆔 <b>#{row['id']}</b> · {row['slide_count']} slayd · {status}\n"
-            f"🎨 {html.escape(row['template_name'])}\n"
-            f"📝 {topic}\n"
-            f"🕒 {row['created_at']}"
-        )
     await message.answer(
-        "📁 <b>MENING TAQDIMOTLARIM</b>\n\n" + "\n\n".join(items),
-        reply_markup=main_menu(message.from_user.id),
+        "📁 <b>MENING TAqdimOTLARIM</b>\n\n"
+        "Kerakli taqdimotni tanlang. Fayl Telegram arxiv guruhidan qayta yuboriladi:",
+        reply_markup=user_presentations_keyboard(rows),
     )
+
+
+@dp.callback_query(F.data.startswith("myfile:"))
+async def resend_user_presentation(callback: CallbackQuery) -> None:
+    await callback.answer()
+    try:
+        archive_id = int(callback.data.split(":", 1)[1])
+    except (ValueError, IndexError):
+        await callback.message.answer("Taqdimot raqami noto‘g‘ri.")
+        return
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT telegram_file_id, caption FROM archived_files "
+            "WHERE id=? AND telegram_id=? AND file_type='presentation'",
+            (archive_id, callback.from_user.id),
+        ).fetchone()
+    if not row:
+        await callback.message.answer("Bu taqdimot topilmadi yoki sizga tegishli emas.")
+        return
+    try:
+        await callback.message.answer_document(
+            row["telegram_file_id"], caption=(row["caption"] or "📄 Taqdimotingiz")[:900]
+        )
+    except Exception:
+        logger.exception("Foydalanuvchi arxiv faylini qayta chaqira olmadi: %s", archive_id)
+        await callback.message.answer("⚠️ Faylni arxivdan olib bo‘lmadi. Administratorga murojaat qiling.")
 
 
 @dp.message(F.text == "👤 Profilim")
