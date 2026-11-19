@@ -173,9 +173,8 @@ async def topic_not_text(message: Message) -> None:
     await message.answer("Iltimos, mavzuni matn ko‘rinishida yuboring.")
 
 
-async def save_request(message: Message, state: FSMContext, author: str | None) -> None:
+async def save_request(message: Message, state: FSMContext, author: str | None, user_id: int, username: str | None) -> None:
     data = await state.get_data()
-    user = message.from_user
     with get_db() as conn:
         cursor = conn.execute(
             """
@@ -184,8 +183,8 @@ async def save_request(message: Message, state: FSMContext, author: str | None) 
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                user.id,
-                user.username,
+                user_id,
+                username,
                 data["slide_count"],
                 data["template_code"],
                 data["template_name"],
@@ -221,7 +220,7 @@ async def receive_author(message: Message, state: FSMContext) -> None:
 @dp.callback_query(PresentationForm.author, F.data == "author:skip")
 async def skip_author(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
-    await save_request(callback.message, state, None)
+    await save_request(callback.message, state, None, callback.from_user.id, callback.from_user.username)
 
 
 @dp.message(PresentationForm.author)
