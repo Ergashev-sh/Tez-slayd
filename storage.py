@@ -52,6 +52,9 @@ def init_storage_schema(conn: sqlite3.Connection) -> None:
         );
         """
     )
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(presentation_templates)")}
+    if "preview_file_id" not in columns:
+        conn.execute("ALTER TABLE presentation_templates ADD COLUMN preview_file_id TEXT")
 
 
 def register_user(conn: sqlite3.Connection, user: Any) -> None:
