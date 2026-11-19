@@ -13,7 +13,10 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import (
+    BotCommand, BotCommandScopeChat, BotCommandScopeDefault,
+    CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message,
+)
 from dotenv import load_dotenv
 
 from storage import (
@@ -545,11 +548,38 @@ async def storage_status(message: Message) -> None:
     )
 
 
+async def configure_bot_commands(bot: Bot) -> None:
+    # Oddiy foydalanuvchilar faqat umumiy buyruqlarni ko‘radi.
+    user_commands = [
+        BotCommand(command="start", description="Botni ishga tushirish"),
+        BotCommand(command="cancel", description="Joriy jarayonni bekor qilish"),
+    ]
+    await bot.set_my_commands(
+        commands=user_commands,
+        scope=BotCommandScopeDefault(),
+    )
+
+    # Admin buyruqlari faqat ADMIN_ID egasining shaxsiy chatida ko‘rinadi.
+    if ADMIN_ID.isdigit():
+        admin_commands = user_commands + [
+            BotCommand(command="admin", description="Admin panelini ochish"),
+            BotCommand(command="ombor", description="Omborxona guruhini ulash"),
+            BotCommand(command="ombor_mavzu", description="Omborxona bo‘limini ulash"),
+            BotCommand(command="ombor_holat", description="Omborxona holatini ko‘rish"),
+        ]
+        await bot.set_my_commands(
+            commands=admin_commands,
+            scope=BotCommandScopeChat(chat_id=int(ADMIN_ID)),
+        )
+    logger.info("Telegram buyruqlari foydalanuvchi va admin uchun sozlandi.")
+
+
 async def main() -> None:
     if not BOT_TOKEN:
         raise RuntimeError("BOT_TOKEN .env faylida ko‘rsatilmagan.")
     init_db()
     bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    await configure_bot_commands(bot)
     logger.info("Tez Slayd bot ishga tushmoqda...")
     try:
         await dp.start_polling(bot)
