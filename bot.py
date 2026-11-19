@@ -264,7 +264,7 @@ async def menu_new_presentation(message: Message, state: FSMContext) -> None:
     await state.clear()
     await state.set_state(PresentationForm.slide_count)
     await message.answer(
-        "📐 <b>1/4 — Slaydlar soni</b>\n\nTaqdimotingiz nechta slayddan iborat bo‘lsin?",
+        "📐 <b>1/5 — Slaydlar soni</b>\n\nTaqdimotingiz nechta slayddan iborat bo‘lsin?",
         reply_markup=slide_keyboard(),
     )
 
@@ -342,7 +342,7 @@ async def menu_help_handler(message: Message) -> None:
         "1. «➕ Yangi taqdimot» tugmasini bosing.\n"
         "2. Slaydlar sonini tanlang.\n"
         "3. Dizaynni belgilang.\n"
-        "4. Mavzu va muallifni kiriting.\n\n"
+        "4. Muallif ism-familiyasini kiriting.\n5. Guruh raqamini kiriting (ixtiyoriy).\n\n"
         "Jarayonni /cancel buyrug‘i orqali to‘xtatishingiz mumkin.",
         reply_markup=main_menu(message.from_user.id),
     )
@@ -368,7 +368,7 @@ async def help_handler(callback: CallbackQuery) -> None:
         "1. «Yangi taqdimot yaratish» tugmasini bosing.\n"
         "2. Slayd sonini tanlang.\n"
         "3. Dizaynni belgilang.\n"
-        "4. Mavzu va muallifni kiriting.\n\n"
+        "4. Muallif ism-familiyasini kiriting.\n5. Guruh raqamini kiriting (ixtiyoriy).\n\n"
         "Jarayonni istalgan vaqtda «Bekor qilish» tugmasi yoki /cancel orqali to‘xtatishingiz mumkin.",
         reply_markup=main_menu(callback.from_user.id),
     )
@@ -380,7 +380,7 @@ async def new_presentation(callback: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     await state.set_state(PresentationForm.slide_count)
     await callback.message.answer(
-        "📐 <b>1/4 — Slaydlar soni</b>\n\nTaqdimotingiz nechta slayddan iborat bo‘lsin?",
+        "📐 <b>1/5 — Slaydlar soni</b>\n\nTaqdimotingiz nechta slayddan iborat bo‘lsin?",
         reply_markup=slide_keyboard(),
     )
 
@@ -390,7 +390,7 @@ async def back_to_slides(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
     await state.set_state(PresentationForm.slide_count)
     await callback.message.answer(
-        "📐 <b>1/4 — Slaydlar soni</b>",
+        "📐 <b>1/5 — Slaydlar soni</b>",
         reply_markup=slide_keyboard(),
     )
 
@@ -420,7 +420,7 @@ async def choose_slide_count(callback: CallbackQuery, state: FSMContext) -> None
     await state.set_state(PresentationForm.template)
     await callback.message.answer(
         f"✅ {slide_count} ta slayd tanlandi.\n\n"
-        "🎨 <b>2/4 — Dizayn tanlash</b>\n"
+        "🎨 <b>2/5 — Dizayn tanlash</b>\n"
         "Quyidagi uslublardan birini tanlang:",
         reply_markup=template_keyboard(),
     )
@@ -482,7 +482,7 @@ async def confirm_uploaded_template(callback: CallbackQuery, state: FSMContext) 
     await state.set_state(PresentationForm.topic)
     await callback.message.answer(
         f"✅ Tanlangan shablon: <b>{html.escape(row['name'])}</b>\n\n"
-        "📝 <b>3/4 — Mavzuni kiriting</b>\n"
+        "📝 <b>3/5 — Mavzuni kiriting</b>\n"
         "Taqdimot mavzusini yuboring."
     )
 
@@ -505,7 +505,7 @@ async def choose_template(callback: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(PresentationForm.topic)
     await callback.message.answer(
         f"✅ Tanlangan dizayn: <b>{template_name}</b>\n\n"
-        "📝 <b>3/4 — Mavzuni kiriting</b>\n"
+        "📝 <b>3/5 — Mavzuni kiriting</b>\n"
         "Taqdimot mavzusini matn ko‘rinishida yuboring.\n\n"
         "Masalan: <i>Sun’iy intellektning ta’limdagi o‘rni</i>\n\n"
         "Bekor qilish uchun /cancel buyrug‘ini yuboring."
@@ -554,6 +554,13 @@ async def save_request(
         request_id = cursor.lastrowid
 
     await state.clear()
+    await archive_text(
+        bot, "orders",
+        f"📝 Yangi buyurtma #{request_id}\nFoydalanuvchi: {user_id}\n"
+        f"Username: @{username or 'yo‘q'}\nSlayd: {data['slide_count']}\n"
+        f"Dizayn: {data['template_name']}\nMavzu: {data['topic']}\n"
+        f"Muallif: {author or 'ko‘rsatilmagan'}\nGuruh: {group or 'ko‘rsatilmagan'}",
+    )
     status_message = await message.answer(
         "⚙️ <b>TAQDIMOT TAYYORLANMOQDA</b>\n\n"
         f"🆔 Buyurtma: <code>#{request_id}</code>\n"
