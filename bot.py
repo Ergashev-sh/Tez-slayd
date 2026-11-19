@@ -39,6 +39,10 @@ logging.basicConfig(
 logger = logging.getLogger("tez-slayd")
 
 
+class TemplateAdminForm(StatesGroup):
+    preview_photo = State()
+
+
 class PresentationForm(StatesGroup):
     slide_count = State()
     template = State()
@@ -170,9 +174,18 @@ def template_list_keyboard(rows) -> InlineKeyboardMarkup:
     buttons = []
     for row in rows:
         status = "🟢" if row["is_active"] else "⚪"
+        tid = row["id"]
         buttons.append([InlineKeyboardButton(
-            text=f"{status} #{row['id']} {row['name'][:35]}",
-            callback_data=f"admin:template_toggle:{row['id']}",
+            text=f"{status} #{tid} {row['name'][:32]}",
+            callback_data=f"admin:template_view:{tid}",
+        )])
+        buttons.append([
+            InlineKeyboardButton(text="🖼 Rasm qo‘shish", callback_data=f"admin:template_photo:{tid}"),
+            InlineKeyboardButton(text="🗑 O‘chirish", callback_data=f"admin:template_delete:{tid}"),
+        ])
+        buttons.append([InlineKeyboardButton(
+            text="🔄 Faolligini almashtirish",
+            callback_data=f"admin:template_toggle:{tid}",
         )])
     buttons.append([InlineKeyboardButton(text="⬅️ Shablonlar boshqaruviga qaytish", callback_data="admin:templates")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
@@ -517,7 +530,7 @@ async def admin_handler(message: Message) -> None:
 
 
 @dp.callback_query(F.data.startswith("admin:"))
-async def admin_callbacks(callback: CallbackQuery) -> None:
+async def admin_callbacks(callback: CallbackQuery, state: FSMContext) -> None:
     if not is_admin(callback.from_user.id):
         await callback.answer("Ruxsat yo‘q.", show_alert=True)
         return
@@ -591,7 +604,7 @@ async def admin_callbacks(callback: CallbackQuery) -> None:
     if action == "admin:templates":
         await callback.message.answer(
             "🎨 <b>SHABLONLAR BOSHQARUVI</b>\n\n"
-            "PPTX yoki POTX fayllarni Telegram orqali yuklang. "
+            "PPTX yoki POTX fayllarni Telegram orqali yuklang. Keyin ro‘yxatdan shu shablonni tanlab, unga taxminiy ko‘rinish rasmini biriktiring. "
             "Fayllar omborxona guruhidagi templates mavzusiga yuboriladi, "
             "bot esa Telegram file_id va nomini saqlaydi.",
             reply_markup=template_admin_keyboard(),
@@ -632,7 +645,7 @@ async def admin_callbacks(callback: CallbackQuery) -> None:
     if action == "admin:template_list":
         with get_db() as conn:
             rows = conn.execute(
-                "SELECT id, name, is_active FROM presentation_templates ORDER BY id DESC"
+                "SELECT id, name, is_active, preview_file_id FROM presentation_templates ORDER BY id DESC"
             ).fetchall()
         if not rows:
             await callback.message.answer(
@@ -645,6 +658,99 @@ async def admin_callbacks(callback: CallbackQuery) -> None:
                 "🟢 — faol, ⚪ — o‘chirilgan. Holatini almashtirish uchun shablon tugmasini bosing.",
                 reply_markup=template_list_keyboard(rows),
             )
+        return
+
+    if action.startswith("admin:template_photo:"):
+        try:
+            template_id = int(action.rsplit(":", 1)[1])
+        except ValueError:
+            await callback.message.answer("Shablon raqami noto‘g‘ri.")
+            return
+        with get_db() as conn:
+            row = conn.execute("SELECT id, name FROM presentation_templates WHERE id=?", (template_id,)).fetchone()
+        if not row:
+            await callback.message.answer("Shablon topilmadi.")
+            return
+        await state.set_state(TemplateAdminForm.preview_photo)
+        await state.update_data(preview_template_id=template_id)
+        await callback.message.answer(
+            f"🖼 <b>{html.escape(row['name'])}</b> uchun taxminiy ko‘rinish rasmini yuboring.\n\n"
+            "Rasmni oddiy foto sifatida yuboring. Bekor qilish uchun /cancel."
+        )
+        return
+
+    if action.startswith("admin:template_view:"):
+        try:
+            template_id = int(action.rsplit(":", 1)[1])
+        except ValueError:
+            await callback.message.answer("Shablon raqami noto‘g‘ri.")
+            return
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT name, description, original_file_name, preview_file_id, is_active "
+                "FROM presentation_templates WHERE id=?", (template_id,)
+            ).fetchone()
+        if not row:
+            await callback.message.answer("Shablon topilmadi.")
+        elif row["preview_file_id"]:
+            await callback.message.answer_photo(
+                row["preview_file_id"],
+                caption=f"🎨 <b>{html.escape(row['name'])}</b>\n"
+                        f"📁 {html.escape(row['original_file_name'])}\n"
+                        f"Holati: {'Faol' if row['is_active'] else 'Faol emas'}",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="🖼 Rasmni almashtirish", callback_data=f"admin:template_photo:{template_id}"),
+                    InlineKeyboardButton(text="🗑 O‘chirish", callback_data=f"admin:template_delete:{template_id}")
+                ]])
+            )
+        else:
+            await callback.message.answer(
+                f"🎨 <b>{html.escape(row['name'])}</b>\nRasm hali qo‘shilmagan.",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="🖼 Rasm qo‘shish", callback_data=f"admin:template_photo:{template_id}")
+                ]])
+            )
+        return
+
+    if action.startswith("admin:template_delete:"):
+        try:
+            template_id = int(action.rsplit(":", 1)[1])
+        except ValueError:
+            await callback.message.answer("Shablon raqami noto‘g‘ri.")
+            return
+        with get_db() as conn:
+            row = conn.execute("SELECT name FROM presentation_templates WHERE id=?", (template_id,)).fetchone()
+        if not row:
+            await callback.message.answer("Shablon topilmadi.")
+            return
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="✅ Ha, o‘chir", callback_data=f"admin:template_delete_confirm:{template_id}"),
+            InlineKeyboardButton(text="Bekor qilish", callback_data="admin:template_list")
+        ]])
+        await callback.message.answer(
+            f"⚠️ <b>{html.escape(row['name'])}</b> shablonini ro‘yxatdan butunlay o‘chirishni tasdiqlaysizmi? "
+            "Ombor guruhidagi nusxasi saqlanib qoladi.",
+            reply_markup=keyboard
+        )
+        return
+
+    if action.startswith("admin:template_delete_confirm:"):
+        try:
+            template_id = int(action.rsplit(":", 1)[1])
+        except ValueError:
+            await callback.message.answer("Shablon raqami noto‘g‘ri.")
+            return
+        with get_db() as conn:
+            row = conn.execute("SELECT name FROM presentation_templates WHERE id=?", (template_id,)).fetchone()
+            if row:
+                conn.execute("DELETE FROM presentation_templates WHERE id=?", (template_id,))
+        if row:
+            await callback.message.answer(
+                f"🗑 <b>{html.escape(row['name'])}</b> ro‘yxatdan o‘chirildi.",
+                reply_markup=template_admin_keyboard()
+            )
+        else:
+            await callback.message.answer("Shablon topilmadi.")
         return
 
     if action.startswith("admin:template_toggle:"):
@@ -709,6 +815,36 @@ async def admin_callbacks(callback: CallbackQuery) -> None:
             "Ulash uchun kerakli forum mavzusida /ombor_mavzu kalit buyrug‘ini yuboring.",
             reply_markup=admin_back_keyboard(),
         )
+
+
+@dp.message(TemplateAdminForm.preview_photo, F.photo)
+async def receive_template_preview(message: Message, state: FSMContext) -> None:
+    if not is_admin(message.from_user.id):
+        await state.clear()
+        return
+    data = await state.get_data()
+    template_id = data.get("preview_template_id")
+    photo_id = message.photo[-1].file_id
+    with get_db() as conn:
+        row = conn.execute("SELECT name FROM presentation_templates WHERE id=?", (template_id,)).fetchone()
+        if row:
+            conn.execute(
+                "UPDATE presentation_templates SET preview_file_id=? WHERE id=?",
+                (photo_id, template_id)
+            )
+    await state.clear()
+    if not row:
+        await message.answer("Shablon topilmadi. Rasm biriktirilmadi.")
+        return
+    await message.answer(
+        f"✅ <b>{html.escape(row['name'])}</b> uchun taxminiy ko‘rinish rasmi saqlandi!",
+        reply_markup=template_admin_keyboard()
+    )
+
+
+@dp.message(TemplateAdminForm.preview_photo)
+async def preview_photo_not_photo(message: Message) -> None:
+    await message.answer("Iltimos, rasmni Telegram foto sifatida yuboring. Bekor qilish uchun /cancel.")
 
 
 @dp.message(F.document)
