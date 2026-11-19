@@ -22,3 +22,10 @@ jobs:
             cd /home/tez-slayd-bot/app
             git pull --ff-only origin main
             .venv/bin/pip install -r requirements.txt
+            mkdir -p logs
+            pkill -f '[b]ot.py' || true
+            sleep 2
+            nohup .venv/bin/python bot.py >> logs/bot.log 2>&1 < /dev/null &
+            echo $! > logs/bot.pid
+            sleep 2
+            pgrep -af 'python.*bot.py' || (tail -50 logs/bot.log && exit 1)
