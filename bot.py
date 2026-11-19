@@ -752,7 +752,7 @@ async def admin_handler(message: Message) -> None:
 
 
 @dp.callback_query(F.data.startswith("admin:"))
-async def admin_callbacks(callback: CallbackQuery, state: FSMContext) -> None:
+async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) -> None:
     if not is_admin(callback.from_user.id):
         await callback.answer("Ruxsat yo‘q.", show_alert=True)
         return
@@ -826,7 +826,7 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext) -> None:
     if action == "admin:templates":
         await callback.message.answer(
             "🎨 <b>SHABLONLAR BOSHQARUVI</b>\n\n"
-            "PPTX yoki POTX fayllarni Telegram orqali yuklang. Keyin ro‘yxatdan shu shablonni tanlab, unga taxminiy ko‘rinish rasmini biriktiring. "
+            "15 slaydli PPTX faylni yuklang. Maxsus belgilar qo‘ysangiz, bot ularni to‘g‘ridan-to‘g‘ri almashtiradi; belgilarsiz shablonda Gemini matn bloklari va slayd joylashuvini tahlil qiladi. "
             "Fayllar omborxona guruhidagi templates mavzusiga yuboriladi, "
             "bot esa Telegram file_id va nomini saqlaydi.",
             reply_markup=template_admin_keyboard(),
@@ -835,21 +835,15 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext) -> None:
 
     if action == "admin:template_help":
         await callback.message.answer(
-            "📌 <b>POWERPOINT SHABLONI UCHUN BELGILAR</b>\n\n"
-            "Matn yoziladigan joylarga quyidagi maxsus belgilarni kiriting. "
-            "Belgilarni aynan, probelsiz va katta harflarda yozing:\n\n"
-            "• <code>{{MAVZU}}</code> — taqdimot mavzusi\n"
-            "• <code>{{MUALLIF}}</code> — Bajardi: ism-familiya\n"
-            "• <code>{{GURUH}}</code> — guruh nomi\n"
-            "• <code>{{S02_REJA}}</code> — reja bandlari\n"
-            "• <code>{{S03_SARLAVHA}}</code> va <code>{{S03_MATN}}</code> — 3-slayd sarlavhasi va matni\n"
-            "• <code>{{S04_SARLAVHA}}</code> va <code>{{S04_MATN}}</code> — 4-slayd sarlavhasi va matni\n"
-            "• Shu tartibda <code>S15</code> gacha davom ettiriladi.\n\n"
-            "<b>Misol:</b> birinchi slaydda <code>Mavzu: {{MAVZU}}</code> va "
-            "<code>Bajardi: {{MUALLIF}}</code> deb yozing. Bot keyin faqat qavs ichidagi belgini "
-            "haqiqiy matn bilan almashtiradi. Dizayn va qolgan yozuvlar o‘zgarishsiz qoladi.\n\n"
-            "⚠️ Hozircha bu belgilar shablon tayyorlash standarti. PPTX ichidagi belgilarni "
-            "avtomatik to‘ldirish funksiyasi keyingi ulash bosqichida ishga tushiriladi.",
+            "🧠 <b>ARALASH SHABLON TIZIMI</b>\n\n"
+            "1. <b>Belgi orqali:</b> matn joylariga {{MAVZU}}, {{ISM_FAMILYA}}, {{GURUH}}, "
+            "{{KIRISH_MATNI}}, {{XULOSA}}, {{ADABIYOTLAR}}, {{REJA_1_SARLAVHA}} kabi belgilar qo‘ying. "
+            "Bot ularni Gemini tayyorlagan matn bilan almashtiradi.\n\n"
+            "2. <b>Belgilar bo‘lmasa:</b> Gemini shablondagi matn bloklari, slayd raqamlari va "
+            "joylashuvlarini tahlil qiladi, mos matn maydonlarini tanlaydi. Python esa matnni "
+            "mavjud PowerPoint shakllariga joylab, dizaynni saqlaydi.\n\n"
+            "Tavsiya: sarlavha va matn bloklari aniq nomlangan, 15 slaydli shablon ishlating. "
+            "Oxirgi rahmat slaydi o‘zgartirilmaydi. Maxsus belgilar eng ishonchli natijani beradi.",
             reply_markup=template_admin_keyboard(),
         )
         return
@@ -857,8 +851,8 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext) -> None:
     if action == "admin:template_upload":
         await callback.message.answer(
             "📤 <b>Shablon yuklash</b>\n\n"
-            "Menga .pptx yoki .potx fayl yuboring.\n"
-            "Matn joylariga {{MAVZU}}, {{MUALLIF}}, {{GURUH}}, {{S02_REJA}}, {{S03_SARLAVHA}}, {{S03_MATN}} kabi belgilar qo‘ying.\n"
+            "Menga 15 slaydli .pptx fayl yuboring. Maxsus belgilar ixtiyoriy.\n"
+            "Agar markerlardan foydalanmoqchi bo‘lsangiz, matn joylariga {{MAVZU}}, {{MUALLIF}}, {{GURUH}}, {{S02_REJA}}, {{S03_SARLAVHA}}, {{S03_MATN}} kabi belgilar qo‘ying.\n"
             "Fayl izohida shablon nomini yozishingiz mumkin. "
             "Izoh bo‘lmasa, fayl nomi ishlatiladi."
         )
