@@ -145,14 +145,16 @@ def build_presentation(template_bytes: bytes, replacements: dict, slide_count: i
         )
     if slide_count == 10:
         # 15 slaydli maketdan 10 slaydli tuzilma: 1-6, 8, 13-15.
-        for index in sorted([11, 10, 9, 8, 6], reverse=True):
+        for index in sorted([11, 10, 8, 6, 4], reverse=True):
             _remove_slide(presentation, index)
-        # 10 slayd uchun reja 4-5 va 4-5-bo‘limlarning keraksiz matnlari bo‘sh qolmasin.
-        for i in (4, 5):
-            replacements[f"REJA_{i}"] = ""
-            replacements[f"REJA_{i}_SARLAVHA"] = ""
-            replacements[f"REJA_{i}_MATN"] = ""
-            replacements[f"REJA_{i}_MATN_2"] = ""
+        # 10 slaydli formatda 3 reja 4 ta mazmun slaydiga taqsimlanadi.
+        # Asl 4-reja slaydi uchinchi rejaning ikkinchi qismi sifatida ishlatiladi.
+        replacements["REJA_4_SARLAVHA"] = replacements.get("REJA_3_SARLAVHA", "")
+        replacements["REJA_4_MATN"] = replacements.get("REJA_3_MATN_2", "")
+        replacements["REJA_4"] = ""
+        replacements["REJA_5"] = ""
+        replacements["REJA_5_SARLAVHA"] = ""
+        replacements["REJA_5_MATN"] = ""
     elif slide_count != 15:
         raise ValueError("Faqat 10 yoki 15 slaydli taqdimot qo‘llab-quvvatlanadi.")
 
