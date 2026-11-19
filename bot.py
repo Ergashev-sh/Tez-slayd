@@ -54,9 +54,7 @@ class PresentationForm(StatesGroup):
 
 
 TEMPLATES = {
-    "academic": ("🎓 Akademik", "Rasmiy va ilmiy taqdimotlar uchun"),
-    "modern": ("✨ Zamonaviy", "Zamonaviy ranglar va vizual uslub"),
-    "minimal": ("📘 Minimal", "Sodda, toza va ixcham dizayn"),
+    "standard": ("🎨 Standart", "Asosiy PowerPoint shabloni"),
 }
 
 
