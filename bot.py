@@ -132,10 +132,21 @@ async def archive_text(bot: Bot, key: str, text: str) -> bool:
 
 
 @dp.message(CommandStart())
-async def start_handler(message: Message, state: FSMContext) -> None:
+async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
     await state.clear()
     with get_db() as conn:
+        known_user = conn.execute(
+            "SELECT 1 FROM users WHERE telegram_id = ?", (message.from_user.id,)
+        ).fetchone()
         register_user(conn, message.from_user)
+    if not known_user:
+        await archive_text(
+            bot, "users",
+            f"👤 Yangi foydalanuvchi ro‘yxatdan o‘tdi\\n"
+            f"Telegram ID: {message.from_user.id}\\n"
+            f"Username: @{message.from_user.username or 'yo‘q'}\\n"
+            f"Ism: {message.from_user.full_name}",
+        )
     await message.answer(
         "Assalomu alaykum! 👋\n\n"
         "<b>Tez Slayd</b> — talabalar uchun universal taqdimot yordamchisi.\n\n"
