@@ -30,6 +30,17 @@ def init_storage_schema(conn: sqlite3.Connection) -> None:
             message_thread_id INTEGER NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS presentation_templates (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            description TEXT,
+            telegram_file_id TEXT NOT NULL,
+            original_file_name TEXT NOT NULL,
+            mime_type TEXT,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+
         CREATE TABLE IF NOT EXISTS archived_files (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             telegram_id INTEGER NOT NULL,
