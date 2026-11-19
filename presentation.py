@@ -81,35 +81,49 @@ Talablar:
     return data
 
 
+def _normalize_marker(value: str) -> str:
+    return re.sub(r"[^A-Z0-9]+", "_", value.upper()).strip("_")
+
+
+def _replace_markers(text: str, replacements: dict) -> str:
+    normalized = {_normalize_marker(key): value for key, value in replacements.items()}
+    aliases = {
+        "MAVZU_UCHUN_JOY": "MAVZU",
+        "GURUH_RAQAMI": "GURUH",
+        "ISM_FAMILYA": "ISM_FAMILYA",
+    }
+    for alias, target in aliases.items():
+        if target in normalized:
+            normalized[alias] = normalized[target]
+    return re.sub(
+        r"\{\{\s*([^{}]+?)\s*\}\}",
+        lambda match: normalized.get(_normalize_marker(match.group(1)), match.group(0)),
+        text,
+        flags=re.IGNORECASE,
+    )
+
+
+def _replace_paragraph(paragraph, replacements: dict) -> None:
+    original = "".join(run.text for run in paragraph.runs)
+    updated = _replace_markers(original, replacements)
+    if updated != original:
+        if paragraph.runs:
+            paragraph.runs[0].text = updated
+            for run in paragraph.runs[1:]:
+                run.text = ""
+        else:
+            paragraph.text = updated
+
+
 def _replace_in_shape(shape, replacements: dict) -> None:
     if getattr(shape, "has_text_frame", False):
         for paragraph in shape.text_frame.paragraphs:
-            original = "".join(run.text for run in paragraph.runs)
-            updated = original
-            for marker, value in replacements.items():
-                updated = updated.replace("{{" + marker + "}}", value)
-            if updated != original:
-                if paragraph.runs:
-                    paragraph.runs[0].text = updated
-                    for run in paragraph.runs[1:]:
-                        run.text = ""
-                else:
-                    paragraph.text = updated
+            _replace_paragraph(paragraph, replacements)
     if getattr(shape, "has_table", False):
         for row in shape.table.rows:
             for cell in row.cells:
                 for paragraph in cell.text_frame.paragraphs:
-                    original = "".join(run.text for run in paragraph.runs)
-                    updated = original
-                    for marker, value in replacements.items():
-                        updated = updated.replace("{{" + marker + "}}", value)
-                    if updated != original:
-                        if paragraph.runs:
-                            paragraph.runs[0].text = updated
-                            for run in paragraph.runs[1:]:
-                                run.text = ""
-                        else:
-                            paragraph.text = updated
+                    _replace_paragraph(paragraph, replacements)
     if getattr(shape, "shape_type", None) == 6:
         for child in shape.shapes:
             _replace_in_shape(child, replacements)
