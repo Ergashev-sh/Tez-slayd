@@ -95,6 +95,11 @@ def _replace_markers(text: str, replacements: dict) -> str:
     for alias, target in aliases.items():
         if target in normalized:
             normalized[alias] = normalized[target]
+    for index in range(1, 6):
+        target = f"REJA_{index}_MATN"
+        alias = f"{index}_RAJA_MALUMOTLARI_UCHUN_JOY"
+        if target in normalized:
+            normalized[alias] = normalized[target]
     return re.sub(
         r"\{\{\s*([^{}]+?)\s*\}\}",
         lambda match: normalized.get(_normalize_marker(match.group(1)), match.group(0)),
