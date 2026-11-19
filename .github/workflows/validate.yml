@@ -31,11 +31,11 @@ jobs:
           source = Presentation(path)
           print("SOURCE_SLIDE_COUNT:", len(source.slides))
           for i, slide in enumerate(source.slides, 1):
-              if i in (1, 2):
+              if i in (1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12):
                   print(f"SLIDE_{i}_TEXT_CONTENT:")
                   for shape in slide.shapes:
                       if getattr(shape, "has_text_frame", False) and shape.text.strip():
-                          print("  ", repr(shape.text))
+                          print("  ", shape.name, "type=", shape.shape_type, "text=", repr(shape.text))
               texts = []
               for shape in slide.shapes:
                   if getattr(shape, "has_text_frame", False):
