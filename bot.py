@@ -1,4 +1,5 @@
 import asyncio
+import html
 import logging
 import os
 import sqlite3
@@ -10,6 +11,8 @@ from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from dotenv import load_dotenv
 
@@ -431,7 +434,7 @@ async def admin_callbacks(callback: CallbackQuery) -> None:
         else:
             items = []
             for row in rows:
-                topic = row["topic"]
+                topic = html.escape(row["topic"])
                 if len(topic) > 65:
                     topic = topic[:62] + "..."
                 items.append(
@@ -546,7 +549,7 @@ async def main() -> None:
     if not BOT_TOKEN:
         raise RuntimeError("BOT_TOKEN .env faylida ko‘rsatilmagan.")
     init_db()
-    bot = Bot(token=BOT_TOKEN)
+    bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     logger.info("Tez Slayd bot ishga tushmoqda...")
     try:
         await dp.start_polling(bot)
