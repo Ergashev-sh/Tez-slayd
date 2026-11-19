@@ -214,7 +214,7 @@ async def receive_author(message: Message, state: FSMContext) -> None:
     if len(author) > 120:
         await message.answer("Ism-familiya 120 belgidan oshmasin.")
         return
-    await save_request(message, state, author or None)
+    await save_request(message, state, author or None, message.from_user.id, message.from_user.username)
 
 
 @dp.callback_query(PresentationForm.author, F.data == "author:skip")
