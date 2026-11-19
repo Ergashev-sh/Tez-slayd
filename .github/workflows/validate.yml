@@ -1,0 +1,63 @@
+name: Validate presentation generator
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Compile Python modules
+        run: python -m py_compile bot.py storage.py presentation.py
+      - name: Inspect template and test PPTX generation
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          from pptx import Presentation
+          from presentation import build_presentation
+
+          path = Path("Presentation1.pptx")
+          if not path.exists():
+              raise SystemExit("Presentation1.pptx missing from repository")
+          source = Presentation(path)
+          print("SOURCE_SLIDE_COUNT:", len(source.slides))
+          for i, slide in enumerate(source.slides, 1):
+              texts = []
+              for shape in slide.shapes:
+                  if getattr(shape, "has_text_frame", False):
+                      texts.append(shape.text)
+                  if getattr(shape, "has_table", False):
+                      texts.extend(cell.text for row in shape.table.rows for cell in row.cells)
+              markers = sorted(set(re.findall(r"\{\{[A-Z0-9_]+\}\}", "\n".join(texts))))
+              print(f"SLIDE_{i}_MARKERS:", ", ".join(markers) if markers else "(none)")
+
+          values = {
+              "MAVZU": "Sinov mavzusi", "ISM_FAMILYA": "Test Talaba", "GURUH": "105-guruh",
+              "KIRISH_MATNI": "Kirish matni",
+              "XULOSA": "Xulosa matni", "ADABIYOTLAR": "Adabiyotlar",
+          }
+          for i in range(1, 6):
+              values[f"REJA_{i}"] = f"{i}-reja"
+              values[f"REJA_{i}_SARLAVHA"] = f"{i}-sarlavha"
+              values[f"REJA_{i}_MATN"] = f"{i}-matn"
+              values[f"REJA_{i}_MATN_2"] = f"{i}-matn-2"
+          for count in (10, 15):
+              output = build_presentation(path.read_bytes(), values.copy(), count)
+              result = Presentation(__import__("io").BytesIO(output))
+              assert len(result.slides) == count, (count, len(result.slides))
+              text = "\n".join(
+                  shape.text for slide in result.slides for shape in slide.shapes
+                  if getattr(shape, "has_text_frame", False)
+              )
+              assert not re.search(r"\{\{[A-Z0-9_]+\}\}", text), "Unreplaced marker found"
+              print(f"GENERATION_{count}_SLIDES: PASS ({len(output)} bytes)")
+          PY
