@@ -16,7 +16,9 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Compile Python modules
-        run: python -m py_compile bot.py storage.py presentation.py
+        run: |
+          python -m py_compile bot.py storage.py presentation.py
+          python -c "import bot"
       - name: Inspect template and test PPTX generation
         run: |
           python - <<'PY'
