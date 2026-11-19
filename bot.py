@@ -1,5 +1,7 @@
 import asyncio
 import html
+import hashlib
+import json
 import logging
 import os
 import sqlite3
@@ -1098,25 +1100,35 @@ async def receive_template_file(message: Message, bot: Bot) -> None:
         return
 
     try:
+        downloaded = await bot.download(document)
+        template_bytes = downloaded.getvalue() if hasattr(downloaded, "getvalue") else downloaded.read()
+        template_info = await asyncio.to_thread(inspect_template, template_bytes)
+        if template_info["slide_count"] != 15:
+            await message.answer("⛔ Shablon 15 ta slayddan iborat bo‘lishi kerak.")
+            return
+        digest = hashlib.sha256(template_bytes).hexdigest()
         sent = await bot.send_document(
             chat_id=int(group_id),
             message_thread_id=thread_id,
-            document=document.file_id,
+            document=BufferedInputFile(template_bytes, filename=filename),
             caption=f"🎨 Shablon: {html.escape(name)}\n📁 Fayl: {html.escape(filename)}",
         )
-    except Exception:
-        logger.exception("Shablonni omborxonaga yuborishda xato")
-        await message.answer("❌ Shablonni omborxonaga saqlab bo‘lmadi. Botning guruhdagi ruxsatlarini tekshiring.")
+    except Exception as exc:
+        logger.exception("Shablonni tekshirish yoki omborxonaga yuborishda xato")
+        await message.answer(f"❌ Shablonni saqlab bo‘lmadi: {html.escape(str(exc)[:300])}")
         return
 
     with get_db() as conn:
         conn.execute(
             """
             INSERT INTO presentation_templates
-            (name, description, telegram_file_id, original_file_name, mime_type, is_active)
-            VALUES (?, ?, ?, ?, ?, 1)
+            (name, description, telegram_file_id, original_file_name, mime_type,
+             is_active, file_data, sha256, slide_count, analysis_json)
+            VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
             """,
-            (name, caption or None, sent.document.file_id, filename, document.mime_type),
+            (name, caption or None, sent.document.file_id, filename, document.mime_type,
+             template_bytes, digest, template_info["slide_count"],
+             json.dumps(template_info, ensure_ascii=False)),
         )
         template_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
 
@@ -1235,6 +1247,7 @@ async def configure_bot_commands(bot: Bot) -> None:
             BotCommand(command="ombor", description="Omborxona guruhini ulash"),
             BotCommand(command="ombor_mavzu", description="Omborxona bo‘limini ulash"),
             BotCommand(command="ombor_holat", description="Omborxona holatini ko‘rish"),
+            BotCommand(command="shablonlar", description="Shablon PPTX fayllarini olish"),
         ]
         await bot.set_my_commands(
             commands=admin_commands,
