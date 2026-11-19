@@ -81,6 +81,107 @@ Talablar:
     return data
 
 
+
+def inspect_template(template_bytes: bytes) -> dict:
+    """Extract text and geometry so Gemini can map markerless templates."""
+    presentation = Presentation(BytesIO(template_bytes))
+    slides = []
+    has_markers = False
+    for slide_no, slide in enumerate(presentation.slides, 1):
+        shapes = []
+        for shape in slide.shapes:
+            if not getattr(shape, "has_text_frame", False) or not shape.text.strip():
+                continue
+            text = shape.text.strip()
+            has_markers = has_markers or bool(re.search(r"\\{\\{[^{}]+\\}\\}", text))
+            shapes.append({
+                "shape_id": shape.shape_id,
+                "name": shape.name,
+                "text": text[:1200],
+                "x": round(shape.left / 914400, 2),
+                "y": round(shape.top / 914400, 2),
+                "width": round(shape.width / 914400, 2),
+                "height": round(shape.height / 914400, 2),
+            })
+        slides.append({"slide": slide_no, "shapes": shapes})
+    return {"slide_count": len(presentation.slides), "has_markers": has_markers, "slides": slides}
+
+
+def generate_template_mapping(api_key: str, topic: str, slide_count: int,
+                              replacements: dict, template_info: dict) -> dict:
+    """Ask Gemini to map content to existing text shapes when markers are absent."""
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY .env faylida topilmadi.")
+    if template_info["slide_count"] != 15:
+        raise ValueError("Hozircha AI tahlili uchun 15 slaydli PowerPoint shabloni kerak.")
+    client = genai.Client(api_key=api_key)
+    # 10-slide output retains source slides 1,2,3,4,6,8,10,13,14,15.
+    kept = [1, 2, 3, 4, 6, 8, 10, 13, 14, 15] if slide_count == 10 else list(range(1, 16))
+    prompt = f"""
+Sen PowerPoint maket tahlilchisisan. Quyidagi shablon matn bloklari va geometriyasini tahlil qil.
+Mavzu: {topic}
+Yakuniy slaydlar soni: {slide_count}
+Asl shablon 15 slayd. Natijada qoladigan asl slaydlar: {kept}
+Taqdimot uchun tayyorlangan mazmun: {json.dumps(replacements, ensure_ascii=False)}
+Shablon tuzilishi: {json.dumps(template_info, ensure_ascii=False)}
+Vazifa: faqat foydali matn joylari bo'lgan shape'larni tanla. Sarlavha joylariga qisqa sarlavha,
+asosiy matn joylariga tegishli mazmunni qo'y. Dizayn bezaklari, logotiplar, raqamlar,
+footer, sana, muallif bo'lmagan statik elementlarni o'zgartirma. Birinchi slaydda mavzu,
+muallif va guruh maydonlarini moslashtir. 2-slaydda reja. Kirish, asosiy qism, xulosa,
+adabiyotlar ketma-ketligini saqla. Oxirgi "E'tiboringiz uchun rahmat" slaydini o'zgartirma.
+Har bir tanlangan shape uchun to'liq yakuniy matnni qaytar; mavjud "Mavzu:" kabi yorliqlarni
+saqla. Keraksiz shape'larni tanlama. Javob faqat JSON:
+{{"placements":[{{"slide":1,"shape_id":2,"text":"to'liq matn"}}]}}
+Slayd raqami asl PPTXdagi 1 dan boshlanadigan raqam bo'lsin.
+"""
+    response = client.models.generate_content(
+        model=MODEL_NAME, contents=prompt,
+        config={"response_mime_type": "application/json", "temperature": 0.2},
+    )
+    data = _extract_json(response.text)
+    placements = data.get("placements", [])
+    if not isinstance(placements, list) or not placements:
+        raise ValueError("Gemini shablonda matn joylarini aniqlay olmadi.")
+    allowed = set(kept)
+    clean = {}
+    valid_ids = {
+        (slide["slide"], shape["shape_id"])
+        for slide in template_info["slides"] for shape in slide["shapes"]
+    }
+    for item in placements:
+        try:
+            slide_no, shape_id = int(item["slide"]), int(item["shape_id"])
+            value = str(item["text"]).strip()
+        except (KeyError, TypeError, ValueError):
+            continue
+        if slide_no in allowed and (slide_no, shape_id) in valid_ids and value:
+            clean[f"{slide_no}:{shape_id}"] = value[:5000]
+    if not clean:
+        raise ValueError("Gemini qaytargan matn joylari shablon bilan mos kelmadi.")
+    return clean
+
+
+def _apply_shape_replacements(presentation, replacements: dict) -> None:
+    for slide_no, slide in enumerate(presentation.slides, 1):
+        for shape in slide.shapes:
+            key = f"{slide_no}:{shape.shape_id}"
+            value = replacements.get(key)
+            if value is None or not getattr(shape, "has_text_frame", False):
+                continue
+            frame = shape.text_frame
+            if frame.paragraphs:
+                paragraph = frame.paragraphs[0]
+                if paragraph.runs:
+                    paragraph.runs[0].text = value
+                    for run in paragraph.runs[1:]:
+                        run.text = ""
+                else:
+                    paragraph.text = value
+                for extra in frame.paragraphs[1:]:
+                    for run in extra.runs:
+                        run.text = ""
+
+
 def _normalize_marker(value: str) -> str:
     return re.sub(r"[^A-Z0-9]+", "_", value.upper()).strip("_")
 
@@ -155,13 +256,15 @@ def _remove_slide(presentation, index: int) -> None:
     presentation.slides._sldIdLst.remove(slide_id)
 
 
-def build_presentation(template_bytes: bytes, replacements: dict, slide_count: int) -> bytes:
+def build_presentation(template_bytes: bytes, replacements: dict, slide_count: int, shape_replacements: dict | None = None) -> bytes:
     presentation = Presentation(BytesIO(template_bytes))
     source_count = len(presentation.slides)
     if source_count != 15:
         raise ValueError(
             f"Tanlangan shablonda {source_count} ta slayd bor. Hozirgi avtomatik tuzilma 15 slaydli shablonni talab qiladi."
         )
+    if shape_replacements:
+        _apply_shape_replacements(presentation, shape_replacements)
     if slide_count == 10:
         # 15 slaydli maketdan 10 slaydli tuzilma: 1-6, 8, 13-15.
         for index in sorted([11, 10, 8, 6, 4], reverse=True):
