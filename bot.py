@@ -15,7 +15,8 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.types import (
     BotCommand, BotCommandScopeChat, BotCommandScopeDefault, Document,
-    CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message,
+    CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton,
+    Message, ReplyKeyboardMarkup,
 )
 from dotenv import load_dotenv
 
@@ -120,12 +121,25 @@ def skip_keyboard() -> InlineKeyboardMarkup:
     ])
 
 
-def main_menu(user_id: int | None = None) -> InlineKeyboardMarkup:
-    rows = [[InlineKeyboardButton(text="➕ Yangi taqdimot yaratish", callback_data="new:presentation")]]
+def main_menu(user_id: int | None = None) -> ReplyKeyboardMarkup:
+    rows = [
+        [
+            KeyboardButton(text="➕ Yangi taqdimot"),
+            KeyboardButton(text="📁 Mening taqdimotlarim"),
+        ],
+        [
+            KeyboardButton(text="👤 Profilim"),
+            KeyboardButton(text="ℹ️ Yordam"),
+        ],
+    ]
     if user_id is not None and is_admin(user_id):
-        rows.append([InlineKeyboardButton(text="🛠 Admin panel", callback_data="admin:home")])
-    rows.append([InlineKeyboardButton(text="ℹ️ Yordam", callback_data="menu:help")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+        rows.append([KeyboardButton(text="🛠 Admin panel")])
+    return ReplyKeyboardMarkup(
+        keyboard=rows,
+        resize_keyboard=True,
+        is_persistent=True,
+        input_field_placeholder="Kerakli bo‘limni tanlang...",
+    )
 
 
 def admin_keyboard() -> InlineKeyboardMarkup:
@@ -210,6 +224,107 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
         "<i>Talabalar uchun taqdimot yordamchisi</i>\n\n"
         "Kerakli bo‘limni tanlang:",
         reply_markup=main_menu(message.from_user.id),
+    )
+
+
+@dp.message(F.text == "➕ Yangi taqdimot")
+async def menu_new_presentation(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await state.set_state(PresentationForm.slide_count)
+    await message.answer(
+        "📐 <b>1/4 — Slaydlar soni</b>\n\nTaqdimotingiz nechta slayddan iborat bo‘lsin?",
+        reply_markup=slide_keyboard(),
+    )
+
+
+@dp.message(F.text == "📁 Mening taqdimotlarim")
+async def my_presentations(message: Message) -> None:
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, slide_count, template_name, topic, status, created_at
+            FROM presentation_requests
+            WHERE telegram_id = ?
+            ORDER BY id DESC LIMIT 10
+            """,
+            (message.from_user.id,),
+        ).fetchall()
+    if not rows:
+        await message.answer(
+            "📁 Sizda hali taqdimot buyurtmalari yo‘q.\n"
+            "Yangi taqdimot yaratish tugmasini bosib boshlashingiz mumkin.",
+            reply_markup=main_menu(message.from_user.id),
+        )
+        return
+    status_names = {
+        "pending": "⏳ Kutilmoqda",
+        "processing": "⚙️ Tayyorlanmoqda",
+        "completed": "✅ Tayyor",
+        "failed": "❌ Xatolik",
+    }
+    items = []
+    for row in rows:
+        topic = html.escape(row["topic"] or "")
+        if len(topic) > 90:
+            topic = topic[:87] + "..."
+        status = status_names.get(row["status"], html.escape(row["status"]))
+        items.append(
+            f"🆔 <b>#{row['id']}</b> · {row['slide_count']} slayd · {status}\n"
+            f"🎨 {html.escape(row['template_name'])}\n"
+            f"📝 {topic}\n"
+            f"🕒 {row['created_at']}"
+        )
+    await message.answer(
+        "📁 <b>MENING TAQDIMOTLARIM</b>\n\n" + "\n\n".join(items),
+        reply_markup=main_menu(message.from_user.id),
+    )
+
+
+@dp.message(F.text == "👤 Profilim")
+async def profile_handler(message: Message) -> None:
+    with get_db() as conn:
+        user = conn.execute(
+            "SELECT first_seen_at FROM users WHERE telegram_id = ?",
+            (message.from_user.id,),
+        ).fetchone()
+        count = conn.execute(
+            "SELECT COUNT(*) FROM presentation_requests WHERE telegram_id = ?",
+            (message.from_user.id,),
+        ).fetchone()[0]
+    username = f"@{html.escape(message.from_user.username)}" if message.from_user.username else "Ko‘rsatilmagan"
+    await message.answer(
+        "👤 <b>MENING PROFILIM</b>\n\n"
+        f"Ism: <b>{html.escape(message.from_user.full_name)}</b>\n"
+        f"Username: {username}\n"
+        f"Telegram ID: <code>{message.from_user.id}</code>\n"
+        f"Buyurtmalar: <b>{count} ta</b>\n"
+        f"Ro‘yxatdan o‘tgan: {user['first_seen_at'] if user else 'Noma’lum'}",
+        reply_markup=main_menu(message.from_user.id),
+    )
+
+
+@dp.message(F.text == "ℹ️ Yordam")
+async def menu_help_handler(message: Message) -> None:
+    await message.answer(
+        "ℹ️ <b>Tez Slayd qo‘llanmasi</b>\n\n"
+        "1. «➕ Yangi taqdimot» tugmasini bosing.\n"
+        "2. Slaydlar sonini tanlang.\n"
+        "3. Dizaynni belgilang.\n"
+        "4. Mavzu va muallifni kiriting.\n\n"
+        "Jarayonni /cancel buyrug‘i orqali to‘xtatishingiz mumkin.",
+        reply_markup=main_menu(message.from_user.id),
+    )
+
+
+@dp.message(F.text == "🛠 Admin panel")
+async def menu_admin_handler(message: Message) -> None:
+    if not is_admin(message.from_user.id):
+        await message.answer("⛔ Bu bo‘lim faqat administrator uchun.")
+        return
+    await message.answer(
+        "🛠 <b>TEZ SLAYD | ADMINISTRATOR PANELI</b>\n\n"
+        "Kerakli bo‘limni tanlang:",
+        reply_markup=admin_keyboard(),
     )
 
 
