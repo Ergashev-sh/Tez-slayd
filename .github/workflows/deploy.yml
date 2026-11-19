@@ -1,5 +1,9 @@
 name: Deploy to Alwaysdata
 
+concurrency:
+  group: tez-slayd-alwaysdata-deploy
+  cancel-in-progress: false
+
 on:
   push:
     branches:
@@ -20,7 +24,8 @@ jobs:
           script: |
             set -e
             cd /home/tez-slayd-bot/app
-            git pull --ff-only origin main
+            git fetch origin main
+            git reset --hard origin/main
             .venv/bin/pip install -r requirements.txt
             mkdir -p logs
             if [ -f logs/bot.pid ]; then
