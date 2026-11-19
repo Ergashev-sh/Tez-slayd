@@ -42,7 +42,7 @@ jobs:
                       texts.append(shape.text)
                   if getattr(shape, "has_table", False):
                       texts.extend(cell.text for row in shape.table.rows for cell in row.cells)
-              markers = sorted(set(re.findall(r"\{\{[A-Z0-9_]+\}\}", "\n".join(texts))))
+              markers = sorted(set(re.findall(r"\{\{[^{}]+\}\}", "\n".join(texts))))
               print(f"SLIDE_{i}_MARKERS:", ", ".join(markers) if markers else "(none)")
 
           values = {
@@ -63,6 +63,6 @@ jobs:
                   shape.text for slide in result.slides for shape in slide.shapes
                   if getattr(shape, "has_text_frame", False)
               )
-              assert not re.search(r"\{\{[A-Z0-9_]+\}\}", text), "Unreplaced marker found"
+              assert not re.search(r"\{\{[^{}]+\}\}", text), "Unreplaced marker found"
               print(f"GENERATION_{count}_SLIDES: PASS ({len(output)} bytes)")
           PY
