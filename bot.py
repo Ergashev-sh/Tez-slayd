@@ -20,11 +20,11 @@ from aiogram.types import (
 )
 from dotenv import load_dotenv
 
-from presentation import build_presentation, generate_slide_content
+from presentation import build_presentation, generate_slide_content, inspect_template, generate_template_mapping
 
 from storage import (
     get_setting, get_topic, init_storage_schema, register_user,
-    set_setting, set_topic,
+    set_setting, set_topic, save_archived_file,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -181,6 +181,7 @@ def template_admin_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📤 Yangi shablon yuklash", callback_data="admin:template_upload")],
         [InlineKeyboardButton(text="📚 Shablonlar ro‘yxati", callback_data="admin:template_list")],
+        [InlineKeyboardButton(text="📥 Shablon fayllarini olish", callback_data="admin:template_downloads")],
         [InlineKeyboardButton(text="📌 Shablon belgilari qo‘llanmasi", callback_data="admin:template_help")],
         [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")],
     ])
@@ -541,86 +542,119 @@ async def save_request(
     data = await state.get_data()
     with get_db() as conn:
         cursor = conn.execute(
-            """
-            INSERT INTO presentation_requests
+            """INSERT INTO presentation_requests
             (telegram_id, username, slide_count, template_code, template_name, topic, author, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'processing')
-            """,
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'processing')""",
             (user_id, username, data["slide_count"], data["template_code"],
              data["template_name"], data["topic"], author),
         )
         request_id = cursor.lastrowid
-
     await state.clear()
-    await archive_text(
-        bot, "orders",
+    await archive_text(bot, "orders",
         f"📝 Yangi buyurtma #{request_id}\nFoydalanuvchi: {user_id}\n"
-        f"Username: @{username or 'yo‘q'}\nSlayd: {data['slide_count']}\n"
-        f"Dizayn: {data['template_name']}\nMavzu: {data['topic']}\n"
-        f"Muallif: {author or 'ko‘rsatilmagan'}\nGuruh: {group or 'ko‘rsatilmagan'}",
-    )
+        f"Slayd: {data['slide_count']}\nDizayn: {data['template_name']}\n"
+        f"Mavzu: {data['topic']}\nMuallif: {author or 'ko‘rsatilmagan'}\nGuruh: {group or 'ko‘rsatilmagan'}")
     status_message = await message.answer(
-        "⚙️ <b>TAQDIMOT TAYYORLANMOQDA</b>\n\n"
-        f"🆔 Buyurtma: <code>#{request_id}</code>\n"
-        "Gemini mavzu bo‘yicha matnlarni tayyorlayapti va PowerPoint shabloniga joylayapti.\n"
-        "Iltimos, biroz kuting..."
+        "⚙️ <b>TAQDIMOT TAYYORLANMOQDA</b>\n"
+        f"🆔 Buyurtma: <code>#{request_id}</code>\n<code>▰▱▱▱▱▱▱▱▱▱</code> 5%\nBuyurtma qabul qilindi..."
     )
+
+    async def progress(percent: int, label: str) -> None:
+        bar = "▰" * (percent // 10) + "▱" * (10 - percent // 10)
+        try:
+            await status_message.edit_text(
+                "⚙️ <b>TAQDIMOT TAYYORLANMOQDA</b>\n"
+                f"🆔 Buyurtma: <code>#{request_id}</code>\n<code>{bar}</code> <b>{percent}%</b>\n{html.escape(label)}"
+            )
+        except TelegramBadRequest:
+            pass
+
     try:
         api_key = os.getenv("GEMINI_API_KEY", "").strip()
-        replacements = await asyncio.to_thread(
-            generate_slide_content, api_key, data["topic"], author or "", group or "",
-            int(data["slide_count"]),
-        )
         template_id = data.get("template_id")
         if template_id:
             with get_db() as conn:
                 template_row = conn.execute(
-                    "SELECT telegram_file_id, original_file_name FROM presentation_templates "
-                    "WHERE id=? AND is_active=1", (template_id,)
+                    "SELECT file_data, telegram_file_id FROM presentation_templates WHERE id=? AND is_active=1",
+                    (template_id,),
                 ).fetchone()
             if not template_row:
                 raise RuntimeError("Tanlangan shablon topilmadi yoki faol emas.")
-            tg_file = await bot.get_file(template_row["telegram_file_id"])
-            downloaded = await bot.download_file(tg_file.file_path)
-            template_bytes = downloaded.read()
+            if template_row["file_data"]:
+                template_bytes = bytes(template_row["file_data"])
+            elif template_row["telegram_file_id"]:
+                tg_file = await bot.get_file(template_row["telegram_file_id"])
+                downloaded = await bot.download_file(tg_file.file_path)
+                template_bytes = downloaded.read()
+                with get_db() as conn:
+                    conn.execute("UPDATE presentation_templates SET file_data=? WHERE id=?", (template_bytes, template_id))
+            else:
+                raise RuntimeError("Shablon fayli topilmadi. Admin uni qayta yuklashi kerak.")
         else:
             default_template = BASE_DIR / "Presentation1.pptx"
             if not default_template.exists():
-                raise RuntimeError(
-                    "Standart Presentation1.pptx shabloni topilmadi. Admin PowerPoint shablon yuklashi kerak."
-                )
+                raise RuntimeError("Standart Presentation1.pptx topilmadi.")
             template_bytes = await asyncio.to_thread(default_template.read_bytes)
 
-        pptx_bytes = await asyncio.to_thread(
-            build_presentation, template_bytes, replacements, int(data["slide_count"])
+        template_info = await asyncio.to_thread(inspect_template, template_bytes)
+        if template_info["slide_count"] != 15:
+            raise RuntimeError("Hozircha 15 slaydli PowerPoint shabloni talab qilinadi.")
+        await progress(20, "Shablon bazadan olindi va tuzilishi tekshirildi.")
+
+        replacements = await asyncio.to_thread(
+            generate_slide_content, api_key, data["topic"], author or "", group or "", int(data["slide_count"])
         )
+        await progress(45, "Gemini taqdimot matnlarini tayyorladi.")
+
+        shape_replacements = None
+        if not template_info["has_markers"]:
+            await progress(55, "Maxsus belgilar yo‘q. Gemini slayd maketini tahlil qilmoqda.")
+            shape_replacements = await asyncio.to_thread(
+                generate_template_mapping, api_key, data["topic"], int(data["slide_count"]), replacements, template_info
+            )
+        else:
+            await progress(65, "Maxsus belgilar aniqlandi va avtomatik to‘ldirilmoqda.")
+
+        pptx_bytes = await asyncio.to_thread(
+            build_presentation, template_bytes, replacements, int(data["slide_count"]), shape_replacements
+        )
+        await progress(82, "PowerPoint yig‘ildi. Slaydlar va matnlar tekshirildi.")
+
+        with get_db() as conn:
+            storage_group = get_setting(conn, "storage_chat_id")
+            presentations_topic = get_topic(conn, "presentations")
+        if not storage_group:
+            raise RuntimeError("Arxiv guruhi ulanmagan. Admin /ombor buyrug‘ini bajarsin.")
         filename = f"TezSlayd_{request_id}.pptx"
-        await message.answer_document(
-            BufferedInputFile(pptx_bytes, filename=filename),
-            caption=(
-                f"✅ <b>TAQDIMOT TAYYOR!</b>\n"
-                f"📝 {html.escape(data['topic'])}\n"
-                f"📄 {data['slide_count']} ta slayd\n"
-                f"🎨 {html.escape(data['template_name'])}"
-            ),
+        caption = (
+            f"📄 Taqdimot #{request_id}\nFoydalanuvchi: {user_id}\n"
+            f"Mavzu: {data['topic']}\nSlayd: {data['slide_count']}\nShablon: {data['template_name']}"
+        )
+        archived = await bot.send_document(
+            chat_id=int(storage_group), message_thread_id=presentations_topic,
+            document=BufferedInputFile(pptx_bytes, filename=filename), caption=caption[:1000],
         )
         with get_db() as conn:
+            save_archived_file(conn, user_id, request_id, "presentation", archived.document.file_id, caption)
             conn.execute("UPDATE presentation_requests SET status='completed' WHERE id=?", (request_id,))
-        await archive_text(
-            bot, "presentations",
-            f"✅ Tayyor taqdimot #{request_id}\nFoydalanuvchi: {user_id}\n"
-            f"Mavzu: {data['topic']}\nSlayd: {data['slide_count']}\n"
-            f"Muallif: {author or 'ko‘rsatilmagan'}\nGuruh: {group or 'ko‘rsatilmagan'}",
+            conn.execute("UPDATE users SET presentations_count=presentations_count+1 WHERE telegram_id=?", (user_id,))
+
+        await progress(95, "Fayl arxiv guruhiga saqlandi. Sizga yuborilmoqda.")
+        await message.answer_document(
+            archived.document.file_id,
+            caption=f"✅ <b>TAQDIMOT TAYYOR!</b>\n📝 {html.escape(data['topic'])}\n"
+                    f"📄 {data['slide_count']} ta slayd\n🎨 {html.escape(data['template_name'])}\n"
+                    "📁 Nusxasi arxivda saqlandi.",
         )
+        await progress(100, "Tayyor! Fayl yuborildi.")
+        await archive_text(bot, "reports", f"✅ Taqdimot tayyor #{request_id}\nFoydalanuvchi: {user_id}")
     except Exception as exc:
         logger.exception("Taqdimot yaratishda xato, buyurtma #%s", request_id)
         with get_db() as conn:
             conn.execute("UPDATE presentation_requests SET status='failed' WHERE id=?", (request_id,))
         await status_message.edit_text(
-            "❌ <b>TAQDIMOT YARATILMADI</b>\n\n"
-            f"Buyurtma: <code>#{request_id}</code>\n"
-            f"Sabab: {html.escape(str(exc)[:700])}\n\n"
-            "Muammo bartaraf etilgach, qayta urinib ko‘ring."
+            "❌ <b>TAQDIMOT YARATILMADI</b>\n"
+            f"Buyurtma: <code>#{request_id}</code>\nSabab: {html.escape(str(exc)[:650])}"
         )
     await message.answer("Bosh menyu:", reply_markup=main_menu(user_id))
 
