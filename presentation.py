@@ -83,26 +83,42 @@ Talablar:
 
 
 def inspect_template(template_bytes: bytes) -> dict:
-    """Extract text and geometry so Gemini can map markerless templates."""
+    """Extract text, table cells and geometry for Gemini's markerless analysis."""
     presentation = Presentation(BytesIO(template_bytes))
     slides = []
     has_markers = False
+
+    def collect(shapes, target):
+        nonlocal has_markers
+        for shape in shapes:
+            text_parts = []
+            if getattr(shape, "has_text_frame", False) and shape.text.strip():
+                text_parts.append(shape.text.strip())
+            if getattr(shape, "has_table", False):
+                table_text = "\\n".join(
+                    cell.text.strip()
+                    for row in shape.table.rows for cell in row.cells
+                    if cell.text.strip()
+                )
+                if table_text:
+                    text_parts.append(table_text)
+            text = "\\n".join(text_parts)
+            if text:
+                has_markers = has_markers or bool(re.search(r"\\{\\{[^{}]+\\}\\}", text))
+                target.append({
+                    "shape_id": shape.shape_id, "name": shape.name,
+                    "text": text[:1600],
+                    "x": round(shape.left / 914400, 2),
+                    "y": round(shape.top / 914400, 2),
+                    "width": round(shape.width / 914400, 2),
+                    "height": round(shape.height / 914400, 2),
+                })
+            if getattr(shape, "shape_type", None) == 6:
+                collect(shape.shapes, target)
+
     for slide_no, slide in enumerate(presentation.slides, 1):
         shapes = []
-        for shape in slide.shapes:
-            if not getattr(shape, "has_text_frame", False) or not shape.text.strip():
-                continue
-            text = shape.text.strip()
-            has_markers = has_markers or bool(re.search(r"\\{\\{[^{}]+\\}\\}", text))
-            shapes.append({
-                "shape_id": shape.shape_id,
-                "name": shape.name,
-                "text": text[:1200],
-                "x": round(shape.left / 914400, 2),
-                "y": round(shape.top / 914400, 2),
-                "width": round(shape.width / 914400, 2),
-                "height": round(shape.height / 914400, 2),
-            })
+        collect(slide.shapes, shapes)
         slides.append({"slide": slide_no, "shapes": shapes})
     return {"slide_count": len(presentation.slides), "has_markers": has_markers, "slides": slides}
 
@@ -162,24 +178,28 @@ Slayd raqami asl PPTXdagi 1 dan boshlanadigan raqam bo'lsin.
 
 
 def _apply_shape_replacements(presentation, replacements: dict) -> None:
-    for slide_no, slide in enumerate(presentation.slides, 1):
-        for shape in slide.shapes:
+    def apply(shapes, slide_no):
+        for shape in shapes:
             key = f"{slide_no}:{shape.shape_id}"
             value = replacements.get(key)
-            if value is None or not getattr(shape, "has_text_frame", False):
-                continue
-            frame = shape.text_frame
-            if frame.paragraphs:
-                paragraph = frame.paragraphs[0]
-                if paragraph.runs:
-                    paragraph.runs[0].text = value
-                    for run in paragraph.runs[1:]:
-                        run.text = ""
-                else:
-                    paragraph.text = value
-                for extra in frame.paragraphs[1:]:
-                    for run in extra.runs:
-                        run.text = ""
+            if value is not None and getattr(shape, "has_text_frame", False):
+                frame = shape.text_frame
+                if frame.paragraphs:
+                    paragraph = frame.paragraphs[0]
+                    if paragraph.runs:
+                        paragraph.runs[0].text = value
+                        for run in paragraph.runs[1:]:
+                            run.text = ""
+                    else:
+                        paragraph.text = value
+                    for extra in frame.paragraphs[1:]:
+                        for run in extra.runs:
+                            run.text = ""
+            if getattr(shape, "shape_type", None) == 6:
+                apply(shape.shapes, slide_no)
+
+    for slide_no, slide in enumerate(presentation.slides, 1):
+        apply(slide.shapes, slide_no)
 
 
 def _normalize_marker(value: str) -> str:
