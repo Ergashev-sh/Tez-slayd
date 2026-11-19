@@ -14,7 +14,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.types import (
-    BotCommand, BotCommandScopeChat, BotCommandScopeDefault,
+    BotCommand, BotCommandScopeChat, BotCommandScopeDefault, Document,
     CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message,
 )
 from dotenv import load_dotenv
@@ -138,8 +138,29 @@ def admin_keyboard() -> InlineKeyboardMarkup:
             InlineKeyboardButton(text="🗄 Omborxona", callback_data="admin:storage"),
             InlineKeyboardButton(text="📚 Bo‘limlar", callback_data="admin:topics"),
         ],
+        [InlineKeyboardButton(text="🎨 Shablonlar", callback_data="admin:templates")],
         [InlineKeyboardButton(text="🔄 Yangilash", callback_data="admin:home")],
     ])
+
+
+def template_admin_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📤 Yangi shablon yuklash", callback_data="admin:template_upload")],
+        [InlineKeyboardButton(text="📚 Shablonlar ro‘yxati", callback_data="admin:template_list")],
+        [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")],
+    ])
+
+
+def template_list_keyboard(rows) -> InlineKeyboardMarkup:
+    buttons = []
+    for row in rows:
+        status = "🟢" if row["is_active"] else "⚪"
+        buttons.append([InlineKeyboardButton(
+            text=f"{status} #{row['id']} {row['name'][:35]}",
+            callback_data=f"admin:template_toggle:{row['id']}",
+        )])
+    buttons.append([InlineKeyboardButton(text="⬅️ Shablonlar boshqaruviga qaytish", callback_data="admin:templates")])
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
 def admin_back_keyboard() -> InlineKeyboardMarkup:
@@ -451,6 +472,66 @@ async def admin_callbacks(callback: CallbackQuery) -> None:
         )
         return
 
+    if action == "admin:templates":
+        await callback.message.answer(
+            "🎨 <b>SHABLONLAR BOSHQARUVI</b>\n\n"
+            "PPTX yoki POTX fayllarni Telegram orqali yuklang. "
+            "Fayllar omborxona guruhidagi templates mavzusiga yuboriladi, "
+            "bot esa Telegram file_id va nomini saqlaydi.",
+            reply_markup=template_admin_keyboard(),
+        )
+        return
+
+    if action == "admin:template_upload":
+        await callback.message.answer(
+            "📤 <b>Shablon yuklash</b>\n\n"
+            "Menga .pptx yoki .potx fayl yuboring.\n"
+            "Fayl izohida shablon nomini yozishingiz mumkin. "
+            "Izoh bo‘lmasa, fayl nomi ishlatiladi."
+        )
+        return
+
+    if action == "admin:template_list":
+        with get_db() as conn:
+            rows = conn.execute(
+                "SELECT id, name, is_active FROM presentation_templates ORDER BY id DESC"
+            ).fetchall()
+        if not rows:
+            await callback.message.answer(
+                "Hozircha shablon yuklanmagan.",
+                reply_markup=template_admin_keyboard(),
+            )
+        else:
+            await callback.message.answer(
+                "📚 <b>SAQLANGAN SHABLONLAR</b>\n\n"
+                "🟢 — faol, ⚪ — o‘chirilgan. Holatini almashtirish uchun shablon tugmasini bosing.",
+                reply_markup=template_list_keyboard(rows),
+            )
+        return
+
+    if action.startswith("admin:template_toggle:"):
+        try:
+            template_id = int(action.rsplit(":", 1)[1])
+        except ValueError:
+            await callback.message.answer("Shablon raqami noto‘g‘ri.")
+            return
+        with get_db() as conn:
+            conn.execute(
+                "UPDATE presentation_templates SET is_active = CASE WHEN is_active=1 THEN 0 ELSE 1 END WHERE id=?",
+                (template_id,),
+            )
+            row = conn.execute(
+                "SELECT name, is_active FROM presentation_templates WHERE id=?", (template_id,)
+            ).fetchone()
+        if not row:
+            await callback.message.answer("Shablon topilmadi.")
+        else:
+            await callback.message.answer(
+                f"{'🟢 Faol qilindi' if row['is_active'] else '⚪ O‘chirildi'}: <b>{html.escape(row['name'])}</b>",
+                reply_markup=template_admin_keyboard(),
+            )
+        return
+
     if action == "admin:storage":
         with get_db() as conn:
             group_id = get_setting(conn, "storage_chat_id")
@@ -490,6 +571,65 @@ async def admin_callbacks(callback: CallbackQuery) -> None:
             "Ulash uchun kerakli forum mavzusida /ombor_mavzu kalit buyrug‘ini yuboring.",
             reply_markup=admin_back_keyboard(),
         )
+
+
+@dp.message(F.document)
+async def receive_template_file(message: Message, bot: Bot) -> None:
+    if not is_admin(message.from_user.id):
+        return
+    document = message.document
+    if not document:
+        return
+    filename = document.file_name or "template"
+    suffix = Path(filename).suffix.lower()
+    if suffix not in (".pptx", ".potx"):
+        await message.answer("⛔ Faqat .pptx yoki .potx formatidagi PowerPoint shablonlarini yuboring.")
+        return
+    if document.file_size and document.file_size > 20 * 1024 * 1024:
+        await message.answer("⛔ Fayl hajmi 20 MB dan oshmasligi kerak.")
+        return
+
+    caption = (message.caption or "").strip()
+    name = caption[:100] if caption else Path(filename).stem[:100]
+    with get_db() as conn:
+        group_id = get_setting(conn, "storage_chat_id")
+        thread_id = get_topic(conn, "templates")
+
+    if not group_id:
+        await message.answer("Avval omborxona guruhini /ombor bilan ulang.")
+        return
+
+    try:
+        sent = await bot.send_document(
+            chat_id=int(group_id),
+            message_thread_id=thread_id,
+            document=document.file_id,
+            caption=f"🎨 Shablon: {html.escape(name)}\n📁 Fayl: {html.escape(filename)}",
+        )
+    except Exception:
+        logger.exception("Shablonni omborxonaga yuborishda xato")
+        await message.answer("❌ Shablonni omborxonaga saqlab bo‘lmadi. Botning guruhdagi ruxsatlarini tekshiring.")
+        return
+
+    with get_db() as conn:
+        conn.execute(
+            """
+            INSERT INTO presentation_templates
+            (name, description, telegram_file_id, original_file_name, mime_type, is_active)
+            VALUES (?, ?, ?, ?, ?, 1)
+            """,
+            (name, caption or None, sent.document.file_id, filename, document.mime_type),
+        )
+        template_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+    await message.answer(
+        f"✅ <b>Shablon saqlandi!</b>\n\n"
+        f"🆔 ID: <code>#{template_id}</code>\n"
+        f"🎨 Nomi: <b>{html.escape(name)}</b>\n"
+        f"📁 Fayl: <code>{html.escape(filename)}</code>\n\n"
+        "Shablon admin ro‘yxatiga qo‘shildi.",
+        reply_markup=template_admin_keyboard(),
+    )
 
 
 @dp.message(Command("ombor"))
