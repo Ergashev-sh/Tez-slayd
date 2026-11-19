@@ -161,6 +161,7 @@ def template_admin_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📤 Yangi shablon yuklash", callback_data="admin:template_upload")],
         [InlineKeyboardButton(text="📚 Shablonlar ro‘yxati", callback_data="admin:template_list")],
+        [InlineKeyboardButton(text="📌 Shablon belgilari qo‘llanmasi", callback_data="admin:template_help")],
         [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")],
     ])
 
@@ -597,10 +598,32 @@ async def admin_callbacks(callback: CallbackQuery) -> None:
         )
         return
 
+    if action == "admin:template_help":
+        await callback.message.answer(
+            "📌 <b>POWERPOINT SHABLONI UCHUN BELGILAR</b>\n\n"
+            "Matn yoziladigan joylarga quyidagi maxsus belgilarni kiriting. "
+            "Belgilarni aynan, probelsiz va katta harflarda yozing:\n\n"
+            "• <code>{{MAVZU}}</code> — taqdimot mavzusi\n"
+            "• <code>{{MUALLIF}}</code> — Bajardi: ism-familiya\n"
+            "• <code>{{GURUH}}</code> — guruh nomi\n"
+            "• <code>{{S02_REJA}}</code> — reja bandlari\n"
+            "• <code>{{S03_SARLAVHA}}</code> va <code>{{S03_MATN}}</code> — 3-slayd sarlavhasi va matni\n"
+            "• <code>{{S04_SARLAVHA}}</code> va <code>{{S04_MATN}}</code> — 4-slayd sarlavhasi va matni\n"
+            "• Shu tartibda <code>S15</code> gacha davom ettiriladi.\n\n"
+            "<b>Misol:</b> birinchi slaydda <code>Mavzu: {{MAVZU}}</code> va "
+            "<code>Bajardi: {{MUALLIF}}</code> deb yozing. Bot keyin faqat qavs ichidagi belgini "
+            "haqiqiy matn bilan almashtiradi. Dizayn va qolgan yozuvlar o‘zgarishsiz qoladi.\n\n"
+            "⚠️ Hozircha bu belgilar shablon tayyorlash standarti. PPTX ichidagi belgilarni "
+            "avtomatik to‘ldirish funksiyasi keyingi ulash bosqichida ishga tushiriladi.",
+            reply_markup=template_admin_keyboard(),
+        )
+        return
+
     if action == "admin:template_upload":
         await callback.message.answer(
             "📤 <b>Shablon yuklash</b>\n\n"
             "Menga .pptx yoki .potx fayl yuboring.\n"
+            "Matn joylariga {{MAVZU}}, {{MUALLIF}}, {{GURUH}}, {{S02_REJA}}, {{S03_SARLAVHA}}, {{S03_MATN}} kabi belgilar qo‘ying.\n"
             "Fayl izohida shablon nomini yozishingiz mumkin. "
             "Izoh bo‘lmasa, fayl nomi ishlatiladi."
         )
