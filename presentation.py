@@ -7,7 +7,7 @@ from google import genai
 from pptx import Presentation
 
 logger = logging.getLogger("tez-slayd.presentation")
-MODEL_NAME = "gemini-3.5-flash"
+MODEL_NAME = "gemini-3.8-flash"
 
 
 def _extract_json(text: str) -> dict:
@@ -104,7 +104,7 @@ def inspect_template(template_bytes: bytes) -> dict:
                     text_parts.append(table_text)
             text = "\\n".join(text_parts)
             if text:
-                has_markers = has_markers or bool(re.search(r"\\{\\{[^{}]+\\}\\}", text))
+                has_markers = has_markers or bool(re.search(r"\{\{[^{}]+\}\}", text))
                 target.append({
                     "shape_id": shape.shape_id, "name": shape.name,
                     "text": text[:1600],
