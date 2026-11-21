@@ -106,6 +106,7 @@ def inspect_template(template_bytes: bytes) -> dict:
                 "width": round(shape.width / 914400, 2),
                 "height": round(shape.height / 914400, 2),
                 "has_text": has_text,
+                "text": (shape.text.strip()[:500] if has_text else ""),
                 "has_table": has_table,
                 "is_picture": str(shape.shape_type) == "PICTURE (13)",
                 "is_placeholder": bool(getattr(shape, "is_placeholder", False)),
