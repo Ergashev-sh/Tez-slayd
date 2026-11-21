@@ -1143,7 +1143,9 @@ async def receive_template_file(message: Message, bot: Bot) -> None:
         f"✅ <b>Shablon saqlandi!</b>\n\n"
         f"🆔 ID: <code>#{template_id}</code>\n"
         f"🎨 Nomi: <b>{html.escape(name)}</b>\n"
-        f"📁 Fayl: <code>{html.escape(filename)}</code>\n\n"
+        f"📁 Fayl: <code>{html.escape(filename)}</code>\n"
+        f"🧩 Tahlil qilingan maketlar: <b>{template_info['slide_count']} ta slayd</b>\n"
+        "📐 10 va 15 slaydli taqdimotlar uchun moslashtiriladi.\n\n"
         "Shablon admin ro‘yxatiga qo‘shildi.",
         reply_markup=template_admin_keyboard(),
     )
