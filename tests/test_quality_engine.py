@@ -3,7 +3,7 @@ import unittest
 from pptx import Presentation
 from pptx.util import Inches, Pt
 
-from quality_engine import apply_quality_pass
+from quality_engine import apply_quality_pass, estimate_word_capacity
 
 
 class QualityEngineTests(unittest.TestCase):
@@ -30,6 +30,14 @@ class QualityEngineTests(unittest.TestCase):
         report = apply_quality_pass(presentation)
 
         self.assertEqual(report["text_shapes_checked"], 0)
+
+
+    def test_word_capacity_respects_box_size(self):
+        small = estimate_word_capacity(2.0, 0.7, 18)
+        large = estimate_word_capacity(6.0, 2.5, 18)
+        self.assertGreaterEqual(small, 4)
+        self.assertLess(small, large)
+        self.assertLessEqual(large, 70)
 
     def test_out_of_bounds_shape_is_reported(self):
         presentation = Presentation()
