@@ -117,7 +117,9 @@ def _fit_frame(shape, frame, report: QualityReport) -> None:
 
     report.text_shapes_checked += 1
     original_size = _font_size_pt(frame)
-    height_pt = max(8.0, shape.height / EMU_PER_POINT)
+    top = int(frame.margin_top or 0)
+    bottom = int(frame.margin_bottom or 0)
+    height_pt = max(8.0, (shape.height - top - bottom) / EMU_PER_POINT)
     required = _estimate_required_height_pt(frame, original_size, shape.width)
 
     # A small safety margin prevents text from touching the lower edge.
