@@ -27,6 +27,9 @@ class TemplateAnalysisTests(unittest.TestCase):
 
         self.assertEqual(info["slide_count"], 1)
         self.assertTrue(info["has_markers"])
+        self.assertGreater(info["slide_width"], 0)
+        self.assertGreater(info["slide_height"], 0)
+        self.assertEqual(len(info["slides"][0]["elements"]), 2)
         shapes = info["slides"][0]["shapes"]
         table_info = next(shape for shape in shapes if "table_cells" in shape)
         self.assertEqual(len(table_info["table_cells"]), 4)
