@@ -52,7 +52,7 @@ Talablar:
 - KIRISH_MATNI 55-75 so‘z bo‘lsin: dolzarblik, maqsad va vazifani ixcham yorit.
 - Har bir faol reja uchun SARLAVHA 3-7 so‘z bo‘lsin.
 - HAR BIR SLAYD MATNI alohida yoziladi: MATN 45-65 so‘zdan oshmasin. Bir slaydga bir necha paragraf yoki uzun ro‘yxat tiqishtirma.
-- 15 slaydli formatda har bir 5 rejaning MATN va MATN_2 qismlari alohida-alohida 45-65 so‘zdan iborat bo‘lsin; ikkinchi qism birinchi qismni takrorlamasdan davom ettirsin.
+- 15 slaydli formatda 9 ta asosiy mazmun slaydi bor: 1–4-rejalar MATN va MATN_2 qismlariga bo‘linadi, 5-reja esa faqat MATN bilan yoritiladi. Birinchi to‘rt rejaning ikkinchi qismi 45-65 so‘z bo‘lsin; REJA_5_MATN_2 bo‘sh qolsin.
 - 10 slaydli formatda 4 ta asosiy mazmun slaydi bor: 1-reja uchun MATN, 2-reja uchun MATN, 3-reja uchun MATN va MATN_2. Faqat REJA_3_MATN_2 ni 45-65 so‘z bilan to‘ldir; REJA_1_MATN_2 va REJA_2_MATN_2 bo‘sh qolsin.
 - XULOSA 55-75 so‘z bo‘lsin, natijalarni aniq umumlashtirsin.
 - ADABIYOTLAR 4-6 ta haqiqiy, tanilgan kitob yoki rasmiy manba nomidan iborat bo‘lsin. Soxta muallif, nashriyot, yil yoki URL to‘qima. Ishonching komil bo‘lmagan bibliografik tafsilotni yozma; ishonchli umumiy nom bilan cheklan.
@@ -72,7 +72,7 @@ Talablar:
             key = f"REJA_{i}{suffix}"
             if not data.get(key):
                 raise ValueError(f"AI javobida {key} bo‘sh.")
-        needs_second_part = slide_count == 15 or i == 3
+        needs_second_part = (slide_count == 15 and i <= 4) or (slide_count == 10 and i == 3)
         if needs_second_part and not data.get(f"REJA_{i}_MATN_2"):
             raise ValueError(f"AI javobida REJA_{i}_MATN_2 bo‘sh.")
     data.update({
