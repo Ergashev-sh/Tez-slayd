@@ -7,7 +7,7 @@ Sun’iy intellekt (Google Gemini) yordamida rasmlar va ma’lumotlar bilan boyi
 - 🎁 **1 ta bepul limit:** Har bir yangi foydalanuvchiga 1 ta bepul taqdimot beriladi.
 - 💳 **Tariflar:**
   - Bepul limit tugagach, 1 ta taqdimot — **5 000 so‘m**.
-  - Oylik obuna — **20 000 so‘m**. Ushbu tarif doirasida 10 ta slayd tayyorlash imkoniyati beriladi.
+  - Oylik obuna — **20 000 so‘m**. Obuna amal qiladigan bir oy davomida foydalanuvchi **10 ta taqdimot** tayyorlashi mumkin.
 - 📊 **PowerPoint (.pptx):** 16:9 formatdagi, foydalanuvchi keyinchalik tahrirlashi mumkin bo‘lgan taqdimot fayli.
 - 🖼 **Mavzuga mos rasmlar:** Muqova va har bir slaydga mavzuga mos sifatli rasmlar avtomatik joylashtiriladi.
 - 👥 **Referal tizimi:** 3 ta do‘stni taklif qilish orqali bepul limitlar olish imkoniyati.
