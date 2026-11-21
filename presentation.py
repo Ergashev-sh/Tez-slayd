@@ -6,7 +6,7 @@ from io import BytesIO
 from google import genai
 from pptx import Presentation
 
-from quality_engine import apply_quality_pass
+from quality_engine import apply_quality_pass, estimate_word_capacity
 
 logger = logging.getLogger("tez-slayd.presentation")
 MODEL_NAME = "gemini-3.5-flash"
@@ -106,13 +106,26 @@ def inspect_template(template_bytes: bytes) -> dict:
             text = "\\n".join(text_parts)
             if text:
                 has_markers = has_markers or bool(re.search(r"\\{\\{[^{}]+\\}\\}", text))
+                width_in = shape.width / 914400
+                height_in = shape.height / 914400
+                font_sizes = []
+                if getattr(shape, "has_text_frame", False):
+                    font_sizes = [
+                        run.font.size.pt
+                        for paragraph in shape.text_frame.paragraphs
+                        for run in paragraph.runs
+                        if run.font.size is not None
+                    ]
+                font_size_pt = max(font_sizes, default=18.0)
                 target.append({
                     "shape_id": shape.shape_id, "name": shape.name,
                     "text": text[:1600],
                     "x": round(shape.left / 914400, 2),
                     "y": round(shape.top / 914400, 2),
-                    "width": round(shape.width / 914400, 2),
-                    "height": round(shape.height / 914400, 2),
+                    "width": round(width_in, 2),
+                    "height": round(height_in, 2),
+                    "font_size_pt": round(font_size_pt, 1),
+                    "word_capacity": estimate_word_capacity(width_in, height_in, font_size_pt),
                 })
             if getattr(shape, "shape_type", None) == 6:
                 collect(shape.shapes, target)
@@ -141,9 +154,12 @@ Yakuniy slaydlar soni: {slide_count}
 Asl shablon 15 slayd. Natijada qoladigan asl slaydlar: {kept}
 Taqdimot uchun tayyorlangan mazmun: {json.dumps(replacements, ensure_ascii=False)}
 Shablon tuzilishi: {json.dumps(template_info, ensure_ascii=False)}
-Vazifa: faqat foydali matn joylari bo'lgan shape'larni tanla. Sarlavha joylariga qisqa sarlavha,
-asosiy matn joylariga tegishli mazmunni qo'y. Dizayn bezaklari, logotiplar, raqamlar,
-footer, sana, muallif bo'lmagan statik elementlarni o'zgartirma. Birinchi slaydda mavzu,
+Vazifa: faqat foydali matn joylari bo'lgan shape'larni tanla. Har bir shape uchun width, height,
+font_size_pt va word_capacity qiymatlari berilgan. Matnni shu word_capacity chegarasidan oshirma;
+kichik matn bloklariga 10-25 so'zdan ortiq matn joylama. Sarlavha 3-8 so'zdan oshmasin.
+Asosiy matn bloklari uchun 45-60 so'zdan foydalan, ammo word_capacity bundan kichik bo'lsa,
+aynan kichikroq sig'imga rioya qil. Bitta shape ichiga bir nechta slayd mazmunini qo'shma.
+Dizayn bezaklari, logotiplar, raqamlar, footer, sana, muallif bo'lmagan statik elementlarni o'zgartirma. Birinchi slaydda mavzu,
 muallif va guruh maydonlarini moslashtir. 2-slaydda reja. Kirish, asosiy qism, xulosa,
 adabiyotlar ketma-ketligini saqla. Oxirgi "E'tiboringiz uchun rahmat" slaydini o'zgartirma.
 Har bir tanlangan shape uchun to'liq yakuniy matnni qaytar; mavjud "Mavzu:" kabi yorliqlarni
