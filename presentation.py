@@ -243,23 +243,33 @@ Slayd raqami asl PPTXdagi 1 dan boshlanadigan raqam bo'lsin; jadval qatori va us
 
 
 def _apply_shape_replacements(presentation, replacements: dict) -> None:
+    def set_frame_text(frame, value: str) -> None:
+        if not frame.paragraphs:
+            return
+        paragraph = frame.paragraphs[0]
+        if paragraph.runs:
+            paragraph.runs[0].text = value
+            for run in paragraph.runs[1:]:
+                run.text = ""
+        else:
+            paragraph.text = value
+        for extra in frame.paragraphs[1:]:
+            for run in extra.runs:
+                run.text = ""
+
     def apply(shapes, slide_no):
         for shape in shapes:
             key = f"{slide_no}:{shape.shape_id}"
             value = replacements.get(key)
             if value is not None and getattr(shape, "has_text_frame", False):
-                frame = shape.text_frame
-                if frame.paragraphs:
-                    paragraph = frame.paragraphs[0]
-                    if paragraph.runs:
-                        paragraph.runs[0].text = value
-                        for run in paragraph.runs[1:]:
-                            run.text = ""
-                    else:
-                        paragraph.text = value
-                    for extra in frame.paragraphs[1:]:
-                        for run in extra.runs:
-                            run.text = ""
+                set_frame_text(shape.text_frame, value)
+            if getattr(shape, "has_table", False):
+                for row_index, row in enumerate(shape.table.rows):
+                    for col_index, cell in enumerate(row.cells):
+                        cell_key = f"{slide_no}:{shape.shape_id}:{row_index}:{col_index}"
+                        cell_value = replacements.get(cell_key)
+                        if cell_value is not None:
+                            set_frame_text(cell.text_frame, cell_value)
             if getattr(shape, "shape_type", None) == 6:
                 apply(shape.shapes, slide_no)
 
