@@ -102,12 +102,14 @@ def _estimate_required_height_pt(frame, font_size: float, width_emu: int) -> flo
     return lines * font_size * LINE_HEIGHT_FACTOR + spacing_pt
 
 
-def _set_frame_font_size(frame, size_pt: float) -> None:
+def _scale_frame_font_size(frame, factor: float) -> None:
+    """Scale explicit run sizes proportionally, preserving mixed typography."""
     from pptx.util import Pt
 
     for paragraph in frame.paragraphs:
         for run in paragraph.runs:
-            run.font.size = Pt(size_pt)
+            if run.font.size is not None:
+                run.font.size = Pt(max(MIN_FONT_PT, run.font.size.pt * factor))
 
 
 def _fit_frame(shape, frame, report: QualityReport) -> None:
@@ -116,23 +118,31 @@ def _fit_frame(shape, frame, report: QualityReport) -> None:
         return
 
     report.text_shapes_checked += 1
-    original_size = _font_size_pt(frame)
+    explicit_sizes = [
+        run.font.size.pt
+        for paragraph in frame.paragraphs
+        for run in paragraph.runs
+        if run.font.size is not None
+    ]
+    original_size = max(explicit_sizes, default=DEFAULT_FONT_PT)
     top = int(frame.margin_top or 0)
     bottom = int(frame.margin_bottom or 0)
     height_pt = max(8.0, (shape.height - top - bottom) / EMU_PER_POINT)
     required = _estimate_required_height_pt(frame, original_size, shape.width)
 
-    # A small safety margin prevents text from touching the lower edge.
-    if required > height_pt * 0.94:
-        target = max(MIN_FONT_PT, original_size * (height_pt * 0.94 / required))
-        if target < original_size - 0.25:
-            _set_frame_font_size(frame, target)
+    # Do not overwrite theme/placeholder typography when the template inherits
+    # font sizes. Native PowerPoint autofit remains enabled as a safe fallback.
+    if explicit_sizes and required > height_pt * 0.94:
+        factor = max(MIN_FONT_PT / original_size, (height_pt * 0.94 / required))
+        if factor < 0.99:
+            _scale_frame_font_size(frame, factor)
             report.text_shapes_adjusted += 1
-            if target <= MIN_FONT_PT + 0.05:
+            if min(run.font.size.pt for paragraph in frame.paragraphs for run in paragraph.runs
+                   if run.font.size is not None) <= MIN_FONT_PT + 0.05:
                 report.text_shapes_at_minimum += 1
             logger.debug(
-                "Text fit adjusted: shape=%s from %.1fpt to %.1fpt",
-                shape.name, original_size, target,
+                "Text fit adjusted: shape=%s from %.1fpt by factor %.2f",
+                shape.name, original_size, factor,
             )
 
     # PowerPoint's native fit mode is a final safeguard for font/theme differences.
@@ -176,8 +186,11 @@ def apply_quality_pass(presentation, *, strict: bool = False) -> dict:
     slide_height = presentation.slide_height
 
     for slide_no, slide in enumerate(presentation.slides, start=1):
-        for shape in _iter_shapes(slide.shapes):
+        # Group-child coordinates are relative to their parent group, so only
+        # top-level shapes are checked against full-slide boundaries.
+        for shape in slide.shapes:
             _check_bounds(shape, slide_width, slide_height, report, slide_no)
+        for shape in _iter_shapes(slide.shapes):
             if getattr(shape, "has_text_frame", False):
                 _fit_frame(shape, shape.text_frame, report)
             if getattr(shape, "has_table", False):
