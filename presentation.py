@@ -6,6 +6,8 @@ from io import BytesIO
 from google import genai
 from pptx import Presentation
 
+from quality_engine import apply_quality_pass
+
 logger = logging.getLogger("tez-slayd.presentation")
 MODEL_NAME = "gemini-3.5-flash"
 
@@ -309,6 +311,10 @@ def build_presentation(template_bytes: bytes, replacements: dict, slide_count: i
         raise ValueError("Shablonda almashtirilmagan belgilar qoldi: " + ", ".join(remaining[:12]))
     if len(presentation.slides) != slide_count:
         raise ValueError(f"Yakuniy slaydlar soni noto‘g‘ri: {len(presentation.slides)}")
+    # Final quality pass: prevent text overflow while preserving template geometry.
+    quality_report = apply_quality_pass(presentation)
+    logger.info("Taqdimot sifat tekshiruvi: %s", quality_report)
+
     output = BytesIO()
     presentation.save(output)
     return output.getvalue()
