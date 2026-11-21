@@ -6,6 +6,9 @@ from io import BytesIO
 from google import genai
 from pptx import Presentation
 
+from layout_engine import analyze_slide_layout
+from quality_engine import apply_quality_pass, estimate_word_capacity
+
 logger = logging.getLogger("tez-slayd.presentation")
 MODEL_NAME = "gemini-3.5-flash"
 
@@ -83,18 +86,36 @@ Talablar:
 
 
 def inspect_template(template_bytes: bytes) -> dict:
-    """Extract text, table cells and geometry for Gemini's markerless analysis."""
+    """Analyze slide text, tables, images, geometry and approximate text capacity."""
     presentation = Presentation(BytesIO(template_bytes))
     slides = []
     has_markers = False
+    slide_width = round(presentation.slide_width / 914400, 2)
+    slide_height = round(presentation.slide_height / 914400, 2)
 
-    def collect(shapes, target):
+    def collect(shapes, target, elements):
         nonlocal has_markers
         for shape in shapes:
-            text_parts = []
-            if getattr(shape, "has_text_frame", False) and shape.text.strip():
-                text_parts.append(shape.text.strip())
-            if getattr(shape, "has_table", False):
+            has_text = bool(getattr(shape, "has_text_frame", False) and shape.text.strip())
+            has_table = bool(getattr(shape, "has_table", False))
+            is_picture = str(getattr(shape, "shape_type", "")) == "PICTURE (13)"
+            x = round(shape.left / 914400, 2)
+            y = round(shape.top / 914400, 2)
+            width = round(shape.width / 914400, 2)
+            height = round(shape.height / 914400, 2)
+            text = shape.text.strip() if has_text else ""
+
+            elements.append({
+                "shape_id": shape.shape_id, "name": shape.name,
+                "shape_type": str(shape.shape_type),
+                "x": x, "y": y, "width": width, "height": height,
+                "has_text": has_text, "text": text[:500],
+                "has_table": has_table, "is_picture": is_picture,
+                "is_placeholder": bool(getattr(shape, "is_placeholder", False)),
+            })
+
+            text_parts = [text] if text else []
+            if has_table:
                 table_text = "\n".join(
                     cell.text.strip()
                     for row in shape.table.rows for cell in row.cells
@@ -102,25 +123,69 @@ def inspect_template(template_bytes: bytes) -> dict:
                 )
                 if table_text:
                     text_parts.append(table_text)
-            text = "\n".join(text_parts)
-            if text:
-                has_markers = has_markers or bool(re.search(r"\{\{[^{}]+\}\}", text))
-                target.append({
+            combined_text = "\n".join(text_parts)
+
+            if combined_text or has_table:
+                if combined_text:
+                    has_markers = has_markers or bool(
+                        re.search(r"\{\{[^{}]+\}\}", combined_text)
+                    )
+                font_sizes = [
+                    run.font.size.pt
+                    for paragraph in shape.text_frame.paragraphs
+                    for run in paragraph.runs
+                    if run.font.size is not None
+                ] if has_text else []
+                font_size_pt = max(font_sizes, default=18.0)
+                shape_info = {
                     "shape_id": shape.shape_id, "name": shape.name,
-                    "text": text[:1600],
-                    "x": round(shape.left / 914400, 2),
-                    "y": round(shape.top / 914400, 2),
-                    "width": round(shape.width / 914400, 2),
-                    "height": round(shape.height / 914400, 2),
-                })
+                    "text": combined_text[:1600],
+                    "x": x, "y": y, "width": width, "height": height,
+                    "font_size_pt": round(font_size_pt, 1),
+                    "word_capacity": estimate_word_capacity(width, height, font_size_pt),
+                    "has_table": has_table,
+                }
+                if has_table:
+                    row_count = len(shape.table.rows)
+                    col_count = len(shape.table.columns)
+                    cells = []
+                    for row_index, row in enumerate(shape.table.rows):
+                        for col_index, cell in enumerate(row.cells):
+                            cell_sizes = [
+                                run.font.size.pt
+                                for paragraph in cell.text_frame.paragraphs
+                                for run in paragraph.runs
+                                if run.font.size is not None
+                            ]
+                            cell_font = max(cell_sizes, default=font_size_pt)
+                            cells.append({
+                                "row": row_index, "column": col_index,
+                                "text": cell.text.strip()[:500],
+                                "word_capacity": estimate_word_capacity(
+                                    width / max(1, col_count),
+                                    height / max(1, row_count), cell_font,
+                                ),
+                            })
+                    shape_info["table_cells"] = cells
+                target.append(shape_info)
+
             if getattr(shape, "shape_type", None) == 6:
-                collect(shape.shapes, target)
+                collect(shape.shapes, target, elements)
 
     for slide_no, slide in enumerate(presentation.slides, 1):
         shapes = []
-        collect(slide.shapes, shapes)
-        slides.append({"slide": slide_no, "shapes": shapes})
-    return {"slide_count": len(presentation.slides), "has_markers": has_markers, "slides": slides}
+        elements = []
+        collect(slide.shapes, shapes, elements)
+        slides.append({
+            "slide": slide_no, "shapes": shapes, "elements": elements,
+            "layout": analyze_slide_layout(elements, slide_width, slide_height),
+        })
+
+    return {
+        "slide_count": len(presentation.slides),
+        "slide_width": slide_width, "slide_height": slide_height,
+        "has_markers": has_markers, "slides": slides,
+    }
 
 
 def generate_template_mapping(api_key: str, topic: str, slide_count: int,
@@ -148,7 +213,7 @@ Shablon: {source_count} ta slayd.
 Mazmun:
 {json.dumps(replacements, ensure_ascii=False)}
 
-Shablonning har bir slaydi va undagi matn bloklari, joylashuvlari:
+Shablonning har bir slaydi, barcha obyektlari, layout rollari va matn sig‘imlari:
 {json.dumps(template_info, ensure_ascii=False)}
 
 VAZIFA:
@@ -164,12 +229,15 @@ VAZIFA:
 3. Har bir tanlangan slaydning vazifasiga eng mos dizaynni tanla. Geometriya, matn maydonlari
    soni, ularning o‘lchami, jadval va boshqa elementlarni hisobga ol.
 4. Slayd raqamlarini takrorlama. slide_order ichida asl PPTXdagi 1 dan boshlanuvchi raqamlar bo‘lsin.
-5. Matn bloklarida {{{{MAVZU}}}}, {{{{KIRISH_MATNI}}}}, {{{{XULOSA}}}}, {{{{ADABIYOTLAR}}}},
+5. Layout rollarini (title, main_content, content, image, table, decoration, footer) hisobga ol.
+   Matnni rasm, bezak yoki footer hududiga yozma. Har bir matn maydoni uchun word_capacity
+   qiymatini hisobga ol va undan ortiq matn bermagin. Jadval kataklarini alohida to‘ldir.
+6. Matn bloklarida {{{{MAVZU}}}}, {{{{KIRISH_MATNI}}}}, {{{{XULOSA}}}}, {{{{ADABIYOTLAR}}}},
    {{{{REJA_1_MATN}}}} kabi markerlar bo‘lsa, ularni o‘zgartirma.
-6. Markerlar bo‘lmasa, faqat haqiqiy matn joylarini to‘ldir. Bezak, logotip, footer, raqam,
+7. Markerlar bo‘lmasa, faqat haqiqiy matn joylarini to‘ldir. Bezak, logotip, footer, raqam,
    sana va dizayn elementlarini o‘zgartirma. Har bir matn maydoniga mos yakuniy matn ber.
-7. Har bir slaydning matn joylari yetarli bo‘lmasa, keraksiz matn bloklarini to‘ldirma.
-8. Yakuniy "rahmat" slaydini mazmun bilan to‘ldirma.
+8. Har bir slaydning matn joylari yetarli bo‘lmasa, keraksiz matn bloklarini to‘ldirma.
+9. Yakuniy "rahmat" slaydini mazmun bilan to‘ldirma.
 
 FAQAT JSON qaytar:
 {{
@@ -202,6 +270,7 @@ placements markerli shablon uchun bo‘sh massiv bo‘lishi mumkin.
         for slide in template_info.get("slides", [])
         for shape in slide.get("shapes", [])
     }
+    slide_lookup = {slide["slide"]: slide for slide in template_info.get("slides", [])}
     clean = {}
     placements = data.get("placements", [])
     if not isinstance(placements, list):
@@ -214,7 +283,26 @@ placements markerli shablon uchun bo‘sh massiv bo‘lishi mumkin.
             value = str(item["text"]).strip()
         except (KeyError, TypeError, ValueError):
             continue
-        if slide_no in allowed and (slide_no, shape_id) in valid_ids and value:
+        if slide_no not in allowed or (slide_no, shape_id) not in valid_ids or not value:
+            continue
+        if "cell_row" in item or "cell_column" in item:
+            try:
+                row_index = int(item["cell_row"])
+                col_index = int(item["cell_column"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            slide_info = slide_lookup.get(slide_no, {})
+            shape_info = next(
+                (shape for shape in slide_info.get("shapes", [])
+                 if shape["shape_id"] == shape_id), {}
+            )
+            valid_cells = {
+                (cell["row"], cell["column"])
+                for cell in shape_info.get("table_cells", [])
+            }
+            if (row_index, col_index) in valid_cells:
+                clean[f"{slide_no}:{shape_id}:{row_index}:{col_index}"] = value[:1500]
+        else:
             clean[f"{slide_no}:{shape_id}"] = value[:5000]
 
     if not template_info.get("has_markers") and not clean:
@@ -241,6 +329,19 @@ def _apply_shape_replacements(presentation, replacements: dict) -> None:
                     for extra in frame.paragraphs[1:]:
                         for run in extra.runs:
                             run.text = ""
+            if getattr(shape, "has_table", False):
+                for row_index, row in enumerate(shape.table.rows):
+                    for col_index, cell in enumerate(row.cells):
+                        cell_key = f"{slide_no}:{shape.shape_id}:{row_index}:{col_index}"
+                        cell_value = replacements.get(cell_key)
+                        if cell_value is not None and cell.text_frame.paragraphs:
+                            paragraph = cell.text_frame.paragraphs[0]
+                            if paragraph.runs:
+                                paragraph.runs[0].text = cell_value
+                                for run in paragraph.runs[1:]:
+                                    run.text = ""
+                            else:
+                                paragraph.text = cell_value
             if getattr(shape, "shape_type", None) == 6:
                 apply(shape.shapes, slide_no)
 
@@ -389,6 +490,8 @@ def build_presentation(
         raise ValueError("Shablonda almashtirilmagan belgilar qoldi: " + ", ".join(remaining[:12]))
     if len(presentation.slides) != slide_count:
         raise ValueError(f"Yakuniy slaydlar soni noto‘g‘ri: {len(presentation.slides)}")
+    quality_report = apply_quality_pass(presentation)
+    logger.info("Taqdimot sifat tekshiruvi: %s", quality_report)
     output = BytesIO()
     presentation.save(output)
     return output.getvalue()
