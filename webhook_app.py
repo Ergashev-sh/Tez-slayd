@@ -12,6 +12,8 @@ from typing import Any
 
 from flask import Flask, jsonify, request
 from aiogram import Bot
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
 from aiogram.types import Update
 
 from bot import BOT_TOKEN, dp, configure_bot_commands, init_db
@@ -83,7 +85,10 @@ class TelegramWorker:
             raise RuntimeError("WEBHOOK_SECRET hosil qilinmadi.")
 
         init_db()
-        self.bot = Bot(token=BOT_TOKEN)
+        self.bot = Bot(
+            token=BOT_TOKEN,
+            default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+        )
         last_error: Exception | None = None
         for attempt in range(1, 6):
             try:
