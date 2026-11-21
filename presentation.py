@@ -334,9 +334,13 @@ def build_presentation(
     if slide_count not in (10, 15):
         raise ValueError("Faqat 10 yoki 15 slaydli taqdimot qo‘llab-quvvatlanadi.")
     if slide_order is None:
-        if source_count != slide_count:
+        if source_count == slide_count:
+            slide_order = list(range(1, source_count + 1))
+        elif source_count == 15 and slide_count == 10:
+            # Eski 15 slaydli standart shablon bilan orqaga moslik.
+            slide_order = [1, 2, 3, 4, 6, 8, 10, 13, 14, 15]
+        else:
             raise ValueError("Shablon slaydlarini tanlash tahlili topilmadi.")
-        slide_order = list(range(1, source_count + 1))
     if (len(slide_order) != slide_count or len(set(slide_order)) != slide_count
             or any(int(number) < 1 or int(number) > source_count for number in slide_order)):
         raise ValueError("Tanlangan shablon slaydlari ro‘yxati noto‘g‘ri.")
