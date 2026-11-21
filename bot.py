@@ -1109,29 +1109,47 @@ async def receive_template_file(message: Message, bot: Bot, state: FSMContext) -
         await message.answer("⛔ Fayl hajmi 20 MB dan oshmasligi kerak.")
         return
 
-    # Confirm receipt immediately; PPTX inspection and archive upload can take time.
-    await message.answer(
-        "⏳ <b>Fayl qabul qilindi.</b> Hozir PowerPoint tuzilishi tekshirilmoqda. "
-        "Iltimos, botning keyingi xabarini kuting."
+    # Keep one persistent status message and update it as each stage completes.
+    status_message = await message.answer(
+        "⏳ <b>Fayl qabul qilindi.</b>\n"
+        "1/4 — Fayl serverga yuklanmoqda..."
     )
     caption = (message.caption or "").strip()
     name = caption[:100] if caption else Path(filename).stem[:100]
-    with get_db() as conn:
-        group_id = get_setting(conn, "storage_chat_id")
-        thread_id = get_topic(conn, "templates")
-
-    if not group_id:
-        await state.clear()
-        await message.answer("⛔ Omborxona guruhi ulanmagan. Avval guruhda /ombor buyrug‘i bilan ulang.")
-        return
 
     try:
+        with get_db() as conn:
+            group_id = get_setting(conn, "storage_chat_id")
+            thread_id = get_topic(conn, "templates")
+
+        if not group_id:
+            await state.clear()
+            await status_message.edit_text(
+                "⛔ <b>Omborxona guruhi ulanmagan.</b>\n"
+                "Avval omborxona guruhida /ombor buyrug‘i bilan ulang."
+            )
+            return
+
         downloaded = await bot.download(document)
         template_bytes = downloaded.getvalue() if hasattr(downloaded, "getvalue") else downloaded.read()
+        await status_message.edit_text(
+            "⏳ <b>Fayl yuklandi.</b>\n"
+            "2/4 — PowerPoint slaydlari va maketlari tahlil qilinmoqda..."
+        )
+
         template_info = await asyncio.to_thread(inspect_template, template_bytes)
         if template_info["slide_count"] < 10:
-            await message.answer("⛔ Shablonda kamida 10 ta slayd bo‘lishi kerak. 10 slaydli natija uchun kamida 10 ta, 15 slaydli natija uchun kamida 15 ta slaydli shablon tanlang.")
+            await state.clear()
+            await status_message.edit_text(
+                "⛔ <b>Shablonda slaydlar yetarli emas.</b>\n"
+                "Kamida 10 ta slaydli PowerPoint fayl yuboring."
+            )
             return
+
+        await status_message.edit_text(
+            "⏳ <b>PowerPoint tahlil qilindi.</b>\n"
+            "3/4 — Shablon omborxonaga yuborilmoqda..."
+        )
         digest = hashlib.sha256(template_bytes).hexdigest()
         sent = await bot.send_document(
             chat_id=int(group_id),
@@ -1139,41 +1157,48 @@ async def receive_template_file(message: Message, bot: Bot, state: FSMContext) -
             document=BufferedInputFile(template_bytes, filename=filename),
             caption=f"🎨 Shablon: {html.escape(name)}\n📁 Fayl: {html.escape(filename)}",
         )
-    except Exception as exc:
-        logger.exception("Shablonni tekshirish yoki omborxonaga yuborishda xato")
+
+        await status_message.edit_text(
+            "⏳ <b>Omborxonaga yuborildi.</b>\n"
+            "4/4 — Shablon ma’lumotlar bazasiga saqlanmoqda..."
+        )
+        with get_db() as conn:
+            conn.execute(
+                """
+                INSERT INTO presentation_templates
+                (name, description, telegram_file_id, original_file_name, mime_type,
+                 is_active, file_data, sha256, slide_count, analysis_json)
+                VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+                """,
+                (name, caption or None, sent.document.file_id, filename, document.mime_type,
+                 template_bytes, digest, template_info["slide_count"],
+                 json.dumps(template_info, ensure_ascii=False)),
+            )
+            template_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+
         await state.clear()
-        await message.answer(
+        await status_message.edit_text(
+            f"✅ <b>Shablon muvaffaqiyatli saqlandi!</b>\n\n"
+            f"🆔 ID: <code>#{template_id}</code>\n"
+            f"🎨 Nomi: <b>{html.escape(name)}</b>\n"
+            f"📁 Fayl: <code>{html.escape(filename)}</code>\n"
+            f"🧩 Tahlil qilingan slaydlar: <b>{template_info['slide_count']} ta</b>\n\n"
+            "Shablon admin ro‘yxatiga qo‘shildi.",
+            reply_markup=template_admin_keyboard(),
+        )
+    except Exception as exc:
+        logger.exception("Shablonni yuklash, tahlil qilish yoki saqlashda xato")
+        await state.clear()
+        error_text = (
             "❌ <b>Shablonni saqlashda xatolik yuz berdi.</b>\n"
             f"<code>{html.escape(str(exc)[:500])}</code>\n\n"
-            "Faylni qayta yuborishdan oldin xatolik sababini tekshirish kerak."
+            "Xatolik jurnalda ham qayd etildi."
         )
+        try:
+            await status_message.edit_text(error_text)
+        except Exception:
+            await message.answer(error_text)
         return
-
-    with get_db() as conn:
-        conn.execute(
-            """
-            INSERT INTO presentation_templates
-            (name, description, telegram_file_id, original_file_name, mime_type,
-             is_active, file_data, sha256, slide_count, analysis_json)
-            VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
-            """,
-            (name, caption or None, sent.document.file_id, filename, document.mime_type,
-             template_bytes, digest, template_info["slide_count"],
-             json.dumps(template_info, ensure_ascii=False)),
-        )
-        template_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
-
-    await state.clear()
-    await message.answer(
-        f"✅ <b>Shablon saqlandi!</b>\n\n"
-        f"🆔 ID: <code>#{template_id}</code>\n"
-        f"🎨 Nomi: <b>{html.escape(name)}</b>\n"
-        f"📁 Fayl: <code>{html.escape(filename)}</code>\n"
-        f"🧩 Tahlil qilingan maketlar: <b>{template_info['slide_count']} ta slayd</b>\n"
-        f"📐 10 slaydli natija uchun kamida 10 ta, 15 slaydli natija uchun kamida 15 ta manba slayd talab qilinadi.\n\n"
-        "Shablon admin ro‘yxatiga qo‘shildi.",
-        reply_markup=template_admin_keyboard(),
-    )
 
 
 @dp.message(TemplateAdminForm.upload_file)
