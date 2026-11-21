@@ -15,11 +15,12 @@ Telegram bot that generates Uzbek academic PowerPoint presentations using Gemini
 
 ## Alwaysdata deployment
 
-The production entry point is `webhook_app:app`. Configure the Alwaysdata Python WSGI site to use:
+The production WSGI entry point is `wsgi.py`. In Alwaysdata, create or edit a **Python WSGI** site and set:
 
-- **Application / callable:** `webhook_app:app`
+- **Application path:** `/home/tez-slayd-bot/app/wsgi.py`
 - **Working directory:** `/home/tez-slayd-bot/app`
-- **Python environment:** `/home/tez-slayd-bot/app/.venv`
+- **Virtualenv directory:** `/home/tez-slayd-bot/app/.venv`
+- **Python version:** 3.13
 - **WSGI workers:** one process/worker is recommended because the bot uses in-memory FSM state.
 
 Set these environment variables in the site's environment or the private `.env` file:
