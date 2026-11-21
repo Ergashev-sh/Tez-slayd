@@ -44,6 +44,7 @@ logger = logging.getLogger("tez-slayd")
 
 
 class TemplateAdminForm(StatesGroup):
+    upload_file = State()
     preview_photo = State()
 
 
@@ -870,6 +871,7 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
         return
 
     if action == "admin:template_upload":
+        await state.set_state(TemplateAdminForm.upload_file)
         await callback.message.answer(
             "📤 <b>Yangi shablon yuklash</b>\n\n"
             ".pptx yoki .potx formatidagi PowerPoint faylni yuboring (20 MB gacha, kamida 10 ta slayd).\n"
@@ -1089,9 +1091,10 @@ async def preview_photo_not_photo(message: Message) -> None:
     await message.answer("Iltimos, rasmni Telegram foto sifatida yuboring. Bekor qilish uchun /cancel.")
 
 
-@dp.message(F.document)
-async def receive_template_file(message: Message, bot: Bot) -> None:
+@dp.message(TemplateAdminForm.upload_file, F.document)
+async def receive_template_file(message: Message, bot: Bot, state: FSMContext) -> None:
     if not is_admin(message.from_user.id):
+        await state.clear()
         return
     document = message.document
     if not document:
@@ -1148,6 +1151,7 @@ async def receive_template_file(message: Message, bot: Bot) -> None:
         )
         template_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
 
+    await state.clear()
     await message.answer(
         f"✅ <b>Shablon saqlandi!</b>\n\n"
         f"🆔 ID: <code>#{template_id}</code>\n"
@@ -1157,6 +1161,15 @@ async def receive_template_file(message: Message, bot: Bot) -> None:
         f"📐 10 slaydli natija uchun kamida 10 ta, 15 slaydli natija uchun kamida 15 ta manba slayd talab qilinadi.\n\n"
         "Shablon admin ro‘yxatiga qo‘shildi.",
         reply_markup=template_admin_keyboard(),
+    )
+
+
+@dp.message(TemplateAdminForm.upload_file)
+async def template_upload_not_document(message: Message) -> None:
+    await message.answer(
+        "⚠️ Iltimos, PowerPoint faylini Telegram’da «Fayl» (Document) ko‘rinishida yuboring. "
+        "Rasm yoki oddiy matn yubormang. Qabul qilinadigan formatlar: .pptx va .potx. "
+        "Bekor qilish uchun /cancel buyrug‘ini yuboring."
     )
 
 
