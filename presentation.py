@@ -241,7 +241,8 @@ FAQAT JSON qaytar:
 {{
   "slide_order": [1, 2, 3],
   "placements": [
-    {{"slide": 1, "shape_id": 2, "text": "Matn"}}
+    {{"slide": 1, "shape_id": 2, "text": "Oddiy matn maydoni"}},
+    {{"slide": 2, "shape_id": 7, "cell_row": 0, "cell_column": 1, "text": "Jadval katagi"}}
   ]
 }}
 slide_order ichida aynan {slide_count} ta noyob asl slayd raqami bo‘lishi shart.
