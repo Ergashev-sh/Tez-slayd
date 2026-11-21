@@ -105,7 +105,7 @@ def inspect_template(template_bytes: bytes) -> dict:
                     text_parts.append(table_text)
             text = "\n".join(text_parts)
             if text:
-                has_markers = has_markers or bool(re.search(r"\\{\\{[^{}]+\\}\\}", text))
+                has_markers = has_markers or bool(re.search(r"\{\{[^{}]+\}\}", text))
                 width_in = shape.width / 914400
                 height_in = shape.height / 914400
                 font_sizes = []
