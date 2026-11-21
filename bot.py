@@ -160,7 +160,7 @@ def main_menu(user_id: int | None = None) -> ReplyKeyboardMarkup:
         keyboard=rows,
         resize_keyboard=True,
         is_persistent=True,
-        input_field_placeholder="Kerakli bo‘limni tanlang...",
+        input_field_placeholder="Bo‘limni tanlang...",
     )
 
 
@@ -254,8 +254,9 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
         )
     await message.answer(
         "✨ <b>TEZ SLAYD</b>\n"
-        "<i>Talabalar uchun taqdimot yordamchisi</i>\n\n"
-        "Kerakli bo‘limni tanlang:",
+        "<i>Sun’iy intellekt yordamida PowerPoint taqdimotlari</i>\n\n"
+        "10 yoki 15 slaydli taqdimot yarating. Shablon maketlari AI tomonidan tahlil qilinadi va mavzuga mos joylashtiriladi.\n\n"
+        "Boshlash uchun «➕ Yangi taqdimot» tugmasini bosing:",
         reply_markup=main_menu(message.from_user.id),
     )
 
@@ -361,12 +362,14 @@ async def profile_handler(message: Message) -> None:
 @dp.message(F.text == "ℹ️ Yordam")
 async def menu_help_handler(message: Message) -> None:
     await message.answer(
-        "ℹ️ <b>Tez Slayd qo‘llanmasi</b>\n\n"
+        "ℹ️ <b>TEZ SLAYD — QO‘LLANMA</b>\n\n"
         "1. «➕ Yangi taqdimot» tugmasini bosing.\n"
-        "2. Slaydlar sonini tanlang.\n"
-        "3. Dizaynni belgilang.\n"
-        "4. Muallif ism-familiyasini kiriting.\n5. Guruh raqamini kiriting (ixtiyoriy).\n\n"
-        "Jarayonni /cancel buyrug‘i orqali to‘xtatishingiz mumkin.",
+        "2. 10 yoki 15 slaydli formatni tanlang.\n"
+        "3. Mavjud shablonlardan birini tanlang.\n"
+        "4. Taqdimot mavzusini yuboring.\n"
+        "5. Muallif ism-familiyasi va guruhni kiriting (ikkalasi ham ixtiyoriy).\n\n"
+        "Bot matnlarni tayyorlaydi, shablon maketlarini tahlil qiladi va PowerPoint faylini yuboradi.\n"
+        "Jarayonni istalgan vaqtda /cancel buyrug‘i bilan bekor qilishingiz mumkin.",
         reply_markup=main_menu(message.from_user.id),
     )
 
@@ -387,12 +390,14 @@ async def menu_admin_handler(message: Message) -> None:
 async def help_handler(callback: CallbackQuery) -> None:
     await callback.answer()
     await callback.message.answer(
-        "ℹ️ <b>Tez Slayd qo‘llanmasi</b>\n\n"
-        "1. «Yangi taqdimot yaratish» tugmasini bosing.\n"
-        "2. Slayd sonini tanlang.\n"
-        "3. Dizaynni belgilang.\n"
-        "4. Muallif ism-familiyasini kiriting.\n5. Guruh raqamini kiriting (ixtiyoriy).\n\n"
-        "Jarayonni istalgan vaqtda «Bekor qilish» tugmasi yoki /cancel orqali to‘xtatishingiz mumkin.",
+        "ℹ️ <b>TEZ SLAYD — QO‘LLANMA</b>\n\n"
+        "1. «➕ Yangi taqdimot» tugmasini bosing.\n"
+        "2. 10 yoki 15 slaydli formatni tanlang.\n"
+        "3. Mavjud shablonlardan birini tanlang.\n"
+        "4. Taqdimot mavzusini yuboring.\n"
+        "5. Muallif ism-familiyasi va guruhni kiriting (ixtiyoriy).\n\n"
+        "Bot taqdimot matnlarini tayyorlaydi va tanlangan shablon maketlariga joylashtiradi.\n"
+        "Jarayonni «✖️ Bekor qilish» tugmasi yoki /cancel buyrug‘i bilan to‘xtatishingiz mumkin.",
         reply_markup=main_menu(callback.from_user.id),
     )
 
@@ -443,8 +448,8 @@ async def choose_slide_count(callback: CallbackQuery, state: FSMContext) -> None
     await state.set_state(PresentationForm.template)
     await callback.message.answer(
         f"✅ {slide_count} ta slayd tanlandi.\n\n"
-        "🎨 <b>2/5 — Dizayn tanlash</b>\n"
-        "Quyidagi uslublardan birini tanlang:",
+        "🎨 <b>2/5 — Shablon tanlash</b>\n"
+        "Quyidagi faol PowerPoint shablonlaridan birini tanlang:",
         reply_markup=template_keyboard(),
     )
 
@@ -505,7 +510,7 @@ async def confirm_uploaded_template(callback: CallbackQuery, state: FSMContext) 
     await state.set_state(PresentationForm.topic)
     await callback.message.answer(
         f"✅ Tanlangan shablon: <b>{html.escape(row['name'])}</b>\n\n"
-        "📝 <b>3/5 — Mavzuni kiriting</b>\n"
+        "📝 <b>3/5 — Taqdimot mavzusi</b>\n"
         "Taqdimot mavzusini yuboring."
     )
 
@@ -527,7 +532,7 @@ async def choose_template(callback: CallbackQuery, state: FSMContext) -> None:
     await state.update_data(template_code=code, template_name=template_name)
     await state.set_state(PresentationForm.topic)
     await callback.message.answer(
-        f"✅ Tanlangan dizayn: <b>{template_name}</b>\n\n"
+        f"✅ Tanlangan shablon: <b>{template_name}</b>\n\n"
         "📝 <b>3/5 — Mavzuni kiriting</b>\n"
         "Taqdimot mavzusini matn ko‘rinishida yuboring.\n\n"
         "Masalan: <i>Sun’iy intellektning ta’limdagi o‘rni</i>\n\n"
@@ -547,7 +552,7 @@ async def receive_topic(message: Message, state: FSMContext) -> None:
     await state.update_data(topic=topic)
     await state.set_state(PresentationForm.author)
     await message.answer(
-        "👤 <b>4/5 — Muallif ma’lumoti</b>\n\n"
+        "👤 <b>4/5 — Muallif ma’lumoti (ixtiyoriy)</b>\n\n"
         "Taqdimot muallifining ism-familiyasini yuboring.\n"
         "Agar muallif ko‘rsatilmasin desangiz, o‘tkazib yuboring:",
         reply_markup=skip_keyboard(),
@@ -689,7 +694,7 @@ async def save_request(
 async def ask_group(message: Message, state: FSMContext) -> None:
     await state.set_state(PresentationForm.group)
     await message.answer(
-        "🏷 <b>5/5 — Guruh raqami</b>\n\n"
+        "🏷 <b>5/5 — Guruh ma’lumoti (ixtiyoriy)</b>\n\n"
         "Guruhingizni kiriting. Masalan: 105-guruh\n"
         "Agar kerak bo‘lmasa, o‘tkazib yuboring.",
         reply_markup=group_skip_keyboard(),
@@ -848,26 +853,27 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
 
     if action == "admin:template_help":
         await callback.message.answer(
-            "🧠 <b>ARALASH SHABLON TIZIMI</b>\n\n"
-            "1. <b>Belgi orqali:</b> matn joylariga {{MAVZU}}, {{ISM_FAMILYA}}, {{GURUH}}, "
-            "{{KIRISH_MATNI}}, {{XULOSA}}, {{ADABIYOTLAR}}, {{REJA_1_SARLAVHA}} kabi belgilar qo‘ying. "
-            "Bot ularni Gemini tayyorlagan matn bilan almashtiradi.\n\n"
-            "2. <b>Belgilar bo‘lmasa:</b> Gemini shablondagi matn bloklari, slayd raqamlari va "
-            "joylashuvlarini tahlil qiladi, mos matn maydonlarini tanlaydi. Python esa matnni "
-            "mavjud PowerPoint shakllariga joylab, dizaynni saqlaydi.\n\n"
-            "Tavsiya: sarlavha va matn bloklari aniq nomlangan, 15 slaydli shablon ishlating. "
-            "Oxirgi rahmat slaydi o‘zgartirilmaydi. Maxsus belgilar eng ishonchli natijani beradi.",
+            "🧠 <b>SHABLON TAYYORLASH QO‘LLANMASI</b>\n\n"
+            "<b>1. Maxsus belgilar bilan:</b> PowerPoint matn maydonlariga {{MAVZU}}, {{ISM_FAMILYA}}, {{GURUH}}, "
+            "{{KIRISH_MATNI}}, {{XULOSA}}, {{ADABIYOTLAR}}, {{REJA_1_SARLAVHA}} kabi markerlarni yozing. "
+            "Bot markerlarni tayyorlangan matn bilan almashtiradi.\n\n"
+            "<b>2. Belgilarsiz:</b> bot Gemini yordamida slayd matnlari, shakllar va joylashuvlarni tahlil qilib, "
+            "mavzuga mos matn maydonlarini tanlaydi. Bu usulda natija shablon tuzilishiga bog‘liq.\n\n"
+            "<b>Talablar:</b> .pptx yoki .potx, 20 MB gacha, kamida 10 ta slayd. 15 slaydli natija uchun "
+            "kamida 15 ta manba slayd bo‘lishi kerak.\n\n"
+            "Tavsiya: sarlavha va matn maydonlarini aniq, sodda tuzing. Murakkab guruhlangan obyektlar yoki rasm ichidagi matn avtomatik almashtirilmasligi mumkin.",
             reply_markup=template_admin_keyboard(),
         )
         return
 
     if action == "admin:template_upload":
         await callback.message.answer(
-            "📤 <b>Shablon yuklash</b>\n\n"
-            "Menga 15 slaydli .pptx fayl yuboring. Maxsus belgilar ixtiyoriy.\n"
-            "Agar markerlardan foydalanmoqchi bo‘lsangiz, matn joylariga {{MAVZU}}, {{MUALLIF}}, {{GURUH}}, {{S02_REJA}}, {{S03_SARLAVHA}}, {{S03_MATN}} kabi belgilar qo‘ying.\n"
-            "Fayl izohida shablon nomini yozishingiz mumkin. "
-            "Izoh bo‘lmasa, fayl nomi ishlatiladi."
+            "📤 <b>Yangi shablon yuklash</b>\n\n"
+            ".pptx yoki .potx formatidagi PowerPoint faylni yuboring (20 MB gacha, kamida 10 ta slayd).\n"
+            "10 slaydli natija uchun kamida 10 ta, 15 slaydli natija uchun kamida 15 ta manba slayd talab qilinadi.\n\n"
+            "Maxsus markerlar ixtiyoriy. Masalan: {{MAVZU}}, {{MUALLIF}}, {{GURUH}}, {{XULOSA}}, {{ADABIYOTLAR}}. "
+            "Marker bo‘lmasa, AI mavjud matn maydonlarini tahlil qilib, mos joylarni tanlaydi.\n\n"
+            "Fayl izohida shablon nomini yozing. Izoh bo‘lmasa, fayl nomi olinadi."
         )
         return
 
@@ -1111,7 +1117,7 @@ async def receive_template_file(message: Message, bot: Bot) -> None:
         template_bytes = downloaded.getvalue() if hasattr(downloaded, "getvalue") else downloaded.read()
         template_info = await asyncio.to_thread(inspect_template, template_bytes)
         if template_info["slide_count"] < 10:
-            await message.answer("⛔ Shablonda kamida 10 ta slayd bo‘lishi kerak. 10 yoki 15 ta maketli shablon yuklang.")
+            await message.answer("⛔ Shablonda kamida 10 ta slayd bo‘lishi kerak. 10 slaydli natija uchun kamida 10 ta, 15 slaydli natija uchun kamida 15 ta slaydli shablon tanlang.")
             return
         digest = hashlib.sha256(template_bytes).hexdigest()
         sent = await bot.send_document(
