@@ -125,56 +125,102 @@ def inspect_template(template_bytes: bytes) -> dict:
 
 def generate_template_mapping(api_key: str, topic: str, slide_count: int,
                               replacements: dict, template_info: dict) -> dict:
-    """Ask Gemini to map content to existing text shapes when markers are absent."""
+    """Select source layouts for the requested output and map text shapes when markers are absent."""
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY .env faylida topilmadi.")
-    if template_info["slide_count"] != 15:
-        raise ValueError("Hozircha AI tahlili uchun 15 slaydli PowerPoint shabloni kerak.")
+    source_count = int(template_info.get("slide_count", 0))
+    if slide_count not in (10, 15):
+        raise ValueError("Faqat 10 yoki 15 slaydli taqdimot qo‘llab-quvvatlanadi.")
+    if source_count < slide_count:
+        raise ValueError(
+            f"Shablonda {source_count} ta slayd bor. {slide_count} slaydli taqdimot uchun "
+            f"kamida {slide_count} ta maket slaydi kerak. Kam slaydli shablonlarni takrorlash "
+            "imkoniyati keyingi bosqichda qo‘shiladi."
+        )
+
     client = genai.Client(api_key=api_key)
-    # 10-slide output retains source slides 1,2,3,4,6,8,10,13,14,15.
-    kept = [1, 2, 3, 4, 6, 8, 10, 13, 14, 15] if slide_count == 10 else list(range(1, 16))
     prompt = f"""
-Sen PowerPoint maket tahlilchisisan. Quyidagi shablon matn bloklari va geometriyasini tahlil qil.
+Sen professional PowerPoint dizayn tahlilchisisan.
 Mavzu: {topic}
-Yakuniy slaydlar soni: {slide_count}
-Asl shablon 15 slayd. Natijada qoladigan asl slaydlar: {kept}
-Taqdimot uchun tayyorlangan mazmun: {json.dumps(replacements, ensure_ascii=False)}
-Shablon tuzilishi: {json.dumps(template_info, ensure_ascii=False)}
-Vazifa: faqat foydali matn joylari bo'lgan shape'larni tanla. Sarlavha joylariga qisqa sarlavha,
-asosiy matn joylariga tegishli mazmunni qo'y. Dizayn bezaklari, logotiplar, raqamlar,
-footer, sana, muallif bo'lmagan statik elementlarni o'zgartirma. Birinchi slaydda mavzu,
-muallif va guruh maydonlarini moslashtir. 2-slaydda reja. Kirish, asosiy qism, xulosa,
-adabiyotlar ketma-ketligini saqla. Oxirgi "E'tiboringiz uchun rahmat" slaydini o'zgartirma.
-Har bir tanlangan shape uchun to'liq yakuniy matnni qaytar; mavjud "Mavzu:" kabi yorliqlarni
-saqla. Keraksiz shape'larni tanlama. Javob faqat JSON:
-{{"placements":[{{"slide":1,"shape_id":2,"text":"to'liq matn"}}]}}
-Slayd raqami asl PPTXdagi 1 dan boshlanadigan raqam bo'lsin.
+Yakuniy taqdimot: {slide_count} ta slayd.
+Shablon: {source_count} ta slayd.
+
+Mazmun:
+{json.dumps(replacements, ensure_ascii=False)}
+
+Shablonning har bir slaydi va undagi matn bloklari, joylashuvlari:
+{json.dumps(template_info, ensure_ascii=False)}
+
+VAZIFA:
+1. Yakuniy taqdimot uchun aynan {slide_count} ta manba slaydni tanla.
+2. Ularni quyidagi tartibga mosla:
+   - 1: titul
+   - 2: reja
+   - 3: kirish
+   - keyingi slaydlar: asosiy mazmun
+   - tituldan oldingi yakuniy qism: xulosa
+   - xulosadan keyin: adabiyotlar
+   - eng oxiri: "E’tiboringiz uchun rahmat"
+3. Har bir tanlangan slaydning vazifasiga eng mos dizaynni tanla. Geometriya, matn maydonlari
+   soni, ularning o‘lchami, jadval va boshqa elementlarni hisobga ol.
+4. Slayd raqamlarini takrorlama. slide_order ichida asl PPTXdagi 1 dan boshlanuvchi raqamlar bo‘lsin.
+5. Matn bloklarida {{{{MAVZU}}}}, {{{{KIRISH_MATNI}}}}, {{{{XULOSA}}}}, {{{{ADABIYOTLAR}}}},
+   {{{{REJA_1_MATN}}}} kabi markerlar bo‘lsa, ularni o‘zgartirma.
+6. Markerlar bo‘lmasa, faqat haqiqiy matn joylarini to‘ldir. Bezak, logotip, footer, raqam,
+   sana va dizayn elementlarini o‘zgartirma. Har bir matn maydoniga mos yakuniy matn ber.
+7. Har bir slaydning matn joylari yetarli bo‘lmasa, keraksiz matn bloklarini to‘ldirma.
+8. Yakuniy "rahmat" slaydini mazmun bilan to‘ldirma.
+
+FAQAT JSON qaytar:
+{{
+  "slide_order": [1, 2, 3],
+  "placements": [
+    {{"slide": 1, "shape_id": 2, "text": "Matn"}}
+  ]
+}}
+slide_order ichida aynan {slide_count} ta noyob asl slayd raqami bo‘lishi shart.
+placements markerli shablon uchun bo‘sh massiv bo‘lishi mumkin.
 """
     response = client.models.generate_content(
         model=MODEL_NAME, contents=prompt,
-        config={"response_mime_type": "application/json", "temperature": 0.2},
+        config={"response_mime_type": "application/json", "temperature": 0.15},
     )
     data = _extract_json(response.text)
-    placements = data.get("placements", [])
-    if not isinstance(placements, list) or not placements:
-        raise ValueError("Gemini shablonda matn joylarini aniqlay olmadi.")
-    allowed = set(kept)
-    clean = {}
+    raw_order = data.get("slide_order", [])
+    if not isinstance(raw_order, list):
+        raise ValueError("Gemini shablon slaydlar ketma-ketligini noto‘g‘ri qaytardi.")
+    try:
+        slide_order = [int(value) for value in raw_order]
+    except (TypeError, ValueError):
+        raise ValueError("Gemini slayd raqamlarini noto‘g‘ri qaytardi.")
+    if (len(slide_order) != slide_count or len(set(slide_order)) != slide_count
+            or any(value < 1 or value > source_count for value in slide_order)):
+        raise ValueError("Shablondan kerakli slayd maketlarini ishonchli tanlab bo‘lmadi.")
+
     valid_ids = {
         (slide["slide"], shape["shape_id"])
-        for slide in template_info["slides"] for shape in slide["shapes"]
+        for slide in template_info.get("slides", [])
+        for shape in slide.get("shapes", [])
     }
+    clean = {}
+    placements = data.get("placements", [])
+    if not isinstance(placements, list):
+        placements = []
+    allowed = set(slide_order)
     for item in placements:
         try:
-            slide_no, shape_id = int(item["slide"]), int(item["shape_id"])
+            slide_no = int(item["slide"])
+            shape_id = int(item["shape_id"])
             value = str(item["text"]).strip()
         except (KeyError, TypeError, ValueError):
             continue
         if slide_no in allowed and (slide_no, shape_id) in valid_ids and value:
             clean[f"{slide_no}:{shape_id}"] = value[:5000]
-    if not clean:
-        raise ValueError("Gemini qaytargan matn joylari shablon bilan mos kelmadi.")
-    return clean
+
+    if not template_info.get("has_markers") and not clean:
+        raise ValueError("Gemini shablondagi matn joylarini aniqlay olmadi.")
+    return {"slide_order": slide_order, "placements": clean}
+
 
 
 def _apply_shape_replacements(presentation, replacements: dict) -> None:
@@ -276,35 +322,65 @@ def _remove_slide(presentation, index: int) -> None:
     presentation.slides._sldIdLst.remove(slide_id)
 
 
-def build_presentation(template_bytes: bytes, replacements: dict, slide_count: int, shape_replacements: dict | None = None) -> bytes:
+def build_presentation(
+    template_bytes: bytes,
+    replacements: dict,
+    slide_count: int,
+    shape_replacements: dict | None = None,
+    slide_order: list[int] | None = None,
+) -> bytes:
     presentation = Presentation(BytesIO(template_bytes))
     source_count = len(presentation.slides)
-    if source_count != 15:
-        raise ValueError(
-            f"Tanlangan shablonda {source_count} ta slayd bor. Hozirgi avtomatik tuzilma 15 slaydli shablonni talab qiladi."
-        )
+    if slide_count not in (10, 15):
+        raise ValueError("Faqat 10 yoki 15 slaydli taqdimot qo‘llab-quvvatlanadi.")
+    if slide_order is None:
+        if source_count != slide_count:
+            raise ValueError("Shablon slaydlarini tanlash tahlili topilmadi.")
+        slide_order = list(range(1, source_count + 1))
+    if (len(slide_order) != slide_count or len(set(slide_order)) != slide_count
+            or any(int(number) < 1 or int(number) > source_count for number in slide_order)):
+        raise ValueError("Tanlangan shablon slaydlari ro‘yxati noto‘g‘ri.")
+
+    # Avval asl slayd raqamlariga bog‘langan matnlarni joylaymiz.
     if shape_replacements:
         _apply_shape_replacements(presentation, shape_replacements)
-    if slide_count == 10:
-        # 15 slaydli maketdan 10 slaydli tuzilma: 1-6, 8, 13-15.
-        for index in sorted([11, 10, 8, 6, 4], reverse=True):
+
+    # Faqat tanlangan slaydlarni qoldiramiz, so‘ng AI belgilagan tartibda joylaymiz.
+    selected = set(int(number) for number in slide_order)
+    for index in range(source_count - 1, -1, -1):
+        if index + 1 not in selected:
             _remove_slide(presentation, index)
-        # 10 slaydli formatda 3 reja 4 ta mazmun slaydiga taqsimlanadi.
-        # Asl 4-reja slaydi uchinchi rejaning ikkinchi qismi sifatida ishlatiladi.
-        replacements["REJA_4_SARLAVHA"] = replacements.get("REJA_3_SARLAVHA", "")
-        replacements["REJA_4_MATN"] = replacements.get("REJA_3_MATN_2", "")
-        replacements["REJA_4"] = ""
-        replacements["REJA_5"] = ""
-        replacements["REJA_5_SARLAVHA"] = ""
-        replacements["REJA_5_MATN"] = ""
-    elif slide_count != 15:
-        raise ValueError("Faqat 10 yoki 15 slaydli taqdimot qo‘llab-quvvatlanadi.")
+
+    slide_ids = presentation.slides._sldIdLst
+    by_original_number = {}
+    # O‘chirilgan slaydlar sababli python-pptx indekslari o‘zgargan; tanlanganlar
+    # slide_order tartibida qolgan ro‘yxatga mos ravishda qayta joylanadi.
+    for original_number in slide_order:
+        by_original_number[int(original_number)] = None
+    # XML elementlari asl raqamlar bo‘yicha qayta topiladi.
+    original_ids = list(slide_ids)
+    for element in original_ids:
+        r_id = element.rId
+        slide = presentation.part.related_part(r_id)
+        slide_no = getattr(slide, "_tez_slayd_original_number", None)
+        if slide_no is not None:
+            by_original_number[slide_no] = element
+    # Original slide number metadata is not present in python-pptx, so use
+    # the original order after deleting unselected slides.
+    ordered_elements = list(slide_ids)
+    # Remaining elements are in original order; map them by the selected sequence.
+    current_order = [number for number in range(1, source_count + 1) if number in selected]
+    element_by_number = dict(zip(current_order, ordered_elements))
+    for element in list(slide_ids):
+        slide_ids.remove(element)
+    for number in slide_order:
+        slide_ids.append(element_by_number[int(number)])
 
     for slide in presentation.slides:
         for shape in slide.shapes:
             _replace_in_shape(shape, replacements)
 
-    remaining = sorted(set(re.findall(r"\{\{[^{}]+\}\}", _all_text(presentation))))
+    remaining = sorted(set(re.findall(r"\\{\\{[^{}]+\\}\\}", _all_text(presentation))))
     if remaining:
         raise ValueError("Shablonda almashtirilmagan belgilar qoldi: " + ", ".join(remaining[:12]))
     if len(presentation.slides) != slide_count:
@@ -312,3 +388,4 @@ def build_presentation(template_bytes: bytes, replacements: dict, slide_count: i
     output = BytesIO()
     presentation.save(output)
     return output.getvalue()
+
