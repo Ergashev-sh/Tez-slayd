@@ -16,6 +16,7 @@ Loyihaning asosiy maqsadi — taqdimot tayyorlash jarayonini sodda qilish: foyda
 - [Slaydlarni oldindan ko‘rish](#-slaydlarni-oldindan-ko‘rish)
 - [Telegram Mini App](#-telegram-mini-app)
 - [Telegram ombor guruhi](#-telegram-ombor-guruhi)
+- [To‘lov tizimi](#-tolov-tizimi)
 - [Narxlar](#-narxlar)
 - [Bepul imkoniyat](#-yangi-foydalanuvchi-uchun-bepul-imkoniyat)
 - [Oylik obuna](#-oylik-obuna)
@@ -161,6 +162,31 @@ Ulash va uzish buyruqlari faqat administrator tomonidan bajariladi. Botda guruhd
 **Muhim:** ombor guruhining ID raqami va topic ID’lari `.env` fayliga kiritilmaydi. Ular bot orqali ulash jarayonida olinadi va ma’lumotlar bazasida saqlanadi. Foydalanuvchilar, buyurtmalar, to‘lovlar, limitlar va referal hisob-kitoblarining asosiy nusxasi ma’lumotlar bazasida qoladi. Telegram guruhi fayllar, arxiv va xizmat qaydlarini saqlaydi.
 
 
+## 💳 To‘lov tizimi
+
+To‘lovlar bo‘yicha talabalar uchun so‘mda to‘lash imkoniyatini yaratish rejalashtirilgan. Telegram Stars foydalanuvchilar uchun qulay bo‘lmasligi mumkinligi sababli, tashqi veb-saytda mustaqil to‘lov sahifasi variantini ko‘rib chiqamiz.
+
+### Rejalashtirilgan to‘lov oqimi
+
+1. Foydalanuvchi Mini App’da taqdimot yoki obunani tanlaydi va narxni ko‘radi.
+2. To‘lovni davom ettirish bosilganda, foydalanuvchi tashqi veb-saytdagi xavfsiz checkout sahifasiga o‘tadi.
+3. Checkout sahifasida integratsiya qilingan to‘lov provayderi orqali so‘mda to‘lov qiladi.
+4. Provayder serverdan-serverga yuboradigan callback/webhook orqali to‘lov holati tekshiriladi.
+5. To‘lov haqiqatan tasdiqlangandan keyingina buyurtma to‘langan deb belgilanadi va taqdimot yaratish navbatiga yuboriladi.
+6. Foydalanuvchi Telegram botga qaytib, buyurtma holati va tayyor faylini oladi.
+
+### Texnik va xavfsizlik talablari
+
+- Click va Payme integratsiyalari imkoniyatlari, shartlari va ulanish talablari o‘rganiladi; qaysi provayder(lar) bilan boshlash keyin belgilanadi.
+- To‘lov summasi, valyuta, buyurtma ID, provayder tranzaksiya ID va holati ma’lumotlar bazasida saqlanadi.
+- To‘lovni faqat brauzerdagi qaytish sahifasiga qarab tasdiqlash mumkin emas; provayderning server callback’i va zarur bo‘lsa status so‘rovi orqali tekshiriladi.
+- Takroriy callback kelganda bir buyurtma uchun limit ikki marta berilmasligi kerak (idempotent ishlov).
+- Muvaffaqiyatsiz, bekor qilingan va muddati o‘tgan to‘lovlar alohida holatlarda yuritiladi.
+- Karta ma’lumotlari va maxfiy kalitlar serverda saqlanadi; karta raqami yoki maxfiy kalitlar GitHub’ga yozilmaydi.
+- To‘lov provayderi bilan shartnoma, merchant talablari va qaytarish tartibi oldindan aniqlanadi.
+
+**Muhim platforma qoidasi:** bu tashqi checkout oqimi ishlab chiqilishidan oldin Telegram’ning amaldagi raqamli mahsulotlar bo‘yicha to‘lov qoidalari hamda tanlangan provayder shartlari tekshiriladi. Tashqi sahifaga o‘tish Telegram Stars talabini chetlab o‘tish usuli sifatida ishlatilmaydi. Agar Telegram ichidagi ushbu xaridlar uchun Stars majburiy bo‘lsa, Telegram ichidagi sotuvlar Stars orqali, tashqi savdo esa Telegram’dan mustaqil veb-kanal sifatida tashkil qilinadi.
+
 ## 💳 Narxlar
 
 ### HTML/CSS dizaynlari
@@ -264,9 +290,10 @@ Maxfiy sozlamalar `.env` faylida saqlanadi. Quyidagi nomlar dastlabki konfigurat
 | `BOT_TOKEN` | Telegram bot tokeni |
 | `GEMINI_API_KEY` | Google Gemini API kaliti |
 | `ADMIN_ID` | Administrator Telegram ID raqami |
-| `CARD_NUMBER` | To‘lov uchun karta raqami |
+| `PAYMENT_PROVIDER` | Tanlangan to‘lov provayderi konfiguratsiyasi (agar kerak bo‘lsa) |
+| `PAYMENT_SECRET` | Provayderning maxfiy kaliti (agar kerak bo‘lsa) |
 
-Haqiqiy qiymatlar repozitoriyga yozilmaydi. `.env` fayli Git orqali ommaga yuborilmasligi kerak. Ombor guruhi sozlamalari esa bot orqali ulanadi va ma’lumotlar bazasida saqlanadi.
+Haqiqiy qiymatlar repozitoriyga yozilmaydi. `.env` fayli Git orqali ommaga yuborilmasligi kerak. To‘lov provayderi tanlangach, uning talab qiladigan konfiguratsiyasi aniqlashtiriladi. Ombor guruhi sozlamalari esa bot orqali ulanadi va ma’lumotlar bazasida saqlanadi.
 
 ---
 
