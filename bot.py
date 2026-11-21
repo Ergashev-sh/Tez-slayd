@@ -203,7 +203,7 @@ def template_list_keyboard(rows) -> InlineKeyboardMarkup:
             InlineKeyboardButton(text="🗑 O‘chirish", callback_data=f"admin:template_delete:{tid}"),
         ])
         buttons.append([InlineKeyboardButton(
-            text="🔄 Faolligini almashtirish",
+            text=("⏸ Faolsizlantirish" if row["is_active"] else "▶️ Faollashtirish"),
             callback_data=f"admin:template_toggle:{tid}",
         )])
     buttons.append([InlineKeyboardButton(text="⬅️ Shablonlar boshqaruviga qaytish", callback_data="admin:templates")])
@@ -845,8 +845,11 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
     if action == "admin:templates":
         await callback.message.answer(
             "🎨 <b>SHABLONLAR BOSHQARUVI</b>\n\n"
-            "15 slaydli PPTX faylni yuklang. Maxsus belgilar qo‘ysangiz, bot ularni to‘g‘ridan-to‘g‘ri almashtiradi; belgilarsiz shablonda Gemini matn bloklari va slayd joylashuvini tahlil qiladi. "
-            "Asl shablon SQLite bazasida BLOB sifatida saqlanadi va nusxasi omborxona guruhidagi templates mavzusiga yuboriladi.",
+            "Bu bo‘limda PowerPoint shablonlarini yuklash, ko‘rish, faollashtirish va boshqarish mumkin.\n\n"
+            "• Format: .pptx yoki .potx\n• Fayl hajmi: 20 MB gacha\n• Eng kamida 10 ta manba slayd\n"
+            "• 10 slaydli natija uchun kamida 10 ta, 15 slaydli natija uchun kamida 15 ta manba slayd kerak.\n\n"
+            "Bot shablon maketlarini AI yordamida tahlil qiladi. Maxsus markerlar bilan ishlash ham, belgilarsiz avtomatik joy tanlash ham qo‘llab-quvvatlanadi.\n"
+            "Asl fayl ma’lumotlar bazasida saqlanadi, nusxasi esa omborxonaning «Shablonlar» bo‘limiga yuboriladi.",
             reply_markup=template_admin_keyboard(),
         )
         return
@@ -894,7 +897,7 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
         else:
             await callback.message.answer(
                 "📚 <b>SAQLANGAN SHABLONLAR</b>\n\n"
-                "🟢 — faol, ⚪ — o‘chirilgan. Holatini almashtirish uchun shablon tugmasini bosing.",
+                "🟢 — faol, ⚪ — faolsiz. Har bir shablon ostidagi tugmalar orqali holatini o‘zgartiring, rasmini yangilang yoki o‘chiring.",
                 reply_markup=template_list_keyboard(rows),
             )
         return
@@ -1151,7 +1154,7 @@ async def receive_template_file(message: Message, bot: Bot) -> None:
         f"🎨 Nomi: <b>{html.escape(name)}</b>\n"
         f"📁 Fayl: <code>{html.escape(filename)}</code>\n"
         f"🧩 Tahlil qilingan maketlar: <b>{template_info['slide_count']} ta slayd</b>\n"
-        "📐 10 va 15 slaydli taqdimotlar uchun moslashtiriladi.\n\n"
+        f"📐 10 slaydli natija uchun kamida 10 ta, 15 slaydli natija uchun kamida 15 ta manba slayd talab qilinadi.\n\n"
         "Shablon admin ro‘yxatiga qo‘shildi.",
         reply_markup=template_admin_keyboard(),
     )
