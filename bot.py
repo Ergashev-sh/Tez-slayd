@@ -199,7 +199,7 @@ def template_list_keyboard(rows) -> InlineKeyboardMarkup:
             callback_data=f"admin:template_view:{tid}",
         )])
         buttons.append([
-            InlineKeyboardButton(text="🖼 Rasm qo‘shish", callback_data=f"admin:template_photo:{tid}"),
+            InlineKeyboardButton(text=("🖼 Rasmni almashtirish" if row["preview_file_id"] else "🖼 Rasm qo‘shish"), callback_data=f"admin:template_photo:{tid}"),
             InlineKeyboardButton(text="🗑 O‘chirish", callback_data=f"admin:template_delete:{tid}"),
         ])
         buttons.append([InlineKeyboardButton(
