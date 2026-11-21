@@ -1,24 +1,48 @@
-# Tez-slayd
+# Tez Slayd
 
-AI-powered Telegram bot for creating professional PowerPoint and PDF presentations.
+Telegram bot that generates Uzbek academic PowerPoint presentations using Gemini and editable PPTX templates.
 
-## Current status
+## Features
 
-Initial Telegram bot flow is implemented:
-- Choose 10 or 15 slides
-- Choose a starter design category
-- Submit a presentation topic
-- Optionally enter the author's name
-- Save requests in a local SQLite database
-- Basic administrator request statistics
+- Uzbek Telegram interface
+- 10- and 15-slide academic presentation formats
+- Dedicated conclusion, references, and final thank-you slides
+- Gemini-generated content with JSON validation
+- Marker-based template replacement and AI-assisted mapping for markerless templates
+- Admin template upload, preview, activation and archive
+- SQLite request history and Telegram archive storage
+- Telegram webhook deployment through Flask WSGI (Alwaysdata)
 
-AI generation and real PowerPoint template filling are not connected yet. Gemini API can be added later.
+## Alwaysdata deployment
 
-## Requirements
+The production entry point is `webhook_app:app`. Configure the Alwaysdata Python WSGI site to use:
 
-Python 3.13 recommended.
+- **Application / callable:** `webhook_app:app`
+- **Working directory:** `/home/tez-slayd-bot/app`
+- **Python environment:** `/home/tez-slayd-bot/app/.venv`
+- **WSGI workers:** one process/worker is recommended because the bot uses in-memory FSM state.
 
-Install dependencies:
+Set these environment variables in the site's environment or the private `.env` file:
+
+```env
+BOT_TOKEN=your_telegram_bot_token
+GEMINI_API_KEY=your_gemini_api_key
+ADMIN_ID=your_telegram_numeric_id
+WEBHOOK_URL=https://tez-slayd-bot.alwaysdata.net/telegram/webhook
+# Optional: a random 32+ character secret. If omitted, a private derived value is used.
+WEBHOOK_SECRET=your_private_webhook_secret
+```
+
+Never commit `.env` or share bot/API tokens.
+
+After the WSGI site starts, check:
+
+- `https://tez-slayd-bot.alwaysdata.net/health` — should return `{"status":"ok"}`.
+- The webhook is registered automatically during WSGI worker startup.
+
+Do not run `python bot.py` in production alongside the webhook app. That file's polling mode is retained only for local development. A bot token must have only one active update receiver (webhook or polling).
+
+## Install and local development
 
 ```bash
 python3 -m venv .venv
@@ -26,22 +50,10 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Configuration
-
-Create a private `.env` file in the project root:
-
-```env
-BOT_TOKEN=
-GEMINI_API_KEY=
-ADMIN_ID=
-```
-
-Never commit `.env` to GitHub. It is ignored by `.gitignore`.
-
-## Run
+For local polling development:
 
 ```bash
 python bot.py
 ```
 
-The SQLite database is created automatically at `data/tez_slayd.sqlite3`.
+The SQLite database is created at `data/tez_slayd.sqlite3`. Existing database contents and uploaded template BLOBs are preserved.
