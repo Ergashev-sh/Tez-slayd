@@ -1091,7 +1091,7 @@ async def preview_photo_not_photo(message: Message) -> None:
     await message.answer("Iltimos, rasmni Telegram foto sifatida yuboring. Bekor qilish uchun /cancel.")
 
 
-@dp.message(TemplateAdminForm.upload_file, F.document)
+@dp.message(F.document)
 async def receive_template_file(message: Message, bot: Bot, state: FSMContext) -> None:
     if not is_admin(message.from_user.id):
         await state.clear()
@@ -1105,9 +1105,15 @@ async def receive_template_file(message: Message, bot: Bot, state: FSMContext) -
         await message.answer("⛔ Faqat .pptx yoki .potx formatidagi PowerPoint shablonlarini yuboring.")
         return
     if document.file_size and document.file_size > 20 * 1024 * 1024:
+        await state.clear()
         await message.answer("⛔ Fayl hajmi 20 MB dan oshmasligi kerak.")
         return
 
+    # Confirm receipt immediately; PPTX inspection and archive upload can take time.
+    await message.answer(
+        "⏳ <b>Fayl qabul qilindi.</b> Hozir PowerPoint tuzilishi tekshirilmoqda. "
+        "Iltimos, botning keyingi xabarini kuting."
+    )
     caption = (message.caption or "").strip()
     name = caption[:100] if caption else Path(filename).stem[:100]
     with get_db() as conn:
@@ -1115,7 +1121,8 @@ async def receive_template_file(message: Message, bot: Bot, state: FSMContext) -
         thread_id = get_topic(conn, "templates")
 
     if not group_id:
-        await message.answer("Avval omborxona guruhini /ombor bilan ulang.")
+        await state.clear()
+        await message.answer("⛔ Omborxona guruhi ulanmagan. Avval guruhda /ombor buyrug‘i bilan ulang.")
         return
 
     try:
@@ -1134,7 +1141,12 @@ async def receive_template_file(message: Message, bot: Bot, state: FSMContext) -
         )
     except Exception as exc:
         logger.exception("Shablonni tekshirish yoki omborxonaga yuborishda xato")
-        await message.answer(f"❌ Shablonni saqlab bo‘lmadi: {html.escape(str(exc)[:300])}")
+        await state.clear()
+        await message.answer(
+            "❌ <b>Shablonni saqlashda xatolik yuz berdi.</b>\n"
+            f"<code>{html.escape(str(exc)[:500])}</code>\n\n"
+            "Faylni qayta yuborishdan oldin xatolik sababini tekshirish kerak."
+        )
         return
 
     with get_db() as conn:
