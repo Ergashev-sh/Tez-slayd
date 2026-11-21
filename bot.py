@@ -621,27 +621,29 @@ async def save_request(
             template_bytes = await asyncio.to_thread(default_template.read_bytes)
 
         template_info = await asyncio.to_thread(inspect_template, template_bytes)
-        if template_info["slide_count"] != 15:
-            raise RuntimeError("Hozircha 15 slaydli PowerPoint shabloni talab qilinadi.")
+        if template_info["slide_count"] < int(data["slide_count"]):
+            raise RuntimeError(
+                f"Tanlangan shablonda {template_info['slide_count']} ta slayd bor. "
+                f"{data['slide_count']} slaydli taqdimot uchun kamida {data['slide_count']} ta maket kerak."
+            )
         await progress(20, "Shablon bazadan olindi.")
-        await progress(30, "Slaydlar, matn bloklari va joylashuvlar tahlil qilindi.")
+        await progress(30, "Shablonning barcha slaydlari va maketlari tahlil qilindi.")
 
         replacements = await asyncio.to_thread(
             generate_slide_content, api_key, data["topic"], author or "", group or "", int(data["slide_count"])
         )
         await progress(45, "Gemini taqdimot matnlarini tayyorladi.")
 
-        shape_replacements = None
-        if not template_info["has_markers"]:
-            await progress(55, "Maxsus belgilar yo‘q. Gemini slayd maketini tahlil qilmoqda.")
-            shape_replacements = await asyncio.to_thread(
-                generate_template_mapping, api_key, data["topic"], int(data["slide_count"]), replacements, template_info
-            )
-        else:
-            await progress(65, "Maxsus belgilar aniqlandi va avtomatik to‘ldirilmoqda.")
+        await progress(55, "AI mavzuga mos slayd maketlarini tanlamoqda.")
+        template_mapping = await asyncio.to_thread(
+            generate_template_mapping, api_key, data["topic"], int(data["slide_count"]), replacements, template_info
+        )
+        shape_replacements = template_mapping["placements"]
+        await progress(70, "Slaydlar tartibi va matn joylashuvlari tayyorlandi.")
 
         pptx_bytes = await asyncio.to_thread(
-            build_presentation, template_bytes, replacements, int(data["slide_count"]), shape_replacements
+            build_presentation, template_bytes, replacements, int(data["slide_count"]),
+            shape_replacements, template_mapping["slide_order"]
         )
         await progress(82, "PowerPoint yig‘ildi. Slaydlar va matnlar tekshirildi.")
 
@@ -1108,8 +1110,8 @@ async def receive_template_file(message: Message, bot: Bot) -> None:
         downloaded = await bot.download(document)
         template_bytes = downloaded.getvalue() if hasattr(downloaded, "getvalue") else downloaded.read()
         template_info = await asyncio.to_thread(inspect_template, template_bytes)
-        if template_info["slide_count"] != 15:
-            await message.answer("⛔ Shablon 15 ta slayddan iborat bo‘lishi kerak.")
+        if template_info["slide_count"] < 10:
+            await message.answer("⛔ Shablonda kamida 10 ta slayd bo‘lishi kerak. 10 yoki 15 ta maketli shablon yuklang.")
             return
         digest = hashlib.sha256(template_bytes).hexdigest()
         sent = await bot.send_document(
