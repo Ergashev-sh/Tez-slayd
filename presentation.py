@@ -455,29 +455,14 @@ def build_presentation(
             _remove_slide(presentation, index)
 
     slide_ids = presentation.slides._sldIdLst
-    by_original_number = {}
-    # O‘chirilgan slaydlar sababli python-pptx indekslari o‘zgargan; tanlanganlar
-    # slide_order tartibida qolgan ro‘yxatga mos ravishda qayta joylanadi.
-    for original_number in slide_order:
-        by_original_number[int(original_number)] = None
-    # XML elementlari asl raqamlar bo‘yicha qayta topiladi.
-    original_ids = list(slide_ids)
-    for element in original_ids:
-        r_id = element.rId
-        slide = presentation.part.related_part(r_id)
-        slide_no = getattr(slide, "_tez_slayd_original_number", None)
-        if slide_no is not None:
-            by_original_number[slide_no] = element
-    # Original slide number metadata is not present in python-pptx, so use
-    # the original order after deleting unselected slides.
-    ordered_elements = list(slide_ids)
-    # Remaining elements are in original order; map them by the selected sequence.
-    current_order = [number for number in range(1, source_count + 1) if number in selected]
-    element_by_number = dict(zip(current_order, ordered_elements))
+    # O‘chirilmagan slaydlar asl tartibda qoladi; ularni AI tanlagan tartibda qayta yig‘amiz.
+    current_order = sorted(selected)
+    element_by_number = dict(zip(current_order, list(slide_ids)))
     for element in list(slide_ids):
         slide_ids.remove(element)
     for number in slide_order:
         slide_ids.append(element_by_number[int(number)])
+
 
     if slide_count == 10:
         # 10 slaydli tuzilmada uchinchi rejaning ikkinchi qismi 4-mazmun slaydiga chiqadi.
@@ -492,7 +477,7 @@ def build_presentation(
         for shape in slide.shapes:
             _replace_in_shape(shape, replacements)
 
-    remaining = sorted(set(re.findall(r"\\{\\{[^{}]+\\}\\}", _all_text(presentation))))
+    remaining = sorted(set(re.findall(r"\{\{[^{}]+\}\}", _all_text(presentation))))
     if remaining:
         raise ValueError("Shablonda almashtirilmagan belgilar qoldi: " + ", ".join(remaining[:12]))
     if len(presentation.slides) != slide_count:
