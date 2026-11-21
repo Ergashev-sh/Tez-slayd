@@ -8,7 +8,11 @@ Telegram bot that generates Uzbek academic PowerPoint presentations using Gemini
 - 10- and 15-slide academic presentation formats
 - Dedicated conclusion, references, and final thank-you slides
 - Gemini-generated content with JSON validation
-- Marker-based template replacement and AI-assisted mapping for markerless templates
+- Upload PowerPoint templates with at least 10 source slides
+- AI-selected slide layouts and ordering for 10- and 15-slide output
+- Analysis of text regions, images, tables, geometry and approximate text capacity
+- Marker-based replacement, table-cell mapping and AI-assisted mapping for markerless templates
+- Lightweight text-fit and slide-boundary quality checks (estimated; no slide rendering)
 - Admin template upload, preview, activation and archive
 - SQLite request history and Telegram archive storage
 - Telegram webhook deployment through Flask WSGI (Alwaysdata)
