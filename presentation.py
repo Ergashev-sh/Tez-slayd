@@ -7,6 +7,7 @@ from google import genai
 from pptx import Presentation
 
 from quality_engine import apply_quality_pass, estimate_word_capacity
+from layout_engine import analyze_slide_layout
 
 logger = logging.getLogger("tez-slayd.presentation")
 MODEL_NAME = "gemini-3.5-flash"
@@ -176,7 +177,13 @@ def inspect_template(template_bytes: bytes) -> dict:
         shapes = []
         elements = []
         collect(slide.shapes, shapes, elements)
-        slides.append({"slide": slide_no, "shapes": shapes, "elements": elements})
+        layout = analyze_slide_layout(elements, slide_width, slide_height)
+        slides.append({
+            "slide": slide_no,
+            "shapes": shapes,
+            "elements": elements,
+            "layout": layout,
+        })
     return {
         "slide_count": len(presentation.slides),
         "slide_width": slide_width,
@@ -203,9 +210,11 @@ Yakuniy slaydlar soni: {slide_count}
 Asl shablon 15 slayd. Natijada qoladigan asl slaydlar: {kept}
 Taqdimot uchun tayyorlangan mazmun: {json.dumps(replacements, ensure_ascii=False)}
 Shablon tuzilishi: {json.dumps(template_info, ensure_ascii=False)}
-Vazifa: faqat foydali matn joylari bo'lgan shape'larni tanla. Shablon tahlilida elements ro'yxati
-rasm va boshqa vizual obyektlarning joylashuvini ham ko'rsatadi. Ularni o'chirma, ustiga matn
-joylashtirma va mavjud dizayn tartibini buzma. Har bir matn shape uchun width, height,
+Vazifa: faqat foydali matn joylari bo'lgan shape'larni tanla. Har bir slayd uchun layout
+bo'limida title, main_content, content, image, table, decoration va footer rollari ko'rsatilgan.
+Matnni faqat mos matn regionlariga joylashtir. image region ustiga matn yozma; dekoratsiya va
+footerlarni o'zgartirma. layout.overlaps ichida ko'rsatilgan obyektlar joylashuvini buzma.
+Shablon tahlilidagi elements ro'yxati barcha obyektlarning geometriyasini beradi. Har bir matn shape uchun width, height,
 font_size_pt va word_capacity qiymatlari berilgan. Matnni shu word_capacity chegarasidan oshirma;
 kichik matn bloklariga 10-25 so'zdan ortiq matn joylama. Sarlavha 3-8 so'zdan oshmasin.
 Asosiy matn bloklari uchun 45-60 so'zdan foydalan, ammo word_capacity bundan kichik bo'lsa,
