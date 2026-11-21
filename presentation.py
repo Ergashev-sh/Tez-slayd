@@ -49,11 +49,12 @@ JSON kalitlari aynan mana bular bo‘lsin: {json.dumps(schema, ensure_ascii=Fals
 Talablar:
 - Barcha qiymatlar o‘zbek tilida, lotin yozuvida va mazmunan puxta bo‘lsin.
 - REJA_1...REJA_{plans_count} qisqa reja bandlari bo‘lsin; qolgan REJA kalitlarini bo‘sh qoldir.
-- KIRISH_MATNI 90-130 so‘z, mavzuning dolzarbligi, maqsadi va vazifasini yoritadi.
-- Har bir faol reja uchun SARLAVHA 3-8 so‘z, MATN 75-110 so‘z, MATN_2 65-95 so‘z bo‘lsin.
-- 10 slaydli formatda MATN_2 ni ham to‘ldir: bot uni tegishli slayd matniga birlashtiradi.
-- 15 slaydli formatda har bir 5 reja uchun ikkala matn bo‘lagi mazmunan bir-birini davom ettirsin.
-- XULOSA 90-130 so‘z bo‘lsin, asosiy natijalarni umumlashtirsin.
+- KIRISH_MATNI 55-75 so‘z bo‘lsin: dolzarblik, maqsad va vazifani ixcham yorit.
+- Har bir faol reja uchun SARLAVHA 3-7 so‘z bo‘lsin.
+- HAR BIR SLAYD MATNI alohida yoziladi: MATN 45-65 so‘zdan oshmasin. Bir slaydga bir necha paragraf yoki uzun ro‘yxat tiqishtirma.
+- 15 slaydli formatda har bir 5 rejaning MATN va MATN_2 qismlari alohida-alohida 45-65 so‘zdan iborat bo‘lsin; ikkinchi qism birinchi qismni takrorlamasdan davom ettirsin.
+- 10 slaydli formatda 4 ta asosiy mazmun slaydi bor: 1-reja uchun MATN, 2-reja uchun MATN, 3-reja uchun MATN va MATN_2. Faqat REJA_3_MATN_2 ni 45-65 so‘z bilan to‘ldir; REJA_1_MATN_2 va REJA_2_MATN_2 bo‘sh qolsin.
+- XULOSA 55-75 so‘z bo‘lsin, natijalarni aniq umumlashtirsin.
 - ADABIYOTLAR 4-6 ta haqiqiy, tanilgan kitob yoki rasmiy manba nomidan iborat bo‘lsin. Soxta muallif, nashriyot, yil yoki URL to‘qima. Ishonching komil bo‘lmagan bibliografik tafsilotni yozma; ishonchli umumiy nom bilan cheklan.
 - Har bir slaydga mos ixcham matn yoz; keraksiz takror va umumiy gaplardan qoch.
 """
@@ -67,22 +68,19 @@ Talablar:
         value = data.get(key, "")
         data[key] = str(value).strip() if value is not None else ""
     for i in range(1, plans_count + 1):
-        for suffix in ("", "_SARLAVHA", "_MATN", "_MATN_2"):
+        for suffix in ("", "_SARLAVHA", "_MATN"):
             key = f"REJA_{i}{suffix}"
             if not data.get(key):
                 raise ValueError(f"AI javobida {key} bo‘sh.")
+        needs_second_part = slide_count == 15 or i == 3
+        if needs_second_part and not data.get(f"REJA_{i}_MATN_2"):
+            raise ValueError(f"AI javobida REJA_{i}_MATN_2 bo‘sh.")
     data.update({
         "MAVZU": topic,
         "ISM_FAMILYA": author or "Ko‘rsatilmagan",
         "GURUH": group or "Ko‘rsatilmagan",
     })
-    if slide_count == 10:
-        for i in range(1, 4):
-            data[f"REJA_{i}_MATN"] = (
-                data[f"REJA_{i}_MATN"] + "\n\n" + data[f"REJA_{i}_MATN_2"]
-            ).strip()
     return data
-
 
 
 def inspect_template(template_bytes: bytes) -> dict:
@@ -480,6 +478,15 @@ def build_presentation(
         slide_ids.remove(element)
     for number in slide_order:
         slide_ids.append(element_by_number[int(number)])
+
+    if slide_count == 10:
+        # 10 slaydli tuzilmada uchinchi rejaning ikkinchi qismi 4-mazmun slaydiga chiqadi.
+        replacements["REJA_4_SARLAVHA"] = replacements.get("REJA_3_SARLAVHA", "")
+        replacements["REJA_4_MATN"] = replacements.get("REJA_3_MATN_2", "")
+        replacements["REJA_4"] = ""
+        replacements["REJA_5"] = ""
+        replacements["REJA_5_SARLAVHA"] = ""
+        replacements["REJA_5_MATN"] = ""
 
     for slide in presentation.slides:
         for shape in slide.shapes:
