@@ -1,4 +1,4 @@
-name: Backup and clean Alwaysdata app
+name: Clean Alwaysdata app
 
 concurrency:
   group: tez-slayd-alwaysdata-deploy
@@ -11,33 +11,21 @@ on:
       - main
 
 jobs:
-  backup-and-clean:
+  clean:
     runs-on: ubuntu-latest
     steps:
-      - name: Backup current server app, then remove it (keep .env)
+      - name: Remove all live app contents except .env
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ssh-tez-slayd-bot.alwaysdata.net
           username: tez-slayd-bot
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22
+          command_timeout: 10m
           script: |
-            set -euo pipefail
+            set -eu
             APP="/home/tez-slayd-bot/app"
-            VAULT="/home/tez-slayd-bot/omborxona"
-            BACKUP="$VAULT/tez-slayd-backup-$(date +%Y%m%d_%H%M%S)"
-
             test -d "$APP"
-            mkdir -p "$BACKUP"
-            cp -a "$APP/." "$BACKUP/"
-
-            # Verify the backup exists before removing anything from the live app directory.
-            test -d "$BACKUP"
-            test "$(find "$BACKUP" -mindepth 1 -maxdepth 1 | wc -l)" -gt 0
-
-            # Keep only the live .env file in app.
             find "$APP" -mindepth 1 -maxdepth 1 ! -name '.env' -exec rm -rf -- {} +
-
-            echo "Backup created: $BACKUP"
-            echo "Remaining live app entries:"
+            echo "Remaining app entries:"
             find "$APP" -mindepth 1 -maxdepth 1 -printf '%f\\n'
