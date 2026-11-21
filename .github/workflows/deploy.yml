@@ -1,20 +1,20 @@
-name: Deploy to Alwaysdata
+name: Backup and clean Alwaysdata app
 
 concurrency:
   group: tez-slayd-alwaysdata-deploy
   cancel-in-progress: false
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
-  workflow_dispatch:
 
 jobs:
-  deploy:
+  backup-and-clean:
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy over SSH
+      - name: Backup current server app, then remove it (keep .env)
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ssh-tez-slayd-bot.alwaysdata.net
@@ -22,12 +22,22 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22
           script: |
-            set -e
-            cd /home/tez-slayd-bot/app
-            git fetch origin main
-            git reset --hard origin/main
-            .venv/bin/pip install -r requirements.txt
-            .venv/bin/python -m py_compile bot.py webhook_app.py wsgi.py storage.py presentation.py layout_engine.py quality_engine.py
-            mkdir -p logs data
-            touch webhook_app.py
-            echo "Tez Slayd code deployed. WSGI entry point: wsgi.py"
+            set -euo pipefail
+            APP="/home/tez-slayd-bot/app"
+            VAULT="/home/tez-slayd-bot/omborxona"
+            BACKUP="$VAULT/tez-slayd-backup-$(date +%Y%m%d_%H%M%S)"
+
+            test -d "$APP"
+            mkdir -p "$BACKUP"
+            cp -a "$APP/." "$BACKUP/"
+
+            # Verify the backup exists before removing anything from the live app directory.
+            test -d "$BACKUP"
+            test "$(find "$BACKUP" -mindepth 1 -maxdepth 1 | wc -l)" -gt 0
+
+            # Keep only the live .env file in app.
+            find "$APP" -mindepth 1 -maxdepth 1 ! -name '.env' -exec rm -rf -- {} +
+
+            echo "Backup created: $BACKUP"
+            echo "Remaining live app entries:"
+            find "$APP" -mindepth 1 -maxdepth 1 -printf '%f\\n'
