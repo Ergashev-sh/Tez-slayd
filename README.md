@@ -131,15 +131,35 @@ Ombor guruhida quyidagi **5 ta kategoriya** bo‘ladi:
 | **Buyurtmalar** | Buyurtma raqami, foydalanuvchi bilan bog‘liq identifikator, tanlangan dizayn, slaydlar soni, narx va buyurtma holati |
 | **Foydalanuvchilar** | Ro‘yxatdan o‘tish qaydlari, Telegram ID, profil ma’lumotlari va foydalanuvchi holati bo‘yicha xizmat yozuvlari |
 
-### Ombor qanday ishlaydi?
+### Ombor guruhini bot orqali ulash
 
-- Bot ombor guruhiga `STORAGE_CHAT_ID` orqali ulanadi.
-- Har bir kategoriya uchun alohida `message_thread_id` saqlanadi.
-- Bot kerakli ma’lumotni tegishli topic ichiga yuboradi.
-- Fayllar va arxiv xabarlari buyurtma yoki foydalanuvchi identifikatori bilan bog‘lanadi.
-- Ombor guruhidagi ma’lumotlarni topish va tekshirish oson bo‘lishi uchun xabarlar tartibli formatda yuboriladi.
+Ombor guruhi`.env` orqali emas, Telegram botning o‘zidan ulanadi. Administrator guruhni bir marta ulaydi; bot guruh va kategoriya topiclarini aniqlab, sozlamalarni ma’lumotlar bazasida saqlaydi.
 
-**Muhim:** foydalanuvchilar, buyurtmalar, to‘lovlar, limitlar va referal hisob-kitoblarining asosiy, ishonchli nusxasi ma’lumotlar bazasida saqlanadi. Telegram ombor guruhi fayllar, arxiv va ko‘rish uchun qulay xizmat qaydlarini saqlaydi. Maxfiy kalitlar va bot tokenlari ombor guruhiga yuborilmaydi.
+**Ulash tartibi:**
+
+1. Administrator Telegram’da alohida superguruh yaratadi va unda Topics (mavzular) funksiyasini yoqadi.
+2. Bot ushbu guruhga qo‘shiladi va administrator huquqlari beriladi.
+3. Administrator guruh ichida `/connect_storage` buyrug‘ini yuboradi.
+4. Bot guruhni aniqlaydi va ulashni tasdiqlashni so‘raydi.
+5. Tasdiqdan so‘ng bot quyidagi 5 ta topicni avtomatik yaratadi (yoki mavjud topiclar tanlanadigan boshqaruvni taklif qiladi):
+   - Hisobot
+   - Shablon
+   - Taqdimot
+   - Buyurtmalar
+   - Foydalanuvchilar
+6. Guruh ID raqami va har bir topicning `message_thread_id` qiymati ma’lumotlar bazasiga yoziladi.
+7. Bot ulanish holatini administratorga ko‘rsatadi.
+
+**Bot orqali boshqarish buyruqlari:**
+
+- `/connect_storage` — bot turgan superguruhni ombor sifatida ulash.
+- `/storage_status` — ombor ulanishi va topiclar holatini tekshirish.
+- `/disconnect_storage` — ombor guruhini uzish (tasdiqlash bilan).
+
+Ulash va uzish buyruqlari faqat administrator tomonidan bajariladi. Botda guruhda topic yaratish va xabar yuborish uchun yetarli administrator huquqlari bo‘lishi kerak. Telegram API yoki guruh sozlamalari sabab topic avtomatik yaratilmasa, bot administratorga qo‘lda yaratish va ulash bo‘yicha ko‘rsatma beradi.
+
+**Muhim:** ombor guruhining ID raqami va topic ID’lari `.env` fayliga kiritilmaydi. Ular bot orqali ulash jarayonida olinadi va ma’lumotlar bazasida saqlanadi. Foydalanuvchilar, buyurtmalar, to‘lovlar, limitlar va referal hisob-kitoblarining asosiy nusxasi ma’lumotlar bazasida qoladi. Telegram guruhi fayllar, arxiv va xizmat qaydlarini saqlaydi.
+
 
 ## 💳 Narxlar
 
@@ -245,14 +265,8 @@ Maxfiy sozlamalar `.env` faylida saqlanadi. Quyidagi nomlar dastlabki konfigurat
 | `GEMINI_API_KEY` | Google Gemini API kaliti |
 | `ADMIN_ID` | Administrator Telegram ID raqami |
 | `CARD_NUMBER` | To‘lov uchun karta raqami |
-| `STORAGE_CHAT_ID` | Telegram ombor guruhi ID raqami |
-| `STORAGE_TOPIC_REPORTS_ID` | Hisobot topic ID raqami |
-| `STORAGE_TOPIC_TEMPLATES_ID` | Shablon topic ID raqami |
-| `STORAGE_TOPIC_PRESENTATIONS_ID` | Taqdimot topic ID raqami |
-| `STORAGE_TOPIC_ORDERS_ID` | Buyurtmalar topic ID raqami |
-| `STORAGE_TOPIC_USERS_ID` | Foydalanuvchilar topic ID raqami |
 
-Haqiqiy qiymatlar repozitoriyga yozilmaydi. `.env` fayli Git orqali ommaga yuborilmasligi kerak.
+Haqiqiy qiymatlar repozitoriyga yozilmaydi. `.env` fayli Git orqali ommaga yuborilmasligi kerak. Ombor guruhi sozlamalari esa bot orqali ulanadi va ma’lumotlar bazasida saqlanadi.
 
 ---
 
