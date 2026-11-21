@@ -27,7 +27,7 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
             .venv/bin/pip install -r requirements.txt
-            .venv/bin/python -m py_compile bot.py webhook_app.py storage.py presentation.py
+            .venv/bin/python -m py_compile bot.py webhook_app.py wsgi.py storage.py presentation.py
             mkdir -p logs data
             touch webhook_app.py
-            echo "Tez Slayd code deployed. WSGI entry point: webhook_app:app"
+            echo "Tez Slayd code deployed. WSGI entry point: wsgi.py"
