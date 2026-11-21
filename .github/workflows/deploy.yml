@@ -27,22 +27,7 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
             .venv/bin/pip install -r requirements.txt
-            mkdir -p logs
-            if [ -f logs/bot.pid ]; then
-              OLD_PID=$(cat logs/bot.pid)
-              if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
-                kill "$OLD_PID" || true
-                sleep 2
-              fi
-            fi
-            nohup .venv/bin/python bot.py >> logs/bot.log 2>&1 < /dev/null &
-            BOT_PID=$!
-            echo "$BOT_PID" > logs/bot.pid
-            sleep 3
-            if kill -0 "$BOT_PID" 2>/dev/null; then
-              echo "Bot successfully started with PID $BOT_PID"
-            else
-              echo "Bot failed to start. Recent logs:"
-              tail -50 logs/bot.log
-              exit 1
-            fi
+            .venv/bin/python -m py_compile bot.py webhook_app.py storage.py presentation.py
+            mkdir -p logs data
+            touch webhook_app.py
+            echo "Tez Slayd code deployed. WSGI entry point: webhook_app:app"
