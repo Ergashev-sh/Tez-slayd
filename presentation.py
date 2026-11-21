@@ -95,16 +95,16 @@ def inspect_template(template_bytes: bytes) -> dict:
             if getattr(shape, "has_text_frame", False) and shape.text.strip():
                 text_parts.append(shape.text.strip())
             if getattr(shape, "has_table", False):
-                table_text = "\\n".join(
+                table_text = "\n".join(
                     cell.text.strip()
                     for row in shape.table.rows for cell in row.cells
                     if cell.text.strip()
                 )
                 if table_text:
                     text_parts.append(table_text)
-            text = "\\n".join(text_parts)
+            text = "\n".join(text_parts)
             if text:
-                has_markers = has_markers or bool(re.search(r"\\{\\{[^{}]+\\}\\}", text))
+                has_markers = has_markers or bool(re.search(r"\{\{[^{}]+\}\}", text))
                 target.append({
                     "shape_id": shape.shape_id, "name": shape.name,
                     "text": text[:1600],
