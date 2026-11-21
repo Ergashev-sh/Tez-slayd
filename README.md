@@ -13,6 +13,12 @@ Sun’iy intellekt (Google Gemini) yordamida rasmlar va ma’lumotlar bilan boyi
 - 👥 **Referal tizimi:** 3 ta do‘stni taklif qilish orqali bepul limitlar olish imkoniyati.
 - ⚙️ **Admin boshqaruvi:** Botni boshqarish uchun administrator paneli.
 
+## Taqdimot yaratish usuli
+
+- Foydalanuvchi botga faqat taqdimot mavzusini matn ko‘rinishida yuboradi.
+- Bot mavzu asosida Gemini yordamida taqdimot mazmunini tayyorlaydi.
+- PDF, Word va tayyor PowerPoint shablonlarini yuklash imkoniyatlari boshlang‘ich versiyaga kiritilmaydi; ular keyingi bosqichlarda ko‘rib chiqiladi.
+
 ## Muhit o‘zgaruvchilari (.env)
 
 Loyihani ishga tushirishdan oldin `.env` faylida quyidagi ma’lumotlar sozlanadi:
