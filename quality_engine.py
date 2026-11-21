@@ -198,3 +198,13 @@ def apply_quality_pass(presentation, *, strict: bool = False) -> dict:
         report.out_of_bounds_shapes, len(report.warnings or []),
     )
     return result
+
+
+def estimate_word_capacity(width_in: float, height_in: float, font_size_pt: float = DEFAULT_FONT_PT) -> int:
+    """Conservative word budget for a text box based on its physical dimensions."""
+    width_pt = max(12.0, float(width_in) * 72.0 - 24.0)
+    height_pt = max(8.0, float(height_in) * 72.0 - 12.0)
+    chars_per_line = max(4, int(width_pt / max(1.0, font_size_pt * CHAR_WIDTH_FACTOR)))
+    line_count = max(1, int(height_pt / max(1.0, font_size_pt * LINE_HEIGHT_FACTOR)))
+    estimated_words = int((chars_per_line * line_count) / 6.0)
+    return max(4, min(70, estimated_words))
