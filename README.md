@@ -1,3 +1,23 @@
 # Tez Slayd Bot
 
 Sun’iy intellekt (Google Gemini) yordamida rasmlar va ma’lumotlar bilan boyitilgan professional taqdimotlar (`.pptx`) fayllar tayyorlovchi Telegram bot.
+
+## Imkoniyatlar
+
+- 🎁 **1 ta bepul limit:** Har bir yangi foydalanuvchiga 1 ta bepul taqdimot beriladi.
+- 💳 **Tariflar:**
+  - Bepul limit tugagach, 1 ta taqdimot — **5 000 so‘m**.
+  - Oylik obuna — **20 000 so‘m**. Ushbu tarif doirasida 10 ta slayd tayyorlash imkoniyati beriladi.
+- 📊 **PowerPoint (.pptx):** 16:9 formatdagi, foydalanuvchi keyinchalik tahrirlashi mumkin bo‘lgan taqdimot fayli.
+- 🖼 **Mavzuga mos rasmlar:** Muqova va har bir slaydga mavzuga mos sifatli rasmlar avtomatik joylashtiriladi.
+- 👥 **Referal tizimi:** 3 ta do‘stni taklif qilish orqali bepul limitlar olish imkoniyati.
+- ⚙️ **Admin boshqaruvi:** Botni boshqarish uchun administrator paneli.
+
+## Muhit o‘zgaruvchilari (.env)
+
+Loyihani ishga tushirishdan oldin `.env` faylida quyidagi ma’lumotlar sozlanadi:
+
+- `BOT_TOKEN` — @BotFather orqali olingan Telegram bot tokeni.
+- `GEMINI_API_KEY` — Google AI Studio orqali olingan API kaliti.
+- `ADMIN_ID` — administratorning Telegram ID raqami.
+- `CARD_NUMBER` — to‘lovlarni qabul qilish uchun karta raqami.
