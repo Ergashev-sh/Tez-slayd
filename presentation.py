@@ -203,7 +203,9 @@ Yakuniy slaydlar soni: {slide_count}
 Asl shablon 15 slayd. Natijada qoladigan asl slaydlar: {kept}
 Taqdimot uchun tayyorlangan mazmun: {json.dumps(replacements, ensure_ascii=False)}
 Shablon tuzilishi: {json.dumps(template_info, ensure_ascii=False)}
-Vazifa: faqat foydali matn joylari bo'lgan shape'larni tanla. Har bir shape uchun width, height,
+Vazifa: faqat foydali matn joylari bo'lgan shape'larni tanla. Shablon tahlilida elements ro'yxati
+rasm va boshqa vizual obyektlarning joylashuvini ham ko'rsatadi. Ularni o'chirma, ustiga matn
+joylashtirma va mavjud dizayn tartibini buzma. Har bir matn shape uchun width, height,
 font_size_pt va word_capacity qiymatlari berilgan. Matnni shu word_capacity chegarasidan oshirma;
 kichik matn bloklariga 10-25 so'zdan ortiq matn joylama. Sarlavha 3-8 so'zdan oshmasin.
 Asosiy matn bloklari uchun 45-60 so'zdan foydalan, ammo word_capacity bundan kichik bo'lsa,
