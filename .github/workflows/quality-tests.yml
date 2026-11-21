@@ -15,7 +15,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install presentation dependencies
-        run: pip install python-pptx==1.0.2
+        run: pip install python-pptx==1.0.2 google-genai==3.6.1
       - name: Run quality engine tests
         run: python -m unittest discover -s tests -v
       - name: Compile generator modules
