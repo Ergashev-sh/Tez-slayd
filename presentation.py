@@ -117,7 +117,7 @@ def inspect_template(template_bytes: bytes) -> dict:
                         if run.font.size is not None
                     ]
                 font_size_pt = max(font_sizes, default=18.0)
-                target.append({
+                shape_info = {
                     "shape_id": shape.shape_id, "name": shape.name,
                     "text": text[:1600],
                     "x": round(shape.left / 914400, 2),
@@ -126,7 +126,32 @@ def inspect_template(template_bytes: bytes) -> dict:
                     "height": round(height_in, 2),
                     "font_size_pt": round(font_size_pt, 1),
                     "word_capacity": estimate_word_capacity(width_in, height_in, font_size_pt),
-                })
+                }
+                if getattr(shape, "has_table", False):
+                    row_count = len(shape.table.rows)
+                    col_count = len(shape.table.columns)
+                    cells = []
+                    for row_index, row in enumerate(shape.table.rows):
+                        for col_index, cell in enumerate(row.cells):
+                            cell_text = cell.text.strip()
+                            if not cell_text:
+                                continue
+                            cell_width = width_in / max(1, col_count)
+                            cell_height = height_in / max(1, row_count)
+                            cell_sizes = [
+                                run.font.size.pt
+                                for paragraph in cell.text_frame.paragraphs
+                                for run in paragraph.runs
+                                if run.font.size is not None
+                            ]
+                            cell_font = max(cell_sizes, default=font_size_pt)
+                            cells.append({
+                                "row": row_index, "column": col_index,
+                                "text": cell_text[:500],
+                                "word_capacity": estimate_word_capacity(cell_width, cell_height, cell_font),
+                            })
+                    shape_info["table_cells"] = cells
+                target.append(shape_info)
             if getattr(shape, "shape_type", None) == 6:
                 collect(shape.shapes, target)
 
@@ -162,10 +187,16 @@ aynan kichikroq sig'imga rioya qil. Bitta shape ichiga bir nechta slayd mazmunin
 Dizayn bezaklari, logotiplar, raqamlar, footer, sana, muallif bo'lmagan statik elementlarni o'zgartirma. Birinchi slaydda mavzu,
 muallif va guruh maydonlarini moslashtir. 2-slaydda reja. Kirish, asosiy qism, xulosa,
 adabiyotlar ketma-ketligini saqla. Oxirgi "E'tiboringiz uchun rahmat" slaydini o'zgartirma.
-Har bir tanlangan shape uchun to'liq yakuniy matnni qaytar; mavjud "Mavzu:" kabi yorliqlarni
-saqla. Keraksiz shape'larni tanlama. Javob faqat JSON:
-{{"placements":[{{"slide":1,"shape_id":2,"text":"to'liq matn"}}]}}
-Slayd raqami asl PPTXdagi 1 dan boshlanadigan raqam bo'lsin.
+Har bir tanlangan matn shape uchun to'liq yakuniy matnni qaytar; mavjud "Mavzu:" kabi yorliqlarni
+saqla. Jadval bo'lsa, jadvalning umumiy matnini bitta maydonga yozma: har bir kerakli katak uchun
+alohida placement qaytar va table_cells ichidagi row, column hamda word_capacity qiymatiga rioya qil.
+Oddiy shape uchun cell_row va cell_column maydonlarini yuborma. Keraksiz shape'larni tanlama.
+Javob faqat JSON:
+{{"placements":[
+  {{"slide":1,"shape_id":2,"text":"oddiy matn bloki"}},
+  {{"slide":2,"shape_id":7,"cell_row":0,"cell_column":1,"text":"jadval katagi"}}
+]}}
+Slayd raqami asl PPTXdagi 1 dan boshlanadigan raqam bo'lsin; jadval qatori va ustuni 0 dan boshlanadi.
 """
     response = client.models.generate_content(
         model=MODEL_NAME, contents=prompt,
@@ -187,7 +218,24 @@ Slayd raqami asl PPTXdagi 1 dan boshlanadigan raqam bo'lsin.
             value = str(item["text"]).strip()
         except (KeyError, TypeError, ValueError):
             continue
-        if slide_no in allowed and (slide_no, shape_id) in valid_ids and value:
+        if slide_no not in allowed or (slide_no, shape_id) not in valid_ids or not value:
+            continue
+        if "cell_row" in item or "cell_column" in item:
+            try:
+                row_index = int(item["cell_row"])
+                col_index = int(item["cell_column"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            slide_info = next((s for s in template_info["slides"] if s["slide"] == slide_no), None)
+            shape_info = next((s for s in slide_info["shapes"] if s["shape_id"] == shape_id), None) if slide_info else None
+            valid_cells = {
+                (cell["row"], cell["column"])
+                for cell in (shape_info or {}).get("table_cells", [])
+            }
+            if (row_index, col_index) not in valid_cells:
+                continue
+            clean[f"{slide_no}:{shape_id}:{row_index}:{col_index}"] = value[:1500]
+        else:
             clean[f"{slide_no}:{shape_id}"] = value[:5000]
     if not clean:
         raise ValueError("Gemini qaytargan matn joylari shablon bilan mos kelmadi.")
