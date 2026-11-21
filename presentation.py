@@ -221,7 +221,7 @@ VAZIFA:
    - 2: reja
    - 3: kirish
    - keyingi slaydlar: asosiy mazmun
-   - tituldan oldingi yakuniy qism: xulosa
+   - asosiy mazmundan keyin: xulosa
    - xulosadan keyin: adabiyotlar
    - eng oxiri: "E’tiboringiz uchun rahmat"
 3. Har bir tanlangan slaydning vazifasiga eng mos dizaynni tanla. Geometriya, matn maydonlari
