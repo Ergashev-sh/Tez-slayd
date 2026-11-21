@@ -1,0 +1,47 @@
+import unittest
+from io import BytesIO
+
+from pptx import Presentation
+from pptx.util import Inches
+
+from presentation import _apply_shape_replacements, inspect_template
+
+
+class TemplateAnalysisTests(unittest.TestCase):
+    def make_template(self):
+        presentation = Presentation()
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        title = slide.shapes.add_textbox(Inches(1), Inches(0.5), Inches(5), Inches(0.6))
+        title.text = "{{MAVZU}}"
+        table = slide.shapes.add_table(2, 2, Inches(1), Inches(2), Inches(6), Inches(2))
+        table.table.cell(0, 0).text = "Reja"
+        table.table.cell(0, 1).text = "Mazmun"
+        table.table.cell(1, 0).text = "1-reja"
+        table.table.cell(1, 1).text = "Eski matn"
+        output = BytesIO()
+        presentation.save(output)
+        return output.getvalue()
+
+    def test_inspection_detects_markers_and_table_cells(self):
+        info = inspect_template(self.make_template())
+
+        self.assertEqual(info["slide_count"], 1)
+        self.assertTrue(info["has_markers"])
+        shapes = info["slides"][0]["shapes"]
+        table_info = next(shape for shape in shapes if "table_cells" in shape)
+        self.assertEqual(len(table_info["table_cells"]), 4)
+        self.assertGreater(table_info["table_cells"][3]["word_capacity"], 0)
+
+    def test_table_cell_mapping_is_applied(self):
+        presentation = Presentation(BytesIO(self.make_template()))
+        table_shape = next(shape for shape in presentation.slides[0].shapes if shape.has_table)
+        _apply_shape_replacements(
+            presentation,
+            {f"1:{table_shape.shape_id}:1:1": "Yangi mazmun"},
+        )
+
+        self.assertEqual(table_shape.table.cell(1, 1).text, "Yangi mazmun")
+
+
+if __name__ == "__main__":
+    unittest.main()
