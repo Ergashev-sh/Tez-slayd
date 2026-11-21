@@ -88,10 +88,27 @@ def inspect_template(template_bytes: bytes) -> dict:
     presentation = Presentation(BytesIO(template_bytes))
     slides = []
     has_markers = False
+    slide_width = round(presentation.slide_width / 914400, 2)
+    slide_height = round(presentation.slide_height / 914400, 2)
 
-    def collect(shapes, target):
+    def collect(shapes, target, elements):
         nonlocal has_markers
         for shape in shapes:
+            has_text = bool(getattr(shape, "has_text_frame", False) and shape.text.strip())
+            has_table = bool(getattr(shape, "has_table", False))
+            elements.append({
+                "shape_id": shape.shape_id,
+                "name": shape.name,
+                "shape_type": str(shape.shape_type),
+                "x": round(shape.left / 914400, 2),
+                "y": round(shape.top / 914400, 2),
+                "width": round(shape.width / 914400, 2),
+                "height": round(shape.height / 914400, 2),
+                "has_text": has_text,
+                "has_table": has_table,
+                "is_picture": str(shape.shape_type) == "PICTURE (13)",
+                "is_placeholder": bool(getattr(shape, "is_placeholder", False)),
+            })
             text_parts = []
             if getattr(shape, "has_text_frame", False) and shape.text.strip():
                 text_parts.append(shape.text.strip())
@@ -153,13 +170,20 @@ def inspect_template(template_bytes: bytes) -> dict:
                     shape_info["table_cells"] = cells
                 target.append(shape_info)
             if getattr(shape, "shape_type", None) == 6:
-                collect(shape.shapes, target)
+                collect(shape.shapes, target, elements)
 
     for slide_no, slide in enumerate(presentation.slides, 1):
         shapes = []
-        collect(slide.shapes, shapes)
-        slides.append({"slide": slide_no, "shapes": shapes})
-    return {"slide_count": len(presentation.slides), "has_markers": has_markers, "slides": slides}
+        elements = []
+        collect(slide.shapes, shapes, elements)
+        slides.append({"slide": slide_no, "shapes": shapes, "elements": elements})
+    return {
+        "slide_count": len(presentation.slides),
+        "slide_width": slide_width,
+        "slide_height": slide_height,
+        "has_markers": has_markers,
+        "slides": slides,
+    }
 
 
 def generate_template_mapping(api_key: str, topic: str, slide_count: int,
