@@ -104,6 +104,41 @@ class LegacyBotCompatibilityTests(unittest.TestCase):
         self.assertIn("\n", rendered)
         self.assertNotIn("\\n", rendered)
 
+
+    def test_template_document_is_rejected_outside_upload_state(self):
+        from types import SimpleNamespace
+
+        async def run():
+            message = AsyncMock()
+            message.from_user.id = 12345
+            message.document = SimpleNamespace(file_name="template.pptx", file_size=100)
+            state = AsyncMock()
+            state.get_state.return_value = None
+            telegram_bot = AsyncMock()
+            with patch.object(bot, "is_admin", return_value=True):
+                await bot.receive_template_file(message, telegram_bot, state)
+            telegram_bot.download.assert_not_awaited()
+            self.assertIn("avval Admin panel", message.answer.await_args.args[0])
+
+        asyncio.run(run())
+
+    def test_template_document_does_not_interrupt_preview_photo_state(self):
+        from types import SimpleNamespace
+
+        async def run():
+            message = AsyncMock()
+            message.from_user.id = 12345
+            message.document = SimpleNamespace(file_name="template.pptx", file_size=100)
+            state = AsyncMock()
+            state.get_state.return_value = bot.TemplateAdminForm.preview_photo.state
+            telegram_bot = AsyncMock()
+            with patch.object(bot, "is_admin", return_value=True):
+                await bot.receive_template_file(message, telegram_bot, state)
+            telegram_bot.download.assert_not_awaited()
+            self.assertIn("foto sifatida", message.answer.await_args.args[0])
+
+        asyncio.run(run())
+
     def test_user_and_admin_command_scopes_are_configured(self):
         fake_bot = AsyncMock()
         with patch.object(bot, "ADMIN_ID", "12345"):

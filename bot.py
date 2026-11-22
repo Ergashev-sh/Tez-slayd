@@ -1268,6 +1268,15 @@ async def receive_template_file(message: Message, bot: Bot, state: FSMContext) -
     if not is_admin(message.from_user.id):
         await state.clear()
         return
+
+    current_state = await state.get_state()
+    if current_state != TemplateAdminForm.upload_file.state:
+        if current_state == TemplateAdminForm.preview_photo.state:
+            await message.answer("Iltimos, shablon uchun rasmni foto sifatida yuboring. Bekor qilish uchun /cancel.")
+        else:
+            await message.answer("Shablon faylini yuklash uchun avval Admin panel → Shablonlar → Yangi shablon yuklash bo‘limini tanlang.")
+        return
+
     document = message.document
     if not document:
         return
