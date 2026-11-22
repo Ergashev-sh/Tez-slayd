@@ -14,20 +14,25 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy repository safely
+      - name: Deploy and validate on Alwaysdata
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ssh-tez-slayd-bot.alwaysdata.net
           username: tez-slayd-bot
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22
-          command_timeout: 10m
+          command_timeout: 20m
           script: |
             set -eu
+
             APP="/home/tez-slayd-bot/app"
             REPO="git@github.com:Ergashev-sh/Tez-slayd.git"
+            VENV="$APP/.venv"
 
             test -d "$APP"
+            test -f "$APP/.env"
+            test -x "$VENV/bin/python"
+
             cd "$APP"
 
             if [ ! -d .git ]; then
@@ -40,6 +45,19 @@ jobs:
               git remote add origin "$REPO"
             fi
 
-            git fetch origin main
+            echo "Fetching latest main branch..."
+            git fetch --prune origin main
             git checkout -B main origin/main
-            echo "Deploy completed: $(git rev-parse --short HEAD)"
+
+            echo "Installing Python dependencies..."
+            "$VENV/bin/python" -m pip install --disable-pip-version-check -r requirements.txt
+
+            echo "Checking Python syntax..."
+            "$VENV/bin/python" -m compileall -q src
+
+            echo "Checking application configuration..."
+            "$VENV/bin/python" -c "from src.config import settings; print('Config OK; BOT_TOKEN configured:', bool(settings.BOT_TOKEN))"
+
+            echo "Deployment validation completed."
+            echo "Commit: $(git rev-parse --short HEAD)"
+            echo "Persistent files preserved: .env, .venv, data/, logs/"
