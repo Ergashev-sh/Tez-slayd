@@ -68,6 +68,81 @@ class WebhookQueueTests(TestCase):
         self.assertEqual(row["attempts"], webhook_app.WEBHOOK_MAX_ATTEMPTS)
         self.assertEqual(row["last_error"], "temporary failure")
 
+    def test_concurrent_duplicate_enqueues_store_one_update(self):
+        import threading
+        barrier = threading.Barrier(2)
+        results = []
+        errors = []
+
+        def enqueue():
+            try:
+                barrier.wait()
+                results.append(webhook_app._enqueue_update(909, {"update_id": 909}))
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=enqueue) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+        self.assertFalse(errors)
+        self.assertEqual(sum(bool(value) for value in results), 1)
+        from bot import get_db
+        with get_db() as conn:
+            self.assertEqual(conn.execute(
+                "SELECT COUNT(*) FROM webhook_updates WHERE update_id=909"
+            ).fetchone()[0], 1)
+
+    def test_concurrent_claims_never_claim_the_same_update(self):
+        import threading
+        for update_id in range(1000, 1010):
+            webhook_app._enqueue_update(update_id, {"update_id": update_id})
+        barrier = threading.Barrier(2)
+        claimed = []
+        errors = []
+
+        def claim_many():
+            try:
+                barrier.wait()
+                while True:
+                    row = webhook_app._claim_next_update()
+                    if row is None:
+                        return
+                    claimed.append(row["update_id"])
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=claim_many) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+        self.assertFalse(errors)
+        self.assertEqual(sorted(claimed), list(range(1000, 1010)))
+        self.assertEqual(len(claimed), len(set(claimed)))
+
+    def test_concurrent_queue_limit_is_enforced(self):
+        import threading
+        barrier = threading.Barrier(2)
+        outcomes = []
+        with patch.object(webhook_app, "WEBHOOK_QUEUE_LIMIT", 1):
+            def enqueue(update_id):
+                try:
+                    barrier.wait()
+                    outcomes.append(webhook_app._enqueue_update(
+                        update_id, {"update_id": update_id}
+                    ))
+                except OverflowError:
+                    outcomes.append("full")
+            threads = [threading.Thread(target=enqueue, args=(uid,)) for uid in (21, 22)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=10)
+        self.assertEqual(outcomes.count(True), 1)
+        self.assertEqual(outcomes.count("full"), 1)
+
     def test_queue_limit_rejects_new_update(self):
         with patch.object(webhook_app, "WEBHOOK_QUEUE_LIMIT", 1):
             webhook_app._enqueue_update(1, {"update_id": 1})

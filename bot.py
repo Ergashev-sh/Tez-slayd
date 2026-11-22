@@ -87,8 +87,9 @@ TEMPLATES = {
 
 def get_db() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=15000")
     return conn
 
 
@@ -124,6 +125,56 @@ def init_db() -> None:
             "CREATE INDEX IF NOT EXISTS idx_requests_status_created "
             "ON presentation_requests(status, created_at)"
         )
+
+
+def create_request_if_idle(
+    conn: sqlite3.Connection,
+    *,
+    telegram_id: int,
+    username: str | None,
+    slide_count: int,
+    template_code: str,
+    template_name: str,
+    topic: str,
+    author: str | None,
+) -> int | None:
+    """Atomically prevent duplicate/concurrent active orders for one user."""
+    conn.execute("BEGIN IMMEDIATE")
+    active = conn.execute(
+        "SELECT id FROM presentation_requests "
+        "WHERE telegram_id=? AND status IN ('pending','processing') "
+        "ORDER BY id DESC LIMIT 1",
+        (telegram_id,),
+    ).fetchone()
+    if active:
+        return None
+    cursor = conn.execute(
+        """INSERT INTO presentation_requests
+        (telegram_id, username, slide_count, template_code, template_name, topic, author, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'processing')""",
+        (telegram_id, username, slide_count, template_code, template_name, topic, author),
+    )
+    return int(cursor.lastrowid)
+
+
+def get_webhook_queue_monitor(conn: sqlite3.Connection) -> tuple[dict[str, int], sqlite3.Row | None]:
+    """Return webhook queue counts and the latest failed update, if the queue exists."""
+    exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='webhook_updates'"
+    ).fetchone()
+    counts = {"pending": 0, "processing": 0, "failed": 0}
+    if not exists:
+        return counts, None
+    for row in conn.execute(
+        "SELECT status, COUNT(*) AS amount FROM webhook_updates GROUP BY status"
+    ).fetchall():
+        if row["status"] in counts:
+            counts[row["status"]] = int(row["amount"])
+    latest = conn.execute(
+        "SELECT update_id, last_error, updated_at FROM webhook_updates "
+        "WHERE status='failed' ORDER BY updated_at DESC, update_id DESC LIMIT 1"
+    ).fetchone()
+    return counts, latest
 
 
 def mark_request_failed(
@@ -779,14 +830,23 @@ async def save_request(
 ) -> None:
     data = await state.get_data()
     with get_db() as conn:
-        cursor = conn.execute(
-            """INSERT INTO presentation_requests
-            (telegram_id, username, slide_count, template_code, template_name, topic, author, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'processing')""",
-            (user_id, username, data["slide_count"], data["template_code"],
-             data["template_name"], data["topic"], author),
+        request_id = create_request_if_idle(
+            conn,
+            telegram_id=user_id,
+            username=username,
+            slide_count=int(data["slide_count"]),
+            template_code=data["template_code"],
+            template_name=data["template_name"],
+            topic=data["topic"],
+            author=author,
         )
-        request_id = cursor.lastrowid
+    if request_id is None:
+        await state.clear()
+        await message.answer(
+            "⏳ Sizda hali yakunlanmagan taqdimot buyurtmasi bor. "
+            "Avval uning tugashini kuting."
+        )
+        return
     await state.clear()
     await archive_text(bot, "orders",
         f"📝 Yangi buyurtma #{request_id}\nFoydalanuvchi: {user_id}\n"
@@ -1095,6 +1155,7 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
                 "SELECT id, topic, status, duration_seconds FROM presentation_requests "
                 "ORDER BY id DESC LIMIT 5"
             ).fetchall()
+            webhook_counts, webhook_failure = get_webhook_queue_monitor(conn)
         lines = [
             "🖥 <b>TEZ SLAYD — MONITORING</b>",
             "",
@@ -1108,14 +1169,26 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
             f"🔄 Jarayonda/boshqa: <b>{counts.get('processing', 0) + counts.get('pending', 0)}</b>",
             f"⏱ O‘rtacha yaratish vaqti: <b>{f'{avg:.1f} soniya' if avg is not None else 'hali ma’lumot yo‘q'}</b>",
             "",
+            "📨 <b>Telegram webhook navbati</b>",
+            f"⏳ Kutilmoqda: <b>{webhook_counts['pending']}</b> · 🔄 Jarayonda: <b>{webhook_counts['processing']}</b>",
+            f"❌ Muvaffaqiyatsiz: <b>{webhook_counts['failed']}</b>",
+            "",
             "📌 <b>So‘nggi buyurtmalar</b>",
         ]
         for row in recent:
             topic = html.escape((row["topic"] or "")[:42])
             duration = f" · {row['duration_seconds']:.1f}s" if row["duration_seconds"] is not None else ""
             lines.append(f"#{row['id']} · {row['status']} · {topic}{duration}")
+        if webhook_failure:
+            webhook_error = html.escape((webhook_failure["last_error"] or "Sabab saqlanmagan")[:160])
+            lines.extend([
+                "",
+                "⚠️ <b>Webhookdagi oxirgi xato</b>",
+                f"Update <code>{webhook_failure['update_id']}</code> · {webhook_failure['updated_at']}",
+                webhook_error,
+            ])
         if failures:
-            lines.extend(["", "⚠️ <b>Oxirgi xatolar</b>"])
+            lines.extend(["", "⚠️ <b>Oxirgi buyurtma xatolari</b>"])
             for row in failures:
                 topic = html.escape((row["topic"] or "")[:35])
                 error = html.escape((row["error_message"] or "Sabab saqlanmagan")[:120])
