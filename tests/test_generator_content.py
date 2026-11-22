@@ -14,6 +14,8 @@ def make_presentation(count):
     slides = []
     for number, kind in enumerate(kinds, start=1):
         content = ["Mazmuniy fikr 1", "Mazmuniy fikr 2"]
+        if kind == "plan":
+            content = ["Birinchi", "Ikkinchi", "Uchinchi"]
         if kind == "references":
             content = [
                 "Ishonchli manba 1",
@@ -62,6 +64,13 @@ class PresentationValidationTests(unittest.TestCase):
     def test_exactly_three_outline_items(self):
         data = make_presentation(10)
         data["outline"].append("To'rtinchi")
+
+        with self.assertRaises(ValueError):
+            validate_presentation(data, 10)
+
+    def test_plan_slide_has_exactly_three_items(self):
+        data = make_presentation(10)
+        data["slides"][1]["content"] = ["Birinchi", "Ikkinchi"]
 
         with self.assertRaises(ValueError):
             validate_presentation(data, 10)
