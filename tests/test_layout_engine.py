@@ -42,6 +42,33 @@ class LayoutEngineTests(unittest.TestCase):
         self.assertEqual(result["image_regions"], [])
         self.assertEqual(result["overlaps"], [])
 
+    def test_visual_balance_classifies_sparse_and_dense_layouts(self):
+        sparse = analyze_slide_layout([], 13.33, 7.5)
+        self.assertEqual(sparse["visual_balance"]["classification"], "sparse")
+        self.assertEqual(sparse["visual_balance"]["image_region_count"], 0)
+
+        dense = analyze_slide_layout([
+            {"shape_id": 1, "name": "Body", "has_text": True,
+             "has_table": False, "is_picture": False,
+             "x": 0, "y": 0, "width": 12, "height": 7,
+             "text": "Asosiy mazmun"},
+        ], 13.33, 7.5)
+        self.assertEqual(dense["visual_balance"]["classification"], "dense")
+        self.assertIn("ixcham", dense["visual_balance"]["advice"])
+
+    def test_visual_balance_reports_image_and_overlap_counts(self):
+        result = analyze_slide_layout([
+            {"shape_id": 1, "name": "Body", "has_text": True,
+             "has_table": False, "is_picture": False,
+             "x": 1, "y": 1, "width": 6, "height": 4,
+             "text": "Matn bloki"},
+            {"shape_id": 2, "name": "Photo", "has_text": False,
+             "has_table": False, "is_picture": True,
+             "x": 4, "y": 2, "width": 4, "height": 3, "text": ""},
+        ], 13.33, 7.5)
+        self.assertEqual(result["visual_balance"]["image_region_count"], 1)
+        self.assertEqual(result["visual_balance"]["overlap_count"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
