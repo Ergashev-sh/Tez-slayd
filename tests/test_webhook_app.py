@@ -47,6 +47,28 @@ class WebhookQueueTests(TestCase):
         self.assertEqual(first["update_id"], 101)
         self.assertEqual(second["update_id"], 102)
 
+    def test_cancelled_dispatch_releases_update_claim_immediately(self):
+        import asyncio
+        from unittest.mock import AsyncMock
+
+        webhook_app._enqueue_update(78, {"update_id": 78})
+        instance = object.__new__(webhook_app.TelegramWorker)
+        instance.bot = object()
+        instance.dispatcher = Mock()
+        instance.dispatcher.feed_update = AsyncMock(side_effect=asyncio.CancelledError)
+
+        with self.assertRaises(asyncio.CancelledError):
+            asyncio.run(instance._drain_updates())
+
+        from bot import get_db
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT status, attempts, last_error FROM webhook_updates WHERE update_id=78"
+            ).fetchone()
+        self.assertEqual(row["status"], "pending")
+        self.assertEqual(row["attempts"], 1)
+        self.assertIn("qayta navbatga", row["last_error"])
+
     def test_interrupted_processing_update_returns_to_pending(self):
         webhook_app._enqueue_update(77, {"update_id": 77})
         webhook_app._claim_next_update()
@@ -168,6 +190,38 @@ class WebhookQueueTests(TestCase):
             webhook_app._enqueue_update(1, {"update_id": 1})
             with self.assertRaises(OverflowError):
                 webhook_app._enqueue_update(2, {"update_id": 2})
+
+
+class WorkerShutdownTests(TestCase):
+    def test_loop_closes_even_when_bot_session_close_fails(self):
+        import asyncio
+        from types import SimpleNamespace
+
+        class BrokenSession:
+            async def close(self):
+                raise RuntimeError("close failed")
+
+        loop = asyncio.new_event_loop()
+        bot = SimpleNamespace(session=BrokenSession())
+        webhook_app._shutdown_worker_loop(loop, bot)
+        self.assertTrue(loop.is_closed())
+
+    def test_shutdown_cancels_pending_tasks_before_closing_loop(self):
+        import asyncio
+
+        loop = asyncio.new_event_loop()
+        started = []
+
+        async def waiting_worker():
+            started.append(True)
+            await asyncio.Event().wait()
+
+        task = loop.create_task(waiting_worker())
+        loop.run_until_complete(asyncio.sleep(0))
+        self.assertTrue(started)
+        webhook_app._shutdown_worker_loop(loop, None)
+        self.assertTrue(task.cancelled())
+        self.assertTrue(loop.is_closed())
 
 
 class WebhookHealthTests(TestCase):

@@ -40,6 +40,34 @@ WEBHOOK_SECRET = settings.bot_token and hashlib.sha256(
 app = Flask(__name__)
 
 
+def _shutdown_worker_loop(loop: asyncio.AbstractEventLoop, bot: Bot | None) -> None:
+    """Cancel workers and close every loop resource, even if session cleanup fails."""
+    try:
+        pending = asyncio.all_tasks(loop)
+        for task in pending:
+            task.cancel()
+        if pending:
+            loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+    finally:
+        try:
+            if bot is not None:
+                loop.run_until_complete(bot.session.close())
+        except Exception:
+            logger.exception("Telegram bot sessiyasini yopishda xato.")
+        finally:
+            try:
+                loop.run_until_complete(loop.shutdown_asyncgens())
+            except Exception:
+                logger.exception("Async generatorlarni yopishda xato.")
+            finally:
+                try:
+                    loop.run_until_complete(loop.shutdown_default_executor())
+                except Exception:
+                    logger.exception("SQLite executor vazifalarini tugatishda xato.")
+                finally:
+                    loop.close()
+
+
 class TelegramWorker:
     """Run aiogram on a persistent asyncio event loop."""
 
@@ -76,23 +104,7 @@ class TelegramWorker:
             if not self.ready.done():
                 self.ready.set_exception(exc)
         finally:
-            pending = asyncio.all_tasks(loop)
-            for task in pending:
-                task.cancel()
-
-            if pending:
-                loop.run_until_complete(
-                    asyncio.gather(*pending, return_exceptions=True)
-                )
-
-            if self.bot is not None:
-                loop.run_until_complete(self.bot.session.close())
-
-            # Finish async generators and to_thread executor work before closing
-            # the loop, preventing background SQLite calls from outliving it.
-            loop.run_until_complete(loop.shutdown_asyncgens())
-            loop.run_until_complete(loop.shutdown_default_executor())
-            loop.close()
+            _shutdown_worker_loop(loop, self.bot)
 
     async def _startup(self) -> None:
         settings.validate()
@@ -163,6 +175,13 @@ class TelegramWorker:
             try:
                 update = Update.model_validate(row["payload"], context={"bot": self.bot})
                 await self.dispatcher.feed_update(self.bot, update)
+            except asyncio.CancelledError:
+                await asyncio.to_thread(
+                    _release_update_claim,
+                    row["update_id"],
+                    "Worker to‘xtadi; update qayta navbatga qo‘yildi.",
+                )
+                raise
             except Exception as exc:
                 logger.exception("Telegram update bajarilmadi: %s", row["update_id"])
                 await asyncio.to_thread(_fail_update_attempt, row["update_id"], row["attempts"], str(exc))
@@ -223,6 +242,16 @@ def _claim_next_update() -> dict[str, Any] | None:
         attempts = int(row["attempts"]) + 1
         conn.execute("UPDATE webhook_updates SET status='processing', attempts=?, updated_at=CURRENT_TIMESTAMP WHERE update_id=?", (attempts, row["update_id"]))
         return {"update_id": row["update_id"], "payload": json.loads(row["payload"]), "attempts": attempts}
+
+
+def _release_update_claim(update_id: int, reason: str) -> None:
+    """Return an interrupted update to pending without losing its attempt count."""
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE webhook_updates SET status='pending', last_error=?, "
+            "updated_at=CURRENT_TIMESTAMP WHERE update_id=? AND status='processing'",
+            (reason[:1000], update_id),
+        )
 
 
 def _fail_update_attempt(update_id: int, attempts: int, error: str) -> None:
