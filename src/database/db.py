@@ -3,23 +3,30 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
+from typing import Iterator
 
 from src.config import settings
 
 
-def _connect() -> sqlite3.Connection:
+@contextmanager
+def _connection() -> Iterator[sqlite3.Connection]:
     database_path = settings.resolved_database_path()
     database_path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(database_path, timeout=15)
     connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA journal_mode=WAL")
-    connection.execute("PRAGMA foreign_keys=ON")
-    return connection
+    try:
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("PRAGMA foreign_keys=ON")
+        with connection:
+            yield connection
+    finally:
+        connection.close()
 
 
 def init_db() -> None:
-    with _connect() as connection:
+    with _connection() as connection:
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS users (
@@ -44,7 +51,7 @@ def upsert_user(
     last_name: str | None,
 ) -> None:
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    with _connect() as connection:
+    with _connection() as connection:
         connection.execute(
             """
             INSERT INTO users (
@@ -61,6 +68,6 @@ def upsert_user(
 
 
 def count_users() -> int:
-    with _connect() as connection:
+    with _connection() as connection:
         row = connection.execute("SELECT COUNT(*) AS total FROM users").fetchone()
         return int(row["total"])
