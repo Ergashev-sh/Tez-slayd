@@ -22,6 +22,8 @@ def make_presentation(count):
                 "Ishonchli manba 2",
                 "Ishonchli manba 3",
             ]
+        if kind == "thanks":
+            content = ["E'tiboringiz uchun rahmat!"]
 
         slides.append({
             "number": number,
@@ -78,6 +80,27 @@ class PresentationValidationTests(unittest.TestCase):
     def test_references_need_at_least_three_sources(self):
         data = make_presentation(10)
         data["slides"][-2]["content"] = ["Bitta", "Ikkita"]
+
+        with self.assertRaises(ValueError):
+            validate_presentation(data, 10)
+
+    def test_plan_items_must_match_outline(self):
+        data = make_presentation(10)
+        data["slides"][1]["content"][0] = "Boshqa reja"
+
+        with self.assertRaises(ValueError):
+            validate_presentation(data, 10)
+
+    def test_references_must_be_distinct(self):
+        data = make_presentation(10)
+        data["slides"][-2]["content"] = ["Bir manba", "Bir manba", "Yana bir manba"]
+
+        with self.assertRaises(ValueError):
+            validate_presentation(data, 10)
+
+    def test_thanks_slide_must_contain_required_phrase(self):
+        data = make_presentation(10)
+        data["slides"][-1]["content"] = ["Xayr"]
 
         with self.assertRaises(ValueError):
             validate_presentation(data, 10)
