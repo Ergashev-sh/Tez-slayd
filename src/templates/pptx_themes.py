@@ -4,7 +4,7 @@ from io import BytesIO
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
-from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
 
 THEMES = {
@@ -30,9 +30,25 @@ def _rgb(value):
 
 def _text(slide,text,x,y,w,h,size,color,font,bold=False,align=PP_ALIGN.LEFT):
  shape=slide.shapes.add_textbox(x,y,w,h)
- frame=shape.text_frame; frame.clear(); frame.word_wrap=True; frame.vertical_anchor=MSO_ANCHOR.MIDDLE
- p=frame.paragraphs[0]; p.alignment=align
- run=p.add_run(); run.text=text; run.font.name=font; run.font.size=Pt(size); run.font.bold=bold; run.font.color.rgb=_rgb(color)
+ frame=shape.text_frame
+ frame.clear()
+ frame.word_wrap=True
+ # Let PowerPoint shrink text inside its existing box instead of clipping long
+ # Uzbek titles, paragraphs, or reference lists beyond the slide boundary.
+ frame.auto_size=MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
+ frame.vertical_anchor=MSO_ANCHOR.MIDDLE
+ frame.margin_left=Inches(.08)
+ frame.margin_right=Inches(.08)
+ frame.margin_top=Inches(.04)
+ frame.margin_bottom=Inches(.04)
+ p=frame.paragraphs[0]
+ p.alignment=align
+ run=p.add_run()
+ run.text=text
+ run.font.name=font
+ run.font.size=Pt(size)
+ run.font.bold=bold
+ run.font.color.rgb=_rgb(color)
  return shape
 
 def _marker(slide,key,x,y,w,h,size,color,font,bold=False):
@@ -51,7 +67,8 @@ def _decorate(slide,theme,accent,panel):
   shape=slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(10.9), Inches(.55), Inches(1.65), Inches(.42))
  else:
   return
- shape.fill.solid(); shape.fill.fore_color.rgb=_rgb(accent if theme not in {"gradient","glass","creative","dark"} else panel)
+ shape.fill.solid()
+ shape.fill.fore_color.rgb=_rgb(accent if theme not in {"gradient","glass","creative","dark"} else panel)
  shape.line.fill.background()
 
 def _content(slide,n,count,fg,accent,font):
@@ -84,17 +101,23 @@ def _content(slide,n,count,fg,accent,font):
   _marker(slide,f"REJA_{plan}_MATN{part}", Inches(.95), Inches(2), Inches(11.1), Inches(3.8),21,fg,font)
 
 def build_theme_template(theme,slide_count):
- if theme not in THEMES: raise ValueError(f"Noma’lum dizayn: {theme}")
- if isinstance(slide_count,bool) or slide_count not in (10,15,20): raise ValueError("Faqat 10, 15 yoki 20 slaydli format qo‘llab-quvvatlanadi.")
+ if theme not in THEMES:
+  raise ValueError(f"Noma’lum dizayn: {theme}")
+ if isinstance(slide_count,bool) or slide_count not in (10,15,20):
+  raise ValueError("Faqat 10, 15 yoki 20 slaydli format qo‘llab-quvvatlanadi.")
  _,bg,fg,accent,panel,font=THEMES[theme]
- prs=Presentation(); prs.slide_width=Inches(13.333); prs.slide_height=Inches(7.5)
+ prs=Presentation()
+ prs.slide_width=Inches(13.333)
+ prs.slide_height=Inches(7.5)
  blank=prs.slide_layouts[6]
  for n in range(1,slide_count+1):
   slide=prs.slides.add_slide(blank)
-  slide.background.fill.solid(); slide.background.fill.fore_color.rgb=_rgb(bg)
+  slide.background.fill.solid()
+  slide.background.fill.fore_color.rgb=_rgb(bg)
   _decorate(slide,theme,accent,panel)
   _content(slide,n,slide_count,fg,accent,font)
-  # Add a small, consistent folio without touching content markers.
   if n not in (1,slide_count):
    _text(slide,f"TEZ SLAYD  ·  {n:02d}", Inches(10.7), Inches(6.93), Inches(1.9), Inches(.22),8,accent,font,True,PP_ALIGN.RIGHT)
- out=BytesIO(); prs.save(out); return out.getvalue()
+ out=BytesIO()
+ prs.save(out)
+ return out.getvalue()
