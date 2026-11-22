@@ -69,6 +69,30 @@ class SQLiteFSMStorageTests(unittest.TestCase):
             self.assertEqual(data["topic"], "Sun’iy intellekt")
             self.assertEqual(data["slide_count"], 10)
 
+    def test_invalid_stored_json_returns_empty_dictionary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            storage = SQLiteFSMStorage(Path(directory) / "bot.sqlite3")
+            key = StorageKey(bot_id=100, chat_id=1, user_id=1)
+            storage_key = storage._key(key)
+            with storage._connection() as connection:
+                connection.execute(
+                    "INSERT INTO fsm_storage(storage_key, data) VALUES (?, ?)",
+                    (storage_key, "{invalid-json"),
+                )
+
+            self.assertEqual(asyncio.run(storage.get_data(key)), {})
+
+    def test_set_data_rejects_non_dictionary_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            storage = SQLiteFSMStorage(Path(directory) / "bot.sqlite3")
+            key = StorageKey(bot_id=100, chat_id=1, user_id=1)
+
+            async def run():
+                with self.assertRaises(TypeError):
+                    await storage.set_data(key, ["not", "a", "dictionary"])
+
+            asyncio.run(run())
+
     def test_users_have_isolated_fsm_records(self):
         with tempfile.TemporaryDirectory() as directory:
             storage = SQLiteFSMStorage(Path(directory) / "bot.sqlite3")
