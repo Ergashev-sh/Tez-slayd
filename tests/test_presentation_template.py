@@ -5,7 +5,10 @@ from io import BytesIO
 from pptx import Presentation
 from pptx.util import Inches
 
-from presentation import _apply_shape_replacements, build_presentation, inspect_template
+from presentation import (
+    _apply_shape_replacements, _sanitize_template_placements,
+    build_presentation, inspect_template,
+)
 
 
 class TemplateAnalysisTests(unittest.TestCase):
@@ -37,6 +40,38 @@ class TemplateAnalysisTests(unittest.TestCase):
         table_info = next(shape for shape in shapes if "table_cells" in shape)
         self.assertEqual(len(table_info["table_cells"]), 4)
         self.assertGreater(table_info["table_cells"][3]["word_capacity"], 0)
+
+    def test_ai_placements_only_target_safe_text_regions_and_table_cells(self):
+        presentation = Presentation()
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        title = slide.shapes.add_textbox(Inches(1), Inches(0.5), Inches(8), Inches(0.7))
+        title.text = "Sarlavha"
+        table = slide.shapes.add_table(1, 1, Inches(1), Inches(2), Inches(5), Inches(1))
+        table.table.cell(0, 0).text = "Jadval"
+        footer = slide.shapes.add_textbox(Inches(1), Inches(6.8), Inches(5), Inches(0.4))
+        footer.name = "Footer"
+        footer.text = "Sana"
+
+        output = BytesIO()
+        presentation.save(output)
+        info = inspect_template(output.getvalue())
+        title_id = title.shape_id
+        table_id = table.shape_id
+        footer_id = footer.shape_id
+
+        clean = _sanitize_template_placements([
+            {"slide": 1, "shape_id": title_id, "text": "Yangi mavzu"},
+            {"slide": 1, "shape_id": footer_id, "text": "Footer buzilmasin"},
+            {"slide": 1, "shape_id": table_id, "text": "Jadvalni butunlay almashtirma"},
+            {"slide": 1, "shape_id": table_id, "cell_row": 0, "cell_column": 0,
+             "text": "Yangi jadval katagi"},
+            {"slide": "1", "shape_id": title_id, "text": "Noto‘g‘ri ID"},
+        ], info, [1])
+
+        self.assertEqual(clean, {
+            f"1:{title_id}": "Yangi mavzu",
+            f"1:{table_id}:0:0": "Yangi jadval katagi",
+        })
 
     def test_table_cell_mapping_is_applied(self):
         presentation = Presentation(BytesIO(self.make_template()))
@@ -148,6 +183,9 @@ class TemplateAnalysisTests(unittest.TestCase):
         )
         slides[0].shapes.add_picture(BytesIO(png), Inches(5), Inches(2))
 
+        source.slide_width = Inches(13.333)
+        source.slide_height = Inches(7.5)
+        expected_size = (source.slide_width, source.slide_height)
         output = BytesIO()
         source.save(output)
         result = Presentation(BytesIO(build_presentation(
@@ -155,6 +193,7 @@ class TemplateAnalysisTests(unittest.TestCase):
             slide_order=[10, 1, 2, 3, 4, 5, 6, 7, 8, 9],
         )))
 
+        self.assertEqual((result.slide_width, result.slide_height), expected_size)
         moved_slide = result.slides[1]
         self.assertTrue(any(shape.has_table for shape in moved_slide.shapes))
         self.assertTrue(any(shape.shape_type == 13 for shape in moved_slide.shapes))

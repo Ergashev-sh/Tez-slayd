@@ -191,6 +191,73 @@ def inspect_template(template_bytes: bytes) -> dict:
     }
 
 
+
+def _sanitize_template_placements(placements, template_info: dict, slide_order: list[int]) -> dict:
+    """Keep AI text only in real text regions and valid table cells."""
+    if not isinstance(placements, list):
+        return {}
+
+    allowed_slides = set(slide_order)
+    slide_lookup = {slide.get("slide"): slide for slide in template_info.get("slides", [])}
+    clean = {}
+    allowed_text_roles = {"title", "main_content", "content", "small_text", "label"}
+
+    for item in placements:
+        if not isinstance(item, dict):
+            continue
+        slide_no = item.get("slide")
+        shape_id = item.get("shape_id")
+        value = item.get("text")
+        if (not isinstance(slide_no, int) or isinstance(slide_no, bool)
+                or not isinstance(shape_id, int) or isinstance(shape_id, bool)
+                or not isinstance(value, str)):
+            continue
+        value = value.strip()
+        if not value or slide_no not in allowed_slides:
+            continue
+
+        slide_info = slide_lookup.get(slide_no)
+        if not slide_info:
+            continue
+        shape_info = next(
+            (shape for shape in slide_info.get("shapes", [])
+             if shape.get("shape_id") == shape_id), None
+        )
+        element_info = next(
+            (element for element in slide_info.get("elements", [])
+             if element.get("shape_id") == shape_id), None
+        )
+        if not shape_info or not element_info:
+            continue
+
+        if "cell_row" in item or "cell_column" in item:
+            row_index, col_index = item.get("cell_row"), item.get("cell_column")
+            if (not isinstance(row_index, int) or isinstance(row_index, bool)
+                    or not isinstance(col_index, int) or isinstance(col_index, bool)
+                    or not shape_info.get("has_table")):
+                continue
+            valid_cells = {
+                (cell.get("row"), cell.get("column"))
+                for cell in shape_info.get("table_cells", [])
+            }
+            if (row_index, col_index) not in valid_cells:
+                continue
+            clean[f"{slide_no}:{shape_id}:{row_index}:{col_index}"] = value[:1500]
+            continue
+
+        # Never allow AI to overwrite footers, logos, images, decoration or tables.
+        if (shape_info.get("has_table")
+                or not element_info.get("has_text")
+                or element_info.get("role") not in allowed_text_roles):
+            continue
+        capacity = int(shape_info.get("word_capacity") or 0)
+        if capacity and len(value.split()) > max(4, capacity):
+            continue
+        clean[f"{slide_no}:{shape_id}"] = value[:5000]
+
+    return clean
+
+
 def generate_template_mapping(api_key: str, topic: str, slide_count: int,
                               replacements: dict, template_info: dict) -> dict:
     """Select source layouts for the requested output and map text shapes when markers are absent."""
@@ -261,53 +328,16 @@ placements markerli shablon uchun bo‘sh massiv bo‘lishi mumkin.
     raw_order = data.get("slide_order", [])
     if not isinstance(raw_order, list):
         raise ValueError("Gemini shablon slaydlar ketma-ketligini noto‘g‘ri qaytardi.")
-    try:
-        slide_order = [int(value) for value in raw_order]
-    except (TypeError, ValueError):
+    if (not all(isinstance(value, int) and not isinstance(value, bool) for value in raw_order)):
         raise ValueError("Gemini slayd raqamlarini noto‘g‘ri qaytardi.")
+    slide_order = list(raw_order)
     if (len(slide_order) != slide_count or len(set(slide_order)) != slide_count
             or any(value < 1 or value > source_count for value in slide_order)):
         raise ValueError("Shablondan kerakli slayd maketlarini ishonchli tanlab bo‘lmadi.")
 
-    valid_ids = {
-        (slide["slide"], shape["shape_id"])
-        for slide in template_info.get("slides", [])
-        for shape in slide.get("shapes", [])
-    }
-    slide_lookup = {slide["slide"]: slide for slide in template_info.get("slides", [])}
-    clean = {}
-    placements = data.get("placements", [])
-    if not isinstance(placements, list):
-        placements = []
-    allowed = set(slide_order)
-    for item in placements:
-        try:
-            slide_no = int(item["slide"])
-            shape_id = int(item["shape_id"])
-            value = str(item["text"]).strip()
-        except (KeyError, TypeError, ValueError):
-            continue
-        if slide_no not in allowed or (slide_no, shape_id) not in valid_ids or not value:
-            continue
-        if "cell_row" in item or "cell_column" in item:
-            try:
-                row_index = int(item["cell_row"])
-                col_index = int(item["cell_column"])
-            except (KeyError, TypeError, ValueError):
-                continue
-            slide_info = slide_lookup.get(slide_no, {})
-            shape_info = next(
-                (shape for shape in slide_info.get("shapes", [])
-                 if shape["shape_id"] == shape_id), {}
-            )
-            valid_cells = {
-                (cell["row"], cell["column"])
-                for cell in shape_info.get("table_cells", [])
-            }
-            if (row_index, col_index) in valid_cells:
-                clean[f"{slide_no}:{shape_id}:{row_index}:{col_index}"] = value[:1500]
-        else:
-            clean[f"{slide_no}:{shape_id}"] = value[:5000]
+    clean = _sanitize_template_placements(
+        data.get("placements", []), template_info, slide_order
+    )
 
     if not template_info.get("has_markers") and not clean:
         raise ValueError("Gemini shablondagi matn joylarini aniqlay olmadi.")
