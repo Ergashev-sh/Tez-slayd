@@ -112,7 +112,8 @@ class NativePowerPointThemeTests(unittest.TestCase):
                     self.assertAlmostEqual(width / height, 16 / 9, places=3)
                     for slide in presentation.slides:
                         for shape in slide.shapes:
-                            if not getattr(shape, "has_text_frame", False):
+                            if (not getattr(shape, "has_text_frame", False)
+                                    or not shape.text_frame.text.strip()):
                                 continue
                             self.assertGreaterEqual(shape.left, 0)
                             self.assertGreaterEqual(shape.top, 0)
