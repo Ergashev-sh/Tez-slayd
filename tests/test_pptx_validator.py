@@ -26,7 +26,7 @@ class PowerPointValidationTests(unittest.TestCase):
 
     def test_corrupt_zip_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "ZIP/PPTX"):
-            validate_pptx_bytes(b"not a powerpoint file")
+            validate_pptx_bytes(b"not a powerpoint file" * 20)
 
     def test_wrong_slide_count_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Slaydlar soni mos emas"):
