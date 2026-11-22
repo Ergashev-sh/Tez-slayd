@@ -1,0 +1,180 @@
+"""Gemini-powered presentation content generation."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from google import genai
+from google.genai import types
+
+from src.config import settings
+
+
+def validate_presentation(data: Any, slide_count: int) -> dict:
+    """Validate the generated presentation structure."""
+
+    if slide_count not in (10, 15):
+        raise ValueError("Faqat 10 yoki 15 slayd qo'llab-quvvatlanadi.")
+
+    if not isinstance(data, dict):
+        raise ValueError("Gemini javobi JSON obyekt bo'lishi kerak.")
+
+    title = data.get("title")
+    outline = data.get("outline")
+    slides = data.get("slides")
+
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("Taqdimot sarlavhasi mavjud emas.")
+
+    if not isinstance(outline, list) or len(outline) != 3:
+        raise ValueError("Reja aynan 3 ta asosiy bo'limdan iborat bo'lishi kerak.")
+
+    if not all(isinstance(item, str) and item.strip() for item in outline):
+        raise ValueError("Rejadagi bo'limlar matn ko'rinishida bo'lishi kerak.")
+
+    if not isinstance(slides, list) or len(slides) != slide_count:
+        raise ValueError(f"Aynan {slide_count} ta slayd yaratilishi kerak.")
+
+    expected_kinds = (
+        ["title", "plan", "introduction"]
+        + ["content"] * (slide_count - 6)
+        + ["conclusion", "references", "thanks"]
+    )
+
+    for index, (slide, expected_kind) in enumerate(
+        zip(slides, expected_kinds), start=1
+    ):
+        if not isinstance(slide, dict):
+            raise ValueError(f"{index}-slayd noto'g'ri formatda.")
+
+        if slide.get("number") != index:
+            raise ValueError(f"{index}-slayd raqami noto'g'ri.")
+
+        if slide.get("kind") != expected_kind:
+            raise ValueError(
+                f"{index}-slayd turi '{expected_kind}' bo'lishi kerak."
+            )
+
+        if not isinstance(slide.get("title"), str) or not slide["title"].strip():
+            raise ValueError(f"{index}-slayd sarlavhasi bo'sh.")
+
+        content = slide.get("content")
+        if not isinstance(content, list):
+            raise ValueError(f"{index}-slayd mazmuni ro'yxat bo'lishi kerak.")
+
+        if not all(isinstance(item, str) and item.strip() for item in content):
+            raise ValueError(f"{index}-slaydda bo'sh yoki noto'g'ri matn bor.")
+
+        if len(content) > 6:
+            raise ValueError(f"{index}-slaydda matn haddan tashqari ko'p.")
+
+    if len(slides[-2]["content"]) < 2:
+        raise ValueError("Manbalar slaydida kamida 2 ta manba bo'lishi kerak.")
+
+    return data
+
+
+def _build_prompt(topic: str, slide_count: int, language: str) -> str:
+    content_count = slide_count - 6
+
+    return f"""
+Sen professional ilmiy taqdimot muallifisan.
+Quyidagi mavzu bo'yicha PowerPoint uchun to'liq va mazmunli
+taqdimot matnini yarat.
+
+MAVZU: {topic}
+SLAYDLAR SONI: {slide_count}
+TIL: {language}
+
+QAT'IY TUZILMA:
+1. title — titul slaydi.
+2. plan — aynan 3 ta asosiy reja.
+3. introduction — kirish.
+4 dan {3 + content_count} gacha — asosiy mazmun.
+{slide_count - 2}. conclusion — alohida xulosa.
+{slide_count - 1}. references — foydalanilgan manbalar.
+{slide_count}. thanks — "E'tiboringiz uchun rahmat!"
+
+Asosiy mazmun {content_count} ta slayddan iborat bo'lsin.
+Uchta reja bo'limi mazmunan teng taqsimlansin.
+Har bir slaydda 3-5 ta qisqa, lekin mazmunli fikr bo'lsin.
+Bir xil fikrlarni turli slaydlarda takrorlama.
+Ilmiy aniqlik, mantiqiy izchillik va mavzuga mos terminlardan foydalan.
+Kirish va xulosa asosiy mazmunni takrorlamasin.
+Titul slaydida mavzu nomi va qisqa izoh bo'lsin.
+Manbalar slaydida kamida 3 ta ishonchli manba keltir.
+Manba ma'lumotlarini to'qib chiqarma; aniq bilmagan URL yoki
+muallif ma'lumotlarini o'ylab topma.
+
+FAQAT quyidagi JSON tuzilmasida javob ber.
+Markdown yoki izoh yozma:
+
+{{
+  "title": "Taqdimot nomi",
+  "subtitle": "Qisqa izoh",
+  "language": "{language}",
+  "outline": [
+    "Birinchi reja",
+    "Ikkinchi reja",
+    "Uchinchi reja"
+  ],
+  "slides": [
+    {{
+      "number": 1,
+      "kind": "title",
+      "title": "Slayd sarlavhasi",
+      "content": ["Qisqa izoh"],
+      "notes": "Taqdimotchi uchun izoh"
+    }}
+  ]
+}}
+
+slides massivida aynan {slide_count} ta element bo'lsin.
+Har bir elementda number, kind, title, content va notes bo'lsin.
+kind qiymatlari: title, plan, introduction, content,
+conclusion, references, thanks.
+"""
+
+
+def generate_presentation_content(
+    topic: str,
+    slide_count: int = 10,
+    language: str = "O'zbek",
+) -> dict:
+    """Generate and validate presentation content with Gemini."""
+
+    topic = topic.strip()
+
+    if len(topic) < 3:
+        raise ValueError("Mavzu kamida 3 ta belgidan iborat bo'lishi kerak.")
+
+    if len(topic) > 500:
+        raise ValueError("Mavzu 500 belgidan oshmasligi kerak.")
+
+    if slide_count not in (10, 15):
+        raise ValueError("Slaydlar soni 10 yoki 15 bo'lishi kerak.")
+
+    if not settings.gemini_api_key:
+        raise RuntimeError("GEMINI_API_KEY sozlanmagan.")
+
+    client = genai.Client(api_key=settings.gemini_api_key)
+
+    response = client.models.generate_content(
+        model=settings.gemini_model,
+        contents=_build_prompt(topic, slide_count, language),
+        config=types.GenerateContentConfig(
+            temperature=0.4,
+            response_mime_type="application/json",
+        ),
+    )
+
+    if not response.text:
+        raise RuntimeError("Gemini bo'sh javob qaytardi.")
+
+    try:
+        data = json.loads(response.text)
+    except json.JSONDecodeError as exc:
+        raise ValueError("Gemini javobi to'g'ri JSON formatida emas.") from exc
+
+    return validate_presentation(data, slide_count)
