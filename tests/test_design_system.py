@@ -70,7 +70,7 @@ class DesignSystemTests(unittest.TestCase):
         self.assertEqual(len(result["fixed_sequence"]), 10)
 
     def test_unsupported_slide_count_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "Faqat 10 yoki 15"):
+        with self.assertRaisesRegex(ValueError, "Faqat 10, 15 yoki 20"):
             build_design_system({"slides": []}, 12)
 
     def test_design_profiles_never_claim_to_change_template_style(self):

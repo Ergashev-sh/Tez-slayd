@@ -38,7 +38,7 @@ class PresentationFlowContractTests(unittest.TestCase):
         callback, state, _ = self._choose_slide_count("slides:12")
         state.update_data.assert_not_awaited()
         state.set_state.assert_not_awaited()
-        self.assertIn("Faqat 10 yoki 15", callback.message.answer.await_args.args[0])
+        self.assertIn("Faqat 10, 15 yoki 20", callback.message.answer.await_args.args[0])
 
     def test_malformed_slide_count_does_not_advance_flow(self):
         callback, state, _ = self._choose_slide_count("slides:many")

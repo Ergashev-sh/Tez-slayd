@@ -22,7 +22,10 @@ def validate_slide_content(data: dict, slide_count: int) -> dict:
         else (
             [(plan, part) for plan in range(1, 5) for part in ("", "_2")] + [(5, "")]
             if slide_count == 15
-            else [(plan, part) for plan in range(1, 6) for part in ("", "_2", "_3")]
+            else (
+                [(plan, part) for plan in range(1, 5) for part in ("", "_2", "_3")]
+                + [(5, ""), (5, "_2")]
+            )
         )
     )
     required = ["KIRISH_MATNI", "XULOSA", "ADABIYOTLAR"]
@@ -62,7 +65,7 @@ def validate_slide_content(data: dict, slide_count: int) -> dict:
         else (
             ["REJA_5_MATN_2"]
             if slide_count == 15
-            else []
+            else ["REJA_5_MATN_3"]
         )
     )
     for key in inactive_parts:

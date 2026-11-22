@@ -60,7 +60,7 @@ Talablar:
 - KIRISH_MATNI 55-75 so‘z bo‘lsin: dolzarblik, maqsad va vazifani ixcham yorit.
 - Har bir faol reja uchun SARLAVHA 3-7 so‘z bo‘lsin.
 - HAR BIR SLAYD MATNI alohida yoziladi: MATN 45-65 so‘zdan oshmasin. Bir slaydga bir necha paragraf yoki uzun ro‘yxat tiqishtirma.
-- 20 slaydli formatda 15 ta asosiy mazmun slaydi bor: 5 ta rejaning har biri MATN, MATN_2 va MATN_3 orqali uchta alohida slaydda yoritiladi; barcha 15 matn 45-65 so‘z bo‘lsin.
+- 20 slaydli formatda 14 ta asosiy mazmun slaydi bor: 1–4-rejalar MATN, MATN_2 va MATN_3 orqali uchtadan, 5-reja esa MATN va MATN_2 orqali ikkita slaydda yoritiladi; barcha 14 matn 45-65 so‘z bo‘lsin.
 - 15 slaydli formatda 9 ta asosiy mazmun slaydi bor: 1–4-rejalar MATN va MATN_2 qismlariga bo‘linadi, 5-reja esa faqat MATN bilan yoritiladi. Birinchi to‘rt rejaning ikkinchi qismi 45-65 so‘z bo‘lsin; REJA_5_MATN_2 bo‘sh qolsin.
 - 10 slaydli formatda 4 ta asosiy mazmun slaydi bor: 1-reja uchun MATN, 2-reja uchun MATN, 3-reja uchun MATN va MATN_2. Faqat REJA_3_MATN_2 ni 45-65 so‘z bilan to‘ldir; REJA_1_MATN_2 va REJA_2_MATN_2 bo‘sh qolsin.
 - XULOSA 55-75 so‘z bo‘lsin, natijalarni aniq umumlashtirsin.
@@ -82,8 +82,10 @@ Talablar:
             needs_second_part = (slide_count == 15 and i <= 4) or (slide_count == 10 and i == 3) or slide_count == 20
             if needs_second_part and not normalized.get(f"REJA_{i}_MATN_2"):
                 raise ValueError(f"AI javobida REJA_{i}_MATN_2 bo‘sh.")
-            if slide_count == 20 and not normalized.get(f"REJA_{i}_MATN_3"):
+            if slide_count == 20 and i <= 4 and not normalized.get(f"REJA_{i}_MATN_3"):
                 raise ValueError(f"AI javobida REJA_{i}_MATN_3 bo‘sh.")
+            if slide_count == 20 and i == 5 and normalized.get("REJA_5_MATN_3"):
+                raise ValueError("REJA_5_MATN_3 bu formatda bo‘sh qolishi kerak.")
         report = validate_slide_content(normalized, slide_count)
         return normalized, report
 
@@ -125,7 +127,7 @@ Quyidagi JSONni tuzat yoki kerakli maydonlar yetishmasa, to‘liq qayta tuz.
 - Adabiyotlar kamida 3 ta alohida qatordan iborat bo‘lsin.
 - 10 slaydli formatda faqat REJA_3_MATN_2 to‘ldiriladi.
 - 15 slaydli formatda REJA_1..4_MATN_2 to‘ldiriladi.
-- 20 slaydli formatda barcha 5 rejaning MATN_2 va MATN_3 qismlari to‘ldiriladi.
+- 20 slaydli formatda barcha 5 rejaning MATN_2, 1–4-rejalarning MATN_3 qismlari to‘ldiriladi; REJA_5_MATN_3 bo‘sh qoladi.
 - Bo‘sh qolishi kerak bo‘lgan kalitlarni bo‘sh qoldir.
 - Mavjud to‘g‘ri ma’lumotlarni saqla; yangi fakt yoki bibliografik manba to‘qima.
 

@@ -19,7 +19,7 @@ SLIDE_ROLES_15 = [
 ]
 SLIDE_ROLES_20 = [
     "title", "agenda", "introduction",
-    *("content" for _ in range(15)),
+    *("content" for _ in range(14)),
     "conclusion", "references", "thanks",
 ]
 

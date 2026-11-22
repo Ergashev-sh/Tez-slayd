@@ -22,7 +22,7 @@ def make_20_slide_content():
     for plan in range(1, 6):
         data[f"REJA_{plan}"] = f"{plan}-reja"
         data[f"REJA_{plan}_SARLAVHA"] = f"Mustaqil mavzu {plan}"
-        for part in ("", "_2", "_3"):
+        for part in (("", "_2", "_3") if plan <= 4 else ("", "_2")):
             data[f"REJA_{plan}_MATN{part}"] = " ".join([
                 f"{plan}-reja {part or 'birinchi'} qismida mavzuning nazariy asoslari tahlil qilinadi",
                 "muhim tushunchalar dalillar misollar va amaliy natijalar batafsil yoritiladi",
@@ -36,7 +36,7 @@ class TwentySlideSupportTests(unittest.TestCase):
         roles = [item["role"] for item in result["fixed_sequence"]]
         self.assertEqual(len(roles), 20)
         self.assertEqual(roles[:3], ["title", "agenda", "introduction"])
-        self.assertEqual(roles.count("content"), 15)
+        self.assertEqual(roles.count("content"), 14)
         self.assertEqual(roles[-3:], ["conclusion", "references", "thanks"])
 
     def test_content_validator_accepts_five_plans_with_three_parts_each(self):
