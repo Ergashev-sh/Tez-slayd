@@ -1,3 +1,4 @@
+import base64
 import unittest
 from io import BytesIO
 
@@ -134,6 +135,31 @@ class TemplateAnalysisTests(unittest.TestCase):
         build_presentation(output.getvalue(), replacements, 10)
 
         self.assertEqual(replacements, original)
+
+    def test_reordering_preserves_tables_and_images(self):
+        source = Presentation()
+        slides = [source.slides.add_slide(source.slide_layouts[6]) for _ in range(10)]
+        table = slides[0].shapes.add_table(
+            1, 1, Inches(1), Inches(2), Inches(3), Inches(1)
+        )
+        table.table.cell(0, 0).text = "Jadval saqlansin"
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII="
+        )
+        slides[0].shapes.add_picture(BytesIO(png), Inches(5), Inches(2))
+
+        output = BytesIO()
+        source.save(output)
+        result = Presentation(BytesIO(build_presentation(
+            output.getvalue(), {}, 10,
+            slide_order=[10, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        )))
+
+        moved_slide = result.slides[1]
+        self.assertTrue(any(shape.has_table for shape in moved_slide.shapes))
+        self.assertTrue(any(shape.shape_type == 13 for shape in moved_slide.shapes))
+        moved_table = next(shape.table for shape in moved_slide.shapes if shape.has_table)
+        self.assertEqual(moved_table.cell(0, 0).text, "Jadval saqlansin")
 
     def test_build_presentation_rejects_non_integer_slide_order(self):
         source = Presentation()
