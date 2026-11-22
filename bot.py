@@ -353,7 +353,8 @@ async def deliver_archived_presentation(
             if attempt + 1 >= max(1, attempts):
                 with get_db() as conn:
                     conn.execute(
-                        "UPDATE presentation_requests SET delivery_status='pending', "
+                        "UPDATE presentation_requests SET delivery_status="
+                        "CASE WHEN delivery_attempts >= 10 THEN 'failed' ELSE 'pending' END, "
                         "delivery_last_error=?, delivery_updated_at=CURRENT_TIMESTAMP "
                         "WHERE id=? AND delivery_status='sending'",
                         (str(exc)[:1000], request_id),
@@ -367,6 +368,22 @@ async def deliver_archived_presentation(
                     )
                 await asyncio.sleep(min(2 ** attempt, 5))
     return False
+
+
+def requeue_failed_deliveries(limit: int = 100) -> int:
+    """Reset a bounded batch of terminal delivery failures for an explicit admin retry."""
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.execute(
+            "UPDATE presentation_requests SET delivery_status='pending', "
+            "delivery_attempts=0, delivery_last_error=NULL, "
+            "delivery_updated_at=CURRENT_TIMESTAMP "
+            "WHERE id IN (SELECT id FROM presentation_requests "
+            "WHERE status='completed' AND delivery_status='failed' "
+            "ORDER BY delivery_updated_at, id LIMIT ?)",
+            (max(1, min(int(limit), 1000)),),
+        )
+        return cursor.rowcount
 
 
 async def retry_pending_deliveries(bot: Bot, limit: int = 50) -> int:
@@ -1381,7 +1398,7 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
             "",
             "📦 <b>Foydalanuvchiga fayl yetkazish</b>",
             f"⏳ Kutilmoqda: <b>{delivery_counts.get('pending', 0)}</b> · 🔄 Yuborilmoqda: <b>{delivery_counts.get('sending', 0)}</b>",
-            f"✅ Yetkazildi: <b>{delivery_counts.get('sent', 0)}</b>",
+            f"✅ Yetkazildi: <b>{delivery_counts.get('sent', 0)}</b> · ❌ To‘xtatilgan: <b>{delivery_counts.get('failed', 0)}</b>",
             "",
             "📌 <b>So‘nggi buyurtmalar</b>",
         ]
@@ -1407,6 +1424,7 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
             "\n".join(lines),
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="📤 Kutayotgan fayllarni qayta yuborish", callback_data="admin:delivery_retry")],
+                [InlineKeyboardButton(text="⚠️ Muvaffaqiyatsiz fayllarni qayta urinish", callback_data="admin:delivery_failed_retry")],
                 [InlineKeyboardButton(text="🔁 Webhook xatolarini qayta navbatga qo‘yish", callback_data="admin:webhook_retry")],
                 [InlineKeyboardButton(text="🔄 Yangilash", callback_data="admin:monitor")],
                 [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")],
@@ -1425,6 +1443,23 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
             "📤 <b>Fayllarni qayta yetkazish yakunlandi.</b>\\n"
             f"✅ Shu urinishda yuborildi: <b>{delivered}</b>\\n"
             f"⏳ Navbatda qoldi: <b>{remaining}</b>",
+            reply_markup=admin_back_keyboard(),
+        )
+        return
+
+    if action == "admin:delivery_failed_retry":
+        requeued = requeue_failed_deliveries(limit=100)
+        delivered = await retry_pending_deliveries(bot, limit=100)
+        with get_db() as conn:
+            remaining = conn.execute(
+                "SELECT COUNT(*) FROM presentation_requests "
+                "WHERE status='completed' AND delivery_status='failed'"
+            ).fetchone()[0]
+        await callback.message.answer(
+            "⚠️ <b>Muvaffaqiyatsiz yetkazishlar qayta ishga tushirildi.</b>\\n"
+            f"🔁 Qayta urinishga qo‘yildi: <b>{requeued}</b>\\n"
+            f"✅ Hozir yetkazildi: <b>{delivered}</b>\\n"
+            f"❌ Hali muvaffaqiyatsiz: <b>{remaining}</b>",
             reply_markup=admin_back_keyboard(),
         )
         return

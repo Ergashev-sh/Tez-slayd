@@ -279,6 +279,46 @@ class DeliveryRecoveryTests(TestCase):
         self.assertEqual(row["delivery_attempts"], 2)
         self.assertIn("Telegram unavailable", row["delivery_last_error"])
 
+    def test_delivery_is_terminally_failed_after_ten_attempts(self):
+        class FailingBot:
+            async def send_document(self, *args, **kwargs):
+                raise RuntimeError("permanent Telegram failure")
+        import asyncio
+        with bot.get_db() as conn:
+            conn.execute(
+                "UPDATE presentation_requests SET delivery_attempts=9 WHERE id=?",
+                (self.request_id,),
+            )
+        result = asyncio.run(bot.deliver_archived_presentation(
+            FailingBot(), self.request_id, 818, "file-delivery", "caption"
+        ))
+        self.assertFalse(result)
+        with bot.get_db() as conn:
+            row = conn.execute(
+                "SELECT delivery_status, delivery_attempts FROM presentation_requests WHERE id=?",
+                (self.request_id,),
+            ).fetchone()
+        self.assertEqual(row["delivery_status"], "failed")
+        self.assertEqual(row["delivery_attempts"], 10)
+
+    def test_admin_retry_requeues_terminal_delivery_failures(self):
+        with bot.get_db() as conn:
+            conn.execute(
+                "UPDATE presentation_requests SET delivery_status='failed', "
+                "delivery_attempts=10, delivery_last_error='old error' WHERE id=?",
+                (self.request_id,),
+            )
+        self.assertEqual(bot.requeue_failed_deliveries(limit=10), 1)
+        with bot.get_db() as conn:
+            row = conn.execute(
+                "SELECT delivery_status, delivery_attempts, delivery_last_error "
+                "FROM presentation_requests WHERE id=?",
+                (self.request_id,),
+            ).fetchone()
+        self.assertEqual(row["delivery_status"], "pending")
+        self.assertEqual(row["delivery_attempts"], 0)
+        self.assertIsNone(row["delivery_last_error"])
+
     def test_runtime_delivery_loop_retries_pending_batch(self):
         import asyncio
 
