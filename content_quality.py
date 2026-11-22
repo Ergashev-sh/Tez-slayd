@@ -1,0 +1,65 @@
+"""Validation helpers for AI-generated slide text."""
+from __future__ import annotations
+
+import re
+
+
+def _word_count(value: str) -> int:
+    return len(re.findall(r"\b[\wʻ’'-]+\b", value or "", flags=re.UNICODE))
+
+
+def validate_slide_content(data: dict, slide_count: int) -> dict:
+    """Reject incomplete or suspiciously repetitive slide content before PPTX assembly."""
+    if slide_count not in (10, 15):
+        raise ValueError("Faqat 10 yoki 15 slaydli taqdimot qo‘llab-quvvatlanadi.")
+
+    plans_count = 3 if slide_count == 10 else 5
+    expected_parts = (
+        [(1, ""), (2, ""), (3, ""), (3, "_2")]
+        if slide_count == 10
+        else [(plan, part) for plan in range(1, 5) for part in ("", "_2")]
+             + [(5, "")]
+    )
+    required = ["KIRISH_MATNI", "XULOSA", "ADABIYOTLAR"]
+    required += [f"REJA_{i}" for i in range(1, plans_count + 1)]
+    required += [f"REJA_{i}_SARLAVHA" for i in range(1, plans_count + 1)]
+    required += [f"REJA_{i}_MATN" for i in range(1, plans_count + 1)]
+    for key in required:
+        if not str(data.get(key, "")).strip():
+            raise ValueError(f"Slayd matni yetishmayapti: {key}.")
+
+    body_keys = [f"REJA_{i}_MATN{part}" for i, part in expected_parts]
+    counts = {}
+    for key in ["KIRISH_MATNI", *body_keys, "XULOSA"]:
+        count = _word_count(str(data.get(key, "")))
+        counts[key] = count
+        if count < 18:
+            raise ValueError(f"{key} juda qisqa: {count} ta so‘z. Mazmunni kengaytirish kerak.")
+        if count > 95:
+            raise ValueError(f"{key} juda uzun: {count} ta so‘z. Slayd matnini ixchamlashtirish kerak.")
+
+    titles = [str(data[f"REJA_{i}_SARLAVHA"]).strip().casefold() for i in range(1, plans_count + 1)]
+    if len(set(titles)) != len(titles):
+        raise ValueError("Reja sarlavhalari takrorlangan. Har bir reja alohida mavzuni yoritishi kerak.")
+
+    normalized_bodies = [
+        re.sub(r"\W+", "", str(data[key]).casefold())
+        for key in body_keys
+    ]
+    if len(set(normalized_bodies)) != len(normalized_bodies):
+        raise ValueError("Asosiy slayd matnlarida takroriy mazmun aniqlandi.")
+
+    references = str(data["ADABIYOTLAR"]).strip()
+    reference_lines = [
+        line.strip() for line in references.splitlines()
+        if line.strip()
+    ]
+    if len(reference_lines) < 3:
+        raise ValueError("Adabiyotlar ro‘yxati kamida 3 ta manbani alohida qatorda ko‘rsatishi kerak.")
+
+    return {
+        "valid": True,
+        "body_slide_count": len(body_keys),
+        "word_counts": counts,
+        "reference_count": len(reference_lines),
+    }
