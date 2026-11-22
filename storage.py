@@ -84,7 +84,8 @@ def get_archived_presentation(conn: sqlite3.Connection, request_id: int):
 def save_archived_file(conn: sqlite3.Connection, telegram_id: int, request_id: int | None,
                        file_type: str, telegram_file_id: str, caption: str | None) -> tuple[str, bool]:
     """Persist one canonical archive row per presentation request."""
-    conn.execute("BEGIN IMMEDIATE")
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
     if request_id is not None and file_type == "presentation":
         existing = get_archived_presentation(conn, request_id)
         if existing:
