@@ -1,6 +1,7 @@
 """Contract tests for the Flask Telegram webhook adapter."""
 
 from concurrent.futures import Future
+from contextlib import closing
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
@@ -302,7 +303,7 @@ class WebhookHealthTests(TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "legacy.sqlite3"
             with patch.object(bot, "DB_PATH", path):
-                with sqlite3.connect(path) as conn:
+                with closing(sqlite3.connect(path)) as conn, conn:
                     conn.execute(
                         "CREATE TABLE presentation_requests "
                         "(id INTEGER PRIMARY KEY, telegram_id INTEGER, status TEXT)"
