@@ -102,6 +102,23 @@ class NativePowerPointThemeTests(unittest.TestCase):
                                 MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE,
                             )
 
+    def test_all_themes_keep_text_shapes_inside_the_16_by_9_canvas(self):
+        for theme in THEMES:
+            for count in (10, 15, 20):
+                with self.subTest(theme=theme, slide_count=count):
+                    presentation = Presentation(BytesIO(build_theme_template(theme, count)))
+                    width = presentation.slide_width
+                    height = presentation.slide_height
+                    self.assertAlmostEqual(width / height, 16 / 9, places=3)
+                    for slide in presentation.slides:
+                        for shape in slide.shapes:
+                            if not getattr(shape, "has_text_frame", False):
+                                continue
+                            self.assertGreaterEqual(shape.left, 0)
+                            self.assertGreaterEqual(shape.top, 0)
+                            self.assertLessEqual(shape.left + shape.width, width)
+                            self.assertLessEqual(shape.top + shape.height, height)
+
     def test_bot_theme_picker_exposes_all_fifteen_themes(self):
         import bot
         keyboard = bot.theme_keyboard()
