@@ -875,8 +875,8 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
             [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")],
         ])
         await callback.message.answer(
-            "⚙️ <b>TAQDIMOT YARATISH TEZLIGI</b>\\n\\n"
-            f"Hozirgi limit: <b>{current} ta</b> parallel jarayon.\\n"
+            "⚙️ <b>TAQDIMOT YARATISH TEZLIGI</b>\n\n"
+            f"Hozirgi limit: <b>{current} ta</b> parallel jarayon.\n"
             "Bu qiymat serverda saqlanadi va qayta ishga tushganda ham tiklanadi. "
             "Yuqori qiymat server xotirasi va Gemini limitiga ko‘proq yuk beradi.",
             reply_markup=keyboard,
@@ -896,7 +896,7 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
             set_setting(conn, "presentation_concurrency", str(new_limit))
         await PRESENTATION_LIMITER.set_limit(new_limit)
         await callback.message.answer(
-            f"✅ Parallel taqdimotlar limiti <b>{new_limit} ta</b> qilib saqlandi.\\n"
+            f"✅ Parallel taqdimotlar limiti <b>{new_limit} ta</b> qilib saqlandi.\n"
             "Yangi limit darhol qo‘llanadi. Ishlayotgan taqdimotlar to‘xtatilmaydi.",
             reply_markup=admin_back_keyboard(),
         )
@@ -951,7 +951,7 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
                 error = html.escape((row["error_message"] or "Sabab saqlanmagan")[:120])
                 lines.append(f"#{row['id']} · {topic} — {error}")
         await callback.message.answer(
-            "\\n".join(lines),
+            "\n".join(lines),
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="🔄 Yangilash", callback_data="admin:monitor")],
                 [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")],

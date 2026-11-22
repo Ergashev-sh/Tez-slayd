@@ -70,6 +70,40 @@ class LegacyBotCompatibilityTests(unittest.TestCase):
         self.assertIn("\n", rendered)
         self.assertNotIn("\\n", rendered)
 
+
+    def _run_admin_action(self, action):
+        import tempfile
+        from pathlib import Path
+
+        async def run():
+            with tempfile.TemporaryDirectory() as directory:
+                with patch.object(bot, "DB_PATH", Path(directory) / "test.sqlite3"):
+                    bot.init_db()
+                    callback = AsyncMock()
+                    callback.data = action
+                    callback.from_user.id = 12345
+                    callback.message.answer = AsyncMock()
+                    with patch.object(bot, "is_admin", return_value=True):
+                        await bot.admin_callbacks(callback, AsyncMock(), AsyncMock())
+                    return callback.message.answer.await_args.args[0]
+
+        return asyncio.run(run())
+
+    def test_admin_capacity_message_uses_real_line_breaks(self):
+        rendered = self._run_admin_action("admin:capacity")
+        self.assertIn("\n", rendered)
+        self.assertNotIn("\\n", rendered)
+
+    def test_admin_monitor_message_uses_real_line_breaks(self):
+        rendered = self._run_admin_action("admin:monitor")
+        self.assertIn("\n", rendered)
+        self.assertNotIn("\\n", rendered)
+
+    def test_admin_capacity_update_message_uses_real_line_breaks(self):
+        rendered = self._run_admin_action("admin:capacity:set:3")
+        self.assertIn("\n", rendered)
+        self.assertNotIn("\\n", rendered)
+
     def test_user_and_admin_command_scopes_are_configured(self):
         fake_bot = AsyncMock()
         with patch.object(bot, "ADMIN_ID", "12345"):
