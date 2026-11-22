@@ -213,6 +213,36 @@ class DeliveryRecoveryTests(TestCase):
             row = conn.execute("SELECT delivery_status FROM presentation_requests WHERE id=?", (self.request_id,)).fetchone()
         self.assertEqual(row["delivery_status"], "pending")
 
+    def test_startup_does_not_reset_fresh_sending_delivery(self):
+        with bot.get_db() as conn:
+            conn.execute(
+                "UPDATE presentation_requests SET delivery_status='sending', "
+                "delivery_updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                (self.request_id,),
+            )
+        bot.init_db()
+        with bot.get_db() as conn:
+            row = conn.execute(
+                "SELECT delivery_status FROM presentation_requests WHERE id=?",
+                (self.request_id,),
+            ).fetchone()
+        self.assertEqual(row["delivery_status"], "sending")
+
+    def test_startup_recovers_only_stale_sending_delivery(self):
+        with bot.get_db() as conn:
+            conn.execute(
+                "UPDATE presentation_requests SET delivery_status='sending', "
+                "delivery_updated_at=datetime('now','-11 minutes') WHERE id=?",
+                (self.request_id,),
+            )
+        bot.init_db()
+        with bot.get_db() as conn:
+            row = conn.execute(
+                "SELECT delivery_status FROM presentation_requests WHERE id=?",
+                (self.request_id,),
+            ).fetchone()
+        self.assertEqual(row["delivery_status"], "pending")
+
     def test_successful_delivery_marks_sent(self):
         class FakeBot:
             async def send_document(self, *args, **kwargs):

@@ -141,7 +141,8 @@ def init_db() -> None:
             "delivery_updated_at=CURRENT_TIMESTAMP "
             "WHERE status='completed' AND delivery_status='not_required' "
             "AND EXISTS (SELECT 1 FROM archived_files a WHERE a.request_id=presentation_requests.id "
-            "AND a.file_type='presentation')"
+            "AND a.file_type='presentation') "
+            "AND (delivery_updated_at IS NULL OR delivery_updated_at <= datetime('now','-10 minutes'))"
         )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_requests_status_created "
@@ -299,7 +300,8 @@ def recover_interrupted_requests() -> int:
             "delivery_updated_at=CURRENT_TIMESTAMP "
             "WHERE delivery_status='sending' AND status='completed' "
             "AND EXISTS (SELECT 1 FROM archived_files a WHERE a.request_id=presentation_requests.id "
-            "AND a.file_type='presentation')"
+            "AND a.file_type='presentation') "
+            "AND (delivery_updated_at IS NULL OR delivery_updated_at <= datetime('now','-10 minutes'))"
         )
     if recovered or delivery_cursor.rowcount:
         logger.warning(
