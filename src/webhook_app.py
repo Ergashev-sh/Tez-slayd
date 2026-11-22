@@ -1,0 +1,191 @@
+"""Flask WSGI adapter for the Tez Slayd Telegram webhook."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import logging
+import threading
+from concurrent.futures import Future, TimeoutError
+from typing import Any
+
+from aiogram import Bot, Dispatcher
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.types import Update
+from flask import Flask, jsonify, request
+
+from src.bot.handlers.start import router
+from src.config import settings
+from src.database.db import init_db
+
+logger = logging.getLogger("tez_slayd.webhook")
+
+PUBLIC_URL = "https://tez-slayd-bot.alwaysdata.net/telegram/webhook"
+
+WEBHOOK_SECRET = settings.bot_token and hashlib.sha256(
+    ("tez-slayd-webhook:" + settings.bot_token).encode("utf-8")
+).hexdigest()
+
+app = Flask(__name__)
+
+
+class TelegramWorker:
+    """Run aiogram on a persistent asyncio event loop."""
+
+    def __init__(self) -> None:
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self.bot: Bot | None = None
+        self.dispatcher = Dispatcher()
+        self.dispatcher.include_router(router)
+        self.ready: Future[bool] = Future()
+
+        self.thread = threading.Thread(
+            target=self._serve,
+            name="tez-slayd-telegram",
+            daemon=True,
+        )
+        self.thread.start()
+
+    def _serve(self) -> None:
+        loop = asyncio.new_event_loop()
+        self.loop = loop
+        asyncio.set_event_loop(loop)
+
+        try:
+            loop.run_until_complete(self._startup())
+            self.ready.set_result(True)
+            logger.info("Telegram webhook worker ishga tushdi.")
+            loop.run_forever()
+        except BaseException as exc:
+            logger.exception("Telegram worker ishga tushmadi.")
+            if not self.ready.done():
+                self.ready.set_exception(exc)
+        finally:
+            pending = asyncio.all_tasks(loop)
+            for task in pending:
+                task.cancel()
+
+            if pending:
+                loop.run_until_complete(
+                    asyncio.gather(*pending, return_exceptions=True)
+                )
+
+            if self.bot is not None:
+                loop.run_until_complete(self.bot.session.close())
+
+            loop.close()
+
+    async def _startup(self) -> None:
+        settings.validate()
+        init_db()
+
+        if not PUBLIC_URL.startswith("https://"):
+            raise RuntimeError("Webhook HTTPS manzili noto‘g‘ri.")
+
+        self.bot = Bot(
+            token=settings.bot_token,
+            default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+        )
+
+        await self.bot.delete_my_commands()
+
+        await self.bot.set_webhook(
+            url=PUBLIC_URL,
+            secret_token=WEBHOOK_SECRET,
+            allowed_updates=self.dispatcher.resolve_used_update_types(),
+            drop_pending_updates=False,
+            max_connections=20,
+        )
+
+        logger.info("Telegram webhook manzili sozlandi.")
+
+    def submit_update(self, payload: dict[str, Any]) -> None:
+        if self.loop is None or self.bot is None:
+            raise RuntimeError("Telegram worker tayyor emas.")
+
+        update = Update.model_validate(
+            payload,
+            context={"bot": self.bot},
+        )
+
+        task = asyncio.run_coroutine_threadsafe(
+            self.dispatcher.feed_update(self.bot, update),
+            self.loop,
+        )
+        task.add_done_callback(self._log_result)
+
+    @staticmethod
+    def _log_result(task: Future[Any]) -> None:
+        try:
+            task.result()
+        except Exception:
+            logger.exception("Telegram update qayta ishlanmadi.")
+
+
+worker: TelegramWorker | None = None
+worker_error: str | None = None
+
+try:
+    worker = TelegramWorker()
+except Exception as exc:
+    worker_error = str(exc)
+    logger.exception("Telegram worker yaratilmadi.")
+
+
+@app.get("/")
+@app.get("/health")
+def health():
+    if worker is None:
+        return jsonify(status="error", detail="Worker yaratilmagan"), 503
+
+    if not worker.ready.done():
+        return jsonify(status="starting"), 503
+
+    try:
+        worker.ready.result()
+    except Exception:
+        logger.exception("Worker tayyor emas.")
+        return jsonify(status="error", detail="Telegram worker ishga tushmadi"), 503
+
+    return jsonify(
+        status="ok",
+        service="Tez Slayd Telegram webhook",
+    ), 200
+
+
+@app.post("/telegram/webhook")
+def telegram_webhook():
+    if worker is None:
+        return jsonify(ok=False, error="Worker mavjud emas"), 503
+
+    try:
+        worker.ready.result(timeout=20)
+    except TimeoutError:
+        return jsonify(ok=False, error="Worker ishga tushmoqda"), 503
+    except Exception:
+        logger.exception("Webhook worker tayyor emas.")
+        return jsonify(ok=False, error="Worker xatosi"), 503
+
+    supplied_secret = request.headers.get(
+        "X-Telegram-Bot-Api-Secret-Token", ""
+    )
+
+    if not hmac.compare_digest(supplied_secret, WEBHOOK_SECRET):
+        return jsonify(ok=False, error="Unauthorized"), 403
+
+    payload = request.get_json(silent=True)
+
+    if not isinstance(payload, dict):
+        return jsonify(ok=False, error="Invalid JSON"), 400
+
+    try:
+        worker.submit_update(payload)
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="Invalid update"), 400
+    except Exception:
+        logger.exception("Update navbatga qo‘yilmadi.")
+        return jsonify(ok=False, error="Update qabul qilinmadi"), 503
+
+    return jsonify(ok=True), 200
