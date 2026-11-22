@@ -10,15 +10,14 @@ import threading
 from concurrent.futures import Future, TimeoutError
 from typing import Any
 
-from aiogram import Bot, Dispatcher
+from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.types import Update
 from flask import Flask, jsonify, request
 
-from src.bot.handlers.start import router
+from bot import configure_bot_commands, dp as legacy_dispatcher, init_db as init_legacy_db
 from src.config import settings
-from src.database.db import init_db
 
 logger = logging.getLogger("tez_slayd.webhook")
 
@@ -37,8 +36,9 @@ class TelegramWorker:
     def __init__(self) -> None:
         self.loop: asyncio.AbstractEventLoop | None = None
         self.bot: Bot | None = None
-        self.dispatcher = Dispatcher()
-        self.dispatcher.include_router(router)
+        # Reuse the complete legacy dispatcher so all previous commands,
+        # FSM steps, keyboards and admin callbacks remain available on webhook.
+        self.dispatcher = legacy_dispatcher
         self.ready: Future[bool] = Future()
 
         self.thread = threading.Thread(
@@ -79,7 +79,7 @@ class TelegramWorker:
 
     async def _startup(self) -> None:
         settings.validate()
-        init_db()
+        init_legacy_db()
 
         if not PUBLIC_URL.startswith("https://"):
             raise RuntimeError("Webhook HTTPS manzili noto‘g‘ri.")
@@ -90,6 +90,7 @@ class TelegramWorker:
         )
 
         await self.bot.delete_my_commands()
+        await configure_bot_commands(self.bot)
 
         await self.bot.set_webhook(
             url=PUBLIC_URL,
