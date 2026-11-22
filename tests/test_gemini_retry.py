@@ -1,0 +1,62 @@
+"""Tests for bounded Gemini API retry behavior."""
+import unittest
+
+from src.gemini_retry import call_with_retry
+
+
+class TemporaryAPIError(Exception):
+    status_code = 503
+
+
+class PermanentAPIError(Exception):
+    status_code = 400
+
+
+class GeminiRetryTests(unittest.TestCase):
+    def test_retries_transient_error_then_returns_result(self):
+        calls = []
+        delays = []
+
+        def operation():
+            calls.append(True)
+            if len(calls) < 3:
+                raise TemporaryAPIError("temporary")
+            return "ok"
+
+        result = call_with_retry(operation, sleep=delays.append)
+
+        self.assertEqual(result, "ok")
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(delays, [1.0, 2.0])
+
+    def test_does_not_retry_permanent_error(self):
+        calls = []
+
+        def operation():
+            calls.append(True)
+            raise PermanentAPIError("bad request")
+
+        with self.assertRaises(PermanentAPIError):
+            call_with_retry(operation, sleep=lambda _: self.fail("retry bo‘lmasligi kerak"))
+
+        self.assertEqual(len(calls), 1)
+
+    def test_stops_after_attempt_limit(self):
+        calls = []
+
+        def operation():
+            calls.append(True)
+            raise TemporaryAPIError("temporary")
+
+        with self.assertRaises(TemporaryAPIError):
+            call_with_retry(operation, attempts=2, sleep=lambda _: None)
+
+        self.assertEqual(len(calls), 2)
+
+    def test_rejects_zero_attempts(self):
+        with self.assertRaises(ValueError):
+            call_with_retry(lambda: None, attempts=0)
+
+
+if __name__ == "__main__":
+    unittest.main()
