@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import logging
 import threading
+import json
 from concurrent.futures import Future, TimeoutError
 from typing import Any
 
@@ -17,6 +18,7 @@ from aiogram.types import Update
 from flask import Flask, jsonify, request
 
 from bot import (
+    get_db,
     configure_bot_commands,
     dp as legacy_dispatcher,
     init_db as init_legacy_db,
@@ -46,6 +48,7 @@ class TelegramWorker:
         # FSM steps, keyboards and admin callbacks remain available on webhook.
         self.dispatcher = legacy_dispatcher
         self.ready: Future[bool] = Future()
+        self._drain_task: asyncio.Task[None] | None = None
 
         self.thread = threading.Thread(
             target=self._serve,
@@ -87,6 +90,8 @@ class TelegramWorker:
         settings.validate()
         init_legacy_db()
         recover_interrupted_requests()
+        _initialize_update_queue()
+        _recover_interrupted_updates()
         await load_presentation_limit()
 
         if not PUBLIC_URL.startswith("https://"):
@@ -109,6 +114,7 @@ class TelegramWorker:
         )
 
         logger.info("Telegram webhook manzili sozlandi.")
+        self._ensure_drain()
 
     def submit_update(self, payload: dict[str, Any]) -> None:
         if (
@@ -119,23 +125,104 @@ class TelegramWorker:
         ):
             raise RuntimeError("Telegram worker tayyor emas.")
 
-        update = Update.model_validate(
-            payload,
-            context={"bot": self.bot},
-        )
+        update = Update.model_validate(payload, context={"bot": self.bot})
+        # Persist before returning HTTP 200: Telegram retries only if this fails.
+        _enqueue_update(update.update_id, payload)
+        self.loop.call_soon_threadsafe(self._ensure_drain)
 
-        task = asyncio.run_coroutine_threadsafe(
-            self.dispatcher.feed_update(self.bot, update),
-            self.loop,
-        )
-        task.add_done_callback(self._log_result)
+    def _ensure_drain(self) -> None:
+        if self._drain_task is None or self._drain_task.done():
+            self._drain_task = asyncio.create_task(self._drain_updates())
 
-    @staticmethod
-    def _log_result(task: Future[Any]) -> None:
-        try:
-            task.result()
-        except Exception:
-            logger.exception("Telegram update qayta ishlanmadi.")
+    async def _drain_updates(self) -> None:
+        while True:
+            row = await asyncio.to_thread(_claim_next_update)
+            if row is None:
+                return
+            try:
+                update = Update.model_validate(row["payload"], context={"bot": self.bot})
+                await self.dispatcher.feed_update(self.bot, update)
+            except Exception as exc:
+                logger.exception("Telegram update bajarilmadi: %s", row["update_id"])
+                await asyncio.to_thread(_fail_update_attempt, row["update_id"], row["attempts"], str(exc))
+                if row["attempts"] < WEBHOOK_MAX_ATTEMPTS:
+                    await asyncio.sleep(min(2 ** row["attempts"], 30))
+            else:
+                await asyncio.to_thread(_mark_update_processed, row["update_id"])
+
+
+WEBHOOK_QUEUE_LIMIT = 1000
+WEBHOOK_MAX_ATTEMPTS = 5
+
+
+def _initialize_update_queue() -> None:
+    with get_db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS webhook_updates (
+                update_id INTEGER PRIMARY KEY,
+                payload TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                attempts INTEGER NOT NULL DEFAULT 0,
+                last_error TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                processed_at TEXT
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_webhook_updates_status_id ON webhook_updates(status, update_id)")
+
+
+def _recover_interrupted_updates() -> int:
+    with get_db() as conn:
+        cursor = conn.execute("UPDATE webhook_updates SET status='pending', updated_at=CURRENT_TIMESTAMP WHERE status='processing'")
+        conn.execute("DELETE FROM webhook_updates WHERE (status='processed' AND processed_at < datetime('now','-7 days')) OR (status='failed' AND updated_at < datetime('now','-30 days'))")
+        return cursor.rowcount
+
+
+def _enqueue_update(update_id: int, payload: dict[str, Any]) -> bool:
+    encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute("SELECT status FROM webhook_updates WHERE update_id=?", (update_id,)).fetchone()
+        if existing:
+            return False
+        pending = conn.execute("SELECT COUNT(*) FROM webhook_updates WHERE status IN ('pending','processing')").fetchone()[0]
+        if pending >= WEBHOOK_QUEUE_LIMIT:
+            raise OverflowError("Webhook navbati to‘lib qolgan.")
+        conn.execute("INSERT INTO webhook_updates(update_id,payload) VALUES (?,?)", (update_id, encoded))
+    return True
+
+
+def _claim_next_update() -> dict[str, Any] | None:
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT update_id,payload,attempts FROM webhook_updates WHERE status='pending' ORDER BY update_id LIMIT 1").fetchone()
+        if row is None:
+            return None
+        attempts = int(row["attempts"]) + 1
+        conn.execute("UPDATE webhook_updates SET status='processing', attempts=?, updated_at=CURRENT_TIMESTAMP WHERE update_id=?", (attempts, row["update_id"]))
+        return {"update_id": row["update_id"], "payload": json.loads(row["payload"]), "attempts": attempts}
+
+
+def _fail_update_attempt(update_id: int, attempts: int, error: str) -> None:
+    status = "failed" if attempts >= WEBHOOK_MAX_ATTEMPTS else "pending"
+    with get_db() as conn:
+        conn.execute("UPDATE webhook_updates SET status=?, last_error=?, updated_at=CURRENT_TIMESTAMP WHERE update_id=?", (status, error[:1000], update_id))
+
+
+def _mark_update_processed(update_id: int) -> None:
+    with get_db() as conn:
+        conn.execute("UPDATE webhook_updates SET status='processed', last_error=NULL, processed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE update_id=?", (update_id,))
+
+
+def _get_update_queue_counts() -> dict[str, int]:
+    with get_db() as conn:
+        rows = conn.execute("SELECT status,COUNT(*) AS amount FROM webhook_updates GROUP BY status").fetchall()
+    counts = {"pending": 0, "processing": 0, "failed": 0}
+    for row in rows:
+        if row["status"] in counts:
+            counts[row["status"]] = int(row["amount"])
+    return counts
 
 
 worker: TelegramWorker | None = None
@@ -166,9 +253,11 @@ def health():
         logger.exception("Worker tayyor emas.")
         return jsonify(status="error", detail="Telegram worker ishga tushmadi"), 503
 
+    queue = _get_update_queue_counts()
     return jsonify(
         status="ok",
         service="Tez Slayd Telegram webhook",
+        queue=queue,
     ), 200
 
 

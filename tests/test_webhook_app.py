@@ -17,6 +17,64 @@ class FakeWorker:
         self.submit_update = Mock()
 
 
+class WebhookQueueTests(TestCase):
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        import bot
+
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.db_path_patch = patch.object(bot, "DB_PATH", Path(self.temp.name) / "queue.sqlite3")
+        self.db_path_patch.start()
+        self.addCleanup(self.db_path_patch.stop)
+        bot.init_db()
+        webhook_app._initialize_update_queue()
+
+    def test_duplicate_update_id_is_persisted_only_once(self):
+        payload = {"update_id": 50, "message": {"message_id": 1}}
+        self.assertTrue(webhook_app._enqueue_update(50, payload))
+        self.assertFalse(webhook_app._enqueue_update(50, payload))
+        from bot import get_db
+        with get_db() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM webhook_updates").fetchone()[0], 1)
+
+    def test_updates_are_claimed_in_id_order(self):
+        webhook_app._enqueue_update(102, {"update_id": 102})
+        webhook_app._enqueue_update(101, {"update_id": 101})
+        first = webhook_app._claim_next_update()
+        second = webhook_app._claim_next_update()
+        self.assertEqual(first["update_id"], 101)
+        self.assertEqual(second["update_id"], 102)
+
+    def test_interrupted_processing_update_returns_to_pending(self):
+        webhook_app._enqueue_update(77, {"update_id": 77})
+        webhook_app._claim_next_update()
+        self.assertEqual(webhook_app._recover_interrupted_updates(), 1)
+        claimed = webhook_app._claim_next_update()
+        self.assertEqual(claimed["update_id"], 77)
+        self.assertEqual(claimed["attempts"], 2)
+
+    def test_failed_update_is_retried_then_marked_failed(self):
+        webhook_app._enqueue_update(88, {"update_id": 88})
+        for attempt in range(1, webhook_app.WEBHOOK_MAX_ATTEMPTS + 1):
+            claimed = webhook_app._claim_next_update()
+            self.assertEqual(claimed["attempts"], attempt)
+            webhook_app._fail_update_attempt(88, attempt, "temporary failure")
+        from bot import get_db
+        with get_db() as conn:
+            row = conn.execute("SELECT status,attempts,last_error FROM webhook_updates WHERE update_id=88").fetchone()
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(row["attempts"], webhook_app.WEBHOOK_MAX_ATTEMPTS)
+        self.assertEqual(row["last_error"], "temporary failure")
+
+    def test_queue_limit_rejects_new_update(self):
+        with patch.object(webhook_app, "WEBHOOK_QUEUE_LIMIT", 1):
+            webhook_app._enqueue_update(1, {"update_id": 1})
+            with self.assertRaises(OverflowError):
+                webhook_app._enqueue_update(2, {"update_id": 2})
+
+
 class WebhookHealthTests(TestCase):
     def setUp(self):
         self.client = webhook_app.app.test_client()
@@ -56,6 +114,7 @@ class WebhookHealthTests(TestCase):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["status"], "ok")
+        self.assertEqual(response.get_json()["queue"], {"pending": 0, "processing": 0, "failed": 0})
 
 
 class TelegramWebhookTests(TestCase):
