@@ -89,19 +89,39 @@ def analyze_slide_layout(elements: list[dict], slide_width: float, slide_height:
         }
     ]
 
+    slide_area = max(0.01, slide_width * slide_height)
     occupied_area = sum(
         min(item["width"], slide_width) * min(item["height"], slide_height)
         for item in content_items
     )
-    slide_area = max(0.01, slide_width * slide_height)
+    density = min(1.0, occupied_area / slide_area)
+    if density < 0.22:
+        balance = "sparse"
+        balance_advice = "Maketda bo‘sh joy ko‘p: mavjud matn hududlarini mazmun bilan to‘ldir, lekin yangi obyekt qo‘shma."
+    elif density > 0.72:
+        balance = "dense"
+        balance_advice = "Maket zich: matnni ixcham tut va faqat eng muhim fikrlarni joylashtir."
+    else:
+        balance = "balanced"
+        balance_advice = "Maket zichligi muvozanatli: mavjud matn va vizual hududlar nisbatini saqla."
+
     return {
         "roles": dict(counts),
         "text_regions": text_regions,
         "image_regions": image_regions,
         "overlaps": overlaps,
-        "occupied_area_ratio_estimate": round(min(1.0, occupied_area / slide_area), 3),
+        "visual_balance": {
+            "classification": balance,
+            "occupied_area_ratio_estimate": round(density, 3),
+            "text_region_count": len(text_regions),
+            "image_region_count": len(image_regions),
+            "overlap_count": len(overlaps),
+            "advice": balance_advice,
+        },
+        "occupied_area_ratio_estimate": round(density, 3),
         "recommendation": (
             "Preserve all existing objects. Fill only the identified text regions; "
-            "do not place text over image regions or decorative elements."
+            "do not place text over image regions or decorative elements. "
+            + balance_advice
         ),
     }
