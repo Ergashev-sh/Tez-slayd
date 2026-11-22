@@ -1,4 +1,4 @@
-name: Clean Alwaysdata app
+name: Deploy to Alwaysdata
 
 concurrency:
   group: tez-slayd-alwaysdata-deploy
@@ -11,10 +11,10 @@ on:
       - main
 
 jobs:
-  clean:
+  deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Remove all live app contents except .env
+      - name: Deploy repository safely
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ssh-tez-slayd-bot.alwaysdata.net
@@ -25,7 +25,21 @@ jobs:
           script: |
             set -eu
             APP="/home/tez-slayd-bot/app"
+            REPO="git@github.com:Ergashev-sh/Tez-slayd.git"
+
             test -d "$APP"
-            find "$APP" -mindepth 1 -maxdepth 1 ! -name '.env' -exec rm -rf -- {} +
-            echo "Remaining app entries:"
-            find "$APP" -mindepth 1 -maxdepth 1 -printf '%f\\n'
+            cd "$APP"
+
+            if [ ! -d .git ]; then
+              git init
+            fi
+
+            if git remote get-url origin >/dev/null 2>&1; then
+              git remote set-url origin "$REPO"
+            else
+              git remote add origin "$REPO"
+            fi
+
+            git fetch origin main
+            git checkout -B main origin/main
+            echo "Deploy completed: $(git rev-parse --short HEAD)"
