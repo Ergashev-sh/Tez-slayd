@@ -21,6 +21,7 @@ class Settings:
     bot_token: str = _env("BOT_TOKEN")
     admin_id: int | None = int(_env("ADMIN_ID")) if _env("ADMIN_ID").isdigit() else None
     gemini_api_key: str = _env("GEMINI_API_KEY")
+    gemini_model: str = _env("GEMINI_MODEL", "gemini-2.5-flash")
     app_env: str = _env("APP_ENV", "production")
     app_secret_key: str = _env("APP_SECRET_KEY")
     database_path: Path = Path(_env("DATABASE_PATH", "data/tez_slayd.sqlite3"))
