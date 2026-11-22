@@ -288,7 +288,7 @@ async def deliver_archived_presentation(
         cursor = conn.execute(
             "UPDATE presentation_requests SET delivery_status='sending', "
             "delivery_updated_at=CURRENT_TIMESTAMP "
-            "WHERE id=? AND status='completed' AND delivery_status='pending',"
+            "WHERE id=? AND status='completed' AND delivery_status='pending'",
             (request_id,),
         )
         claimed = cursor.rowcount == 1
