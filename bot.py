@@ -348,6 +348,18 @@ async def deliver_archived_presentation(
                     (request_id,),
                 )
             return True
+        except asyncio.CancelledError:
+            # A cancelled worker must release its durable claim immediately.
+            # Telegram delivery may be ambiguous, so retries remain at-least-once.
+            with get_db() as conn:
+                conn.execute(
+                    "UPDATE presentation_requests SET delivery_status='pending', "
+                    "delivery_last_error=?, delivery_updated_at=CURRENT_TIMESTAMP "
+                    "WHERE id=? AND delivery_status='sending'",
+                    ("Yetkazish jarayoni to‘xtatildi; qayta uriniladi.", request_id),
+                )
+            logger.warning("Taqdimot yetkazish vazifasi bekor qilindi: #%s", request_id)
+            raise
         except Exception as exc:
             logger.exception("Taqdimotni foydalanuvchiga yuborib bo‘lmadi: #%s", request_id)
             if attempt + 1 >= max(1, attempts):

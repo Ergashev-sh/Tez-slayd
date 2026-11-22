@@ -261,6 +261,26 @@ class DeliveryRecoveryTests(TestCase):
         self.assertEqual(row["delivery_attempts"], 1)
         self.assertIsNone(row["delivery_last_error"])
 
+    def test_cancelled_delivery_releases_claim_for_immediate_retry(self):
+        class CancelledBot:
+            async def send_document(self, *args, **kwargs):
+                raise asyncio.CancelledError
+
+        import asyncio
+        with self.assertRaises(asyncio.CancelledError):
+            asyncio.run(bot.deliver_archived_presentation(
+                CancelledBot(), self.request_id, 818, "file-delivery", "caption"
+            ))
+        with bot.get_db() as conn:
+            row = conn.execute(
+                "SELECT delivery_status, delivery_attempts, delivery_last_error "
+                "FROM presentation_requests WHERE id=?",
+                (self.request_id,),
+            ).fetchone()
+        self.assertEqual(row["delivery_status"], "pending")
+        self.assertEqual(row["delivery_attempts"], 1)
+        self.assertIn("qayta uriniladi", row["delivery_last_error"])
+
     def test_failed_delivery_remains_retryable(self):
         class FailingBot:
             async def send_document(self, *args, **kwargs):
