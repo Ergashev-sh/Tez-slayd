@@ -82,14 +82,15 @@ class QualityEngineTests(unittest.TestCase):
     def test_design_audit_flags_excessive_font_families_and_sizes(self):
         presentation = Presentation()
         slide = presentation.slides.add_slide(presentation.slide_layouts[6])
-        for index, (family, size) in enumerate([
+        shape = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(5), Inches(3))
+        text_frame = shape.text_frame
+        entries = [
             ("Arial", 10), ("Calibri", 12), ("Verdana", 14),
             ("Tahoma", 16), ("Georgia", 18), ("Times New Roman", 20),
-        ]):
-            shape = slide.shapes.add_textbox(
-                Inches(1), Inches(1 + index * 0.4), Inches(5), Inches(0.3)
-            )
-            run = shape.text_frame.paragraphs[0].add_run()
+        ]
+        for index, (family, size) in enumerate(entries):
+            paragraph = text_frame.paragraphs[0] if index == 0 else text_frame.add_paragraph()
+            run = paragraph.add_run()
             run.text = f"Matn {index}"
             run.font.name = family
             run.font.size = Pt(size)
@@ -97,7 +98,7 @@ class QualityEngineTests(unittest.TestCase):
         design = analyze_design_consistency(presentation)
         self.assertGreater(len(design["warnings"]), 0)
         self.assertGreater(len(design["font_families"]), 2)
-        self.assertGreater(len(design["font_size_levels"]), 5)
+        self.assertEqual(len(design["font_size_levels"]), 6)
 
 
 if __name__ == "__main__":
