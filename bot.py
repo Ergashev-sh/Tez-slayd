@@ -1440,8 +1440,8 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
                 "WHERE status='completed' AND delivery_status='pending'"
             ).fetchone()[0]
         await callback.message.answer(
-            "📤 <b>Fayllarni qayta yetkazish yakunlandi.</b>\\n"
-            f"✅ Shu urinishda yuborildi: <b>{delivered}</b>\\n"
+            "📤 <b>Fayllarni qayta yetkazish yakunlandi.</b>\n"
+            f"✅ Shu urinishda yuborildi: <b>{delivered}</b>\n"
             f"⏳ Navbatda qoldi: <b>{remaining}</b>",
             reply_markup=admin_back_keyboard(),
         )
@@ -1456,9 +1456,9 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
                 "WHERE status='completed' AND delivery_status='failed'"
             ).fetchone()[0]
         await callback.message.answer(
-            "⚠️ <b>Muvaffaqiyatsiz yetkazishlar qayta ishga tushirildi.</b>\\n"
-            f"🔁 Qayta urinishga qo‘yildi: <b>{requeued}</b>\\n"
-            f"✅ Hozir yetkazildi: <b>{delivered}</b>\\n"
+            "⚠️ <b>Muvaffaqiyatsiz yetkazishlar qayta ishga tushirildi.</b>\n"
+            f"🔁 Qayta urinishga qo‘yildi: <b>{requeued}</b>\n"
+            f"✅ Hozir yetkazildi: <b>{delivered}</b>\n"
             f"❌ Hali muvaffaqiyatsiz: <b>{remaining}</b>",
             reply_markup=admin_back_keyboard(),
         )
