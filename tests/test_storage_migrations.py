@@ -130,7 +130,7 @@ class StorageMigrationTests(unittest.TestCase):
     def test_migration_creates_missing_storage_tables_and_indexes(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "empty.sqlite3"
-            with sqlite3.connect(database) as connection:
+            with closing(sqlite3.connect(database)) as connection, connection:
                 init_storage_schema(connection)
                 tables = {
                     row[0] for row in connection.execute(
