@@ -1,28 +1,40 @@
-"""Application configuration."""
+"""Application configuration loaded from the project-root .env file."""
+
+from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
+
 from dotenv import load_dotenv
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT_DIR / ".env")
 
 
-def _required(name: str) -> str:
-    value = os.getenv(name, "").strip()
-    if not value:
-        raise RuntimeError(f"Required environment variable is missing: {name}")
-    return value
+def _env(name: str, default: str = "") -> str:
+    return os.getenv(name, default).strip()
 
 
+@dataclass(frozen=True, slots=True)
 class Settings:
-    BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
-    ADMIN_ID = os.getenv("ADMIN_ID", "").strip()
-    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-    APP_ENV = os.getenv("APP_ENV", "development").strip()
-    APP_SECRET_KEY = os.getenv("APP_SECRET_KEY", "change-this-before-deployment")
-    DATABASE_PATH = os.getenv("DATABASE_PATH", "data/tez_slayd.sqlite3")
-    LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
+    bot_token: str = _env("BOT_TOKEN")
+    admin_id: int | None = int(_env("ADMIN_ID")) if _env("ADMIN_ID").isdigit() else None
+    gemini_api_key: str = _env("GEMINI_API_KEY")
+    app_env: str = _env("APP_ENV", "production")
+    app_secret_key: str = _env("APP_SECRET_KEY")
+    database_path: Path = Path(_env("DATABASE_PATH", "data/tez_slayd.sqlite3"))
+    log_level: str = _env("LOG_LEVEL", "INFO").upper()
+
+    def resolved_database_path(self) -> Path:
+        path = self.database_path
+        return path if path.is_absolute() else ROOT_DIR / path
+
+    def validate(self) -> None:
+        if not self.bot_token:
+            raise RuntimeError("BOT_TOKEN .env faylida sozlanmagan.")
+        if self.log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+            raise RuntimeError("LOG_LEVEL noto‘g‘ri. DEBUG/INFO/WARNING/ERROR/CRITICAL dan foydalaning.")
 
 
 settings = Settings()
