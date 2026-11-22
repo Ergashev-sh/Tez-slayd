@@ -27,6 +27,7 @@ from dotenv import load_dotenv
 from src.config import settings
 
 from presentation import build_presentation, generate_slide_content, inspect_template, generate_template_mapping
+from pptx_validator import validate_pptx_bytes
 
 from storage import (
     get_setting, get_topic, init_storage_schema, register_user,
@@ -711,7 +712,11 @@ async def save_request(
                 build_presentation, template_bytes, replacements, int(data["slide_count"]),
                 shape_replacements, template_mapping["slide_order"]
             )
-            await progress(82, "PowerPoint yig‘ildi. Slaydlar va matnlar tekshirildi.")
+            validation_report = await asyncio.to_thread(
+                validate_pptx_bytes, pptx_bytes, expected_slide_count=int(data["slide_count"])
+            )
+            logger.info("PPTX yakuniy tekshiruvdan o‘tdi: %s", validation_report)
+            await progress(84, "PowerPoint fayli yaxlitlik va slaydlar soni bo‘yicha tekshirildi.")
     
             with get_db() as conn:
                 storage_group = get_setting(conn, "storage_chat_id")
