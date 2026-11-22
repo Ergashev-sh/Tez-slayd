@@ -12,7 +12,7 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.fsm.storage.memory import MemoryStorage
+from src.storage.fsm import SQLiteFSMStorage
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.types import (
@@ -219,7 +219,7 @@ def admin_back_keyboard() -> InlineKeyboardMarkup:
     ])
 
 
-dp = Dispatcher(storage=MemoryStorage())
+dp = Dispatcher(storage=SQLiteFSMStorage(DB_PATH))
 
 
 async def archive_text(bot: Bot, key: str, text: str) -> bool:
