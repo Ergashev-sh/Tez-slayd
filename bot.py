@@ -29,6 +29,7 @@ from dotenv import load_dotenv
 from src.config import settings
 
 from presentation import build_presentation, generate_slide_content, inspect_template, generate_template_mapping
+from src.templates.pptx_themes import THEMES as PPTX_THEMES, build_theme_template
 from pptx_validator import validate_pptx_bytes
 from src.user_errors import user_facing_generation_error
 
@@ -77,6 +78,7 @@ class TemplateAdminForm(StatesGroup):
 class PresentationForm(StatesGroup):
     slide_count = State()
     template = State()
+    theme = State()
     topic = State()
     author = State()
     group = State()
@@ -468,6 +470,14 @@ def template_keyboard() -> InlineKeyboardMarkup:
         InlineKeyboardButton(text="⬅️ Orqaga", callback_data="flow:slides"),
         InlineKeyboardButton(text="✖️ Bekor qilish", callback_data="flow:cancel"),
     ])
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+def theme_keyboard() -> InlineKeyboardMarkup:
+    buttons = [[InlineKeyboardButton(text=f"🎨 {details[0]}", callback_data=f"theme:{code}")]
+               for code, details in PPTX_THEMES.items()]
+    buttons.append([InlineKeyboardButton(text="⬅️ Orqaga", callback_data="flow:slides"),
+                    InlineKeyboardButton(text="✖️ Bekor qilish", callback_data="flow:cancel")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
@@ -997,6 +1007,14 @@ async def choose_template(callback: CallbackQuery, state: FSMContext) -> None:
     if code not in TEMPLATES:
         await callback.message.answer("Dizayn topilmadi. Qaytadan tanlang.", reply_markup=template_keyboard())
         return
+    if code == "standard":
+        await state.set_state(PresentationForm.theme)
+        await callback.message.answer(
+            "🎨 <b>PowerPoint dizaynini tanlang</b>\\n\\n"
+            "15 ta professional ko‘rinishdan birini tanlang. Tanlangan dizayn 10, 15 yoki 20 slaydga qo‘llanadi:",
+            reply_markup=theme_keyboard(),
+        )
+        return
     template_name = TEMPLATES[code][0]
     await state.update_data(template_code=code, template_name=template_name)
     await state.set_state(PresentationForm.topic)
@@ -1006,6 +1024,23 @@ async def choose_template(callback: CallbackQuery, state: FSMContext) -> None:
         "Taqdimot mavzusini matn ko‘rinishida yuboring.\n\n"
         "Masalan: <i>Sun’iy intellektning ta’limdagi o‘rni</i>\n\n"
         "Bekor qilish uchun /cancel buyrug‘ini yuboring."
+    )
+
+
+@dp.callback_query(PresentationForm.theme, F.data.startswith("theme:"))
+async def choose_builtin_theme(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    code = callback.data.split(":", 1)[1]
+    if code not in PPTX_THEMES:
+        await callback.message.answer("Dizayn topilmadi. Qaytadan tanlang.", reply_markup=theme_keyboard())
+        return
+    theme_name = PPTX_THEMES[code][0]
+    await state.update_data(template_code="standard", template_name=f"Standart · {theme_name}",
+                            theme_code=code, template_id=None)
+    await state.set_state(PresentationForm.topic)
+    await callback.message.answer(
+        f"✅ Tanlangan dizayn: <b>{theme_name}</b>\\n\\n"
+        "📝 <b>3/5 — Taqdimot mavzusi</b>\\nMavzuni yuboring."
     )
 
 
@@ -1110,31 +1145,39 @@ async def save_request(
                 else:
                     raise RuntimeError("Shablon fayli topilmadi. Admin uni qayta yuklashi kerak.")
             else:
-                default_template = BASE_DIR / "Presentation1.pptx"
-                if not default_template.exists():
-                    raise RuntimeError("Standart Presentation1.pptx topilmadi.")
-                template_bytes = await asyncio.to_thread(default_template.read_bytes)
-    
-            template_info = await asyncio.to_thread(inspect_template, template_bytes)
-            if template_info["slide_count"] < int(data["slide_count"]):
-                raise RuntimeError(
-                    f"Tanlangan shablonda {template_info['slide_count']} ta slayd bor. "
-                    f"{data['slide_count']} slaydli taqdimot uchun kamida {data['slide_count']} ta maket kerak."
+                theme_code = data.get("theme_code", "academic")
+                template_bytes = await asyncio.to_thread(
+                    build_theme_template, theme_code, int(data["slide_count"])
                 )
-            await progress(20, "Shablon bazadan olindi.")
-            await progress(30, "Shablonning barcha slaydlari va maketlari tahlil qilindi.")
+
+            is_builtin_theme = not template_id
+            template_info = None if is_builtin_theme else await asyncio.to_thread(inspect_template, template_bytes)
+            await progress(20, "PowerPoint dizayn shabloni tayyorlandi.")
+            if template_info is not None:
+                if template_info["slide_count"] < int(data["slide_count"]):
+                    raise RuntimeError(
+                        f"Tanlangan shablonda {template_info['slide_count']} ta slayd bor. "
+                        f"{data['slide_count']} slaydli taqdimot uchun kamida {data['slide_count']} ta maket kerak."
+                    )
+                await progress(30, "Yuklangan shablonning maketlari tahlil qilindi.")
+            else:
+                await progress(30, "Tanlangan dizayn PowerPoint slaydlariga qo‘llandi.")
     
             replacements = await asyncio.to_thread(
                 generate_slide_content, api_key, data["topic"], author or "", group or "", int(data["slide_count"])
             )
             await progress(45, "Gemini taqdimot matnlarini tayyorladi.")
     
-            await progress(55, "AI mavzuga mos slayd maketlarini tanlamoqda.")
-            template_mapping = await asyncio.to_thread(
-                generate_template_mapping, api_key, data["topic"], int(data["slide_count"]), replacements, template_info
-            )
+            if is_builtin_theme:
+                template_mapping = {"slide_order": list(range(1, int(data["slide_count"]) + 1)), "placements": {}}
+                await progress(70, "Tanlangan dizaynning tayyor slayd maketlari qo‘llandi.")
+            else:
+                await progress(55, "AI mavzuga mos slayd maketlarini tanlamoqda.")
+                template_mapping = await asyncio.to_thread(
+                    generate_template_mapping, api_key, data["topic"], int(data["slide_count"]), replacements, template_info
+                )
+                await progress(70, "Slaydlar tartibi va matn joylashuvlari tayyorlandi.")
             shape_replacements = template_mapping["placements"]
-            await progress(70, "Slaydlar tartibi va matn joylashuvlari tayyorlandi.")
     
             pptx_bytes = await asyncio.to_thread(
                 build_presentation, template_bytes, replacements, int(data["slide_count"]),
