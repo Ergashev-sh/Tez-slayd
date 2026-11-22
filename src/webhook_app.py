@@ -51,6 +51,7 @@ class TelegramWorker:
         self.dispatcher = legacy_dispatcher
         self.ready: Future[bool] = Future()
         self._drain_task: asyncio.Task[None] | None = None
+        self._queue_poll_task: asyncio.Task[None] | None = None
 
         self.thread = threading.Thread(
             target=self._serve,
@@ -123,6 +124,7 @@ class TelegramWorker:
 
         logger.info("Telegram webhook manzili sozlandi.")
         self._ensure_drain()
+        self._queue_poll_task = asyncio.create_task(self._poll_pending_updates())
 
     def submit_update(self, payload: dict[str, Any]) -> None:
         if (
@@ -141,6 +143,12 @@ class TelegramWorker:
     def _ensure_drain(self) -> None:
         if self._drain_task is None or self._drain_task.done():
             self._drain_task = asyncio.create_task(self._drain_updates())
+
+    async def _poll_pending_updates(self) -> None:
+        """Wake the durable queue worker for operator-requeued updates."""
+        while True:
+            self._ensure_drain()
+            await asyncio.sleep(5)
 
     async def _drain_updates(self) -> None:
         while True:

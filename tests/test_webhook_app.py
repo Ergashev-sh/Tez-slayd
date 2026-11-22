@@ -143,6 +143,26 @@ class WebhookQueueTests(TestCase):
         self.assertEqual(outcomes.count(True), 1)
         self.assertEqual(outcomes.count("full"), 1)
 
+    def test_queue_poll_loop_rechecks_pending_work(self):
+        import asyncio
+        from unittest.mock import Mock
+
+        instance = object.__new__(webhook_app.TelegramWorker)
+        instance._ensure_drain = Mock()
+        sleeps = []
+
+        async def stop_after_second_poll(seconds):
+            sleeps.append(seconds)
+            if len(sleeps) == 2:
+                raise asyncio.CancelledError
+
+        with patch.object(webhook_app.asyncio, "sleep", side_effect=stop_after_second_poll):
+            with self.assertRaises(asyncio.CancelledError):
+                asyncio.run(instance._poll_pending_updates())
+
+        self.assertEqual(sleeps, [5, 5])
+        self.assertEqual(instance._ensure_drain.call_count, 2)
+
     def test_queue_limit_rejects_new_update(self):
         with patch.object(webhook_app, "WEBHOOK_QUEUE_LIMIT", 1):
             webhook_app._enqueue_update(1, {"update_id": 1})

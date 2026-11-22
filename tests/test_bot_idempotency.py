@@ -119,6 +119,30 @@ class PresentationRequestIdempotencyTests(TestCase):
                 "SELECT status FROM presentation_requests WHERE id=?", (request_id,)
             ).fetchone()
         self.assertEqual(row["status"], "completed")
+    def test_failed_webhook_updates_can_be_requeued_with_attempts_reset(self):
+        with bot.get_db() as conn:
+            conn.execute("""CREATE TABLE webhook_updates (
+                update_id INTEGER PRIMARY KEY, payload TEXT NOT NULL,
+                status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+                last_error TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )""")
+            conn.execute(
+                "INSERT INTO webhook_updates(update_id,payload,status,attempts,last_error) "
+                "VALUES (1,'{}','failed',5,'old failure'),(2,'{}','processed',1,NULL)"
+            )
+        self.assertEqual(bot.retry_failed_webhook_updates(limit=10), 1)
+        with bot.get_db() as conn:
+            row = conn.execute(
+                "SELECT status,attempts,last_error FROM webhook_updates WHERE update_id=1"
+            ).fetchone()
+            untouched = conn.execute(
+                "SELECT status FROM webhook_updates WHERE update_id=2"
+            ).fetchone()
+        self.assertEqual(row["status"], "pending")
+        self.assertEqual(row["attempts"], 0)
+        self.assertIsNone(row["last_error"])
+        self.assertEqual(untouched["status"], "processed")
+
     def test_webhook_monitor_returns_empty_when_table_is_missing(self):
         with bot.get_db() as conn:
             counts, latest = bot.get_webhook_queue_monitor(conn)

@@ -195,6 +195,25 @@ def get_webhook_queue_monitor(conn: sqlite3.Connection) -> tuple[dict[str, int],
     return counts, latest
 
 
+def retry_failed_webhook_updates(limit: int = 100) -> int:
+    """Requeue a bounded batch of terminal webhook failures for operator retry."""
+    with get_db() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='webhook_updates'"
+        ).fetchone()
+        if not exists:
+            return 0
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.execute(
+            "UPDATE webhook_updates SET status='pending', attempts=0, last_error=NULL, "
+            "updated_at=CURRENT_TIMESTAMP WHERE update_id IN ("
+            "SELECT update_id FROM webhook_updates WHERE status='failed' "
+            "ORDER BY updated_at, update_id LIMIT ?)",
+            (max(1, min(int(limit), 1000)),),
+        )
+        return cursor.rowcount
+
+
 def mark_request_failed(
     conn: sqlite3.Connection,
     request_id: int,
@@ -1323,6 +1342,13 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
                 "ORDER BY id DESC LIMIT 5"
             ).fetchall()
             webhook_counts, webhook_failure = get_webhook_queue_monitor(conn)
+            delivery_counts = {
+                row["delivery_status"]: row["amount"]
+                for row in conn.execute(
+                    "SELECT delivery_status, COUNT(*) AS amount FROM presentation_requests "
+                    "WHERE status='completed' GROUP BY delivery_status"
+                ).fetchall()
+            }
         lines = [
             "🖥 <b>TEZ SLAYD — MONITORING</b>",
             "",
@@ -1339,6 +1365,10 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
             "📨 <b>Telegram webhook navbati</b>",
             f"⏳ Kutilmoqda: <b>{webhook_counts['pending']}</b> · 🔄 Jarayonda: <b>{webhook_counts['processing']}</b>",
             f"❌ Muvaffaqiyatsiz: <b>{webhook_counts['failed']}</b>",
+            "",
+            "📦 <b>Foydalanuvchiga fayl yetkazish</b>",
+            f"⏳ Kutilmoqda: <b>{delivery_counts.get('pending', 0)}</b> · 🔄 Yuborilmoqda: <b>{delivery_counts.get('sending', 0)}</b>",
+            f"✅ Yetkazildi: <b>{delivery_counts.get('sent', 0)}</b>",
             "",
             "📌 <b>So‘nggi buyurtmalar</b>",
         ]
@@ -1363,9 +1393,36 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
         await callback.message.answer(
             "\n".join(lines),
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="📤 Kutayotgan fayllarni qayta yuborish", callback_data="admin:delivery_retry")],
+                [InlineKeyboardButton(text="🔁 Webhook xatolarini qayta navbatga qo‘yish", callback_data="admin:webhook_retry")],
                 [InlineKeyboardButton(text="🔄 Yangilash", callback_data="admin:monitor")],
                 [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")],
             ]),
+        )
+        return
+
+    if action == "admin:delivery_retry":
+        delivered = await retry_pending_deliveries(bot, limit=100)
+        with get_db() as conn:
+            remaining = conn.execute(
+                "SELECT COUNT(*) FROM presentation_requests "
+                "WHERE status='completed' AND delivery_status='pending'"
+            ).fetchone()[0]
+        await callback.message.answer(
+            "📤 <b>Fayllarni qayta yetkazish yakunlandi.</b>\\n"
+            f"✅ Shu urinishda yuborildi: <b>{delivered}</b>\\n"
+            f"⏳ Navbatda qoldi: <b>{remaining}</b>",
+            reply_markup=admin_back_keyboard(),
+        )
+        return
+
+    if action == "admin:webhook_retry":
+        retried = retry_failed_webhook_updates(limit=100)
+        await callback.message.answer(
+            "🔁 <b>Webhook navbati yangilandi.</b>\\n"
+            f"Qayta navbatga qo‘yildi: <b>{retried}</b> ta update.\\n"
+            "Worker navbatni avtomatik tekshirib bajaradi.",
+            reply_markup=admin_back_keyboard(),
         )
         return
 
