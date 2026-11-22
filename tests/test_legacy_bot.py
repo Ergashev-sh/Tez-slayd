@@ -217,10 +217,46 @@ class LegacyBotCompatibilityTests(unittest.TestCase):
             message.from_user.id = 111
             await bot.my_presentations(message)
             markup = message.answer.await_args.kwargs["reply_markup"]
-            self.assertEqual(len(markup.inline_keyboard), 10)
-            labels = [row[0].text for row in markup.inline_keyboard]
+            self.assertEqual(len(markup.inline_keyboard), 11)
+            labels = [row[0].text for row in markup.inline_keyboard[:10]]
             self.assertIn("#12", labels[0])
-            self.assertNotIn("#1 ·", labels[-1])
+            self.assertIn("#3", labels[-1])
+            self.assertEqual(markup.inline_keyboard[-1][0].callback_data, "myfiles:page:1")
+
+        self._run_with_test_db(scenario)
+
+    def test_history_second_page_loads_older_presentations(self):
+        async def scenario():
+            with bot.get_db() as conn:
+                for index in range(12):
+                    conn.execute(
+                        "INSERT INTO archived_files(telegram_id,request_id,file_type,telegram_file_id,caption) "
+                        "VALUES (?,?,?,?,?)",
+                        (111, index + 1, "presentation", f"file-{index}", f"Taqdimot #{index + 1}"),
+                    )
+            callback = AsyncMock()
+            callback.data = "myfiles:page:1"
+            callback.from_user.id = 111
+            await bot.my_presentations_page(callback)
+            rendered = callback.message.edit_text.await_args
+            self.assertIn("Sahifa: <b>2</b>", rendered.args[0])
+            markup = rendered.kwargs["reply_markup"]
+            self.assertEqual(len(markup.inline_keyboard), 3)
+            self.assertEqual(markup.inline_keyboard[-1][0].callback_data, "myfiles:page:0")
+            self.assertEqual(markup.inline_keyboard[0][0].callback_data, "myfile:2")
+
+        self._run_with_test_db(scenario)
+
+    def test_history_rejects_negative_page(self):
+        async def scenario():
+            callback = AsyncMock()
+            callback.data = "myfiles:page:-1"
+            callback.from_user.id = 111
+            await bot.my_presentations_page(callback)
+            callback.message.edit_text.assert_not_awaited()
+            callback.answer.assert_awaited_once_with("Sahifa raqami noto‘g‘ri.", show_alert=True)
+
+        self._run_with_test_db(scenario)
 
         self._run_with_test_db(scenario)
 

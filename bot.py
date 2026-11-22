@@ -330,7 +330,10 @@ async def menu_new_presentation(message: Message, state: FSMContext) -> None:
     )
 
 
-def user_presentations_keyboard(rows) -> InlineKeyboardMarkup:
+PRESENTATIONS_PAGE_SIZE = 10
+
+
+def user_presentations_keyboard(rows, page: int = 0, has_next: bool = False) -> InlineKeyboardMarkup:
     buttons = []
     for row in rows:
         caption = row["caption"] or f"Taqdimot #{row['request_id'] or row['id']}"
@@ -340,21 +343,46 @@ def user_presentations_keyboard(rows) -> InlineKeyboardMarkup:
             text=f"📄 #{row['request_id'] or row['id']} · {topic}",
             callback_data=f"myfile:{row['id']}",
         )])
+    navigation = []
+    if page > 0:
+        navigation.append(InlineKeyboardButton(
+            text="⬅️ Oldingi", callback_data=f"myfiles:page:{page - 1}"
+        ))
+    if has_next:
+        navigation.append(InlineKeyboardButton(
+            text="Keyingi ➡️", callback_data=f"myfiles:page:{page + 1}"
+        ))
+    if navigation:
+        buttons.append(navigation)
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
-@dp.message(F.text == "📁 Mening taqdimotlarim")
-async def my_presentations(message: Message) -> None:
+def get_user_presentations(telegram_id: int, page: int = 0):
+    offset = page * PRESENTATIONS_PAGE_SIZE
     with get_db() as conn:
         rows = conn.execute(
             """
             SELECT id, request_id, caption
             FROM archived_files
             WHERE telegram_id=? AND file_type='presentation'
-            ORDER BY id DESC LIMIT 10
+            ORDER BY id DESC LIMIT ? OFFSET ?
             """,
-            (message.from_user.id,),
+            (telegram_id, PRESENTATIONS_PAGE_SIZE + 1, offset),
         ).fetchall()
+    return rows[:PRESENTATIONS_PAGE_SIZE], len(rows) > PRESENTATIONS_PAGE_SIZE
+
+
+def user_presentations_text(page: int) -> str:
+    return (
+        "📁 <b>MENING TAQDIMOTLARIM</b>\n\n"
+        f"Sahifa: <b>{page + 1}</b>\n"
+        "Kerakli taqdimotni tanlang. Fayl Telegram arxiv guruhidan qayta yuboriladi:"
+    )
+
+
+@dp.message(F.text == "📁 Mening taqdimotlarim")
+async def my_presentations(message: Message) -> None:
+    rows, has_next = get_user_presentations(message.from_user.id, 0)
     if not rows:
         await message.answer(
             "📁 Sizda hali tayyor taqdimot yo‘q.\n"
@@ -363,9 +391,28 @@ async def my_presentations(message: Message) -> None:
         )
         return
     await message.answer(
-        "📁 <b>MENING TAQDIMOTLARIM</b>\n\n"
-        "Kerakli taqdimotni tanlang. Fayl Telegram arxiv guruhidan qayta yuboriladi:",
-        reply_markup=user_presentations_keyboard(rows),
+        user_presentations_text(0),
+        reply_markup=user_presentations_keyboard(rows, 0, has_next),
+    )
+
+
+@dp.callback_query(F.data.startswith("myfiles:page:"))
+async def my_presentations_page(callback: CallbackQuery) -> None:
+    try:
+        page = int(callback.data.rsplit(":", 1)[1])
+        if page < 0:
+            raise ValueError
+    except (ValueError, IndexError):
+        await callback.answer("Sahifa raqami noto‘g‘ri.", show_alert=True)
+        return
+    rows, has_next = get_user_presentations(callback.from_user.id, page)
+    if not rows:
+        await callback.answer("Bu sahifada taqdimot yo‘q.", show_alert=True)
+        return
+    await callback.answer()
+    await callback.message.edit_text(
+        user_presentations_text(page),
+        reply_markup=user_presentations_keyboard(rows, page, has_next),
     )
 
 
