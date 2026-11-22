@@ -1,0 +1,1344 @@
+import asyncio
+import html
+import hashlib
+import json
+import logging
+import os
+import sqlite3
+from pathlib import Path
+
+from aiogram import Bot, Dispatcher, F
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.filters import Command, CommandStart
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.types import (
+    BotCommand, BotCommandScopeChat, BotCommandScopeDefault, Document, BufferedInputFile,
+    CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton,
+    Message, ReplyKeyboardMarkup,
+)
+from dotenv import load_dotenv
+
+from presentation import build_presentation, generate_slide_content, inspect_template, generate_template_mapping
+
+from storage import (
+    get_setting, get_topic, init_storage_schema, register_user,
+    set_setting, set_topic, save_archived_file,
+)
+
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
+
+BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+ADMIN_ID = os.getenv("ADMIN_ID", "").strip()
+DB_PATH = BASE_DIR / "data" / "tez_slayd.sqlite3"
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+)
+logger = logging.getLogger("tez-slayd")
+
+
+class TemplateAdminForm(StatesGroup):
+    upload_file = State()
+    preview_photo = State()
+
+
+class PresentationForm(StatesGroup):
+    slide_count = State()
+    template = State()
+    topic = State()
+    author = State()
+    group = State()
+
+
+TEMPLATES = {
+    "standard": ("🎨 Standart", "Asosiy PowerPoint shabloni"),
+}
+
+
+def get_db() -> sqlite3.Connection:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db() -> None:
+    with get_db() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS presentation_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                telegram_id INTEGER NOT NULL,
+                username TEXT,
+                slide_count INTEGER NOT NULL,
+                template_code TEXT NOT NULL,
+                template_name TEXT NOT NULL,
+                topic TEXT NOT NULL,
+                author TEXT,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        init_storage_schema(conn)
+
+
+def is_admin(user_id: int) -> bool:
+    return bool(ADMIN_ID) and str(user_id) == ADMIN_ID
+
+
+def cancel_button() -> list[InlineKeyboardButton]:
+    return [InlineKeyboardButton(text="✖️ Bekor qilish", callback_data="flow:cancel")]
+
+
+def slide_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text="📄 10 ta slayd", callback_data="slides:10"),
+            InlineKeyboardButton(text="📑 15 ta slayd", callback_data="slides:15"),
+        ],
+        cancel_button(),
+    ])
+
+
+def template_keyboard() -> InlineKeyboardMarkup:
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id, name, description, preview_file_id FROM presentation_templates "
+            "WHERE is_active=1 ORDER BY id DESC"
+        ).fetchall()
+    if rows:
+        buttons = [[InlineKeyboardButton(
+            text=f"🎨 {row['name'][:45]}",
+            callback_data=f"dbtemplate:{row['id']}"
+        )] for row in rows]
+    else:
+        buttons = [[InlineKeyboardButton(
+            text=f"{details[0]} — {details[1]}",
+            callback_data=f"template:{code}",
+        )] for code, details in TEMPLATES.items()]
+    buttons.append([
+        InlineKeyboardButton(text="⬅️ Orqaga", callback_data="flow:slides"),
+        InlineKeyboardButton(text="✖️ Bekor qilish", callback_data="flow:cancel"),
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+def skip_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⏭ O‘tkazib yuborish", callback_data="author:skip")],
+        [InlineKeyboardButton(text="✖️ Bekor qilish", callback_data="flow:cancel")],
+    ])
+
+
+def group_skip_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⏭ Guruhni o‘tkazib yuborish", callback_data="group:skip")],
+        [InlineKeyboardButton(text="✖️ Bekor qilish", callback_data="flow:cancel")],
+    ])
+
+
+def main_menu(user_id: int | None = None) -> ReplyKeyboardMarkup:
+    rows = [
+        [
+            KeyboardButton(text="➕ Yangi taqdimot"),
+            KeyboardButton(text="📁 Mening taqdimotlarim"),
+        ],
+        [
+            KeyboardButton(text="👤 Profilim"),
+            KeyboardButton(text="ℹ️ Yordam"),
+        ],
+    ]
+    if user_id is not None and is_admin(user_id):
+        rows.append([KeyboardButton(text="🛠 Admin panel")])
+    return ReplyKeyboardMarkup(
+        keyboard=rows,
+        resize_keyboard=True,
+        is_persistent=True,
+        input_field_placeholder="Bo‘limni tanlang...",
+    )
+
+
+def admin_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text="📊 Statistika", callback_data="admin:stats"),
+            InlineKeyboardButton(text="📝 Buyurtmalar", callback_data="admin:orders"),
+        ],
+        [
+            InlineKeyboardButton(text="🗄 Omborxona", callback_data="admin:storage"),
+            InlineKeyboardButton(text="📚 Bo‘limlar", callback_data="admin:topics"),
+        ],
+        [InlineKeyboardButton(text="🎨 Shablonlar", callback_data="admin:templates")],
+        [InlineKeyboardButton(text="🔄 Yangilash", callback_data="admin:home")],
+    ])
+
+
+def template_admin_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📤 Yangi shablon yuklash", callback_data="admin:template_upload")],
+        [InlineKeyboardButton(text="📚 Shablonlar ro‘yxati", callback_data="admin:template_list")],
+        [InlineKeyboardButton(text="📥 Shablon fayllarini olish", callback_data="admin:template_downloads")],
+        [InlineKeyboardButton(text="📌 Shablon belgilari qo‘llanmasi", callback_data="admin:template_help")],
+        [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")],
+    ])
+
+
+def template_list_keyboard(rows) -> InlineKeyboardMarkup:
+    buttons = []
+    for row in rows:
+        status = "🟢" if row["is_active"] else "⚪"
+        tid = row["id"]
+        buttons.append([InlineKeyboardButton(
+            text=f"{status} #{tid} {row['name'][:32]}",
+            callback_data=f"admin:template_view:{tid}",
+        )])
+        buttons.append([
+            InlineKeyboardButton(text=("🖼 Rasmni almashtirish" if row["preview_file_id"] else "🖼 Rasm qo‘shish"), callback_data=f"admin:template_photo:{tid}"),
+            InlineKeyboardButton(text="🗑 O‘chirish", callback_data=f"admin:template_delete:{tid}"),
+        ])
+        buttons.append([InlineKeyboardButton(
+            text=("⏸ Faolsizlantirish" if row["is_active"] else "▶️ Faollashtirish"),
+            callback_data=f"admin:template_toggle:{tid}",
+        )])
+    buttons.append([InlineKeyboardButton(text="⬅️ Shablonlar boshqaruviga qaytish", callback_data="admin:templates")])
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+def admin_back_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")]
+    ])
+
+
+dp = Dispatcher(storage=MemoryStorage())
+
+
+async def archive_text(bot: Bot, key: str, text: str) -> bool:
+    with get_db() as conn:
+        group_id = get_setting(conn, "storage_chat_id")
+        thread_id = get_topic(conn, key)
+    if not group_id:
+        return False
+    try:
+        kwargs = {"chat_id": int(group_id), "text": text}
+        if thread_id is not None:
+            kwargs["message_thread_id"] = thread_id
+        await bot.send_message(**kwargs)
+        return True
+    except Exception:
+        logger.exception("Omborxonaga yozib bo‘lmadi: %s", key)
+        return False
+
+
+@dp.message(CommandStart())
+async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
+    await state.clear()
+    with get_db() as conn:
+        known_user = conn.execute(
+            "SELECT 1 FROM users WHERE telegram_id = ?", (message.from_user.id,)
+        ).fetchone()
+        register_user(conn, message.from_user)
+    if not known_user:
+        await archive_text(
+            bot, "users",
+            f"👤 Yangi foydalanuvchi ro‘yxatdan o‘tdi\n"
+            f"Telegram ID: {message.from_user.id}\n"
+            f"Username: @{message.from_user.username or 'yo‘q'}\n"
+            f"Ism: {message.from_user.full_name}",
+        )
+    await message.answer(
+        "✨ <b>TEZ SLAYD</b>\n"
+        "<i>Sun’iy intellekt yordamida PowerPoint taqdimotlari</i>\n\n"
+        "10 yoki 15 slaydli taqdimot yarating. Shablon maketlari AI tomonidan tahlil qilinadi va mavzuga mos joylashtiriladi.\n\n"
+        "Boshlash uchun «➕ Yangi taqdimot» tugmasini bosing:",
+        reply_markup=main_menu(message.from_user.id),
+    )
+
+
+@dp.message(F.text == "➕ Yangi taqdimot")
+async def menu_new_presentation(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await state.set_state(PresentationForm.slide_count)
+    await message.answer(
+        "📐 <b>1/5 — Slaydlar soni</b>\n\nTaqdimotingiz nechta slayddan iborat bo‘lsin?",
+        reply_markup=slide_keyboard(),
+    )
+
+
+def user_presentations_keyboard(rows) -> InlineKeyboardMarkup:
+    buttons = []
+    for row in rows:
+        caption = row["caption"] or f"Taqdimot #{row['request_id'] or row['id']}"
+        topic = caption.splitlines()[2] if len(caption.splitlines()) > 2 else caption
+        topic = topic.replace("Mavzu: ", "")[:32]
+        buttons.append([InlineKeyboardButton(
+            text=f"📄 #{row['request_id'] or row['id']} · {topic}",
+            callback_data=f"myfile:{row['id']}",
+        )])
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+@dp.message(F.text == "📁 Mening taqdimotlarim")
+async def my_presentations(message: Message) -> None:
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, request_id, caption
+            FROM archived_files
+            WHERE telegram_id=? AND file_type='presentation'
+            ORDER BY id DESC LIMIT 10
+            """,
+            (message.from_user.id,),
+        ).fetchall()
+    if not rows:
+        await message.answer(
+            "📁 Sizda hali tayyor taqdimot yo‘q.\n"
+            "Yangi taqdimot yaratganingizdan keyin fayllaringiz shu yerda paydo bo‘ladi.",
+            reply_markup=main_menu(message.from_user.id),
+        )
+        return
+    await message.answer(
+        "📁 <b>MENING TAQDIMOTLARIM</b>\n\n"
+        "Kerakli taqdimotni tanlang. Fayl Telegram arxiv guruhidan qayta yuboriladi:",
+        reply_markup=user_presentations_keyboard(rows),
+    )
+
+
+@dp.callback_query(F.data.startswith("myfile:"))
+async def resend_user_presentation(callback: CallbackQuery) -> None:
+    await callback.answer()
+    try:
+        archive_id = int(callback.data.split(":", 1)[1])
+    except (ValueError, IndexError):
+        await callback.message.answer("Taqdimot raqami noto‘g‘ri.")
+        return
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT telegram_file_id, caption FROM archived_files "
+            "WHERE id=? AND telegram_id=? AND file_type='presentation'",
+            (archive_id, callback.from_user.id),
+        ).fetchone()
+    if not row:
+        await callback.message.answer("Bu taqdimot topilmadi yoki sizga tegishli emas.")
+        return
+    try:
+        await callback.message.answer_document(
+            row["telegram_file_id"], caption=(row["caption"] or "📄 Taqdimotingiz")[:900]
+        )
+    except Exception:
+        logger.exception("Foydalanuvchi arxiv faylini qayta chaqira olmadi: %s", archive_id)
+        await callback.message.answer("⚠️ Faylni arxivdan olib bo‘lmadi. Administratorga murojaat qiling.")
+
+
+@dp.message(F.text == "👤 Profilim")
+async def profile_handler(message: Message) -> None:
+    with get_db() as conn:
+        user = conn.execute(
+            "SELECT first_seen_at FROM users WHERE telegram_id = ?",
+            (message.from_user.id,),
+        ).fetchone()
+        count = conn.execute(
+            "SELECT COUNT(*) FROM presentation_requests WHERE telegram_id = ?",
+            (message.from_user.id,),
+        ).fetchone()[0]
+    username = f"@{html.escape(message.from_user.username)}" if message.from_user.username else "Ko‘rsatilmagan"
+    await message.answer(
+        "👤 <b>MENING PROFILIM</b>\n\n"
+        f"Ism: <b>{html.escape(message.from_user.full_name)}</b>\n"
+        f"Username: {username}\n"
+        f"Telegram ID: <code>{message.from_user.id}</code>\n"
+        f"Buyurtmalar: <b>{count} ta</b>\n"
+        f"Ro‘yxatdan o‘tgan: {user['first_seen_at'] if user else 'Noma’lum'}",
+        reply_markup=main_menu(message.from_user.id),
+    )
+
+
+@dp.message(F.text == "ℹ️ Yordam")
+async def menu_help_handler(message: Message) -> None:
+    await message.answer(
+        "ℹ️ <b>TEZ SLAYD — QO‘LLANMA</b>\n\n"
+        "1. «➕ Yangi taqdimot» tugmasini bosing.\n"
+        "2. 10 yoki 15 slaydli formatni tanlang.\n"
+        "3. Mavjud shablonlardan birini tanlang.\n"
+        "4. Taqdimot mavzusini yuboring.\n"
+        "5. Muallif ism-familiyasi va guruhni kiriting (ikkalasi ham ixtiyoriy).\n\n"
+        "Bot matnlarni tayyorlaydi, shablon maketlarini tahlil qiladi va PowerPoint faylini yuboradi.\n"
+        "Jarayonni istalgan vaqtda /cancel buyrug‘i bilan bekor qilishingiz mumkin.",
+        reply_markup=main_menu(message.from_user.id),
+    )
+
+
+@dp.message(F.text == "🛠 Admin panel")
+async def menu_admin_handler(message: Message) -> None:
+    if not is_admin(message.from_user.id):
+        await message.answer("⛔ Bu bo‘lim faqat administrator uchun.")
+        return
+    await message.answer(
+        "🛠 <b>TEZ SLAYD | ADMINISTRATOR PANELI</b>\n\n"
+        "Kerakli bo‘limni tanlang:",
+        reply_markup=admin_keyboard(),
+    )
+
+
+@dp.callback_query(F.data == "menu:help")
+async def help_handler(callback: CallbackQuery) -> None:
+    await callback.answer()
+    await callback.message.answer(
+        "ℹ️ <b>TEZ SLAYD — QO‘LLANMA</b>\n\n"
+        "1. «➕ Yangi taqdimot» tugmasini bosing.\n"
+        "2. 10 yoki 15 slaydli formatni tanlang.\n"
+        "3. Mavjud shablonlardan birini tanlang.\n"
+        "4. Taqdimot mavzusini yuboring.\n"
+        "5. Muallif ism-familiyasi va guruhni kiriting (ixtiyoriy).\n\n"
+        "Bot taqdimot matnlarini tayyorlaydi va tanlangan shablon maketlariga joylashtiradi.\n"
+        "Jarayonni «✖️ Bekor qilish» tugmasi yoki /cancel buyrug‘i bilan to‘xtatishingiz mumkin.",
+        reply_markup=main_menu(callback.from_user.id),
+    )
+
+
+@dp.callback_query(F.data == "new:presentation")
+async def new_presentation(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    await state.clear()
+    await state.set_state(PresentationForm.slide_count)
+    await callback.message.answer(
+        "📐 <b>1/5 — Slaydlar soni</b>\n\nTaqdimotingiz nechta slayddan iborat bo‘lsin?",
+        reply_markup=slide_keyboard(),
+    )
+
+
+@dp.callback_query(F.data == "flow:slides")
+async def back_to_slides(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    await state.set_state(PresentationForm.slide_count)
+    await callback.message.answer(
+        "📐 <b>1/5 — Slaydlar soni</b>",
+        reply_markup=slide_keyboard(),
+    )
+
+
+@dp.callback_query(F.data == "flow:cancel")
+async def cancel_callback(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer("Jarayon bekor qilindi.")
+    await state.clear()
+    await callback.message.answer(
+        "❎ Joriy taqdimot yaratish jarayoni bekor qilindi.",
+        reply_markup=main_menu(callback.from_user.id),
+    )
+
+
+@dp.callback_query(PresentationForm.slide_count, F.data.startswith("slides:"))
+async def choose_slide_count(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    try:
+        slide_count = int(callback.data.split(":", 1)[1])
+    except (ValueError, IndexError):
+        await callback.message.answer("Slayd soni noto‘g‘ri. Qaytadan tanlang.", reply_markup=slide_keyboard())
+        return
+    if slide_count not in (10, 15):
+        await callback.message.answer("Faqat 10 yoki 15 slayd tanlash mumkin.", reply_markup=slide_keyboard())
+        return
+    await state.update_data(slide_count=slide_count)
+    await state.set_state(PresentationForm.template)
+    await callback.message.answer(
+        f"✅ {slide_count} ta slayd tanlandi.\n\n"
+        "🎨 <b>2/5 — Shablon tanlash</b>\n"
+        "Quyidagi faol PowerPoint shablonlaridan birini tanlang:",
+        reply_markup=template_keyboard(),
+    )
+
+
+@dp.callback_query(PresentationForm.template, F.data.startswith("dbtemplate:"))
+async def choose_uploaded_template(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    try:
+        template_id = int(callback.data.split(":", 1)[1])
+    except (ValueError, IndexError):
+        await callback.message.answer("Shablon raqami noto‘g‘ri.")
+        return
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, name, description, preview_file_id FROM presentation_templates "
+            "WHERE id=? AND is_active=1", (template_id,)
+        ).fetchone()
+    if not row:
+        await callback.message.answer("Bu shablon faol emas yoki topilmadi.", reply_markup=template_keyboard())
+        return
+    await state.update_data(
+        template_code=f"uploaded_{template_id}",
+        template_name=row["name"],
+        template_id=template_id,
+    )
+    markup = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Shu shablonni tanlash", callback_data=f"dbtemplate_select:{template_id}")],
+        [InlineKeyboardButton(text="⬅️ Boshqa shablon", callback_data="dbtemplate_back")],
+    ])
+    caption = f"🎨 <b>{html.escape(row['name'])}</b>\n{html.escape(row['description'] or 'Tayyor PowerPoint shabloni')}"
+    if row["preview_file_id"]:
+        await callback.message.answer_photo(row["preview_file_id"], caption=caption, reply_markup=markup)
+    else:
+        await callback.message.answer(caption + "\n\n<i>Hozircha oldindan ko‘rish rasmi yo‘q.</i>", reply_markup=markup)
+
+
+@dp.callback_query(PresentationForm.template, F.data.startswith("dbtemplate_select:"))
+async def confirm_uploaded_template(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    try:
+        template_id = int(callback.data.split(":", 1)[1])
+    except (ValueError, IndexError):
+        await callback.message.answer("Shablon raqami noto‘g‘ri.")
+        return
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, name FROM presentation_templates WHERE id=? AND is_active=1",
+            (template_id,)
+        ).fetchone()
+    if not row:
+        await callback.message.answer("Shablon topilmadi yoki faol emas.")
+        return
+    await state.update_data(
+        template_code=f"uploaded_{template_id}",
+        template_name=row["name"],
+        template_id=template_id,
+    )
+    await state.set_state(PresentationForm.topic)
+    await callback.message.answer(
+        f"✅ Tanlangan shablon: <b>{html.escape(row['name'])}</b>\n\n"
+        "📝 <b>3/5 — Taqdimot mavzusi</b>\n"
+        "Taqdimot mavzusini yuboring."
+    )
+
+
+@dp.callback_query(PresentationForm.template, F.data == "dbtemplate_back")
+async def uploaded_template_back(callback: CallbackQuery) -> None:
+    await callback.answer()
+    await callback.message.answer("🎨 Shablonni tanlang:", reply_markup=template_keyboard())
+
+
+@dp.callback_query(PresentationForm.template, F.data.startswith("template:"))
+async def choose_template(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    code = callback.data.split(":", 1)[1]
+    if code not in TEMPLATES:
+        await callback.message.answer("Dizayn topilmadi. Qaytadan tanlang.", reply_markup=template_keyboard())
+        return
+    template_name = TEMPLATES[code][0]
+    await state.update_data(template_code=code, template_name=template_name)
+    await state.set_state(PresentationForm.topic)
+    await callback.message.answer(
+        f"✅ Tanlangan shablon: <b>{template_name}</b>\n\n"
+        "📝 <b>3/5 — Mavzuni kiriting</b>\n"
+        "Taqdimot mavzusini matn ko‘rinishida yuboring.\n\n"
+        "Masalan: <i>Sun’iy intellektning ta’limdagi o‘rni</i>\n\n"
+        "Bekor qilish uchun /cancel buyrug‘ini yuboring."
+    )
+
+
+@dp.message(PresentationForm.topic, F.text)
+async def receive_topic(message: Message, state: FSMContext) -> None:
+    topic = message.text.strip()
+    if len(topic) < 3:
+        await message.answer("Mavzuni kamida 3 ta belgi bilan kiriting.")
+        return
+    if len(topic) > 1000:
+        await message.answer("Mavzu 1000 belgidan oshmasin. Qisqartirib yuboring.")
+        return
+    await state.update_data(topic=topic)
+    await state.set_state(PresentationForm.author)
+    await message.answer(
+        "👤 <b>4/5 — Muallif ma’lumoti (ixtiyoriy)</b>\n\n"
+        "Taqdimot muallifining ism-familiyasini yuboring.\n"
+        "Agar muallif ko‘rsatilmasin desangiz, o‘tkazib yuboring:",
+        reply_markup=skip_keyboard(),
+    )
+
+
+@dp.message(PresentationForm.topic)
+async def topic_not_text(message: Message) -> None:
+    await message.answer("Iltimos, mavzuni matn ko‘rinishida yuboring.")
+
+
+async def save_request(
+    message: Message, state: FSMContext, author: str | None,
+    user_id: int, username: str | None, bot: Bot, group: str | None = None,
+) -> None:
+    data = await state.get_data()
+    with get_db() as conn:
+        cursor = conn.execute(
+            """INSERT INTO presentation_requests
+            (telegram_id, username, slide_count, template_code, template_name, topic, author, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'processing')""",
+            (user_id, username, data["slide_count"], data["template_code"],
+             data["template_name"], data["topic"], author),
+        )
+        request_id = cursor.lastrowid
+    await state.clear()
+    await archive_text(bot, "orders",
+        f"📝 Yangi buyurtma #{request_id}\nFoydalanuvchi: {user_id}\n"
+        f"Slayd: {data['slide_count']}\nDizayn: {data['template_name']}\n"
+        f"Mavzu: {data['topic']}\nMuallif: {author or 'ko‘rsatilmagan'}\nGuruh: {group or 'ko‘rsatilmagan'}")
+    status_message = await message.answer(
+        "⚙️ <b>TAQDIMOT TAYYORLANMOQDA</b>\n"
+        f"🆔 Buyurtma: <code>#{request_id}</code>\n<code>▰▱▱▱▱▱▱▱▱▱</code> 5%\nBuyurtma qabul qilindi..."
+    )
+
+    async def progress(percent: int, label: str) -> None:
+        bar = "▰" * (percent // 10) + "▱" * (10 - percent // 10)
+        try:
+            await status_message.edit_text(
+                "⚙️ <b>TAQDIMOT TAYYORLANMOQDA</b>\n"
+                f"🆔 Buyurtma: <code>#{request_id}</code>\n<code>{bar}</code> <b>{percent}%</b>\n{html.escape(label)}"
+            )
+        except TelegramBadRequest:
+            pass
+
+    try:
+        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        template_id = data.get("template_id")
+        if template_id:
+            with get_db() as conn:
+                template_row = conn.execute(
+                    "SELECT file_data, telegram_file_id FROM presentation_templates WHERE id=? AND is_active=1",
+                    (template_id,),
+                ).fetchone()
+            if not template_row:
+                raise RuntimeError("Tanlangan shablon topilmadi yoki faol emas.")
+            if template_row["file_data"]:
+                template_bytes = bytes(template_row["file_data"])
+            elif template_row["telegram_file_id"]:
+                tg_file = await bot.get_file(template_row["telegram_file_id"])
+                downloaded = await bot.download_file(tg_file.file_path)
+                template_bytes = downloaded.read()
+                with get_db() as conn:
+                    conn.execute("UPDATE presentation_templates SET file_data=? WHERE id=?", (template_bytes, template_id))
+            else:
+                raise RuntimeError("Shablon fayli topilmadi. Admin uni qayta yuklashi kerak.")
+        else:
+            default_template = BASE_DIR / "Presentation1.pptx"
+            if not default_template.exists():
+                raise RuntimeError("Standart Presentation1.pptx topilmadi.")
+            template_bytes = await asyncio.to_thread(default_template.read_bytes)
+
+        template_info = await asyncio.to_thread(inspect_template, template_bytes)
+        if template_info["slide_count"] < int(data["slide_count"]):
+            raise RuntimeError(
+                f"Tanlangan shablonda {template_info['slide_count']} ta slayd bor. "
+                f"{data['slide_count']} slaydli taqdimot uchun kamida {data['slide_count']} ta maket kerak."
+            )
+        await progress(20, "Shablon bazadan olindi.")
+        await progress(30, "Shablonning barcha slaydlari va maketlari tahlil qilindi.")
+
+        replacements = await asyncio.to_thread(
+            generate_slide_content, api_key, data["topic"], author or "", group or "", int(data["slide_count"])
+        )
+        await progress(45, "Gemini taqdimot matnlarini tayyorladi.")
+
+        await progress(55, "AI mavzuga mos slayd maketlarini tanlamoqda.")
+        template_mapping = await asyncio.to_thread(
+            generate_template_mapping, api_key, data["topic"], int(data["slide_count"]), replacements, template_info
+        )
+        shape_replacements = template_mapping["placements"]
+        await progress(70, "Slaydlar tartibi va matn joylashuvlari tayyorlandi.")
+
+        pptx_bytes = await asyncio.to_thread(
+            build_presentation, template_bytes, replacements, int(data["slide_count"]),
+            shape_replacements, template_mapping["slide_order"]
+        )
+        await progress(82, "PowerPoint yig‘ildi. Slaydlar va matnlar tekshirildi.")
+
+        with get_db() as conn:
+            storage_group = get_setting(conn, "storage_chat_id")
+            presentations_topic = get_topic(conn, "presentations")
+        if not storage_group:
+            raise RuntimeError("Arxiv guruhi ulanmagan. Admin /ombor buyrug‘ini bajarsin.")
+        filename = f"TezSlayd_{request_id}.pptx"
+        caption = (
+            f"📄 Taqdimot #{request_id}\nFoydalanuvchi: {user_id}\n"
+            f"Mavzu: {data['topic']}\nSlayd: {data['slide_count']}\nShablon: {data['template_name']}"
+        )
+        archived = await bot.send_document(
+            chat_id=int(storage_group), message_thread_id=presentations_topic,
+            document=BufferedInputFile(pptx_bytes, filename=filename), caption=caption[:1000],
+        )
+        with get_db() as conn:
+            save_archived_file(conn, user_id, request_id, "presentation", archived.document.file_id, caption)
+            conn.execute("UPDATE presentation_requests SET status='completed' WHERE id=?", (request_id,))
+            conn.execute("UPDATE users SET presentations_count=presentations_count+1 WHERE telegram_id=?", (user_id,))
+
+        await progress(95, "Fayl arxiv guruhiga saqlandi. Sizga yuborilmoqda.")
+        await message.answer_document(
+            archived.document.file_id,
+            caption=f"✅ <b>TAQDIMOT TAYYOR!</b>\n📝 {html.escape(data['topic'])}\n"
+                    f"📄 {data['slide_count']} ta slayd\n🎨 {html.escape(data['template_name'])}\n"
+                    "📁 Nusxasi arxivda saqlandi.",
+        )
+        await progress(100, "Tayyor! Fayl yuborildi.")
+        await archive_text(bot, "reports", f"✅ Taqdimot tayyor #{request_id}\nFoydalanuvchi: {user_id}")
+    except Exception as exc:
+        logger.exception("Taqdimot yaratishda xato, buyurtma #%s", request_id)
+        with get_db() as conn:
+            conn.execute("UPDATE presentation_requests SET status='failed' WHERE id=?", (request_id,))
+        await status_message.edit_text(
+            "❌ <b>TAQDIMOT YARATILMADI</b>\n"
+            f"Buyurtma: <code>#{request_id}</code>\nSabab: {html.escape(str(exc)[:650])}"
+        )
+    await message.answer("Bosh menyu:", reply_markup=main_menu(user_id))
+
+
+async def ask_group(message: Message, state: FSMContext) -> None:
+    await state.set_state(PresentationForm.group)
+    await message.answer(
+        "🏷 <b>5/5 — Guruh ma’lumoti (ixtiyoriy)</b>\n\n"
+        "Guruhingizni kiriting. Masalan: 105-guruh\n"
+        "Agar kerak bo‘lmasa, o‘tkazib yuboring.",
+        reply_markup=group_skip_keyboard(),
+    )
+
+
+@dp.message(PresentationForm.author, F.text)
+async def receive_author(message: Message, state: FSMContext) -> None:
+    author = message.text.strip()
+    if len(author) > 120:
+        await message.answer("Ism-familiya 120 belgidan oshmasin.")
+        return
+    await state.update_data(author=author or None)
+    await ask_group(message, state)
+
+
+@dp.callback_query(PresentationForm.author, F.data == "author:skip")
+async def skip_author(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    await state.update_data(author=None)
+    await ask_group(callback.message, state)
+
+
+@dp.message(PresentationForm.author)
+async def author_not_text(message: Message) -> None:
+    await message.answer("Ism-familiyani matn ko‘rinishida yuboring yoki «O‘tkazib yuborish» tugmasini bosing.")
+
+
+@dp.message(PresentationForm.group, F.text)
+async def receive_group(message: Message, state: FSMContext, bot: Bot) -> None:
+    group = message.text.strip()
+    if len(group) > 60:
+        await message.answer("Guruh nomi 60 belgidan oshmasin.")
+        return
+    data = await state.get_data()
+    await save_request(
+        message, state, data.get("author"), message.from_user.id,
+        message.from_user.username, bot, group or None,
+    )
+
+
+@dp.callback_query(PresentationForm.group, F.data == "group:skip")
+async def skip_group(callback: CallbackQuery, state: FSMContext, bot: Bot) -> None:
+    await callback.answer()
+    data = await state.get_data()
+    await save_request(
+        callback.message, state, data.get("author"), callback.from_user.id,
+        callback.from_user.username, bot, None,
+    )
+
+
+@dp.message(PresentationForm.group)
+async def group_not_text(message: Message) -> None:
+    await message.answer("Guruh raqamini matn ko‘rinishida yuboring yoki o‘tkazib yuboring.")
+
+
+@dp.message(Command("cancel"))
+async def cancel_handler(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await message.answer("❎ Jarayon bekor qilindi.", reply_markup=main_menu(message.from_user.id))
+
+
+@dp.message(Command("admin"))
+async def admin_handler(message: Message) -> None:
+    if not is_admin(message.from_user.id):
+        await message.answer("⛔ Bu bo‘lim faqat administrator uchun.")
+        return
+    await message.answer(
+        "🛠 <b>TEZ SLAYD | ADMINISTRATOR PANELI</b>\n"
+        "<i>Boshqaruv va monitoring markazi</i>\n\n"
+        "Kerakli bo‘limni tanlang:",
+        reply_markup=admin_keyboard(),
+    )
+
+
+@dp.callback_query(F.data.startswith("admin:"))
+async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) -> None:
+    if not is_admin(callback.from_user.id):
+        await callback.answer("Ruxsat yo‘q.", show_alert=True)
+        return
+    await callback.answer()
+    action = callback.data
+
+    if action == "admin:home":
+        await callback.message.answer(
+            "🛠 <b>TEZ SLAYD | ADMINISTRATOR PANELI</b>\n\n"
+            "📌 Tizim bo‘limlari va boshqaruv:",
+            reply_markup=admin_keyboard(),
+        )
+        return
+
+    if action == "admin:stats":
+        with get_db() as conn:
+            users = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            requests = conn.execute("SELECT COUNT(*) FROM presentation_requests").fetchone()[0]
+            archived = conn.execute("SELECT COUNT(*) FROM archived_files").fetchone()[0]
+            today = conn.execute(
+                "SELECT COUNT(*) FROM presentation_requests WHERE date(created_at) = date('now')"
+            ).fetchone()[0]
+            top_users = conn.execute(
+                "SELECT telegram_id, presentations_count FROM users "
+                "ORDER BY presentations_count DESC, last_seen_at DESC LIMIT 5"
+            ).fetchall()
+        lines = [
+            "📊 <b>UMUMIY STATISTIKA</b>",
+            "",
+            f"👥 Foydalanuvchilar: <b>{users}</b>",
+            f"📝 Jami so‘rovlar: <b>{requests}</b>",
+            f"📅 Bugungi so‘rovlar: <b>{today}</b>",
+            f"📦 Arxivlangan fayllar: <b>{archived}</b>",
+            "",
+            "🏆 <b>Faol foydalanuvchilar</b>",
+        ]
+        lines.extend(
+            f"{i}. <code>{row['telegram_id']}</code> — {row['presentations_count']} ta"
+            for i, row in enumerate(top_users, 1)
+        )
+        await callback.message.answer("\n".join(lines), reply_markup=admin_back_keyboard())
+        return
+
+    if action == "admin:orders":
+        with get_db() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, telegram_id, slide_count, template_name, topic, status, created_at
+                FROM presentation_requests ORDER BY id DESC LIMIT 10
+                """
+            ).fetchall()
+        if not rows:
+            body = "Hozircha buyurtmalar mavjud emas."
+        else:
+            items = []
+            for row in rows:
+                topic = html.escape(row["topic"])
+                if len(topic) > 65:
+                    topic = topic[:62] + "..."
+                items.append(
+                    f"• <b>#{row['id']}</b> | {row['slide_count']} slayd | {row['template_name']}\n"
+                    f"  {topic}\n  <code>{row['telegram_id']}</code> · {row['created_at']}"
+                )
+            body = "\n\n".join(items)
+        await callback.message.answer(
+            "📝 <b>SO‘NGGI 10 TA BUYURTMA</b>\n\n" + body,
+            reply_markup=admin_back_keyboard(),
+        )
+        return
+
+    if action == "admin:templates":
+        await callback.message.answer(
+            "🎨 <b>SHABLONLAR BOSHQARUVI</b>\n\n"
+            "Bu bo‘limda PowerPoint shablonlarini yuklash, ko‘rish, faollashtirish va boshqarish mumkin.\n\n"
+            "• Format: .pptx yoki .potx\n• Fayl hajmi: 20 MB gacha\n• Eng kamida 10 ta manba slayd\n"
+            "• 10 slaydli natija uchun kamida 10 ta, 15 slaydli natija uchun kamida 15 ta manba slayd kerak.\n\n"
+            "Bot shablon maketlarini AI yordamida tahlil qiladi. Maxsus markerlar bilan ishlash ham, belgilarsiz avtomatik joy tanlash ham qo‘llab-quvvatlanadi.\n"
+            "Asl fayl ma’lumotlar bazasida saqlanadi, nusxasi esa omborxonaning «Shablonlar» bo‘limiga yuboriladi.",
+            reply_markup=template_admin_keyboard(),
+        )
+        return
+
+    if action == "admin:template_help":
+        await callback.message.answer(
+            "🧠 <b>SHABLON TAYYORLASH QO‘LLANMASI</b>\n\n"
+            "<b>1. Maxsus belgilar bilan:</b> PowerPoint matn maydonlariga {{MAVZU}}, {{ISM_FAMILYA}}, {{GURUH}}, "
+            "{{KIRISH_MATNI}}, {{XULOSA}}, {{ADABIYOTLAR}}, {{REJA_1_SARLAVHA}} kabi markerlarni yozing. "
+            "Bot markerlarni tayyorlangan matn bilan almashtiradi.\n\n"
+            "<b>2. Belgilarsiz:</b> bot Gemini yordamida slayd matnlari, shakllar va joylashuvlarni tahlil qilib, "
+            "mavzuga mos matn maydonlarini tanlaydi. Bu usulda natija shablon tuzilishiga bog‘liq.\n\n"
+            "<b>Talablar:</b> .pptx yoki .potx, 20 MB gacha, kamida 10 ta slayd. 15 slaydli natija uchun "
+            "kamida 15 ta manba slayd bo‘lishi kerak.\n\n"
+            "Tavsiya: sarlavha va matn maydonlarini aniq, sodda tuzing. Murakkab guruhlangan obyektlar yoki rasm ichidagi matn avtomatik almashtirilmasligi mumkin.",
+            reply_markup=template_admin_keyboard(),
+        )
+        return
+
+    if action == "admin:template_upload":
+        await state.set_state(TemplateAdminForm.upload_file)
+        await callback.message.answer(
+            "📤 <b>Yangi shablon yuklash</b>\n\n"
+            ".pptx yoki .potx formatidagi PowerPoint faylni yuboring (20 MB gacha, kamida 10 ta slayd).\n"
+            "10 slaydli natija uchun kamida 10 ta, 15 slaydli natija uchun kamida 15 ta manba slayd talab qilinadi.\n\n"
+            "Maxsus markerlar ixtiyoriy. Masalan: {{MAVZU}}, {{MUALLIF}}, {{GURUH}}, {{XULOSA}}, {{ADABIYOTLAR}}. "
+            "Marker bo‘lmasa, AI mavjud matn maydonlarini tahlil qilib, mos joylarni tanlaydi.\n\n"
+            "Fayl izohida shablon nomini yozing. Izoh bo‘lmasa, fayl nomi olinadi."
+        )
+        return
+
+    if action == "admin:template_downloads":
+        await send_templates_to_admin(bot, callback.from_user.id)
+        return
+
+    if action == "admin:template_list":
+        with get_db() as conn:
+            rows = conn.execute(
+                "SELECT id, name, is_active, preview_file_id FROM presentation_templates ORDER BY id DESC"
+            ).fetchall()
+        if not rows:
+            await callback.message.answer(
+                "Hozircha shablon yuklanmagan.",
+                reply_markup=template_admin_keyboard(),
+            )
+        else:
+            await callback.message.answer(
+                "📚 <b>SAQLANGAN SHABLONLAR</b>\n\n"
+                "🟢 — faol, ⚪ — faolsiz. Har bir shablon ostidagi tugmalar orqali holatini o‘zgartiring, rasmini yangilang yoki o‘chiring.",
+                reply_markup=template_list_keyboard(rows),
+            )
+        return
+
+    if action.startswith("admin:template_photo:"):
+        try:
+            template_id = int(action.rsplit(":", 1)[1])
+        except ValueError:
+            await callback.message.answer("Shablon raqami noto‘g‘ri.")
+            return
+        with get_db() as conn:
+            row = conn.execute("SELECT id, name FROM presentation_templates WHERE id=?", (template_id,)).fetchone()
+        if not row:
+            await callback.message.answer("Shablon topilmadi.")
+            return
+        await state.set_state(TemplateAdminForm.preview_photo)
+        await state.update_data(preview_template_id=template_id)
+        await callback.message.answer(
+            f"🖼 <b>{html.escape(row['name'])}</b> uchun taxminiy ko‘rinish rasmini yuboring.\n\n"
+            "Rasmni oddiy foto sifatida yuboring. Bekor qilish uchun /cancel."
+        )
+        return
+
+    if action.startswith("admin:template_view:"):
+        try:
+            template_id = int(action.rsplit(":", 1)[1])
+        except ValueError:
+            await callback.message.answer("Shablon raqami noto‘g‘ri.")
+            return
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT name, description, original_file_name, preview_file_id, is_active "
+                "FROM presentation_templates WHERE id=?", (template_id,)
+            ).fetchone()
+        if not row:
+            await callback.message.answer("Shablon topilmadi.")
+        elif row["preview_file_id"]:
+            await callback.message.answer_photo(
+                row["preview_file_id"],
+                caption=f"🎨 <b>{html.escape(row['name'])}</b>\n"
+                        f"📁 {html.escape(row['original_file_name'])}\n"
+                        f"Holati: {'Faol' if row['is_active'] else 'Faol emas'}",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="🖼 Rasmni almashtirish", callback_data=f"admin:template_photo:{template_id}"),
+                    InlineKeyboardButton(text="🗑 O‘chirish", callback_data=f"admin:template_delete:{template_id}")
+                ]])
+            )
+        else:
+            await callback.message.answer(
+                f"🎨 <b>{html.escape(row['name'])}</b>\nRasm hali qo‘shilmagan.",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="🖼 Rasm qo‘shish", callback_data=f"admin:template_photo:{template_id}")
+                ]])
+            )
+        return
+
+    if action.startswith("admin:template_delete:"):
+        try:
+            template_id = int(action.rsplit(":", 1)[1])
+        except ValueError:
+            await callback.message.answer("Shablon raqami noto‘g‘ri.")
+            return
+        with get_db() as conn:
+            row = conn.execute("SELECT name FROM presentation_templates WHERE id=?", (template_id,)).fetchone()
+        if not row:
+            await callback.message.answer("Shablon topilmadi.")
+            return
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="✅ Ha, o‘chir", callback_data=f"admin:template_delete_confirm:{template_id}"),
+            InlineKeyboardButton(text="Bekor qilish", callback_data="admin:template_list")
+        ]])
+        await callback.message.answer(
+            f"⚠️ <b>{html.escape(row['name'])}</b> shablonini ro‘yxatdan butunlay o‘chirishni tasdiqlaysizmi? "
+            "Ombor guruhidagi nusxasi saqlanib qoladi.",
+            reply_markup=keyboard
+        )
+        return
+
+    if action.startswith("admin:template_delete_confirm:"):
+        try:
+            template_id = int(action.rsplit(":", 1)[1])
+        except ValueError:
+            await callback.message.answer("Shablon raqami noto‘g‘ri.")
+            return
+        with get_db() as conn:
+            row = conn.execute("SELECT name FROM presentation_templates WHERE id=?", (template_id,)).fetchone()
+            if row:
+                conn.execute("DELETE FROM presentation_templates WHERE id=?", (template_id,))
+        if row:
+            await callback.message.answer(
+                f"🗑 <b>{html.escape(row['name'])}</b> ro‘yxatdan o‘chirildi.",
+                reply_markup=template_admin_keyboard()
+            )
+        else:
+            await callback.message.answer("Shablon topilmadi.")
+        return
+
+    if action.startswith("admin:template_toggle:"):
+        try:
+            template_id = int(action.rsplit(":", 1)[1])
+        except ValueError:
+            await callback.message.answer("Shablon raqami noto‘g‘ri.")
+            return
+        with get_db() as conn:
+            conn.execute(
+                "UPDATE presentation_templates SET is_active = CASE WHEN is_active=1 THEN 0 ELSE 1 END WHERE id=?",
+                (template_id,),
+            )
+            row = conn.execute(
+                "SELECT name, is_active FROM presentation_templates WHERE id=?", (template_id,)
+            ).fetchone()
+        if not row:
+            await callback.message.answer("Shablon topilmadi.")
+        else:
+            await callback.message.answer(
+                f"{'🟢 Faol qilindi' if row['is_active'] else '⚪ O‘chirildi'}: <b>{html.escape(row['name'])}</b>",
+                reply_markup=template_admin_keyboard(),
+            )
+        return
+
+    if action == "admin:storage":
+        with get_db() as conn:
+            group_id = get_setting(conn, "storage_chat_id")
+            count = conn.execute("SELECT COUNT(*) FROM archived_files").fetchone()[0]
+        status = f"✅ Ulangan: <code>{group_id}</code>" if group_id else "⚠️ Hali ulanmagan"
+        await callback.message.answer(
+            "🗄 <b>OMBORXONA BOSHQARUVI</b>\n\n"
+            f"Guruh holati: {status}\n"
+            f"Arxivlangan fayllar: <b>{count}</b>\n\n"
+            "<b>Ulash tartibi:</b>\n"
+            "1. Yopiq superguruh yarating va Topics funksiyasini yoqing.\n"
+            "2. Botni administrator qilib qo‘shing.\n"
+            "3. Guruhda /ombor buyrug‘ini yuboring.\n"
+            "4. Har bir mavzuda /ombor_mavzu users kabi buyruq yuboring.\n\n"
+            "<b>Kalitlar:</b> users, orders, presentations, templates, reports.",
+            reply_markup=admin_back_keyboard(),
+        )
+        return
+
+    if action == "admin:topics":
+        with get_db() as conn:
+            group_id = get_setting(conn, "storage_chat_id")
+            rows = conn.execute(
+                "SELECT topic_key, topic_name, message_thread_id FROM storage_topics ORDER BY topic_key"
+            ).fetchall()
+        if rows:
+            details = "\n".join(
+                f"• {row['topic_name']} — <code>{row['message_thread_id']}</code> "
+                f"(<code>{row['topic_key']}</code>)"
+                for row in rows
+            )
+        else:
+            details = "Hali bo‘limlar ulanmagan."
+        await callback.message.answer(
+            "📚 <b>OMBORXONA BO‘LIMLARI</b>\n\n"
+            f"Guruh: <code>{group_id or 'ulanmagan'}</code>\n\n{details}\n\n"
+            "Ulash uchun kerakli forum mavzusida /ombor_mavzu kalit buyrug‘ini yuboring.",
+            reply_markup=admin_back_keyboard(),
+        )
+
+
+@dp.message(TemplateAdminForm.preview_photo, F.photo)
+async def receive_template_preview(message: Message, state: FSMContext) -> None:
+    if not is_admin(message.from_user.id):
+        await state.clear()
+        return
+    data = await state.get_data()
+    template_id = data.get("preview_template_id")
+    photo_id = message.photo[-1].file_id
+    with get_db() as conn:
+        row = conn.execute("SELECT name FROM presentation_templates WHERE id=?", (template_id,)).fetchone()
+        if row:
+            conn.execute(
+                "UPDATE presentation_templates SET preview_file_id=? WHERE id=?",
+                (photo_id, template_id)
+            )
+    await state.clear()
+    if not row:
+        await message.answer("Shablon topilmadi. Rasm biriktirilmadi.")
+        return
+    await message.answer(
+        f"✅ <b>{html.escape(row['name'])}</b> uchun taxminiy ko‘rinish rasmi saqlandi!",
+        reply_markup=template_admin_keyboard()
+    )
+
+
+@dp.message(TemplateAdminForm.preview_photo)
+async def preview_photo_not_photo(message: Message) -> None:
+    await message.answer("Iltimos, rasmni Telegram foto sifatida yuboring. Bekor qilish uchun /cancel.")
+
+
+@dp.message(F.document)
+async def receive_template_file(message: Message, bot: Bot, state: FSMContext) -> None:
+    if not is_admin(message.from_user.id):
+        await state.clear()
+        return
+    document = message.document
+    if not document:
+        return
+    filename = document.file_name or "template"
+    suffix = Path(filename).suffix.lower()
+    if suffix not in (".pptx", ".potx"):
+        await message.answer("⛔ Faqat .pptx yoki .potx formatidagi PowerPoint shablonlarini yuboring.")
+        return
+    if document.file_size and document.file_size > 20 * 1024 * 1024:
+        await state.clear()
+        await message.answer("⛔ Fayl hajmi 20 MB dan oshmasligi kerak.")
+        return
+
+    # Keep one persistent status message and update it as each stage completes.
+    status_message = await message.answer(
+        "⏳ <b>Fayl qabul qilindi.</b>\n"
+        "1/4 — Fayl serverga yuklanmoqda..."
+    )
+    caption = (message.caption or "").strip()
+    name = caption[:100] if caption else Path(filename).stem[:100]
+
+    try:
+        with get_db() as conn:
+            group_id = get_setting(conn, "storage_chat_id")
+            thread_id = get_topic(conn, "templates")
+
+        if not group_id:
+            await state.clear()
+            await status_message.edit_text(
+                "⛔ <b>Omborxona guruhi ulanmagan.</b>\n"
+                "Avval omborxona guruhida /ombor buyrug‘i bilan ulang."
+            )
+            return
+
+        downloaded = await bot.download(document)
+        template_bytes = downloaded.getvalue() if hasattr(downloaded, "getvalue") else downloaded.read()
+        await status_message.edit_text(
+            "⏳ <b>Fayl yuklandi.</b>\n"
+            "2/4 — PowerPoint slaydlari va maketlari tahlil qilinmoqda..."
+        )
+
+        template_info = await asyncio.to_thread(inspect_template, template_bytes)
+        if template_info["slide_count"] < 10:
+            await state.clear()
+            await status_message.edit_text(
+                "⛔ <b>Shablonda slaydlar yetarli emas.</b>\n"
+                "Kamida 10 ta slaydli PowerPoint fayl yuboring."
+            )
+            return
+
+        await status_message.edit_text(
+            "⏳ <b>PowerPoint tahlil qilindi.</b>\n"
+            "3/4 — Shablon omborxonaga yuborilmoqda..."
+        )
+        digest = hashlib.sha256(template_bytes).hexdigest()
+        sent = await bot.send_document(
+            chat_id=int(group_id),
+            message_thread_id=thread_id,
+            document=BufferedInputFile(template_bytes, filename=filename),
+            caption=f"🎨 Shablon: {html.escape(name)}\n📁 Fayl: {html.escape(filename)}",
+        )
+
+        await status_message.edit_text(
+            "⏳ <b>Omborxonaga yuborildi.</b>\n"
+            "4/4 — Shablon ma’lumotlar bazasiga saqlanmoqda..."
+        )
+        with get_db() as conn:
+            conn.execute(
+                """
+                INSERT INTO presentation_templates
+                (name, description, telegram_file_id, original_file_name, mime_type,
+                 is_active, file_data, sha256, slide_count, analysis_json)
+                VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+                """,
+                (name, caption or None, sent.document.file_id, filename, document.mime_type,
+                 template_bytes, digest, template_info["slide_count"],
+                 json.dumps(template_info, ensure_ascii=False)),
+            )
+            template_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+        await state.clear()
+        await status_message.edit_text(
+            f"✅ <b>Shablon muvaffaqiyatli saqlandi!</b>\n\n"
+            f"🆔 ID: <code>#{template_id}</code>\n"
+            f"🎨 Nomi: <b>{html.escape(name)}</b>\n"
+            f"📁 Fayl: <code>{html.escape(filename)}</code>\n"
+            f"🧩 Tahlil qilingan slaydlar: <b>{template_info['slide_count']} ta</b>\n\n"
+            "Shablon admin ro‘yxatiga qo‘shildi.",
+            reply_markup=template_admin_keyboard(),
+        )
+    except Exception as exc:
+        logger.exception("Shablonni yuklash, tahlil qilish yoki saqlashda xato")
+        await state.clear()
+        error_text = (
+            "❌ <b>Shablonni saqlashda xatolik yuz berdi.</b>\n"
+            f"<code>{html.escape(str(exc)[:500])}</code>\n\n"
+            "Xatolik jurnalda ham qayd etildi."
+        )
+        try:
+            await status_message.edit_text(error_text)
+        except Exception:
+            await message.answer(error_text)
+        return
+
+
+@dp.message(TemplateAdminForm.upload_file)
+async def template_upload_not_document(message: Message) -> None:
+    await message.answer(
+        "⚠️ Iltimos, PowerPoint faylini Telegram’da «Fayl» (Document) ko‘rinishida yuboring. "
+        "Rasm yoki oddiy matn yubormang. Qabul qilinadigan formatlar: .pptx va .potx. "
+        "Bekor qilish uchun /cancel buyrug‘ini yuboring."
+    )
+
+
+async def send_templates_to_admin(bot: Bot, admin_id: int) -> None:
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id,name,original_file_name,file_data,telegram_file_id FROM presentation_templates ORDER BY id DESC"
+        ).fetchall()
+    if not rows:
+        await bot.send_message(admin_id, "Hozircha shablonlar yo‘q.")
+        return
+    await bot.send_message(admin_id, f"📥 <b>{len(rows)} ta shablon fayli</b>")
+    for row in rows:
+        try:
+            if row["file_data"]:
+                await bot.send_document(
+                    admin_id, BufferedInputFile(bytes(row["file_data"]), filename=row["original_file_name"]),
+                    caption=f"🎨 #{row['id']} · {html.escape(row['name'])}",
+                )
+            elif row["telegram_file_id"]:
+                await bot.send_document(admin_id, row["telegram_file_id"],
+                    caption=f"🎨 #{row['id']} · {html.escape(row['name'])}")
+        except Exception:
+            logger.exception("Admin uchun shablon yuborilmadi: %s", row["id"])
+
+
+@dp.message(Command("shablonlar"))
+async def admin_templates_command(message: Message, bot: Bot) -> None:
+    if not is_admin(message.from_user.id):
+        await message.answer("⛔ Bu buyruq faqat administrator uchun.")
+        return
+    await send_templates_to_admin(bot, message.from_user.id)
+
+
+@dp.message(Command("ombor"))
+async def bind_storage_group(message: Message) -> None:
+    if not is_admin(message.from_user.id):
+        return
+    if message.chat.type not in ("group", "supergroup"):
+        await message.answer("Bu buyruqni omborxona superguruhi ichida yuboring.")
+        return
+    with get_db() as conn:
+        set_setting(conn, "storage_chat_id", str(message.chat.id))
+    await message.answer(
+        "✅ <b>Omborxona guruhi ulandi.</b>\n"
+        "Endi forum mavzularida /ombor_mavzu users (yoki orders, presentations, templates, reports) buyrug‘ini yuboring."
+    )
+
+
+@dp.message(Command("ombor_mavzu"))
+async def bind_storage_topic(message: Message) -> None:
+    if not is_admin(message.from_user.id):
+        return
+    if message.chat.type not in ("group", "supergroup") or not message.message_thread_id:
+        await message.answer("Bu buyruqni forum guruhidagi kerakli mavzu ichida yuboring.")
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    key = parts[1].strip().lower() if len(parts) > 1 else ""
+    names = {
+        "users": "Foydalanuvchilar",
+        "orders": "Buyurtmalar",
+        "presentations": "Taqdimotlar",
+        "templates": "Shablonlar",
+        "reports": "Hisobotlar",
+    }
+    if key not in names:
+        await message.answer("Kalitlardan birini kiriting: users, orders, presentations, templates, reports")
+        return
+    with get_db() as conn:
+        group_id = get_setting(conn, "storage_chat_id")
+        if group_id != str(message.chat.id):
+            await message.answer("Avval shu guruhda /ombor buyrug‘i bilan guruhni ulang.")
+            return
+        set_topic(conn, key, names[key], message.message_thread_id)
+    await message.answer(f"✅ <b>{names[key]}</b> bo‘limi ulandi.")
+
+
+@dp.message(Command("ombor_holat"))
+async def storage_status(message: Message) -> None:
+    if not is_admin(message.from_user.id):
+        return
+    with get_db() as conn:
+        group_id = get_setting(conn, "storage_chat_id")
+        rows = conn.execute("SELECT topic_key FROM storage_topics ORDER BY topic_key").fetchall()
+    await message.answer(
+        f"🗄 Ombor guruhi: <code>{group_id or 'ulanmagan'}</code>\n"
+        f"Bo‘limlar: {', '.join(row['topic_key'] for row in rows) or 'hali ulanmagan'}"
+    )
+
+
+async def configure_bot_commands(bot: Bot) -> None:
+    # Oddiy foydalanuvchilar faqat umumiy buyruqlarni ko‘radi.
+    user_commands = [
+        BotCommand(command="start", description="Botni ishga tushirish"),
+        BotCommand(command="cancel", description="Joriy jarayonni bekor qilish"),
+    ]
+    await bot.set_my_commands(
+        commands=user_commands,
+        scope=BotCommandScopeDefault(),
+    )
+
+    # Admin buyruqlari faqat ADMIN_ID egasining shaxsiy chatida ko‘rinadi.
+    if ADMIN_ID.isdigit():
+        admin_commands = user_commands + [
+            BotCommand(command="admin", description="Admin panelini ochish"),
+            BotCommand(command="ombor", description="Omborxona guruhini ulash"),
+            BotCommand(command="ombor_mavzu", description="Omborxona bo‘limini ulash"),
+            BotCommand(command="ombor_holat", description="Omborxona holatini ko‘rish"),
+            BotCommand(command="shablonlar", description="Shablon PPTX fayllarini olish"),
+        ]
+        await bot.set_my_commands(
+            commands=admin_commands,
+            scope=BotCommandScopeChat(chat_id=int(ADMIN_ID)),
+        )
+    logger.info("Telegram buyruqlari foydalanuvchi va admin uchun sozlandi.")
+
+
+async def main() -> None:
+    if not BOT_TOKEN:
+        raise RuntimeError("BOT_TOKEN .env faylida ko‘rsatilmagan.")
+    init_db()
+    bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    await configure_bot_commands(bot)
+    logger.info("Tez Slayd bot ishga tushmoqda...")
+    try:
+        await dp.start_polling(bot)
+    finally:
+        await bot.session.close()
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except (KeyboardInterrupt, SystemExit):
+        logger.info("Bot to‘xtatildi.")
