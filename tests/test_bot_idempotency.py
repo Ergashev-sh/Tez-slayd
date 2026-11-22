@@ -202,3 +202,27 @@ class DeliveryRecoveryTests(TestCase):
         self.assertEqual(row["delivery_status"], "pending")
         self.assertEqual(row["delivery_attempts"], 2)
         self.assertIn("Telegram unavailable", row["delivery_last_error"])
+
+    def test_runtime_delivery_loop_retries_pending_batch(self):
+        import asyncio
+
+        calls = []
+
+        async def fake_sleep(seconds):
+            calls.append(("sleep", seconds))
+            if sum(1 for kind, _ in calls if kind == "sleep") == 2:
+                raise asyncio.CancelledError
+
+        async def fake_retry(fake_bot):
+            calls.append(("retry", fake_bot))
+            return 1
+
+        with patch.object(bot.asyncio, "sleep", side_effect=fake_sleep), patch.object(
+            bot, "retry_pending_deliveries", side_effect=fake_retry
+        ):
+            with self.assertRaises(asyncio.CancelledError):
+                asyncio.run(bot.delivery_retry_loop(object(), interval_seconds=30))
+
+        self.assertEqual([kind for kind, _ in calls], ["sleep", "retry", "sleep"])
+        self.assertEqual(calls[0][1], 30)
+
