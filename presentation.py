@@ -9,6 +9,7 @@ from pptx import Presentation
 from layout_engine import analyze_slide_layout
 from quality_engine import apply_quality_pass, estimate_word_capacity
 from src.config import settings
+from src.gemini_retry import generate_content_with_retry
 
 logger = logging.getLogger("tez-slayd.presentation")
 MODEL_NAME = settings.gemini_model
@@ -59,7 +60,7 @@ Talablar:
 - ADABIYOTLAR 4-6 ta haqiqiy, tanilgan kitob yoki rasmiy manba nomidan iborat bo‘lsin. Soxta muallif, nashriyot, yil yoki URL to‘qima. Ishonching komil bo‘lmagan bibliografik tafsilotni yozma; ishonchli umumiy nom bilan cheklan.
 - Har bir slaydga mos ixcham matn yoz; keraksiz takror va umumiy gaplardan qoch.
 """
-    response = client.models.generate_content(
+    response = generate_content_with_retry(client,
         model=MODEL_NAME,
         contents=prompt,
         config={"response_mime_type": "application/json", "temperature": 0.55},
