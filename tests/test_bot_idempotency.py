@@ -138,3 +138,67 @@ class PresentationRequestIdempotencyTests(TestCase):
         self.assertEqual(counts["failed"], 1)
         self.assertEqual(latest["update_id"], 1)
         self.assertEqual(latest["last_error"], "bad update")
+
+
+
+class DeliveryRecoveryTests(TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.db_patch = patch.object(bot, "DB_PATH", Path(self.temp.name) / "delivery.sqlite3")
+        self.db_patch.start()
+        self.addCleanup(self.db_patch.stop)
+        bot.init_db()
+        with bot.get_db() as conn:
+            cursor = conn.execute(
+                """INSERT INTO presentation_requests
+                (telegram_id,slide_count,template_code,template_name,topic,status,delivery_status)
+                VALUES (818,10,'standard','Standart','Yetkazish testi','completed','pending')"""
+            )
+            self.request_id = cursor.lastrowid
+            from storage import save_archived_file
+            save_archived_file(conn, 818, self.request_id, "presentation", "file-delivery", "caption")
+
+    def test_startup_recovers_stuck_sending_delivery(self):
+        with bot.get_db() as conn:
+            conn.execute("UPDATE presentation_requests SET delivery_status='sending' WHERE id=?", (self.request_id,))
+        bot.init_db()
+        with bot.get_db() as conn:
+            row = conn.execute("SELECT delivery_status FROM presentation_requests WHERE id=?", (self.request_id,)).fetchone()
+        self.assertEqual(row["delivery_status"], "pending")
+
+    def test_successful_delivery_marks_sent(self):
+        class FakeBot:
+            async def send_document(self, *args, **kwargs):
+                return object()
+        import asyncio
+        result = asyncio.run(bot.deliver_archived_presentation(
+            FakeBot(), self.request_id, 818, "file-delivery", "caption"
+        ))
+        self.assertTrue(result)
+        with bot.get_db() as conn:
+            row = conn.execute(
+                "SELECT delivery_status, delivery_attempts, delivery_last_error FROM presentation_requests WHERE id=?",
+                (self.request_id,),
+            ).fetchone()
+        self.assertEqual(row["delivery_status"], "sent")
+        self.assertEqual(row["delivery_attempts"], 1)
+        self.assertIsNone(row["delivery_last_error"])
+
+    def test_failed_delivery_remains_retryable(self):
+        class FailingBot:
+            async def send_document(self, *args, **kwargs):
+                raise RuntimeError("Telegram unavailable")
+        import asyncio
+        result = asyncio.run(bot.deliver_archived_presentation(
+            FailingBot(), self.request_id, 818, "file-delivery", "caption", attempts=2
+        ))
+        self.assertFalse(result)
+        with bot.get_db() as conn:
+            row = conn.execute(
+                "SELECT delivery_status, delivery_attempts, delivery_last_error FROM presentation_requests WHERE id=?",
+                (self.request_id,),
+            ).fetchone()
+        self.assertEqual(row["delivery_status"], "pending")
+        self.assertEqual(row["delivery_attempts"], 2)
+        self.assertIn("Telegram unavailable", row["delivery_last_error"])
