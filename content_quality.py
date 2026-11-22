@@ -49,6 +49,16 @@ def validate_slide_content(data: dict, slide_count: int) -> dict:
     if len(set(normalized_bodies)) != len(normalized_bodies):
         raise ValueError("Asosiy slayd matnlarida takroriy mazmun aniqlandi.")
 
+    # Formatga tegishli bo‘lmagan ikkinchi matn maydonlari bo‘sh qolishi shart.
+    inactive_parts = (
+        [f"REJA_{index}_MATN_2" for index in (1, 2)]
+        if slide_count == 10
+        else ["REJA_5_MATN_2"]
+    )
+    for key in inactive_parts:
+        if str(data.get(key, "")).strip():
+            raise ValueError(f"{key} bu formatda ishlatilmaydi va bo‘sh qolishi kerak.")
+
     references = str(data["ADABIYOTLAR"]).strip()
     reference_lines = [
         line.strip() for line in references.splitlines()
@@ -56,6 +66,12 @@ def validate_slide_content(data: dict, slide_count: int) -> dict:
     ]
     if len(reference_lines) < 3:
         raise ValueError("Adabiyotlar ro‘yxati kamida 3 ta manbani alohida qatorda ko‘rsatishi kerak.")
+    normalized_references = [
+        re.sub(r"[^\\w]+", "", line.casefold(), flags=re.UNICODE)
+        for line in reference_lines
+    ]
+    if len(set(normalized_references)) != len(normalized_references):
+        raise ValueError("Adabiyotlar ro‘yxatida takroriy manbalar aniqlandi.")
 
     return {
         "valid": True,

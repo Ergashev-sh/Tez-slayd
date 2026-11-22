@@ -56,6 +56,28 @@ class ContentQualityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "kamida 3 ta"):
             validate_slide_content(data, 10)
 
+    def test_rejects_duplicate_references(self):
+        data = make_content()
+        data["ADABIYOTLAR"] = (
+            "1. O‘zbekiston Respublikasi qonunchiligi\\n"
+            "2. O‘zbekiston Respublikasi qonunchiligi\\n"
+            "3. Informatika asoslari"
+        )
+        with self.assertRaisesRegex(ValueError, "takroriy manbalar"):
+            validate_slide_content(data, 10)
+
+    def test_rejects_inactive_second_part_in_10_slide_format(self):
+        data = make_content(10)
+        data["REJA_1_MATN_2"] = "Bu formatda ishlatilmasligi kerak bo‘lgan ortiqcha matn."
+        with self.assertRaisesRegex(ValueError, "bo‘sh qolishi kerak"):
+            validate_slide_content(data, 10)
+
+    def test_rejects_inactive_second_part_in_15_slide_format(self):
+        data = make_content(15)
+        data["REJA_5_MATN_2"] = "Bu formatda ishlatilmasligi kerak bo‘lgan ortiqcha matn."
+        with self.assertRaisesRegex(ValueError, "bo‘sh qolishi kerak"):
+            validate_slide_content(data, 15)
+
 
 if __name__ == "__main__":
     unittest.main()
