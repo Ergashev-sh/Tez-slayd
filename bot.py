@@ -186,10 +186,15 @@ def mark_request_failed(
     archived_file_id: str | None = None,
 ) -> bool:
     """Mark generation failed only when no retrievable archive exists."""
-    archived = conn.execute(
-        "SELECT 1 FROM archived_files WHERE request_id=? AND file_type='presentation' LIMIT 1",
-        (request_id,),
+    archive_table = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='archived_files'"
     ).fetchone()
+    archived = None
+    if archive_table:
+        archived = conn.execute(
+            "SELECT 1 FROM archived_files WHERE request_id=? AND file_type='presentation' LIMIT 1",
+            (request_id,),
+        ).fetchone()
     if archived_file_id or archived:
         return False
     conn.execute(
