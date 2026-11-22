@@ -26,6 +26,35 @@ class AsyncJobLimiterTests(unittest.TestCase):
 
         self.assertEqual(asyncio.run(run_jobs()), 2)
 
+    def test_active_and_waiting_counters(self):
+        limiter = AsyncJobLimiter(1)
+
+        async def run_jobs():
+            entered = asyncio.Event()
+            release = asyncio.Event()
+
+            async def first():
+                async with limiter:
+                    entered.set()
+                    await release.wait()
+
+            async def second():
+                async with limiter:
+                    return "done"
+
+            one = asyncio.create_task(first())
+            await entered.wait()
+            two = asyncio.create_task(second())
+            await asyncio.sleep(0)
+            snapshot = (limiter.active, limiter.waiting)
+            release.set()
+            await asyncio.gather(one, two)
+            return snapshot, limiter.active, limiter.waiting
+
+        snapshot, active, waiting = asyncio.run(run_jobs())
+        self.assertEqual(snapshot, (1, 1))
+        self.assertEqual((active, waiting), (0, 0))
+
     def test_rejects_invalid_limit(self):
         with self.assertRaises(ValueError):
             AsyncJobLimiter(0)
