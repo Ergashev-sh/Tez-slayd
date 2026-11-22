@@ -274,6 +274,72 @@ def admin_back_keyboard() -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")]
     ])
 
+ADMIN_ORDERS_PAGE_SIZE = 10
+
+
+def get_admin_orders(page: int = 0):
+    offset = page * ADMIN_ORDERS_PAGE_SIZE
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, telegram_id, slide_count, template_name, topic, status,
+                   created_at, duration_seconds, error_message
+            FROM presentation_requests
+            ORDER BY id DESC LIMIT ? OFFSET ?
+            """,
+            (ADMIN_ORDERS_PAGE_SIZE + 1, offset),
+        ).fetchall()
+    return rows[:ADMIN_ORDERS_PAGE_SIZE], len(rows) > ADMIN_ORDERS_PAGE_SIZE
+
+
+def admin_orders_keyboard(page: int, has_next: bool) -> InlineKeyboardMarkup:
+    navigation = []
+    if page > 0:
+        navigation.append(InlineKeyboardButton(
+            text="⬅️ Oldingi", callback_data=f"admin:orders:page:{page - 1}"
+        ))
+    if has_next:
+        navigation.append(InlineKeyboardButton(
+            text="Keyingi ➡️", callback_data=f"admin:orders:page:{page + 1}"
+        ))
+    buttons = [navigation] if navigation else []
+    buttons.append([InlineKeyboardButton(
+        text="⬅️ Admin panelga qaytish", callback_data="admin:home"
+    )])
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+def format_admin_orders(rows, page: int) -> str:
+    status_names = {
+        "pending": "⏳ Kutilmoqda",
+        "processing": "🔄 Jarayonda",
+        "completed": "✅ Tayyor",
+        "failed": "❌ Xatolik",
+    }
+    items = []
+    for row in rows:
+        topic = html.escape((row["topic"] or "")[:65])
+        template = html.escape(row["template_name"] or "Noma’lum")
+        status = status_names.get(row["status"], html.escape(row["status"] or "Noma’lum"))
+        duration = (
+            f" · {row['duration_seconds']:.1f} soniya"
+            if row["duration_seconds"] is not None else ""
+        )
+        item = (
+            f"• <b>#{row['id']}</b> | {row['slide_count']} slayd | {template}\n"
+            f"  {topic}\n"
+            f"  {status}{duration}\n"
+            f"  <code>{row['telegram_id']}</code> · {row['created_at']}"
+        )
+        if row["status"] == "failed" and row["error_message"]:
+            item += f"\n  Sabab: {html.escape(row['error_message'][:160])}"
+        items.append(item)
+    body = "\n\n".join(items) if items else "Hozircha buyurtmalar mavjud emas."
+    return (
+        f"📝 <b>BUYURTMALAR TARIXI</b> · Sahifa <b>{page + 1}</b>\n\n"
+        + body
+    )
+
 
 dp = Dispatcher(storage=SQLiteFSMStorage(DB_PATH))
 
@@ -1067,30 +1133,23 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
         await callback.message.answer("\n".join(lines), reply_markup=admin_back_keyboard())
         return
 
-    if action == "admin:orders":
-        with get_db() as conn:
-            rows = conn.execute(
-                """
-                SELECT id, telegram_id, slide_count, template_name, topic, status, created_at
-                FROM presentation_requests ORDER BY id DESC LIMIT 10
-                """
-            ).fetchall()
-        if not rows:
-            body = "Hozircha buyurtmalar mavjud emas."
-        else:
-            items = []
-            for row in rows:
-                topic = html.escape(row["topic"])
-                if len(topic) > 65:
-                    topic = topic[:62] + "..."
-                items.append(
-                    f"• <b>#{row['id']}</b> | {row['slide_count']} slayd | {row['template_name']}\n"
-                    f"  {topic}\n  <code>{row['telegram_id']}</code> · {row['created_at']}"
-                )
-            body = "\n\n".join(items)
+    if action == "admin:orders" or action.startswith("admin:orders:page:"):
+        page = 0
+        if action != "admin:orders":
+            try:
+                page = int(action.rsplit(":", 1)[1])
+                if page < 0:
+                    raise ValueError
+            except (ValueError, IndexError):
+                await callback.answer("Sahifa raqami noto‘g‘ri.", show_alert=True)
+                return
+        rows, has_next = get_admin_orders(page)
+        if not rows and page > 0:
+            await callback.answer("Bu sahifada buyurtma yo‘q.", show_alert=True)
+            return
         await callback.message.answer(
-            "📝 <b>SO‘NGGI 10 TA BUYURTMA</b>\n\n" + body,
-            reply_markup=admin_back_keyboard(),
+            format_admin_orders(rows, page),
+            reply_markup=admin_orders_keyboard(page, has_next),
         )
         return
 

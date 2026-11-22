@@ -99,6 +99,71 @@ class LegacyBotCompatibilityTests(unittest.TestCase):
         self.assertIn("\n", rendered)
         self.assertNotIn("\\n", rendered)
 
+    def test_admin_orders_show_status_and_next_page(self):
+        async def scenario():
+            with bot.get_db() as conn:
+                for index in range(12):
+                    conn.execute(
+                        "INSERT INTO presentation_requests "
+                        "(telegram_id,slide_count,template_code,template_name,topic,status,error_message) "
+                        "VALUES (?,?,?,?,?,?,?)",
+                        (100 + index, 10, "standard", "Standart", f"Mavzu {index}",
+                         "failed" if index == 11 else "completed",
+                         "Gemini vaqtincha ishlamadi" if index == 11 else None),
+                    )
+            callback = AsyncMock()
+            callback.data = "admin:orders"
+            callback.from_user.id = 12345
+            with patch.object(bot, "is_admin", return_value=True):
+                await bot.admin_callbacks(callback, AsyncMock(), AsyncMock())
+            rendered = callback.message.answer.await_args.args[0]
+            self.assertIn("BUYURTMALAR TARIXI", rendered)
+            self.assertIn("❌ Xatolik", rendered)
+            self.assertIn("Gemini vaqtincha ishlamadi", rendered)
+            self.assertIn("Sahifa <b>1</b>", rendered)
+            markup = callback.message.answer.await_args.kwargs["reply_markup"]
+            self.assertEqual(markup.inline_keyboard[0][0].callback_data, "admin:orders:page:1")
+
+        self._run_with_test_db(scenario)
+
+    def test_admin_orders_second_page_has_previous_button(self):
+        async def scenario():
+            with bot.get_db() as conn:
+                for index in range(12):
+                    conn.execute(
+                        "INSERT INTO presentation_requests "
+                        "(telegram_id,slide_count,template_code,template_name,topic,status) "
+                        "VALUES (?,?,?,?,?,?)",
+                        (100 + index, 15, "standard", "Standart", f"Mavzu {index}", "completed"),
+                    )
+            callback = AsyncMock()
+            callback.data = "admin:orders:page:1"
+            callback.from_user.id = 12345
+            with patch.object(bot, "is_admin", return_value=True):
+                await bot.admin_callbacks(callback, AsyncMock(), AsyncMock())
+            rendered = callback.message.answer.await_args.args[0]
+            self.assertIn("Sahifa <b>2</b>", rendered)
+            self.assertIn("Mavzu 1", rendered)
+            markup = callback.message.answer.await_args.kwargs["reply_markup"]
+            self.assertEqual(markup.inline_keyboard[0][0].callback_data, "admin:orders:page:0")
+
+        self._run_with_test_db(scenario)
+
+    def test_admin_orders_reject_negative_page(self):
+        async def scenario():
+            callback = AsyncMock()
+            callback.data = "admin:orders:page:-1"
+            callback.from_user.id = 12345
+            with patch.object(bot, "is_admin", return_value=True):
+                await bot.admin_callbacks(callback, AsyncMock(), AsyncMock())
+            callback.answer.assert_has_awaits([
+                unittest.mock.call(),
+                unittest.mock.call("Sahifa raqami noto‘g‘ri.", show_alert=True),
+            ])
+            callback.message.answer.assert_not_awaited()
+
+        self._run_with_test_db(scenario)
+
     def test_admin_capacity_update_message_uses_real_line_breaks(self):
         rendered = self._run_admin_action("admin:capacity:set:3")
         self.assertIn("\n", rendered)
