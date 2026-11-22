@@ -782,15 +782,15 @@ async def save_request(
         if failure_recorded:
             safe_message = user_facing_generation_error(exc)
             response = (
-                "❌ <b>TAQDIMOT YARATILMADI</b>\\n"
-                f"Buyurtma: <code>#{request_id}</code>\\n"
-                f"Sabab: {html.escape(safe_message)}\\n\\n"
+                "❌ <b>TAQDIMOT YARATILMADI</b>\n"
+                f"Buyurtma: <code>#{request_id}</code>\n"
+                f"Sabab: {html.escape(safe_message)}\n\n"
                 "Muammo davom etsa, buyurtma raqamini administratorga yuboring."
             )
         else:
             response = (
-                "⚠️ <b>TAQDIMOT ARXIVGA SAQLANDI</b>\\n"
-                f"Buyurtma: <code>#{request_id}</code>\\n"
+                "⚠️ <b>TAQDIMOT ARXIVGA SAQLANDI</b>\n"
+                f"Buyurtma: <code>#{request_id}</code>\n"
                 "Fayl arxivda saqlangan, ammo chatga yuborishda xatolik yuz berdi. "
                 "Uni «📁 Mening taqdimotlarim» bo‘limidan qayta olishingiz mumkin."
             )
