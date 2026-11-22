@@ -3,7 +3,12 @@ from __future__ import annotations
 
 import subprocess
 import tempfile
+import sys
 from pathlib import Path
+
+# Running a script from tests/ puts that directory first on sys.path.
+# Add the repository root so the src package is importable in CI.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.templates.pptx_themes import THEMES, build_theme_template
 
