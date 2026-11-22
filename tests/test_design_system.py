@@ -78,6 +78,32 @@ class DesignSystemTests(unittest.TestCase):
         self.assertTrue(any("ranglari" in rule for rule in result["preservation_rules"]))
         self.assertEqual(result["version"], 1)
 
+    def test_malformed_layout_metadata_degrades_to_safe_defaults(self):
+        result = build_design_system({
+            "slides": [
+                {"slide": 1, "layout": None},
+                {"slide": 2, "layout": "unexpected"},
+                {"slide": 3, "layout": {"roles": "bad", "text_regions": 42,
+                                         "image_regions": {}, "visual_balance": []}},
+                None,
+                "bad slide",
+            ]
+        }, 10)
+        profiles = result["source_layout_profiles"]
+        self.assertEqual(len(profiles), 3)
+        self.assertTrue(all(p["recommended_archetype"] == "single_focus" for p in profiles))
+        self.assertEqual(profiles[2]["table_count"], 0)
+        self.assertEqual(profiles[2]["overlap_count"], 0)
+
+    def test_malformed_slide_collection_is_treated_as_empty(self):
+        for slides in (None, "not-a-list", {"slide": 1}):
+            result = build_design_system({"slides": slides}, 10)
+            self.assertEqual(result["source_layout_profiles"], [])
+
+    def test_boolean_slide_count_is_not_accepted_as_integer(self):
+        with self.assertRaises(ValueError):
+            build_design_system({"slides": []}, True)
+
 
 if __name__ == "__main__":
     unittest.main()

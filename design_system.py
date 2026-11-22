@@ -35,12 +35,32 @@ ARCHETYPE_GUIDANCE = {
 }
 
 
+def _as_mapping(value) -> dict:
+    """Treat malformed metadata as empty instead of crashing template analysis."""
+    return value if isinstance(value, dict) else {}
+
+
+def _as_list(value) -> list:
+    return value if isinstance(value, list) else []
+
+
+def _safe_nonnegative_int(value) -> int:
+    if isinstance(value, bool):
+        return 0
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def _archetype_for_layout(layout: dict) -> str:
-    roles = layout.get("roles", {}) or {}
-    text_count = len(layout.get("text_regions", []) or [])
-    image_count = len(layout.get("image_regions", []) or [])
-    table_count = int(roles.get("table", 0) or 0)
-    density = (layout.get("visual_balance") or {}).get("classification")
+    layout = _as_mapping(layout)
+    roles = _as_mapping(layout.get("roles"))
+    text_count = len(_as_list(layout.get("text_regions")))
+    image_count = len(_as_list(layout.get("image_regions")))
+    table_count = _safe_nonnegative_int(roles.get("table"))
+    visual = _as_mapping(layout.get("visual_balance"))
+    density = visual.get("classification")
 
     if table_count:
         return "data_table"
@@ -55,44 +75,38 @@ def _archetype_for_layout(layout: dict) -> str:
 
 def build_design_system(template_info: dict, slide_count: int) -> dict:
     """Build a compact semantic design brief from existing template layouts."""
-    if slide_count not in (10, 15):
+    if isinstance(slide_count, bool) or slide_count not in (10, 15):
         raise ValueError("Faqat 10 yoki 15 slaydli dizayn tizimi qo‘llab-quvvatlanadi.")
-    slides = template_info.get("slides", []) if isinstance(template_info, dict) else []
-    slide_lookup = {
-        item.get("slide"): item for item in slides
-        if isinstance(item, dict) and isinstance(item.get("slide"), int)
-    }
+
+    template_info = _as_mapping(template_info)
+    slides = _as_list(template_info.get("slides"))
     sequence = SLIDE_ROLES_10 if slide_count == 10 else SLIDE_ROLES_15
     profiles = []
     for output_number, role in enumerate(sequence, 1):
-        guidance = ARCHETYPE_GUIDANCE[role]
-        if role in {"title", "agenda", "introduction", "conclusion", "references", "thanks"}:
-            archetype = role
-        else:
-            # Candidate archetypes are summarized from source layouts by the
-            # template mapper; no source slide is selected in this deterministic pass.
-            archetype = "content"
         profiles.append({
             "output_slide": output_number,
             "role": role,
-            "archetype": archetype,
-            "guidance": guidance,
+            "archetype": role,
+            "guidance": ARCHETYPE_GUIDANCE[role],
         })
 
     layouts = []
     for item in slides:
         if not isinstance(item, dict):
             continue
-        layout = item.get("layout", {}) or {}
-        visual = layout.get("visual_balance", {}) or {}
+        layout = _as_mapping(item.get("layout"))
+        roles = _as_mapping(layout.get("roles"))
+        text_regions = _as_list(layout.get("text_regions"))
+        image_regions = _as_list(layout.get("image_regions"))
+        visual = _as_mapping(layout.get("visual_balance"))
         layouts.append({
             "source_slide": item.get("slide"),
             "recommended_archetype": _archetype_for_layout(layout),
-            "text_region_count": len(layout.get("text_regions", []) or []),
-            "image_region_count": len(layout.get("image_regions", []) or []),
-            "table_count": int((layout.get("roles", {}) or {}).get("table", 0) or 0),
+            "text_region_count": len(text_regions),
+            "image_region_count": len(image_regions),
+            "table_count": _safe_nonnegative_int(roles.get("table")),
             "visual_density": visual.get("classification", "unknown"),
-            "overlap_count": int(visual.get("overlap_count", 0) or 0),
+            "overlap_count": _safe_nonnegative_int(visual.get("overlap_count")),
         })
 
     return {
