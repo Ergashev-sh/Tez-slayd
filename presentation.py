@@ -250,7 +250,7 @@ FAQAT JSON qaytar:
 slide_order ichida aynan {slide_count} ta noyob asl slayd raqami bo‘lishi shart.
 placements markerli shablon uchun bo‘sh massiv bo‘lishi mumkin.
 """
-    response = client.models.generate_content(
+    response = generate_content_with_retry(client,
         model=MODEL_NAME, contents=prompt,
         config={"response_mime_type": "application/json", "temperature": 0.15},
     )
