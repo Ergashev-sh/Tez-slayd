@@ -14,6 +14,19 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Validate deployment secrets
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          ALWAYSDATA_API_KEY: ${{ secrets.ALWAYSDATA_API_KEY }}
+          ALWAYSDATA_SITE_ID: ${{ secrets.ALWAYSDATA_SITE_ID }}
+        run: |
+          set -eu
+          test -n "$SSH_PRIVATE_KEY" || { echo "Missing SSH_PRIVATE_KEY"; exit 1; }
+          test -n "$ALWAYSDATA_API_KEY" || { echo "Missing ALWAYSDATA_API_KEY"; exit 1; }
+          case "$ALWAYSDATA_SITE_ID" in
+            ''|*[!0-9]*) echo "ALWAYSDATA_SITE_ID must be numeric"; exit 1 ;;
+          esac
+
       - name: Deploy and validate on Alwaysdata
         uses: appleboy/ssh-action@v1.2.0
         with:
@@ -40,15 +53,16 @@ jobs:
             fi
             test -x "$VENV/bin/python"
 
+            if [ ! -d .git ]; then
+              git init
+            fi
+
             echo "[3/7] Preserving server-side changes..."
             if [ -n "$(git status --porcelain)" ]; then
               git stash push --include-untracked -m "Automatic pre-deploy backup $(date -u +%Y%m%dT%H%M%SZ)"
             fi
 
             echo "[4/7] Updating source from GitHub..."
-            if [ ! -d .git ]; then
-              git init
-            fi
             if git remote get-url origin >/dev/null 2>&1; then
               git remote set-url origin "$REPO"
             else
