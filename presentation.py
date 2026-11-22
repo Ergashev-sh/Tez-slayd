@@ -80,14 +80,24 @@ Talablar:
         return normalized, report
 
     data = {}
+    initial_response_text = ""
+    repair_context = "{}"
     try:
         response = generate_content_with_retry(
             client, model=MODEL_NAME, contents=prompt,
             config={"response_mime_type": "application/json", "temperature": 0.55},
         )
-        data, quality_report = normalize_and_validate(_extract_json(response.text))
+        initial_response_text = response.text or ""
+        candidate = _extract_json(initial_response_text)
+        # Keep the original candidate even if validation fails, so repair does not
+        # discard fields that Gemini already generated correctly.
+        repair_context = json.dumps(candidate, ensure_ascii=False)
+        data, quality_report = normalize_and_validate(candidate)
         logger.info("AI matni sifat tekshiruvi: %s", quality_report)
     except Exception as initial_error:
+        if initial_response_text and repair_context == "{}":
+            # Malformed JSON cannot be serialized; pass the original text to repair.
+            repair_context = initial_response_text[:12000]
         logger.warning(
             "Gemini javobi sifat tekshiruvidan o‘tmadi; tuzatish so‘raladi: %s",
             initial_error,
@@ -110,8 +120,8 @@ Quyidagi JSONni tuzat yoki kerakli maydonlar yetishmasa, to‘liq qayta tuz.
 - Bo‘sh qolishi kerak bo‘lgan kalitlarni bo‘sh qoldir.
 - Mavjud to‘g‘ri ma’lumotlarni saqla; yangi fakt yoki bibliografik manba to‘qima.
 
-Oldingi JSON:
-{json.dumps(data, ensure_ascii=False)}
+Avvalgi Gemini javobi (JSON yoki xom matn):
+{repair_context[:12000]}
 
 Faqat to‘liq JSON obyekt qaytar. Izoh yoki Markdown yozma.
 """

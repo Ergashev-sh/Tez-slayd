@@ -33,6 +33,8 @@ class PresentationContentRepairTests(unittest.TestCase):
         ]
         result = generate_slide_content("test-key", "Axborot tizimlari", "", "", 10)
         self.assertEqual(generate_mock.call_count, 2)
+        repair_prompt = generate_mock.call_args_list[1].kwargs["contents"]
+        self.assertIn("yetarli emas", repair_prompt)
         self.assertTrue(validate_slide_content(result, 10)["valid"])
 
     @patch("presentation.generate_content_with_retry")
@@ -44,6 +46,8 @@ class PresentationContentRepairTests(unittest.TestCase):
         ]
         result = generate_slide_content("test-key", "Dasturlash", "", "", 10)
         self.assertEqual(generate_mock.call_count, 2)
+        repair_prompt = generate_mock.call_args_list[1].kwargs["contents"]
+        self.assertIn("Bu JSON emas", repair_prompt)
         self.assertTrue(validate_slide_content(result, 10)["valid"])
 
     @patch("presentation.generate_content_with_retry")
@@ -60,6 +64,8 @@ class PresentationContentRepairTests(unittest.TestCase):
         result = generate_slide_content("test-key", "Axborot texnologiyalari", "", "", 10)
 
         self.assertEqual(generate_mock.call_count, 2)
+        repair_prompt = generate_mock.call_args_list[1].kwargs["contents"]
+        self.assertIn("Juda qisqa matn", repair_prompt)
         self.assertEqual(result["REJA_1_MATN"], repaired["REJA_1_MATN"])
         self.assertTrue(validate_slide_content(result, 10)["valid"])
         self.assertEqual(result["MAVZU"], "Axborot texnologiyalari")
