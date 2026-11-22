@@ -3,7 +3,7 @@
 from html import escape
 
 from aiogram import Router
-from aiogram.filters import CommandStart
+from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
 
 from src.database.db import upsert_user
@@ -31,4 +31,13 @@ async def start_handler(message: Message) -> None:
         "🎓 <b>Tez Slayd Bot</b>ga xush kelibsiz!\n"
         "Sun’iy intellekt yordamida professional taqdimotlar "
         "yaratish xizmati tez orada ishga tushadi."
+    )
+
+
+@router.message(Command("help"))
+async def help_handler(message: Message) -> None:
+    await message.answer(
+        "<b>Tez Slayd Bot — yordam</b>\n\n"
+        "/start — botni boshlash\n"
+        "/help — yordam ma’lumoti"
     )
