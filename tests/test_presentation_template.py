@@ -122,6 +122,36 @@ class TemplateAnalysisTests(unittest.TestCase):
             [1, 2, 3, 4, 6, 8, 10, 13, 14, 15],
         )
 
+    def test_build_presentation_does_not_mutate_replacements(self):
+        source = Presentation()
+        for _ in range(10):
+            source.slides.add_slide(source.slide_layouts[6])
+        output = BytesIO()
+        source.save(output)
+        replacements = {"REJA_3_SARLAVHA": "Uchinchi reja", "REJA_3_MATN_2": "Davom"}
+        original = dict(replacements)
+
+        build_presentation(output.getvalue(), replacements, 10)
+
+        self.assertEqual(replacements, original)
+
+    def test_build_presentation_rejects_non_integer_slide_order(self):
+        source = Presentation()
+        for _ in range(10):
+            source.slides.add_slide(source.slide_layouts[6])
+        output = BytesIO()
+        source.save(output)
+
+        for invalid_order in (
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, "10"],
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, True],
+        ):
+            with self.subTest(order=invalid_order):
+                with self.assertRaisesRegex(ValueError, "Tanlangan shablon slaydlari ro‘yxati noto‘g‘ri"):
+                    build_presentation(
+                        output.getvalue(), {}, 10, slide_order=invalid_order
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()
