@@ -80,10 +80,19 @@ class WebhookQueueTests(TestCase):
         instance.dispatcher = Mock()
         instance.dispatcher.feed_update = AsyncMock()
         mark_processed = webhook_app._mark_update_processed
+        mark_calls = 0
+
+        def fail_once_then_mark(update_id):
+            nonlocal mark_calls
+            mark_calls += 1
+            if mark_calls == 1:
+                raise RuntimeError("temporary SQLite write failure")
+            return mark_processed(update_id)
+
         with patch.object(
             webhook_app,
             "_mark_update_processed",
-            side_effect=[RuntimeError("temporary SQLite write failure"), mark_processed],
+            side_effect=fail_once_then_mark,
         ), patch.object(webhook_app.asyncio, "sleep", new=AsyncMock()):
             asyncio.run(instance._drain_updates())
 
