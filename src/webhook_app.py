@@ -88,6 +88,10 @@ class TelegramWorker:
             if self.bot is not None:
                 loop.run_until_complete(self.bot.session.close())
 
+            # Finish async generators and to_thread executor work before closing
+            # the loop, preventing background SQLite calls from outliving it.
+            loop.run_until_complete(loop.shutdown_asyncgens())
+            loop.run_until_complete(loop.shutdown_default_executor())
             loop.close()
 
     async def _startup(self) -> None:
@@ -242,6 +246,32 @@ def _get_update_queue_counts() -> dict[str, int]:
     return counts
 
 
+def _get_delivery_queue_counts() -> dict[str, int]:
+    """Return durable user-delivery states without failing on legacy schemas."""
+    counts = {"pending": 0, "sending": 0, "sent": 0, "failed": 0}
+    with get_db() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='presentation_requests'"
+        ).fetchone()
+        if not exists:
+            return counts
+        columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(presentation_requests)").fetchall()
+        }
+        if "delivery_status" not in columns:
+            return counts
+        rows = conn.execute(
+            "SELECT delivery_status, COUNT(*) AS amount "
+            "FROM presentation_requests GROUP BY delivery_status"
+        ).fetchall()
+    for row in rows:
+        status = row["delivery_status"]
+        if status in counts:
+            counts[status] = int(row["amount"])
+    return counts
+
+
 worker: TelegramWorker | None = None
 worker_error: str | None = None
 
@@ -271,10 +301,12 @@ def health():
         return jsonify(status="error", detail="Telegram worker ishga tushmadi"), 503
 
     queue = _get_update_queue_counts()
+    delivery = _get_delivery_queue_counts()
     return jsonify(
         status="ok",
         service="Tez Slayd Telegram webhook",
         queue=queue,
+        delivery=delivery,
     ), 200
 
 

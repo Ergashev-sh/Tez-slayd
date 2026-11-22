@@ -206,11 +206,58 @@ class WebhookHealthTests(TestCase):
 
     def test_health_returns_ok_when_worker_is_ready(self):
         webhook_app.worker = FakeWorker()
-        with patch.object(webhook_app, "_get_update_queue_counts", return_value={"pending": 0, "processing": 0, "failed": 0}):
+        with patch.object(webhook_app, "_get_update_queue_counts", return_value={"pending": 0, "processing": 0, "failed": 0}), \
+             patch.object(webhook_app, "_get_delivery_queue_counts", return_value={"pending": 0, "sending": 0, "sent": 0, "failed": 0}):
             response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["status"], "ok")
         self.assertEqual(response.get_json()["queue"], {"pending": 0, "processing": 0, "failed": 0})
+        self.assertEqual(response.get_json()["delivery"], {
+            "pending": 0, "sending": 0, "sent": 0, "failed": 0,
+        })
+
+    def test_delivery_queue_counts_include_only_known_delivery_states(self):
+        import tempfile
+        from pathlib import Path
+        import bot
+
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.object(bot, "DB_PATH", Path(temp) / "delivery-health.sqlite3"):
+                bot.init_db()
+                from bot import get_db
+                with get_db() as conn:
+                    for state in ("pending", "sending", "sent", "failed", "not_required"):
+                        conn.execute(
+                            "INSERT INTO presentation_requests "
+                            "(telegram_id, slide_count, template_code, template_name, topic, status, delivery_status) "
+                            "VALUES (1, 10, 'standard', 'Standard', 'Test', 'completed', ?)",
+                            (state,),
+                        )
+                counts = webhook_app._get_delivery_queue_counts()
+
+        self.assertEqual(counts, {
+            "pending": 1, "sending": 1, "sent": 1, "failed": 1,
+        })
+
+    def test_delivery_queue_counts_handle_legacy_schema(self):
+        import tempfile
+        import sqlite3
+        from pathlib import Path
+        import bot
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "legacy.sqlite3"
+            with patch.object(bot, "DB_PATH", path):
+                with sqlite3.connect(path) as conn:
+                    conn.execute(
+                        "CREATE TABLE presentation_requests "
+                        "(id INTEGER PRIMARY KEY, telegram_id INTEGER, status TEXT)"
+                    )
+                counts = webhook_app._get_delivery_queue_counts()
+
+        self.assertEqual(counts, {
+            "pending": 0, "sending": 0, "sent": 0, "failed": 0,
+        })
 
 
 class TelegramWebhookTests(TestCase):
