@@ -8,7 +8,9 @@ import logging
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.fsm.storage.memory import MemoryStorage
 
+from src.bot.handlers.presentation import router as presentation_router
 from src.bot.handlers.start import router as basic_router
 from src.config import settings
 from src.database.db import init_db
@@ -31,8 +33,9 @@ async def run_bot() -> None:
         token=settings.bot_token,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
-    dispatcher = Dispatcher()
+    dispatcher = Dispatcher(storage=MemoryStorage())
     dispatcher.include_router(basic_router)
+    dispatcher.include_router(presentation_router)
 
     try:
         bot_info = await bot.get_me()

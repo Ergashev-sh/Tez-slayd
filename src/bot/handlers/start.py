@@ -27,11 +27,12 @@ async def start_handler(message: Message) -> None:
     first_name = escape(user.first_name or "foydalanuvchi")
     await message.answer(
         f"Assalomu alaykum, <b>{first_name}!</b>\n\n"
-        "🎓 <b>Tez Slayd Bot</b>ga xush kelibsiz!\n"
-        "Bu bot sun’iy intellekt yordamida PowerPoint taqdimotlar "
-        "tayyorlash uchun ishlab chiqilmoqda.\n\n"
-        "Hozircha botning asosiy qismi sozlanmoqda. "
-        "Taqdimot yaratish va dizayn tanlash funksiyalari keyingi bosqichda ulanadi."
+        "🎓 <b>Tez Slayd Bot</b>ga xush kelibsiz!\n\n"
+        "Bu bot sun’iy intellekt yordamida professional PowerPoint "
+        "taqdimotlar tayyorlaydi.\n\n"
+        "📌 Mavzuni kiriting, slayd sonini tanlang — tayyor <b>.pptx</b> faylingiz yuboriladi.\n\n"
+        "▶️ Boshlash uchun: /create\n"
+        "❓ Yordam: /help"
     )
 
 
@@ -40,5 +41,11 @@ async def help_handler(message: Message) -> None:
     await message.answer(
         "<b>Tez Slayd Bot — yordam</b>\n\n"
         "/start — botni boshlash\n"
-        "/help — yordam ma’lumoti"
+        "/create — yangi taqdimot yaratish\n"
+        "/help — yordam ma’lumoti\n\n"
+        "<b>Qanday ishlaydi?</b>\n"
+        "1. /create buyrug’ini yuboring\n"
+        "2. Taqdimot mavzusini yozing\n"
+        "3. Slaydlar sonini tanlang\n"
+        "4. Tasdiqlang — bot .pptx faylni yuboradi ✅"
     )
