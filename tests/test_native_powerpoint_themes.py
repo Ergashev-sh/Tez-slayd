@@ -49,6 +49,43 @@ class NativePowerPointThemeTests(unittest.TestCase):
                 self.assertFalse(any("{{" in value for value in iter_text(output)))
                 self.assertIn("E’tiboringiz uchun rahmat", "\\n".join(iter_text(output)))
 
+    def test_bot_theme_picker_exposes_all_fifteen_themes(self):
+        import bot
+        keyboard = bot.theme_keyboard()
+        theme_buttons = [
+            button
+            for row in keyboard.inline_keyboard
+            for button in row
+            if button.callback_data and button.callback_data.startswith("theme:")
+        ]
+        self.assertEqual(len(theme_buttons), 15)
+        self.assertEqual(
+            {button.callback_data.split(":", 1)[1] for button in theme_buttons},
+            set(THEMES),
+        )
+
+    def test_theme_callback_saves_selection_before_topic_step(self):
+        import asyncio
+        from unittest.mock import AsyncMock
+        from bot import PresentationForm, choose_builtin_theme
+
+        async def run():
+            callback = AsyncMock()
+            callback.data = "theme:academic"
+            callback.message.answer = AsyncMock()
+            state = AsyncMock()
+            await choose_builtin_theme(callback, state)
+            state.update_data.assert_awaited_once_with(
+                template_code="standard",
+                template_name="Standart · Academic",
+                theme_code="academic",
+                template_id=None,
+            )
+            state.set_state.assert_awaited_once_with(PresentationForm.topic)
+            self.assertIn("Academic", callback.message.answer.await_args.args[0])
+
+        asyncio.run(run())
+
     def test_each_theme_has_its_own_palette(self):
         self.assertEqual(len({details[1:5] for details in THEMES.values()}), 15)
 

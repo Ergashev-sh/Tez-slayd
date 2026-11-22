@@ -831,7 +831,7 @@ async def menu_help_handler(message: Message) -> None:
     await message.answer(
         "ℹ️ <b>TEZ SLAYD — QO‘LLANMA</b>\n\n"
         "1. «➕ Yangi taqdimot» tugmasini bosing.\n"
-        "2. 10 yoki 15 slaydli formatni tanlang.\n"
+        "2. 10, 15 yoki 20 slaydli formatni tanlang.\n"
         "3. Mavjud shablonlardan birini tanlang.\n"
         "4. Taqdimot mavzusini yuboring.\n"
         "5. Muallif ism-familiyasi va guruhni kiriting (ikkalasi ham ixtiyoriy).\n\n"
@@ -871,7 +871,7 @@ async def help_handler(callback: CallbackQuery) -> None:
     await callback.message.answer(
         "ℹ️ <b>TEZ SLAYD — QO‘LLANMA</b>\n\n"
         "1. «➕ Yangi taqdimot» tugmasini bosing.\n"
-        "2. 10 yoki 15 slaydli formatni tanlang.\n"
+        "2. 10, 15 yoki 20 slaydli formatni tanlang.\n"
         "3. Mavjud shablonlardan birini tanlang.\n"
         "4. Taqdimot mavzusini yuboring.\n"
         "5. Muallif ism-familiyasi va guruhni kiriting (ixtiyoriy).\n\n"
