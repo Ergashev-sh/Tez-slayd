@@ -10,6 +10,7 @@ from layout_engine import analyze_slide_layout
 from quality_engine import apply_quality_pass, estimate_word_capacity
 from src.config import settings
 from src.gemini_retry import generate_content_with_retry
+from content_quality import validate_slide_content
 
 logger = logging.getLogger("tez-slayd.presentation")
 MODEL_NAME = settings.gemini_model
@@ -77,6 +78,8 @@ Talablar:
         needs_second_part = (slide_count == 15 and i <= 4) or (slide_count == 10 and i == 3)
         if needs_second_part and not data.get(f"REJA_{i}_MATN_2"):
             raise ValueError(f"AI javobida REJA_{i}_MATN_2 bo‘sh.")
+    quality_report = validate_slide_content(data, slide_count)
+    logger.info("AI matni sifat tekshiruvi: %s", quality_report)
     data.update({
         "MAVZU": topic,
         "ISM_FAMILYA": author or "Ko‘rsatilmagan",
