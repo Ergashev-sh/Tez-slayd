@@ -26,6 +26,28 @@ class PresentationRequestIdempotencyTests(TestCase):
                 topic="Test mavzu", author=None,
             )
 
+    def test_get_db_closes_connection_after_context(self):
+        manager = bot.get_db()
+        with manager as conn:
+            conn.execute("SELECT 1")
+        with self.assertRaises(bot.sqlite3.ProgrammingError):
+            conn.execute("SELECT 1")
+
+    def test_get_db_rolls_back_when_context_fails(self):
+        with self.assertRaises(RuntimeError):
+            with bot.get_db() as conn:
+                conn.execute(
+                    "INSERT INTO presentation_requests "
+                    "(telegram_id,slide_count,template_code,template_name,topic) "
+                    "VALUES (999,10,'standard','Standart','rollback test')"
+                )
+                raise RuntimeError("force rollback")
+        with bot.get_db() as conn:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM presentation_requests WHERE telegram_id=999"
+            ).fetchone()[0]
+        self.assertEqual(count, 0)
+
     def test_second_active_order_for_same_user_is_rejected(self):
         first = self.create()
         second = self.create()

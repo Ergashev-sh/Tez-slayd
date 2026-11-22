@@ -6,6 +6,8 @@ import logging
 import os
 import sqlite3
 import time
+from contextlib import contextmanager
+from collections.abc import Iterator
 from pathlib import Path
 
 from aiogram import Bot, Dispatcher, F
@@ -85,12 +87,21 @@ TEMPLATES = {
 }
 
 
-def get_db() -> sqlite3.Connection:
+@contextmanager
+def get_db() -> Iterator[sqlite3.Connection]:
+    """Open a short-lived SQLite connection and always commit/rollback and close it."""
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=15000")
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db() -> None:

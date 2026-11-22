@@ -52,6 +52,7 @@ class TelegramWorker:
         self.ready: Future[bool] = Future()
         self._drain_task: asyncio.Task[None] | None = None
         self._queue_poll_task: asyncio.Task[None] | None = None
+        self._delivery_retry_task: asyncio.Task[None] | None = None
 
         self.thread = threading.Thread(
             target=self._serve,
@@ -112,7 +113,7 @@ class TelegramWorker:
             "Webhook ishga tushishida %s ta kutayotgan taqdimot yetkazildi.",
             recovered_deliveries,
         )
-        asyncio.create_task(delivery_retry_loop(self.bot))
+        self._delivery_retry_task = asyncio.create_task(delivery_retry_loop(self.bot))
 
         await self.bot.set_webhook(
             url=PUBLIC_URL,
