@@ -39,6 +39,10 @@ def validate_presentation(data: Any, slide_count: int) -> dict:
     plan_content = slides[1].get("content") if isinstance(slides[1], dict) else None
     if not isinstance(plan_content, list) or len(plan_content) != 3:
         raise ValueError("Reja slaydida aynan 3 ta band bo'lishi kerak.")
+    if [item.strip().casefold() for item in plan_content if isinstance(item, str)] != [
+        item.strip().casefold() for item in outline
+    ]:
+        raise ValueError("Reja slaydi bandlari asosiy 3 ta reja bilan mos bo'lishi kerak.")
 
     expected_kinds = (
         ["title", "plan", "introduction"]
@@ -77,8 +81,21 @@ def validate_presentation(data: Any, slide_count: int) -> dict:
         if not isinstance(notes, str):
             raise ValueError(f"{index}-slayd izohi matn ko'rinishida bo'lishi kerak.")
 
-    if len(slides[-2]["content"]) < 3:
+    references = slides[-2]["content"]
+    if len(references) < 3:
         raise ValueError("Manbalar slaydida kamida 3 ta manba bo'lishi kerak.")
+    normalized_references = {
+        " ".join(source.casefold().split()) for source in references
+    }
+    if len(normalized_references) < 3:
+        raise ValueError("Manbalar slaydida kamida 3 ta takrorlanmaydigan manba bo'lishi kerak.")
+
+    thanks_text = " ".join([slides[-1]["title"], *slides[-1]["content"]]).casefold()
+    thanks_text = "".join(
+        char for char in thanks_text if char.isalnum() or char.isspace()
+    )
+    if "etiboringiz uchun rahmat" not in " ".join(thanks_text.split()):
+        raise ValueError("Oxirgi slaydda 'E'tiboringiz uchun rahmat' yozuvi bo'lishi kerak.")
 
     return data
 
