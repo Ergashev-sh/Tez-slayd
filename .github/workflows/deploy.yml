@@ -29,35 +29,36 @@ jobs:
             REPO="git@github.com:Ergashev-sh/Tez-slayd.git"
             VENV="$APP/.venv"
 
+            echo "[1/6] Checking app directory..."
             test -d "$APP"
-            test -f "$APP/.env"
+            cd "$APP"
+            test -f .env || { echo "ERROR: .env is missing; refusing to continue."; exit 1; }
+
+            echo "[2/6] Preparing virtual environment..."
+            if [ ! -x "$VENV/bin/python" ]; then
+              python -m venv "$VENV"
+            fi
             test -x "$VENV/bin/python"
 
-            cd "$APP"
-
+            echo "[3/6] Updating source from GitHub..."
             if [ ! -d .git ]; then
               git init
             fi
-
             if git remote get-url origin >/dev/null 2>&1; then
               git remote set-url origin "$REPO"
             else
               git remote add origin "$REPO"
             fi
-
-            echo "Fetching latest main branch..."
             git fetch --prune origin main
             git checkout -B main origin/main
 
-            echo "Installing Python dependencies..."
+            echo "[4/6] Installing dependencies..."
             "$VENV/bin/python" -m pip install --disable-pip-version-check -r requirements.txt
 
-            echo "Checking Python syntax..."
+            echo "[5/6] Running validation..."
             "$VENV/bin/python" -m compileall -q src
-
-            echo "Checking application configuration..."
             "$VENV/bin/python" -c "from src.config import settings; print('Config OK; BOT_TOKEN configured:', bool(settings.BOT_TOKEN))"
 
-            echo "Deployment validation completed."
+            echo "[6/6] Deployment completed."
             echo "Commit: $(git rev-parse --short HEAD)"
-            echo "Persistent files preserved: .env, .venv, data/, logs/"
+            echo "Preserved: .env, .venv, data/, logs/"
