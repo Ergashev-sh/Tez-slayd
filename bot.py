@@ -356,6 +356,17 @@ async def retry_pending_deliveries(bot: Bot, limit: int = 50) -> int:
             delivered += 1
     return delivered
 
+async def delivery_retry_loop(bot: Bot, interval_seconds: int = 60) -> None:
+    """Periodically retry archived files that could not be delivered to users."""
+    while True:
+        await asyncio.sleep(max(10, interval_seconds))
+        try:
+            delivered = await retry_pending_deliveries(bot)
+            if delivered:
+                logger.info("Fon rejimida %s ta kutayotgan taqdimot yetkazildi.", delivered)
+        except Exception:
+            logger.exception("Kutayotgan taqdimotlarni qayta yetkazish siklida xato.")
+
 
 def is_admin(user_id: int) -> bool:
     return bool(ADMIN_ID) and str(user_id) == ADMIN_ID
@@ -1909,9 +1920,12 @@ async def main() -> None:
     recovered_deliveries = await retry_pending_deliveries(bot)
     logger.info("Ishga tushishda %s ta kutayotgan taqdimot yetkazildi.", recovered_deliveries)
     logger.info("Tez Slayd bot ishga tushmoqda...")
+    delivery_task = asyncio.create_task(delivery_retry_loop(bot))
     try:
         await dp.start_polling(bot)
     finally:
+        delivery_task.cancel()
+        await asyncio.gather(delivery_task, return_exceptions=True)
         await bot.session.close()
 
 

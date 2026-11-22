@@ -20,6 +20,7 @@ from flask import Flask, jsonify, request
 from bot import (
     get_db,
     configure_bot_commands,
+    delivery_retry_loop,
     dp as legacy_dispatcher,
     init_db as init_legacy_db,
     load_presentation_limit,
@@ -110,6 +111,7 @@ class TelegramWorker:
             "Webhook ishga tushishida %s ta kutayotgan taqdimot yetkazildi.",
             recovered_deliveries,
         )
+        asyncio.create_task(delivery_retry_loop(self.bot))
 
         await self.bot.set_webhook(
             url=PUBLIC_URL,
