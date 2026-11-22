@@ -4,7 +4,7 @@ from io import BytesIO
 from pptx import Presentation
 from pptx.util import Inches
 
-from presentation import _apply_shape_replacements, inspect_template
+from presentation import _apply_shape_replacements, build_presentation, inspect_template
 
 
 class TemplateAnalysisTests(unittest.TestCase):
@@ -46,6 +46,35 @@ class TemplateAnalysisTests(unittest.TestCase):
         )
 
         self.assertEqual(table_shape.table.cell(1, 1).text, "Yangi mazmun")
+
+    def test_build_presentation_keeps_requested_source_slide_order(self):
+        source = Presentation()
+        for index in range(1, 16):
+            slide = source.slides.add_slide(source.slide_layouts[6])
+            shape = slide.shapes.add_textbox(
+                Inches(1), Inches(1), Inches(7), Inches(1)
+            )
+            shape.text = f"Manba slayd {index} {{{{MAVZU}}}}"
+
+        template = BytesIO()
+        source.save(template)
+        requested_order = [15, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+        result = build_presentation(
+            template.getvalue(),
+            {"MAVZU": "Sinov mavzusi"},
+            10,
+            slide_order=requested_order,
+        )
+        generated = Presentation(BytesIO(result))
+
+        self.assertEqual(len(generated.slides), 10)
+        actual_order = [
+            int(slide.shapes[0].text.split()[2])
+            for slide in generated.slides
+        ]
+        self.assertEqual(actual_order, requested_order)
+        self.assertTrue(all("{{" not in slide.shapes[0].text for slide in generated.slides))
 
 
 if __name__ == "__main__":
