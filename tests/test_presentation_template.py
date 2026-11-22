@@ -191,6 +191,41 @@ class TemplateAnalysisTests(unittest.TestCase):
             self.assertTrue(any(name.startswith("ppt/slideMasters/slideMaster") for name in names))
             self.assertTrue(any(name.startswith("ppt/slideLayouts/slideLayout") for name in names))
 
+    def test_grouped_text_replacement_preserves_font_and_color(self):
+        source = Presentation()
+        slides = [source.slides.add_slide(source.slide_layouts[6]) for _ in range(10)]
+        group = slides[0].shapes.add_group_shape()
+        textbox = group.shapes.add_textbox(
+            Inches(1), Inches(1), Inches(5), Inches(1)
+        )
+        run = textbox.text_frame.paragraphs[0].add_run()
+        run.text = "{{MAVZU}}"
+        run.font.name = "Arial"
+        run.font.size = Inches(0.25)
+        from pptx.dml.color import RGBColor
+        run.font.color.rgb = RGBColor(12, 34, 56)
+
+        template = BytesIO()
+        source.save(template)
+        output = build_presentation(
+            template.getvalue(),
+            {"MAVZU": "Yangi mavzu"},
+            10,
+            slide_order=[10, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        )
+        generated = Presentation(BytesIO(output))
+        moved_group = next(
+            shape for shape in generated.slides[1].shapes
+            if shape.shape_type == 6
+        )
+        moved_text = moved_group.shapes[0]
+        moved_run = moved_text.text_frame.paragraphs[0].runs[0]
+
+        self.assertEqual(moved_run.text, "Yangi mavzu")
+        self.assertEqual(moved_run.font.name, "Arial")
+        self.assertEqual(moved_run.font.size, Inches(0.25))
+        self.assertEqual(tuple(moved_run.font.color.rgb), (12, 34, 56))
+
     def test_build_presentation_does_not_mutate_replacements(self):
         source = Presentation()
         for _ in range(10):

@@ -227,10 +227,6 @@ def _sanitize_template_placements(placements, template_info: dict, slide_order: 
             (element for element in slide_info.get("elements", [])
              if element.get("shape_id") == shape_id), None
         )
-        role_info = next(
-            (region for region in slide_info.get("layout", {}).get("text_regions", [])
-             if region.get("shape_id") == shape_id), None
-        )
         if not shape_info or not element_info:
             continue
 
@@ -252,10 +248,9 @@ def _sanitize_template_placements(placements, template_info: dict, slide_order: 
         # Never allow AI to overwrite footers, logos, images, decoration or tables.
         if (shape_info.get("has_table")
                 or not element_info.get("has_text")
-                or not role_info
-                or role_info.get("role") not in allowed_text_roles):
+                or element_info.get("role") not in allowed_text_roles):
             continue
-        capacity = int(role_info.get("word_capacity") or shape_info.get("word_capacity") or 0)
+        capacity = int(shape_info.get("word_capacity") or 0)
         if capacity and len(value.split()) > max(4, capacity):
             continue
         clean[f"{slide_no}:{shape_id}"] = value[:5000]
