@@ -126,6 +126,25 @@ def init_db() -> None:
         )
 
 
+def mark_request_failed(
+    conn: sqlite3.Connection,
+    request_id: int,
+    duration_seconds: float,
+    error: Exception,
+    *,
+    archived_file_id: str | None = None,
+) -> bool:
+    """Mark generation failed only when no retrievable archive exists."""
+    if archived_file_id:
+        return False
+    conn.execute(
+        "UPDATE presentation_requests SET status='failed', "
+        "finished_at=CURRENT_TIMESTAMP, duration_seconds=?, error_message=? WHERE id=?",
+        (duration_seconds, str(error)[:1000], request_id),
+    )
+    return True
+
+
 def is_admin(user_id: int) -> bool:
     return bool(ADMIN_ID) and str(user_id) == ADMIN_ID
 
@@ -651,6 +670,7 @@ async def save_request(
             pass
 
     started_clock = time.monotonic()
+    archived_file_id = None
     try:
         await status_message.edit_text(
             "⏳ <b>Navbatga qo‘yildi.</b>\n"
@@ -735,6 +755,7 @@ async def save_request(
             )
             with get_db() as conn:
                 save_archived_file(conn, user_id, request_id, "presentation", archived.document.file_id, caption)
+                archived_file_id = archived.document.file_id
                 conn.execute(
                     "UPDATE presentation_requests SET status='completed', "
                     "finished_at=CURRENT_TIMESTAMP, duration_seconds=? WHERE id=?",
@@ -754,18 +775,29 @@ async def save_request(
     except Exception as exc:
         logger.exception("Taqdimot yaratishda xato, buyurtma #%s", request_id)
         with get_db() as conn:
-            conn.execute(
-                "UPDATE presentation_requests SET status='failed', finished_at=CURRENT_TIMESTAMP, "
-                "duration_seconds=?, error_message=? WHERE id=?",
-                (round(time.monotonic() - started_clock, 2), str(exc)[:1000], request_id),
+            failure_recorded = mark_request_failed(
+                conn, request_id, round(time.monotonic() - started_clock, 2),
+                exc, archived_file_id=archived_file_id,
             )
-        safe_message = user_facing_generation_error(exc)
-        await status_message.edit_text(
-            "❌ <b>TAQDIMOT YARATILMADI</b>\n"
-            f"Buyurtma: <code>#{request_id}</code>\n"
-            f"Sabab: {html.escape(safe_message)}\n\n"
-            "Muammo davom etsa, buyurtma raqamini administratorga yuboring."
-        )
+        if failure_recorded:
+            safe_message = user_facing_generation_error(exc)
+            response = (
+                "❌ <b>TAQDIMOT YARATILMADI</b>\\n"
+                f"Buyurtma: <code>#{request_id}</code>\\n"
+                f"Sabab: {html.escape(safe_message)}\\n\\n"
+                "Muammo davom etsa, buyurtma raqamini administratorga yuboring."
+            )
+        else:
+            response = (
+                "⚠️ <b>TAQDIMOT ARXIVGA SAQLANDI</b>\\n"
+                f"Buyurtma: <code>#{request_id}</code>\\n"
+                "Fayl arxivda saqlangan, ammo chatga yuborishda xatolik yuz berdi. "
+                "Uni «📁 Mening taqdimotlarim» bo‘limidan qayta olishingiz mumkin."
+            )
+        try:
+            await status_message.edit_text(response)
+        except Exception:
+            logger.exception("Buyurtma holati xabarini yangilab bo‘lmadi: #%s", request_id)
     await message.answer("Bosh menyu:", reply_markup=main_menu(user_id))
 
 
