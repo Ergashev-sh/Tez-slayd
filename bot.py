@@ -32,7 +32,7 @@ from src.user_errors import user_facing_generation_error
 
 from storage import (
     get_setting, get_topic, init_storage_schema, register_user,
-    set_setting, set_topic, save_archived_file,
+    set_setting, set_topic, save_archived_file, get_archived_presentation,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -186,7 +186,11 @@ def mark_request_failed(
     archived_file_id: str | None = None,
 ) -> bool:
     """Mark generation failed only when no retrievable archive exists."""
-    if archived_file_id:
+    archived = conn.execute(
+        "SELECT 1 FROM archived_files WHERE request_id=? AND file_type='presentation' LIMIT 1",
+        (request_id,),
+    ).fetchone()
+    if archived_file_id or archived:
         return False
     conn.execute(
         "UPDATE presentation_requests SET status='failed', "
@@ -199,6 +203,24 @@ def mark_request_failed(
 def recover_interrupted_requests() -> int:
     """Close jobs left in processing state by a previous server process."""
     with get_db() as conn:
+        archived_cursor = conn.execute(
+            """
+            UPDATE presentation_requests
+            SET status='completed',
+                finished_at=COALESCE(finished_at, CURRENT_TIMESTAMP),
+                duration_seconds=COALESCE(duration_seconds,
+                    CASE WHEN started_at IS NOT NULL THEN
+                        MAX(0, (julianday(CURRENT_TIMESTAMP) - julianday(started_at)) * 86400)
+                    ELSE NULL END),
+                error_message=NULL
+            WHERE status='processing'
+              AND EXISTS (
+                  SELECT 1 FROM archived_files
+                  WHERE archived_files.request_id=presentation_requests.id
+                    AND archived_files.file_type='presentation'
+              )
+            """
+        )
         cursor = conn.execute(
             """
             UPDATE presentation_requests
@@ -215,7 +237,7 @@ def recover_interrupted_requests() -> int:
             ("Server qayta ishga tushgani sababli buyurtma jarayoni uzilib qoldi. "
              "Iltimos, taqdimotni qayta yarating.",),
         )
-        recovered = cursor.rowcount
+        recovered = cursor.rowcount + archived_cursor.rowcount
     if recovered:
         logger.warning("Server qayta ishga tushishidan qolgan %s ta buyurtma failed holatiga o‘tkazildi.", recovered)
     return recovered
@@ -947,23 +969,33 @@ async def save_request(
                 f"📄 Taqdimot #{request_id}\nFoydalanuvchi: {user_id}\n"
                 f"Mavzu: {data['topic']}\nSlayd: {data['slide_count']}\nShablon: {data['template_name']}"
             )
-            archived = await bot.send_document(
-                chat_id=int(storage_group), message_thread_id=presentations_topic,
-                document=BufferedInputFile(pptx_bytes, filename=filename), caption=caption[:1000],
-            )
             with get_db() as conn:
-                save_archived_file(conn, user_id, request_id, "presentation", archived.document.file_id, caption)
-                archived_file_id = archived.document.file_id
+                existing_archive = get_archived_presentation(conn, request_id)
+            archive_created = False
+            if existing_archive:
+                archived_file_id = existing_archive["telegram_file_id"]
+            else:
+                archived = await bot.send_document(
+                    chat_id=int(storage_group), message_thread_id=presentations_topic,
+                    document=BufferedInputFile(pptx_bytes, filename=filename), caption=caption[:1000],
+                )
+                with get_db() as conn:
+                    archived_file_id, archive_created = save_archived_file(
+                        conn, user_id, request_id, "presentation",
+                        archived.document.file_id, caption,
+                    )
+            with get_db() as conn:
                 conn.execute(
                     "UPDATE presentation_requests SET status='completed', "
-                    "finished_at=CURRENT_TIMESTAMP, duration_seconds=? WHERE id=?",
+                    "finished_at=CURRENT_TIMESTAMP, duration_seconds=?, error_message=NULL WHERE id=?",
                     (round(time.monotonic() - started_clock, 2), request_id),
                 )
-                conn.execute("UPDATE users SET presentations_count=presentations_count+1 WHERE telegram_id=?", (user_id,))
-    
-            await progress(95, "Fayl arxiv guruhiga saqlandi. Sizga yuborilmoqda.")
+                if archive_created:
+                    conn.execute("UPDATE users SET presentations_count=presentations_count+1 WHERE telegram_id=?", (user_id,))
+
+            await progress(95, "Fayl arxivda saqlandi. Sizga yuborilmoqda.")
             await message.answer_document(
-                archived.document.file_id,
+                archived_file_id,
                 caption=f"✅ <b>TAQDIMOT TAYYOR!</b>\n📝 {html.escape(data['topic'])}\n"
                         f"📄 {data['slide_count']} ta slayd\n🎨 {html.escape(data['template_name'])}\n"
                         "📁 Nusxasi arxivda saqlandi.",

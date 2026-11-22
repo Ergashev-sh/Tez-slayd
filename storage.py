@@ -72,9 +72,25 @@ def get_topic(conn: sqlite3.Connection, key: str) -> int | None:
     return int(row["message_thread_id"]) if row else None
 
 
+def get_archived_presentation(conn: sqlite3.Connection, request_id: int):
+    """Find the canonical archived PPTX for an order, if it was already stored."""
+    return conn.execute(
+        "SELECT id, telegram_file_id FROM archived_files "
+        "WHERE request_id=? AND file_type='presentation' ORDER BY id LIMIT 1",
+        (request_id,),
+    ).fetchone()
+
+
 def save_archived_file(conn: sqlite3.Connection, telegram_id: int, request_id: int | None,
-                       file_type: str, telegram_file_id: str, caption: str | None) -> None:
+                       file_type: str, telegram_file_id: str, caption: str | None) -> tuple[str, bool]:
+    """Persist one canonical archive row per presentation request."""
+    conn.execute("BEGIN IMMEDIATE")
+    if request_id is not None and file_type == "presentation":
+        existing = get_archived_presentation(conn, request_id)
+        if existing:
+            return str(existing["telegram_file_id"]), False
     conn.execute("""
         INSERT INTO archived_files(telegram_id,request_id,file_type,telegram_file_id,caption)
         VALUES (?,?,?,?,?)
     """, (telegram_id, request_id, file_type, telegram_file_id, caption))
+    return telegram_file_id, True

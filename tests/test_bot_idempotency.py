@@ -81,6 +81,44 @@ class PresentationRequestIdempotencyTests(TestCase):
             conn.execute("UPDATE presentation_requests SET status='completed' WHERE id=?", (first,))
         self.assertIsNotNone(self.create(404))
 
+
+    def test_archived_presentation_is_reused_instead_of_duplicated(self):
+        from storage import get_archived_presentation, save_archived_file
+        with bot.get_db() as conn:
+            first = save_archived_file(conn, 515, 77, "presentation", "file-A", "caption")
+            second = save_archived_file(conn, 515, 77, "presentation", "file-B", "caption")
+            row = get_archived_presentation(conn, 77)
+        self.assertEqual(first, ("file-A", True))
+        self.assertEqual(second, ("file-A", False))
+        self.assertEqual(row["telegram_file_id"], "file-A")
+        with bot.get_db() as conn:
+            self.assertEqual(conn.execute(
+                "SELECT COUNT(*) FROM archived_files WHERE request_id=77 AND file_type='presentation'"
+            ).fetchone()[0], 1)
+
+    def test_failed_transition_is_blocked_when_archive_exists(self):
+        from storage import save_archived_file
+        with bot.get_db() as conn:
+            save_archived_file(conn, 616, 88, "presentation", "file-C", "caption")
+            changed = bot.mark_request_failed(conn, 88, 1.2, RuntimeError("late error"))
+        self.assertFalse(changed)
+
+    def test_restart_recovery_keeps_archived_order_completed(self):
+        from storage import save_archived_file
+        with bot.get_db() as conn:
+            cursor = conn.execute(
+                """INSERT INTO presentation_requests
+                (telegram_id,slide_count,template_code,template_name,topic,status)
+                VALUES (717,10,'standard','Standart','Arxivli mavzu','processing')"""
+            )
+            request_id = cursor.lastrowid
+            save_archived_file(conn, 717, request_id, "presentation", "file-D", "caption")
+        bot.recover_interrupted_requests()
+        with bot.get_db() as conn:
+            row = conn.execute(
+                "SELECT status FROM presentation_requests WHERE id=?", (request_id,)
+            ).fetchone()
+        self.assertEqual(row["status"], "completed")
     def test_webhook_monitor_returns_empty_when_table_is_missing(self):
         with bot.get_db() as conn:
             counts, latest = bot.get_webhook_queue_monitor(conn)
