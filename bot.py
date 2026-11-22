@@ -417,10 +417,10 @@ async def menu_help_handler(message: Message) -> None:
 @dp.message(Command("help"))
 async def command_help_handler(message: Message) -> None:
     await message.answer(
-        "ℹ️ <b>TEZ SLAYD — YORDAM</b>\\n\\n"
-        "➕ Yangi taqdimot — 10 yoki 15 slaydli PowerPoint yaratish.\\n"
-        "📁 Mening taqdimotlarim — avvalgi fayllarni qayta olish.\\n"
-        "👤 Profilim — akkaunt va buyurtmalar haqida ma’lumot.\\n\\n"
+        "ℹ️ <b>TEZ SLAYD — YORDAM</b>\n\n"
+        "➕ Yangi taqdimot — 10 yoki 15 slaydli PowerPoint yaratish.\n"
+        "📁 Mening taqdimotlarim — avvalgi fayllarni qayta olish.\n"
+        "👤 Profilim — akkaunt va buyurtmalar haqida ma’lumot.\n\n"
         "/cancel — joriy jarayonni bekor qilish.",
         reply_markup=main_menu(message.from_user.id),
     )

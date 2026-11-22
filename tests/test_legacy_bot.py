@@ -62,6 +62,14 @@ class LegacyBotCompatibilityTests(unittest.TestCase):
         ):
             self.assertIn(expected, callbacks)
 
+    def test_help_command_uses_real_line_breaks(self):
+        message = AsyncMock()
+        message.from_user.id = 7
+        asyncio.run(bot.command_help_handler(message))
+        rendered = message.answer.await_args.args[0]
+        self.assertIn("\n", rendered)
+        self.assertNotIn("\\n", rendered)
+
     def test_user_and_admin_command_scopes_are_configured(self):
         fake_bot = AsyncMock()
         with patch.object(bot, "ADMIN_ID", "12345"):
