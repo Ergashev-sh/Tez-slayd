@@ -29,18 +29,23 @@ jobs:
             REPO="git@github.com:Ergashev-sh/Tez-slayd.git"
             VENV="$APP/.venv"
 
-            echo "[1/6] Checking app directory..."
+            echo "[1/7] Checking app directory..."
             test -d "$APP"
             cd "$APP"
             test -f .env || { echo "ERROR: .env is missing; refusing to continue."; exit 1; }
 
-            echo "[2/6] Preparing virtual environment..."
+            echo "[2/7] Preparing virtual environment..."
             if [ ! -x "$VENV/bin/python" ]; then
               python -m venv "$VENV"
             fi
             test -x "$VENV/bin/python"
 
-            echo "[3/6] Updating source from GitHub..."
+            echo "[3/7] Preserving server-side changes..."
+            if [ -n "$(git status --porcelain)" ]; then
+              git stash push --include-untracked -m "Automatic pre-deploy backup $(date -u +%Y%m%dT%H%M%SZ)"
+            fi
+
+            echo "[4/7] Updating source from GitHub..."
             if [ ! -d .git ]; then
               git init
             fi
@@ -52,14 +57,50 @@ jobs:
             git fetch --prune origin main
             git checkout -B main origin/main
 
-            echo "[4/6] Installing dependencies..."
+            echo "[5/7] Installing dependencies..."
             "$VENV/bin/python" -m pip install --disable-pip-version-check -r requirements.txt
 
-            echo "[5/6] Running validation..."
-            "$VENV/bin/python" -m compileall -q src tests
+            echo "[6/7] Running validation..."
+            "$VENV/bin/python" -m compileall -q src tests wsgi.py
             "$VENV/bin/python" -m unittest discover -s tests -v
             "$VENV/bin/python" -c "from src.config import settings; print('Config OK; BOT_TOKEN configured:', bool(settings.bot_token))"
 
-            echo "[6/6] Deployment completed."
+            echo "[7/7] Source validation completed."
             echo "Commit: $(git rev-parse --short HEAD)"
-            echo "Preserved: .env, .venv, data/, logs/"
+            echo "Preserved: .env, .venv, data/, logs/, backups/"
+            echo "Any pre-deploy Git changes remain recoverable in git stash."
+
+      - name: Restart Alwaysdata WSGI site
+        env:
+          ALWAYSDATA_API_KEY: ${{ secrets.ALWAYSDATA_API_KEY }}
+          ALWAYSDATA_SITE_ID: ${{ secrets.ALWAYSDATA_SITE_ID }}
+        run: |
+          set -eu
+          test -n "$ALWAYSDATA_API_KEY" || {
+            echo "Missing GitHub secret: ALWAYSDATA_API_KEY"
+            exit 1
+          }
+          test -n "$ALWAYSDATA_SITE_ID" || {
+            echo "Missing GitHub secret: ALWAYSDATA_SITE_ID"
+            exit 1
+          }
+
+          curl --fail --silent --show-error \
+            --request POST \
+            --user "$ALWAYSDATA_API_KEY account=tez-slayd-bot:" \
+            "https://api.alwaysdata.com/v1/site/$ALWAYSDATA_SITE_ID/restart/"
+
+      - name: Verify public webhook health
+        run: |
+          set -eu
+          for attempt in $(seq 1 12); do
+            if curl --fail --silent --show-error \
+              https://tez-slayd-bot.alwaysdata.net/health; then
+              echo
+              exit 0
+            fi
+            echo "Health check attempt $attempt failed; waiting..."
+            sleep 5
+          done
+          echo "Webhook health check failed after restart."
+          exit 1
