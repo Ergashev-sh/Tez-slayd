@@ -56,8 +56,9 @@ jobs:
             "$VENV/bin/python" -m pip install --disable-pip-version-check -r requirements.txt
 
             echo "[5/6] Running validation..."
-            "$VENV/bin/python" -m compileall -q src
-            "$VENV/bin/python" -c "from src.config import settings; print('Config OK; BOT_TOKEN configured:', bool(settings.BOT_TOKEN))"
+            "$VENV/bin/python" -m compileall -q src tests
+            "$VENV/bin/python" -m unittest discover -s tests -v
+            "$VENV/bin/python" -c "from src.config import settings; print('Config OK; BOT_TOKEN configured:', bool(settings.bot_token))"
 
             echo "[6/6] Deployment completed."
             echo "Commit: $(git rev-parse --short HEAD)"
