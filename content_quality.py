@@ -67,7 +67,11 @@ def validate_slide_content(data: dict, slide_count: int) -> dict:
     if len(reference_lines) < 3:
         raise ValueError("Adabiyotlar ro‘yxati kamida 3 ta manbani alohida qatorda ko‘rsatishi kerak.")
     normalized_references = [
-        re.sub(r"[^\w]+", "", line.casefold(), flags=re.UNICODE)
+        re.sub(
+            r"[^\w]+", "",
+            re.sub(r"^\s*(?:\d+|[ivxlcdm]+)[.)]\s*", "", line.casefold()),
+            flags=re.UNICODE,
+        )
         for line in reference_lines
     ]
     if len(set(normalized_references)) != len(normalized_references):
