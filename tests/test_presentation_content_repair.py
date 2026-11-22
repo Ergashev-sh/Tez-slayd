@@ -26,6 +26,28 @@ def valid_content():
 class PresentationContentRepairTests(unittest.TestCase):
     @patch("presentation.generate_content_with_retry")
     @patch("presentation.genai.Client")
+    def test_missing_required_fields_are_repaired(self, client_mock, generate_mock):
+        generate_mock.side_effect = [
+            SimpleNamespace(text=json.dumps({"KIRISH_MATNI": "yetarli emas"})),
+            SimpleNamespace(text=json.dumps(valid_content(), ensure_ascii=False)),
+        ]
+        result = generate_slide_content("test-key", "Axborot tizimlari", "", "", 10)
+        self.assertEqual(generate_mock.call_count, 2)
+        self.assertTrue(validate_slide_content(result, 10)["valid"])
+
+    @patch("presentation.generate_content_with_retry")
+    @patch("presentation.genai.Client")
+    def test_malformed_initial_json_is_repaired(self, client_mock, generate_mock):
+        generate_mock.side_effect = [
+            SimpleNamespace(text="Bu JSON emas"),
+            SimpleNamespace(text=json.dumps(valid_content(), ensure_ascii=False)),
+        ]
+        result = generate_slide_content("test-key", "Dasturlash", "", "", 10)
+        self.assertEqual(generate_mock.call_count, 2)
+        self.assertTrue(validate_slide_content(result, 10)["valid"])
+
+    @patch("presentation.generate_content_with_retry")
+    @patch("presentation.genai.Client")
     def test_invalid_initial_content_is_repaired(self, client_mock, generate_mock):
         initial = valid_content()
         initial["REJA_1_MATN"] = "Juda qisqa matn"
