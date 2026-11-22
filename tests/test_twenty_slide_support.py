@@ -39,10 +39,10 @@ class TwentySlideSupportTests(unittest.TestCase):
         self.assertEqual(roles.count("content"), 14)
         self.assertEqual(roles[-3:], ["conclusion", "references", "thanks"])
 
-    def test_content_validator_accepts_five_plans_with_three_parts_each(self):
+    def test_content_validator_accepts_four_triple_parts_and_one_double_part(self):
         report = validate_slide_content(make_20_slide_content(), 20)
         self.assertTrue(report["valid"])
-        self.assertEqual(report["body_slide_count"], 15)
+        self.assertEqual(report["body_slide_count"], 14)
 
     def test_pptx_builder_exports_twenty_slides_without_losing_order(self):
         source = Presentation()
