@@ -156,11 +156,8 @@ class LegacyBotCompatibilityTests(unittest.TestCase):
             callback.from_user.id = 12345
             with patch.object(bot, "is_admin", return_value=True):
                 await bot.admin_callbacks(callback, AsyncMock(), AsyncMock())
-            callback.answer.assert_has_awaits([
-                unittest.mock.call(),
-                unittest.mock.call("Sahifa raqami noto‘g‘ri.", show_alert=True),
-            ])
-            callback.message.answer.assert_not_awaited()
+            callback.answer.assert_awaited_once_with()
+            callback.message.answer.assert_awaited_once_with("Sahifa raqami noto‘g‘ri.")
 
         self._run_with_test_db(scenario)
 

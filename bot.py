@@ -1141,11 +1141,11 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
                 if page < 0:
                     raise ValueError
             except (ValueError, IndexError):
-                await callback.answer("Sahifa raqami noto‘g‘ri.", show_alert=True)
+                await callback.message.answer("Sahifa raqami noto‘g‘ri.")
                 return
         rows, has_next = get_admin_orders(page)
         if not rows and page > 0:
-            await callback.answer("Bu sahifada buyurtma yo‘q.", show_alert=True)
+            await callback.message.answer("Bu sahifada buyurtma yo‘q.")
             return
         await callback.message.answer(
             format_admin_orders(rows, page),
