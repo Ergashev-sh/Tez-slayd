@@ -45,8 +45,23 @@ logging.basicConfig(
 )
 logger = logging.getLogger("tez-slayd")
 
-# PPTX generation uses CPU, memory and Gemini quota; keep two jobs active at once.
-PRESENTATION_LIMITER = AsyncJobLimiter(2)
+# Safe default; administrator can change this limit from the admin panel.
+DEFAULT_PRESENTATION_CONCURRENCY = 2
+PRESENTATION_LIMITER = AsyncJobLimiter(DEFAULT_PRESENTATION_CONCURRENCY)
+
+
+async def load_presentation_limit() -> int:
+    """Restore the administrator-selected concurrency after every restart."""
+    with get_db() as conn:
+        raw_value = get_setting(conn, "presentation_concurrency")
+    try:
+        limit = int(raw_value) if raw_value is not None else DEFAULT_PRESENTATION_CONCURRENCY
+    except (TypeError, ValueError):
+        limit = DEFAULT_PRESENTATION_CONCURRENCY
+    if limit not in (1, 2, 3, 5, 10):
+        limit = DEFAULT_PRESENTATION_CONCURRENCY
+    await PRESENTATION_LIMITER.set_limit(limit)
+    return limit
 
 
 class TemplateAdminForm(StatesGroup):
@@ -182,6 +197,7 @@ def admin_keyboard() -> InlineKeyboardMarkup:
             InlineKeyboardButton(text="📚 Bo‘limlar", callback_data="admin:topics"),
         ],
         [InlineKeyboardButton(text="🎨 Shablonlar", callback_data="admin:templates")],
+        [InlineKeyboardButton(text="⚙️ Taqdimot tezligi", callback_data="admin:capacity")],
         [InlineKeyboardButton(text="🔄 Yangilash", callback_data="admin:home")],
     ])
 
@@ -810,6 +826,44 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
         )
         return
 
+    if action == "admin:capacity":
+        with get_db() as conn:
+            current = get_setting(conn, "presentation_concurrency") or str(DEFAULT_PRESENTATION_CONCURRENCY)
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[
+            [
+                InlineKeyboardButton(text=("✅ " if str(value) == str(current) else "") + f"{value} ta", callback_data=f"admin:capacity:set:{value}")
+                for value in (1, 2, 3, 5, 10)
+            ],
+            [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")],
+        ])
+        await callback.message.answer(
+            "⚙️ <b>TAQDIMOT YARATISH TEZLIGI</b>\\n\\n"
+            f"Hozirgi limit: <b>{current} ta</b> parallel jarayon.\\n"
+            "Bu qiymat serverda saqlanadi va qayta ishga tushganda ham tiklanadi. "
+            "Yuqori qiymat server xotirasi va Gemini limitiga ko‘proq yuk beradi.",
+            reply_markup=keyboard,
+        )
+        return
+
+    if action.startswith("admin:capacity:set:"):
+        try:
+            new_limit = int(action.rsplit(":", 1)[1])
+        except (ValueError, IndexError):
+            await callback.message.answer("Noto‘g‘ri limit.")
+            return
+        if new_limit not in (1, 2, 3, 5, 10):
+            await callback.message.answer("Faqat 1, 2, 3, 5 yoki 10 qiymatini tanlang.")
+            return
+        with get_db() as conn:
+            set_setting(conn, "presentation_concurrency", str(new_limit))
+        await PRESENTATION_LIMITER.set_limit(new_limit)
+        await callback.message.answer(
+            f"✅ Parallel taqdimotlar limiti <b>{new_limit} ta</b> qilib saqlandi.\\n"
+            "Yangi limit darhol qo‘llanadi. Ishlayotgan taqdimotlar to‘xtatilmaydi.",
+            reply_markup=admin_back_keyboard(),
+        )
+        return
+
     if action == "admin:stats":
         with get_db() as conn:
             users = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
@@ -1352,6 +1406,7 @@ async def main() -> None:
     if not BOT_TOKEN:
         raise RuntimeError("BOT_TOKEN .env faylida ko‘rsatilmagan.")
     init_db()
+    await load_presentation_limit()
     bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     await configure_bot_commands(bot)
     logger.info("Tez Slayd bot ishga tushmoqda...")
