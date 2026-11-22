@@ -109,7 +109,12 @@ class TelegramWorker:
         logger.info("Telegram webhook manzili sozlandi.")
 
     def submit_update(self, payload: dict[str, Any]) -> None:
-        if self.loop is None or self.bot is None:
+        if (
+            self.loop is None
+            or self.bot is None
+            or not self.loop.is_running()
+            or not self.thread.is_alive()
+        ):
             raise RuntimeError("Telegram worker tayyor emas.")
 
         update = Update.model_validate(
@@ -147,6 +152,9 @@ def health():
     if worker is None:
         return jsonify(status="error", detail="Worker yaratilmagan"), 503
 
+    if not worker.thread.is_alive():
+        return jsonify(status="error", detail="Worker ishlamayapti"), 503
+
     if not worker.ready.done():
         return jsonify(status="starting"), 503
 
@@ -164,8 +172,8 @@ def health():
 
 @app.post("/telegram/webhook")
 def telegram_webhook():
-    if worker is None:
-        return jsonify(ok=False, error="Worker mavjud emas"), 503
+    if worker is None or not worker.thread.is_alive():
+        return jsonify(ok=False, error="Worker mavjud emas yoki ishlamayapti"), 503
 
     try:
         worker.ready.result(timeout=20)

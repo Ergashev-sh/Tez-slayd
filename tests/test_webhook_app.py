@@ -8,7 +8,9 @@ from src import webhook_app
 
 
 class FakeWorker:
-    def __init__(self, ready=True):
+    def __init__(self, ready=True, alive=True):
+        self.thread = Mock()
+        self.thread.is_alive.return_value = alive
         self.ready = Future()
         if ready:
             self.ready.set_result(True)
@@ -25,6 +27,12 @@ class WebhookHealthTests(TestCase):
 
     def test_health_returns_503_when_worker_is_missing(self):
         webhook_app.worker = None
+        response = self.client.get("/health")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.get_json()["status"], "error")
+
+    def test_health_returns_503_when_worker_thread_has_stopped(self):
+        webhook_app.worker = FakeWorker(alive=False)
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.get_json()["status"], "error")
@@ -70,6 +78,11 @@ class TelegramWebhookTests(TestCase):
 
     def test_rejects_request_without_worker(self):
         webhook_app.worker = None
+        response = self.post_update({"update_id": 1})
+        self.assertEqual(response.status_code, 503)
+
+    def test_rejects_request_when_worker_thread_has_stopped(self):
+        webhook_app.worker = FakeWorker(alive=False)
         response = self.post_update({"update_id": 1})
         self.assertEqual(response.status_code, 503)
 
