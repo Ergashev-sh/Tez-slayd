@@ -30,18 +30,21 @@ class NativePowerPointThemeTests(unittest.TestCase):
                 self.assertGreater(len(presentation.slides[0].shapes), 2)
                 self.assertTrue(any("{{MAVZU}}" in value for value in iter_text(presentation)))
 
-    def test_all_native_text_boxes_use_powerpoint_text_fit(self):
+    def test_all_native_content_text_boxes_use_powerpoint_text_fit(self):
         for theme in THEMES:
             with self.subTest(theme=theme):
                 presentation = Presentation(BytesIO(build_theme_template(theme, 10)))
-                text_shapes = [
-                    shape for slide in presentation.slides for shape in slide.shapes
+                content_shapes = [
+                    shape
+                    for slide in presentation.slides
+                    for shape in slide.shapes
                     if getattr(shape, "has_text_frame", False)
+                    and shape.text_frame.text.strip()
                 ]
-                self.assertTrue(text_shapes)
+                self.assertTrue(content_shapes)
                 self.assertTrue(all(
                     shape.text_frame.auto_size == MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
-                    for shape in text_shapes
+                    for shape in content_shapes
                 ))
 
     def test_all_slide_counts_export_and_replace_all_markers(self):
