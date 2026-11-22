@@ -287,8 +287,8 @@ async def deliver_archived_presentation(
     with get_db() as conn:
         cursor = conn.execute(
             "UPDATE presentation_requests SET delivery_status='sending', "
-            "delivery_attempts=delivery_attempts+1, delivery_updated_at=CURRENT_TIMESTAMP "
-            "WHERE id=? AND status='completed' AND delivery_status IN ('pending','sending')",
+            "delivery_updated_at=CURRENT_TIMESTAMP "
+            "WHERE id=? AND status='completed' AND delivery_status='pending',"
             (request_id,),
         )
         claimed = cursor.rowcount == 1
@@ -296,6 +296,12 @@ async def deliver_archived_presentation(
         return False
 
     for attempt in range(max(1, attempts)):
+        with get_db() as conn:
+            conn.execute(
+                "UPDATE presentation_requests SET delivery_attempts=delivery_attempts+1, "
+                "delivery_updated_at=CURRENT_TIMESTAMP WHERE id=? AND delivery_status='sending'",
+                (request_id,),
+            )
         try:
             await bot.send_document(
                 chat_id=telegram_id,
@@ -312,14 +318,21 @@ async def deliver_archived_presentation(
             return True
         except Exception as exc:
             logger.exception("Taqdimotni foydalanuvchiga yuborib bo‘lmadi: #%s", request_id)
-            with get_db() as conn:
-                conn.execute(
-                    "UPDATE presentation_requests SET delivery_status='pending', "
-                    "delivery_last_error=?, delivery_updated_at=CURRENT_TIMESTAMP "
-                    "WHERE id=? AND delivery_status='sending'",
-                    (str(exc)[:1000], request_id),
-                )
-            if attempt + 1 < max(1, attempts):
+            if attempt + 1 >= max(1, attempts):
+                with get_db() as conn:
+                    conn.execute(
+                        "UPDATE presentation_requests SET delivery_status='pending', "
+                        "delivery_last_error=?, delivery_updated_at=CURRENT_TIMESTAMP "
+                        "WHERE id=? AND delivery_status='sending'",
+                        (str(exc)[:1000], request_id),
+                    )
+            else:
+                with get_db() as conn:
+                    conn.execute(
+                        "UPDATE presentation_requests SET delivery_last_error=?, "
+                        "delivery_updated_at=CURRENT_TIMESTAMP WHERE id=? AND delivery_status='sending'",
+                        (str(exc)[:1000], request_id),
+                    )
                 await asyncio.sleep(min(2 ** attempt, 5))
     return False
 
