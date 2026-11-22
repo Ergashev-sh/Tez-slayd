@@ -1,0 +1,491 @@
+import json
+import logging
+import re
+from io import BytesIO
+
+from google import genai
+from pptx import Presentation
+
+from layout_engine import analyze_slide_layout
+from quality_engine import apply_quality_pass, estimate_word_capacity
+
+logger = logging.getLogger("tez-slayd.presentation")
+MODEL_NAME = "gemini-3.5-flash"
+
+
+def _extract_json(text: str) -> dict:
+    text = (text or "").strip()
+    text = re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", text, flags=re.I)
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        raise ValueError("Gemini javobidan JSON topilmadi.")
+    data = json.loads(text[start:end + 1])
+    if not isinstance(data, dict):
+        raise ValueError("Gemini noto‘g‘ri format qaytardi.")
+    return data
+
+
+def generate_slide_content(api_key: str, topic: str, author: str, group: str, slide_count: int) -> dict:
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY .env faylida topilmadi.")
+    client = genai.Client(api_key=api_key)
+    plans_count = 5 if slide_count == 15 else 3
+    keys = [
+        "KIRISH_MATNI", "XULOSA", "ADABIYOTLAR",
+    ]
+    for i in range(1, 6):
+        keys += [f"REJA_{i}", f"REJA_{i}_SARLAVHA", f"REJA_{i}_MATN", f"REJA_{i}_MATN_2"]
+    schema = {key: "string" for key in keys}
+    prompt = f"""
+Sen O‘zbekiston oliy ta’lim talabalari uchun ilmiy-uslubiy taqdimot matnini tayyorlaydigan mutaxassissan.
+Mavzu: {topic}
+Muallif: {author or "Ko‘rsatilmagan"}
+Guruh: {group or "Ko‘rsatilmagan"}
+Slaydlar soni: {slide_count}
+Rejalar soni: {plans_count}
+
+Faqat JSON obyekt qaytar. Markdown, izoh yoki code fence yozma.
+JSON kalitlari aynan mana bular bo‘lsin: {json.dumps(schema, ensure_ascii=False)}
+Talablar:
+- Barcha qiymatlar o‘zbek tilida, lotin yozuvida va mazmunan puxta bo‘lsin.
+- REJA_1...REJA_{plans_count} qisqa reja bandlari bo‘lsin; qolgan REJA kalitlarini bo‘sh qoldir.
+- KIRISH_MATNI 55-75 so‘z bo‘lsin: dolzarblik, maqsad va vazifani ixcham yorit.
+- Har bir faol reja uchun SARLAVHA 3-7 so‘z bo‘lsin.
+- HAR BIR SLAYD MATNI alohida yoziladi: MATN 45-65 so‘zdan oshmasin. Bir slaydga bir necha paragraf yoki uzun ro‘yxat tiqishtirma.
+- 15 slaydli formatda 9 ta asosiy mazmun slaydi bor: 1–4-rejalar MATN va MATN_2 qismlariga bo‘linadi, 5-reja esa faqat MATN bilan yoritiladi. Birinchi to‘rt rejaning ikkinchi qismi 45-65 so‘z bo‘lsin; REJA_5_MATN_2 bo‘sh qolsin.
+- 10 slaydli formatda 4 ta asosiy mazmun slaydi bor: 1-reja uchun MATN, 2-reja uchun MATN, 3-reja uchun MATN va MATN_2. Faqat REJA_3_MATN_2 ni 45-65 so‘z bilan to‘ldir; REJA_1_MATN_2 va REJA_2_MATN_2 bo‘sh qolsin.
+- XULOSA 55-75 so‘z bo‘lsin, natijalarni aniq umumlashtirsin.
+- ADABIYOTLAR 4-6 ta haqiqiy, tanilgan kitob yoki rasmiy manba nomidan iborat bo‘lsin. Soxta muallif, nashriyot, yil yoki URL to‘qima. Ishonching komil bo‘lmagan bibliografik tafsilotni yozma; ishonchli umumiy nom bilan cheklan.
+- Har bir slaydga mos ixcham matn yoz; keraksiz takror va umumiy gaplardan qoch.
+"""
+    response = client.models.generate_content(
+        model=MODEL_NAME,
+        contents=prompt,
+        config={"response_mime_type": "application/json", "temperature": 0.55},
+    )
+    data = _extract_json(response.text)
+    for key in keys:
+        value = data.get(key, "")
+        data[key] = str(value).strip() if value is not None else ""
+    for i in range(1, plans_count + 1):
+        for suffix in ("", "_SARLAVHA", "_MATN"):
+            key = f"REJA_{i}{suffix}"
+            if not data.get(key):
+                raise ValueError(f"AI javobida {key} bo‘sh.")
+        needs_second_part = (slide_count == 15 and i <= 4) or (slide_count == 10 and i == 3)
+        if needs_second_part and not data.get(f"REJA_{i}_MATN_2"):
+            raise ValueError(f"AI javobida REJA_{i}_MATN_2 bo‘sh.")
+    data.update({
+        "MAVZU": topic,
+        "ISM_FAMILYA": author or "Ko‘rsatilmagan",
+        "GURUH": group or "Ko‘rsatilmagan",
+    })
+    return data
+
+
+def inspect_template(template_bytes: bytes) -> dict:
+    """Analyze slide text, tables, images, geometry and approximate text capacity."""
+    presentation = Presentation(BytesIO(template_bytes))
+    slides = []
+    has_markers = False
+    slide_width = round(presentation.slide_width / 914400, 2)
+    slide_height = round(presentation.slide_height / 914400, 2)
+
+    def collect(shapes, target, elements):
+        nonlocal has_markers
+        for shape in shapes:
+            has_text = bool(getattr(shape, "has_text_frame", False) and shape.text.strip())
+            has_table = bool(getattr(shape, "has_table", False))
+            is_picture = str(getattr(shape, "shape_type", "")) == "PICTURE (13)"
+            x = round(shape.left / 914400, 2)
+            y = round(shape.top / 914400, 2)
+            width = round(shape.width / 914400, 2)
+            height = round(shape.height / 914400, 2)
+            text = shape.text.strip() if has_text else ""
+
+            elements.append({
+                "shape_id": shape.shape_id, "name": shape.name,
+                "shape_type": str(shape.shape_type),
+                "x": x, "y": y, "width": width, "height": height,
+                "has_text": has_text, "text": text[:500],
+                "has_table": has_table, "is_picture": is_picture,
+                "is_placeholder": bool(getattr(shape, "is_placeholder", False)),
+            })
+
+            text_parts = [text] if text else []
+            if has_table:
+                table_text = "\n".join(
+                    cell.text.strip()
+                    for row in shape.table.rows for cell in row.cells
+                    if cell.text.strip()
+                )
+                if table_text:
+                    text_parts.append(table_text)
+            combined_text = "\n".join(text_parts)
+
+            if combined_text or has_table:
+                if combined_text:
+                    has_markers = has_markers or bool(
+                        re.search(r"\{\{[^{}]+\}\}", combined_text)
+                    )
+                font_sizes = [
+                    run.font.size.pt
+                    for paragraph in shape.text_frame.paragraphs
+                    for run in paragraph.runs
+                    if run.font.size is not None
+                ] if has_text else []
+                font_size_pt = max(font_sizes, default=18.0)
+                shape_info = {
+                    "shape_id": shape.shape_id, "name": shape.name,
+                    "text": combined_text[:1600],
+                    "x": x, "y": y, "width": width, "height": height,
+                    "font_size_pt": round(font_size_pt, 1),
+                    "word_capacity": estimate_word_capacity(width, height, font_size_pt),
+                    "has_table": has_table,
+                }
+                if has_table:
+                    row_count = len(shape.table.rows)
+                    col_count = len(shape.table.columns)
+                    cells = []
+                    for row_index, row in enumerate(shape.table.rows):
+                        for col_index, cell in enumerate(row.cells):
+                            cell_sizes = [
+                                run.font.size.pt
+                                for paragraph in cell.text_frame.paragraphs
+                                for run in paragraph.runs
+                                if run.font.size is not None
+                            ]
+                            cell_font = max(cell_sizes, default=font_size_pt)
+                            cells.append({
+                                "row": row_index, "column": col_index,
+                                "text": cell.text.strip()[:500],
+                                "word_capacity": estimate_word_capacity(
+                                    width / max(1, col_count),
+                                    height / max(1, row_count), cell_font,
+                                ),
+                            })
+                    shape_info["table_cells"] = cells
+                target.append(shape_info)
+
+            if getattr(shape, "shape_type", None) == 6:
+                collect(shape.shapes, target, elements)
+
+    for slide_no, slide in enumerate(presentation.slides, 1):
+        shapes = []
+        elements = []
+        collect(slide.shapes, shapes, elements)
+        slides.append({
+            "slide": slide_no, "shapes": shapes, "elements": elements,
+            "layout": analyze_slide_layout(elements, slide_width, slide_height),
+        })
+
+    return {
+        "slide_count": len(presentation.slides),
+        "slide_width": slide_width, "slide_height": slide_height,
+        "has_markers": has_markers, "slides": slides,
+    }
+
+
+def generate_template_mapping(api_key: str, topic: str, slide_count: int,
+                              replacements: dict, template_info: dict) -> dict:
+    """Select source layouts for the requested output and map text shapes when markers are absent."""
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY .env faylida topilmadi.")
+    source_count = int(template_info.get("slide_count", 0))
+    if slide_count not in (10, 15):
+        raise ValueError("Faqat 10 yoki 15 slaydli taqdimot qo‘llab-quvvatlanadi.")
+    if source_count < slide_count:
+        raise ValueError(
+            f"Shablonda {source_count} ta slayd bor. {slide_count} slaydli taqdimot uchun "
+            f"kamida {slide_count} ta maket slaydi kerak. Kam slaydli shablonlarni takrorlash "
+            "imkoniyati keyingi bosqichda qo‘shiladi."
+        )
+
+    client = genai.Client(api_key=api_key)
+    prompt = f"""
+Sen professional PowerPoint dizayn tahlilchisisan.
+Mavzu: {topic}
+Yakuniy taqdimot: {slide_count} ta slayd.
+Shablon: {source_count} ta slayd.
+
+Mazmun:
+{json.dumps(replacements, ensure_ascii=False)}
+
+Shablonning har bir slaydi, barcha obyektlari, layout rollari va matn sig‘imlari:
+{json.dumps(template_info, ensure_ascii=False)}
+
+VAZIFA:
+1. Yakuniy taqdimot uchun aynan {slide_count} ta manba slaydni tanla.
+2. Ularni quyidagi tartibga mosla:
+   - 1: titul
+   - 2: reja
+   - 3: kirish
+   - keyingi slaydlar: asosiy mazmun
+   - asosiy mazmundan keyin: xulosa
+   - xulosadan keyin: adabiyotlar
+   - eng oxiri: "E’tiboringiz uchun rahmat"
+3. Har bir tanlangan slaydning vazifasiga eng mos dizaynni tanla. Geometriya, matn maydonlari
+   soni, ularning o‘lchami, jadval va boshqa elementlarni hisobga ol.
+4. Slayd raqamlarini takrorlama. slide_order ichida asl PPTXdagi 1 dan boshlanuvchi raqamlar bo‘lsin.
+5. Layout rollarini (title, main_content, content, image, table, decoration, footer) hisobga ol.
+   Matnni rasm, bezak yoki footer hududiga yozma. Har bir matn maydoni uchun word_capacity
+   qiymatini hisobga ol va undan ortiq matn bermagin. Jadval kataklarini alohida to‘ldir.
+6. Matn bloklarida {{{{MAVZU}}}}, {{{{KIRISH_MATNI}}}}, {{{{XULOSA}}}}, {{{{ADABIYOTLAR}}}},
+   {{{{REJA_1_MATN}}}} kabi markerlar bo‘lsa, ularni o‘zgartirma.
+7. Markerlar bo‘lmasa, faqat haqiqiy matn joylarini to‘ldir. Bezak, logotip, footer, raqam,
+   sana va dizayn elementlarini o‘zgartirma. Har bir matn maydoniga mos yakuniy matn ber.
+8. Har bir slaydning matn joylari yetarli bo‘lmasa, keraksiz matn bloklarini to‘ldirma.
+9. Yakuniy "rahmat" slaydini mazmun bilan to‘ldirma.
+
+FAQAT JSON qaytar:
+{{
+  "slide_order": [1, 2, 3],
+  "placements": [
+    {{"slide": 1, "shape_id": 2, "text": "Oddiy matn maydoni"}},
+    {{"slide": 2, "shape_id": 7, "cell_row": 0, "cell_column": 1, "text": "Jadval katagi"}}
+  ]
+}}
+slide_order ichida aynan {slide_count} ta noyob asl slayd raqami bo‘lishi shart.
+placements markerli shablon uchun bo‘sh massiv bo‘lishi mumkin.
+"""
+    response = client.models.generate_content(
+        model=MODEL_NAME, contents=prompt,
+        config={"response_mime_type": "application/json", "temperature": 0.15},
+    )
+    data = _extract_json(response.text)
+    raw_order = data.get("slide_order", [])
+    if not isinstance(raw_order, list):
+        raise ValueError("Gemini shablon slaydlar ketma-ketligini noto‘g‘ri qaytardi.")
+    try:
+        slide_order = [int(value) for value in raw_order]
+    except (TypeError, ValueError):
+        raise ValueError("Gemini slayd raqamlarini noto‘g‘ri qaytardi.")
+    if (len(slide_order) != slide_count or len(set(slide_order)) != slide_count
+            or any(value < 1 or value > source_count for value in slide_order)):
+        raise ValueError("Shablondan kerakli slayd maketlarini ishonchli tanlab bo‘lmadi.")
+
+    valid_ids = {
+        (slide["slide"], shape["shape_id"])
+        for slide in template_info.get("slides", [])
+        for shape in slide.get("shapes", [])
+    }
+    slide_lookup = {slide["slide"]: slide for slide in template_info.get("slides", [])}
+    clean = {}
+    placements = data.get("placements", [])
+    if not isinstance(placements, list):
+        placements = []
+    allowed = set(slide_order)
+    for item in placements:
+        try:
+            slide_no = int(item["slide"])
+            shape_id = int(item["shape_id"])
+            value = str(item["text"]).strip()
+        except (KeyError, TypeError, ValueError):
+            continue
+        if slide_no not in allowed or (slide_no, shape_id) not in valid_ids or not value:
+            continue
+        if "cell_row" in item or "cell_column" in item:
+            try:
+                row_index = int(item["cell_row"])
+                col_index = int(item["cell_column"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            slide_info = slide_lookup.get(slide_no, {})
+            shape_info = next(
+                (shape for shape in slide_info.get("shapes", [])
+                 if shape["shape_id"] == shape_id), {}
+            )
+            valid_cells = {
+                (cell["row"], cell["column"])
+                for cell in shape_info.get("table_cells", [])
+            }
+            if (row_index, col_index) in valid_cells:
+                clean[f"{slide_no}:{shape_id}:{row_index}:{col_index}"] = value[:1500]
+        else:
+            clean[f"{slide_no}:{shape_id}"] = value[:5000]
+
+    if not template_info.get("has_markers") and not clean:
+        raise ValueError("Gemini shablondagi matn joylarini aniqlay olmadi.")
+    return {"slide_order": slide_order, "placements": clean}
+
+
+
+def _apply_shape_replacements(presentation, replacements: dict) -> None:
+    def apply(shapes, slide_no):
+        for shape in shapes:
+            key = f"{slide_no}:{shape.shape_id}"
+            value = replacements.get(key)
+            if value is not None and getattr(shape, "has_text_frame", False):
+                frame = shape.text_frame
+                if frame.paragraphs:
+                    paragraph = frame.paragraphs[0]
+                    if paragraph.runs:
+                        paragraph.runs[0].text = value
+                        for run in paragraph.runs[1:]:
+                            run.text = ""
+                    else:
+                        paragraph.text = value
+                    for extra in frame.paragraphs[1:]:
+                        for run in extra.runs:
+                            run.text = ""
+            if getattr(shape, "has_table", False):
+                for row_index, row in enumerate(shape.table.rows):
+                    for col_index, cell in enumerate(row.cells):
+                        cell_key = f"{slide_no}:{shape.shape_id}:{row_index}:{col_index}"
+                        cell_value = replacements.get(cell_key)
+                        if cell_value is not None and cell.text_frame.paragraphs:
+                            paragraph = cell.text_frame.paragraphs[0]
+                            if paragraph.runs:
+                                paragraph.runs[0].text = cell_value
+                                for run in paragraph.runs[1:]:
+                                    run.text = ""
+                            else:
+                                paragraph.text = cell_value
+            if getattr(shape, "shape_type", None) == 6:
+                apply(shape.shapes, slide_no)
+
+    for slide_no, slide in enumerate(presentation.slides, 1):
+        apply(slide.shapes, slide_no)
+
+
+def _normalize_marker(value: str) -> str:
+    return re.sub(r"[^A-Z0-9]+", "_", value.upper()).strip("_")
+
+
+def _replace_markers(text: str, replacements: dict) -> str:
+    normalized = {_normalize_marker(key): value for key, value in replacements.items()}
+    aliases = {
+        "MAVZU_UCHUN_JOY": "MAVZU",
+        "GURUH_RAQAMI": "GURUH",
+        "ISM_FAMILYA": "ISM_FAMILYA",
+    }
+    for alias, target in aliases.items():
+        if target in normalized:
+            normalized[alias] = normalized[target]
+    for index in range(1, 6):
+        target = f"REJA_{index}_MATN"
+        alias = f"{index}_RAJA_MALUMOTLARI_UCHUN_JOY"
+        if target in normalized:
+            normalized[alias] = normalized[target]
+    return re.sub(
+        r"\{\{\s*([^{}]+?)\s*\}\}",
+        lambda match: normalized.get(_normalize_marker(match.group(1)), match.group(0)),
+        text,
+        flags=re.IGNORECASE,
+    )
+
+
+def _replace_paragraph(paragraph, replacements: dict) -> None:
+    original = "".join(run.text for run in paragraph.runs)
+    updated = _replace_markers(original, replacements)
+    if updated != original:
+        if paragraph.runs:
+            paragraph.runs[0].text = updated
+            for run in paragraph.runs[1:]:
+                run.text = ""
+        else:
+            paragraph.text = updated
+
+
+def _replace_in_shape(shape, replacements: dict) -> None:
+    if getattr(shape, "has_text_frame", False):
+        for paragraph in shape.text_frame.paragraphs:
+            _replace_paragraph(paragraph, replacements)
+    if getattr(shape, "has_table", False):
+        for row in shape.table.rows:
+            for cell in row.cells:
+                for paragraph in cell.text_frame.paragraphs:
+                    _replace_paragraph(paragraph, replacements)
+    if getattr(shape, "shape_type", None) == 6:
+        for child in shape.shapes:
+            _replace_in_shape(child, replacements)
+
+
+def _all_text(presentation) -> str:
+    chunks = []
+    for slide in presentation.slides:
+        for shape in slide.shapes:
+            if getattr(shape, "has_text_frame", False):
+                chunks.append(shape.text)
+            if getattr(shape, "has_table", False):
+                chunks.extend(cell.text for row in shape.table.rows for cell in row.cells)
+            if getattr(shape, "shape_type", None) == 6:
+                for child in shape.shapes:
+                    if getattr(child, "has_text_frame", False):
+                        chunks.append(child.text)
+    return "\n".join(chunks)
+
+
+def _remove_slide(presentation, index: int) -> None:
+    slide_id = presentation.slides._sldIdLst[index]
+    presentation.part.drop_rel(slide_id.rId)
+    presentation.slides._sldIdLst.remove(slide_id)
+
+
+def build_presentation(
+    template_bytes: bytes,
+    replacements: dict,
+    slide_count: int,
+    shape_replacements: dict | None = None,
+    slide_order: list[int] | None = None,
+) -> bytes:
+    presentation = Presentation(BytesIO(template_bytes))
+    source_count = len(presentation.slides)
+    if slide_count not in (10, 15):
+        raise ValueError("Faqat 10 yoki 15 slaydli taqdimot qo‘llab-quvvatlanadi.")
+    if slide_order is None:
+        if source_count == slide_count:
+            slide_order = list(range(1, source_count + 1))
+        elif source_count == 15 and slide_count == 10:
+            # Eski 15 slaydli standart shablon bilan orqaga moslik.
+            slide_order = [1, 2, 3, 4, 6, 8, 10, 13, 14, 15]
+        else:
+            raise ValueError("Shablon slaydlarini tanlash tahlili topilmadi.")
+    if (len(slide_order) != slide_count or len(set(slide_order)) != slide_count
+            or any(int(number) < 1 or int(number) > source_count for number in slide_order)):
+        raise ValueError("Tanlangan shablon slaydlari ro‘yxati noto‘g‘ri.")
+
+    # Avval asl slayd raqamlariga bog‘langan matnlarni joylaymiz.
+    if shape_replacements:
+        _apply_shape_replacements(presentation, shape_replacements)
+
+    # Faqat tanlangan slaydlarni qoldiramiz, so‘ng AI belgilagan tartibda joylaymiz.
+    selected = set(int(number) for number in slide_order)
+    for index in range(source_count - 1, -1, -1):
+        if index + 1 not in selected:
+            _remove_slide(presentation, index)
+
+    slide_ids = presentation.slides._sldIdLst
+    # O‘chirilmagan slaydlar asl tartibda qoladi; ularni AI tanlagan tartibda qayta yig‘amiz.
+    current_order = sorted(selected)
+    element_by_number = dict(zip(current_order, list(slide_ids)))
+    for element in list(slide_ids):
+        slide_ids.remove(element)
+    for number in slide_order:
+        slide_ids.append(element_by_number[int(number)])
+
+
+    if slide_count == 10:
+        # 10 slaydli tuzilmada uchinchi rejaning ikkinchi qismi 4-mazmun slaydiga chiqadi.
+        replacements["REJA_4_SARLAVHA"] = replacements.get("REJA_3_SARLAVHA", "")
+        replacements["REJA_4_MATN"] = replacements.get("REJA_3_MATN_2", "")
+        replacements["REJA_4"] = ""
+        replacements["REJA_5"] = ""
+        replacements["REJA_5_SARLAVHA"] = ""
+        replacements["REJA_5_MATN"] = ""
+
+    for slide in presentation.slides:
+        for shape in slide.shapes:
+            _replace_in_shape(shape, replacements)
+
+    remaining = sorted(set(re.findall(r"\{\{[^{}]+\}\}", _all_text(presentation))))
+    if remaining:
+        raise ValueError("Shablonda almashtirilmagan belgilar qoldi: " + ", ".join(remaining[:12]))
+    if len(presentation.slides) != slide_count:
+        raise ValueError(f"Yakuniy slaydlar soni noto‘g‘ri: {len(presentation.slides)}")
+    quality_report = apply_quality_pass(presentation)
+    logger.info("Taqdimot sifat tekshiruvi: %s", quality_report)
+    output = BytesIO()
+    presentation.save(output)
+    return output.getvalue()
+
