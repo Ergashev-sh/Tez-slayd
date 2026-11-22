@@ -22,6 +22,8 @@ from aiogram.types import (
 )
 from dotenv import load_dotenv
 
+from src.config import settings
+
 from presentation import build_presentation, generate_slide_content, inspect_template, generate_template_mapping
 
 from storage import (
@@ -32,9 +34,9 @@ from storage import (
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
-BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
-ADMIN_ID = os.getenv("ADMIN_ID", "").strip()
-DB_PATH = BASE_DIR / "data" / "tez_slayd.sqlite3"
+BOT_TOKEN = settings.bot_token
+ADMIN_ID = str(settings.admin_id or "")
+DB_PATH = settings.resolved_database_path()
 
 logging.basicConfig(
     level=logging.INFO,
@@ -371,6 +373,18 @@ async def menu_help_handler(message: Message) -> None:
         "5. Muallif ism-familiyasi va guruhni kiriting (ikkalasi ham ixtiyoriy).\n\n"
         "Bot matnlarni tayyorlaydi, shablon maketlarini tahlil qiladi va PowerPoint faylini yuboradi.\n"
         "Jarayonni istalgan vaqtda /cancel buyrug‘i bilan bekor qilishingiz mumkin.",
+        reply_markup=main_menu(message.from_user.id),
+    )
+
+
+@dp.message(Command("help"))
+async def command_help_handler(message: Message) -> None:
+    await message.answer(
+        "ℹ️ <b>TEZ SLAYD — YORDAM</b>\\n\\n"
+        "➕ Yangi taqdimot — 10 yoki 15 slaydli PowerPoint yaratish.\\n"
+        "📁 Mening taqdimotlarim — avvalgi fayllarni qayta olish.\\n"
+        "👤 Profilim — akkaunt va buyurtmalar haqida ma’lumot.\\n\\n"
+        "/cancel — joriy jarayonni bekor qilish.",
         reply_markup=main_menu(message.from_user.id),
     )
 
@@ -1301,6 +1315,7 @@ async def configure_bot_commands(bot: Bot) -> None:
     # Oddiy foydalanuvchilar faqat umumiy buyruqlarni ko‘radi.
     user_commands = [
         BotCommand(command="start", description="Botni ishga tushirish"),
+        BotCommand(command="help", description="Yordam va qo‘llanma"),
         BotCommand(command="cancel", description="Joriy jarayonni bekor qilish"),
     ]
     await bot.set_my_commands(
