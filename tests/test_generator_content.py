@@ -31,7 +31,7 @@ def make_presentation(count):
 
     return {
         "title": "Sinov taqdimoti",
-        "subtitle": "Sinov",
+        "subtitle": "Sinov izohi",
         "language": "O'zbek",
         "outline": ["Birinchi", "Ikkinchi", "Uchinchi"],
         "slides": slides,
@@ -62,6 +62,34 @@ class PresentationValidationTests(unittest.TestCase):
     def test_exactly_three_outline_items(self):
         data = make_presentation(10)
         data["outline"].append("To'rtinchi")
+
+        with self.assertRaises(ValueError):
+            validate_presentation(data, 10)
+
+    def test_references_need_at_least_three_sources(self):
+        data = make_presentation(10)
+        data["slides"][-2]["content"] = ["Bitta", "Ikkita"]
+
+        with self.assertRaises(ValueError):
+            validate_presentation(data, 10)
+
+    def test_subtitle_is_required(self):
+        data = make_presentation(10)
+        data["subtitle"] = "   "
+
+        with self.assertRaises(ValueError):
+            validate_presentation(data, 10)
+
+    def test_notes_must_be_text(self):
+        data = make_presentation(10)
+        data["slides"][3]["notes"] = None
+
+        with self.assertRaises(ValueError):
+            validate_presentation(data, 10)
+
+    def test_empty_slide_content_is_rejected(self):
+        data = make_presentation(10)
+        data["slides"][3]["content"] = []
 
         with self.assertRaises(ValueError):
             validate_presentation(data, 10)
