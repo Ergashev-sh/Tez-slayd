@@ -78,8 +78,54 @@ Talablar:
         needs_second_part = (slide_count == 15 and i <= 4) or (slide_count == 10 and i == 3)
         if needs_second_part and not data.get(f"REJA_{i}_MATN_2"):
             raise ValueError(f"AI javobida REJA_{i}_MATN_2 bo‘sh.")
-    quality_report = validate_slide_content(data, slide_count)
-    logger.info("AI matni sifat tekshiruvi: %s", quality_report)
+    try:
+        quality_report = validate_slide_content(data, slide_count)
+    except ValueError as initial_error:
+        logger.warning("Gemini matni sifat tekshiruvidan o‘tmadi; tuzatish so‘raladi: %s", initial_error)
+        last_error = initial_error
+        for attempt in range(1, 3):
+            repair_prompt = f"""
+Sen ilmiy taqdimot matnini tahrirlovchi mutaxassissan.
+Mavzu: {topic}
+Slaydlar soni: {slide_count}
+Avvalgi matn sifat tekshiruvidan o‘tmadi. Muammo: {last_error}
+
+Quyidagi JSON matnni tuzat. Faqat mazkur xatoni bartaraf etib qolma:
+- Barcha mazmuniy talablarni saqla.
+- Reja nomlari bir-biridan farq qilsin.
+- Asosiy slaydlar matnlari takrorlanmasin.
+- Har bir kirish, asosiy matn va xulosa 18–95 so‘z oralig‘ida bo‘lsin.
+- Adabiyotlar kamida 3 ta alohida qatordan iborat bo‘lsin.
+- 10 slaydli formatda faqat REJA_3_MATN_2 to‘ldiriladi.
+- 15 slaydli formatda REJA_1..4_MATN_2 to‘ldiriladi.
+- Bo‘sh qolishi kerak bo‘lgan kalitlarni bo‘sh qoldir.
+- Mavjud to‘g‘ri ma’lumotlarni saqla, yangi fakt yoki bibliografik manba to‘qima.
+
+JSON:
+{json.dumps(data, ensure_ascii=False)}
+
+Faqat to‘liq JSON obyekt qaytar. Hech qanday izoh yozma.
+"""
+            try:
+                repaired = generate_content_with_retry(
+                    client, model=MODEL_NAME, contents=repair_prompt,
+                    config={"response_mime_type": "application/json", "temperature": 0.25},
+                )
+                candidate = _extract_json(repaired.text)
+                for key in keys:
+                    value = candidate.get(key, "")
+                    candidate[key] = str(value).strip() if value is not None else ""
+                quality_report = validate_slide_content(candidate, slide_count)
+                data = candidate
+                logger.info("Gemini matni %s-urinishda tuzatildi: %s", attempt, quality_report)
+                break
+            except Exception as repair_error:
+                last_error = repair_error
+                logger.warning("Gemini matnini tuzatish %s-urinishda muvaffaqiyatsiz: %s", attempt, repair_error)
+        else:
+            raise ValueError(
+                f"AI matni sifat talablariga mos kelmadi; 2 ta tuzatish urinishidan keyin ham xato qoldi: {last_error}"
+            ) from initial_error
     data.update({
         "MAVZU": topic,
         "ISM_FAMILYA": author or "Ko‘rsatilmagan",
