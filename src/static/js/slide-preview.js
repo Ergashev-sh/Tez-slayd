@@ -1,0 +1,25 @@
+(() => {
+const themes = ["minimal","professional","modern","corporate","gradient","dark","academic","creative","editorial","swiss","glass","nature","luxury","tech","warm"];
+const names = ["Minimal","Professional","Modern","Corporate","Gradient","Dark","Academic","Creative","Editorial","Swiss Grid","Glass","Nature","Luxury","Tech","Warm"];
+const sample = [
+ {role:"title",title:"Sun’iy intellekt va ta’lim",subtitle:"Raqamli davrda yangi imkoniyatlar",eyebrow:"TEZ SLAYD · NAMUNA"},
+ {role:"agenda",title:"Taqdimot rejasi",bullets:["Sun’iy intellekt tushunchasi","Ta’limdagi qo‘llanilishi","Imkoniyatlar va xavflar"]},
+ {role:"introduction",title:"Mavzuning dolzarbligi",body:"Sun’iy intellekt ta’lim jarayonini shaxsiylashtirish, tahlil qilish va samaradorlikni oshirish imkonini beradi."},
+ {role:"content",title:"Asosiy yo‘nalishlar",bullets:["Moslashtirilgan o‘qitish","Avtomatik baholash","Raqamli yordamchilar"]},
+ {role:"conclusion",title:"Xulosa",body:"Texnologiya o‘qituvchini almashtirmaydi, balki uning imkoniyatlarini kengaytiradi."},
+ {role:"references",title:"Foydalanilgan manbalar",bullets:["UNESCO — AI in Education","OECD — Digital Education Outlook","World Bank — Education Technology"]},
+ {role:"thanks",title:"E’tiboringiz uchun rahmat",subtitle:"Savollaringiz bormi?"}
+];
+const select=document.getElementById("theme"), preview=document.getElementById("preview");
+themes.forEach((theme,i)=>{const o=document.createElement("option");o.value=theme;o.textContent=String(i+1).padStart(2,"0")+" · "+names[i];select.append(o)});
+function render(){const theme=select.value;preview.innerHTML="";sample.forEach((s,i)=>{const el=document.createElement("article");el.className="slide theme-"+theme+" role-"+s.role;
+const top=document.createElement("div");top.className="slide-top";top.innerHTML="<span>"+(s.eyebrow||"TEZ SLAYD · "+String(i+1).padStart(2,"0"))+"</span><span>"+String(i+1).padStart(2,"0")+"</span>";
+const main=document.createElement("div");main.className="slide-main";const copy=document.createElement("div");copy.className="slide-copy";
+const h=document.createElement("h1");h.textContent=s.title;copy.append(h);
+if(s.subtitle){const sub=document.createElement("p");sub.className="slide-subtitle";sub.textContent=s.subtitle;copy.append(sub)}
+if(s.body){const p=document.createElement("p");p.className="slide-body";p.textContent=s.body;copy.append(p)}
+if(s.bullets){const ul=document.createElement("ul");s.bullets.forEach(t=>{const li=document.createElement("li");li.textContent=t;ul.append(li)});copy.append(ul)}
+main.append(copy);const foot=document.createElement("div");foot.className="slide-footer";foot.innerHTML="<span>TEZ SLAYD</span><span>"+String(i+1).padStart(2,"0")+" / "+sample.length+"</span>";
+el.append(top,main,foot);preview.append(el)})}
+select.value="academic";select.addEventListener("change",render);render();
+})();

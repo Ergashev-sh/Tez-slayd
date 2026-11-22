@@ -1,0 +1,50 @@
+/* Tez Slayd — 15 HTML/CSS visual themes. 16:9, print/PDF friendly. */
+:root{font-family:Manrope,Inter,Arial,sans-serif;color:#172033;background:#eef2f8}
+*{box-sizing:border-box}body{margin:0;padding:28px}.deck{display:grid;gap:28px;justify-items:center}
+.slide{--bg:#fff;--fg:#182235;--muted:#667085;--accent:#3478db;--panel:#f2f6fc;position:relative;
+ width:min(100%,1280px);aspect-ratio:16/9;overflow:hidden;padding:5.2% 6.2%;background:var(--bg);color:var(--fg);
+ display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 18px 55px #17203320}
+.slide-top,.slide-footer{display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:clamp(9px,.9vw,13px);letter-spacing:.12em;font-weight:800;color:var(--muted)}
+.slide-main{display:flex;align-items:center;flex:1}.slide-copy{max-width:86%;width:100%}
+h1{font-size:clamp(28px,4.4vw,64px);line-height:1.06;letter-spacing:-.045em;margin:0 0 22px;font-weight:850}
+.slide-subtitle{font-size:clamp(15px,1.8vw,25px);color:var(--accent);font-weight:700;margin:0}
+.slide-body,li{font-size:clamp(13px,1.55vw,22px);line-height:1.55;color:var(--muted)}
+ul{padding-left:1.2em;margin:18px 0}li{margin:8px 0}.table-wrap{overflow:hidden;border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:clamp(11px,1.1vw,16px)}td{padding:12px;border:1px solid #cbd5e1}
+.image-placeholder{height:clamp(120px,24vw,300px);display:grid;place-items:center;background:var(--panel);border:1px dashed var(--accent);border-radius:18px;color:var(--accent);font-weight:800;letter-spacing:.12em}
+.chart-bars{height:190px;display:flex;align-items:end;gap:12px;padding:12px;background:var(--panel);border-radius:16px}
+.chart-bars span{flex:1;height:var(--bar);background:var(--accent);border-radius:8px 8px 2px 2px}
+.role-title .slide-copy,.role-thanks .slide-copy{max-width:94%}.role-title h1,.role-thanks h1{font-size:clamp(38px,6vw,86px)}
+.role-title .slide-main,.role-thanks .slide-main{background:radial-gradient(circle at 88% 50%,color-mix(in srgb,var(--accent) 18%,transparent),transparent 38%)}
+.role-conclusion h1{color:var(--accent)}.role-references h1{font-size:clamp(26px,3.4vw,48px)}
+/* 01 Minimal */.theme-minimal{--bg:#fff;--fg:#111827;--muted:#596579;--accent:#111827;--panel:#f4f4f5}
+.theme-minimal h1{font-weight:600;letter-spacing:-.055em}
+/* 02 Professional */.theme-professional{--bg:#f7f9fc;--fg:#182b49;--muted:#62728a;--accent:#3478db;--panel:#eaf1fb;border-top:10px solid var(--accent)}
+/* 03 Modern */.theme-modern{--bg:#f5f7ff;--fg:#10152d;--muted:#626b8a;--accent:#6658e8;--panel:#e8e6ff}
+.theme-modern h1{font-weight:900}
+/* 04 Corporate */.theme-corporate{--bg:#fff;--fg:#102a43;--muted:#526777;--accent:#087e8b;--panel:#e8f4f4;border-left:18px solid var(--accent)}
+/* 05 Gradient */.theme-gradient{--bg:linear-gradient(135deg,#111b43,#3d3b86 60%,#7846a8);--fg:#fff;--muted:#d9d9f3;--accent:#ffcf70;--panel:#ffffff20}
+.theme-gradient .slide-body,.theme-gradient li{color:#e6e7ff}.theme-gradient td{border-color:#ffffff55}
+/* 06 Dark */.theme-dark{--bg:#101318;--fg:#f5f7fa;--muted:#a4adba;--accent:#69a7ff;--panel:#202631}
+.theme-dark .slide-body,.theme-dark li{color:#c2cad5}
+/* 07 Academic */.theme-academic{--bg:#fbfaf6;--fg:#242b36;--muted:#626b75;--accent:#245b83;--panel:#edf1f3}
+.theme-academic h1{font-family:Georgia,serif;letter-spacing:-.025em}
+/* 08 Creative */.theme-creative{--bg:#fff5ec;--fg:#3a2142;--muted:#755b78;--accent:#f05a42;--panel:#ffe1d4}
+.theme-creative h1{font-weight:950;letter-spacing:-.06em}
+/* 09 Editorial */.theme-editorial{--bg:#f8f6f1;--fg:#191919;--muted:#666;--accent:#b34132;--panel:#eee9df}
+.theme-editorial h1{font-family:Georgia,serif;font-weight:500}
+/* 10 Swiss grid */.theme-swiss{--bg:#fff;--fg:#101010;--muted:#555;--accent:#e32d2d;--panel:#f1f1f1}
+.theme-swiss .slide-main{border-top:2px solid var(--fg);border-bottom:2px solid var(--fg)}
+/* 11 Glass */.theme-glass{--bg:linear-gradient(135deg,#dce9ff,#f4e7ff);--fg:#202b45;--muted:#586782;--accent:#526de5;--panel:#ffffff99}
+.theme-glass .slide-copy{padding:5%;border:1px solid #ffffffb5;border-radius:26px;background:#ffffff80;backdrop-filter:blur(12px)}
+/* 12 Nature */.theme-nature{--bg:#f1f5eb;--fg:#20382d;--muted:#647568;--accent:#3e7957;--panel:#e0eadc}
+.theme-nature h1{font-family:Georgia,serif}
+/* 13 Luxury */.theme-luxury{--bg:#151515;--fg:#f3e8cf;--muted:#b9ad95;--accent:#c8a96b;--panel:#29251e}
+.theme-luxury .slide-top,.theme-luxury .slide-footer{letter-spacing:.2em}
+/* 14 Tech */.theme-tech{--bg:#071523;--fg:#e4f5ff;--muted:#8ca9ba;--accent:#00c2ff;--panel:#10283a}
+.theme-tech .slide-copy{border-left:3px solid var(--accent);padding-left:28px}
+.theme-tech .slide-body,.theme-tech li{color:#b9d3e1}
+/* 15 Warm */.theme-warm{--bg:#fbf0df;--fg:#422f27;--muted:#806b5e;--accent:#b85c38;--panel:#f2dfc7}
+.theme-warm h1{font-family:Georgia,serif}
+@media(max-width:700px){body{padding:8px}.deck{gap:12px}.slide{padding:5%}.slide-copy{max-width:100%}.slide-top,.slide-footer{font-size:8px}h1{margin-bottom:10px}}
+@media print{body{padding:0;background:#fff}.deck{display:block}.slide{width:100%;box-shadow:none;break-after:page;page-break-after:always}}
