@@ -136,6 +136,13 @@ def init_db() -> None:
             "CREATE INDEX IF NOT EXISTS idx_requests_status_created "
             "ON presentation_requests(status, created_at)"
         )
+        conn.execute(
+            "UPDATE presentation_requests SET delivery_status='pending', "
+            "delivery_updated_at=CURRENT_TIMESTAMP "
+            "WHERE delivery_status='sending' AND status='completed' "
+            "AND EXISTS (SELECT 1 FROM archived_files a WHERE a.request_id=presentation_requests.id "
+            "AND a.file_type='presentation')"
+        )
 
 
 def create_request_if_idle(
@@ -256,9 +263,85 @@ def recover_interrupted_requests() -> int:
              "Iltimos, taqdimotni qayta yarating.",),
         )
         recovered = cursor.rowcount + archived_cursor.rowcount
-    if recovered:
-        logger.warning("Server qayta ishga tushishidan qolgan %s ta buyurtma failed holatiga o‘tkazildi.", recovered)
+    with get_db() as conn:
+        delivery_cursor = conn.execute(
+            "UPDATE presentation_requests SET delivery_status='pending', "
+            "delivery_updated_at=CURRENT_TIMESTAMP "
+            "WHERE delivery_status='sending' AND status='completed' "
+            "AND EXISTS (SELECT 1 FROM archived_files a WHERE a.request_id=presentation_requests.id "
+            "AND a.file_type='presentation')"
+        )
+    if recovered or delivery_cursor.rowcount:
+        logger.warning(
+            "Restart recovery: %s buyurtma holati, %s ta yetkazish navbatga qaytarildi.",
+            recovered, delivery_cursor.rowcount,
+        )
     return recovered
+
+
+async def deliver_archived_presentation(
+    bot: Bot, request_id: int, telegram_id: int, file_id: str,
+    caption: str | None, *, attempts: int = 1,
+) -> bool:
+    """Deliver a persisted archive file with durable, retryable state."""
+    with get_db() as conn:
+        cursor = conn.execute(
+            "UPDATE presentation_requests SET delivery_status='sending', "
+            "delivery_attempts=delivery_attempts+1, delivery_updated_at=CURRENT_TIMESTAMP "
+            "WHERE id=? AND status='completed' AND delivery_status IN ('pending','sending')",
+            (request_id,),
+        )
+        claimed = cursor.rowcount == 1
+    if not claimed:
+        return False
+
+    for attempt in range(max(1, attempts)):
+        try:
+            await bot.send_document(
+                chat_id=telegram_id,
+                document=file_id,
+                caption=(caption or "📄 Taqdimotingiz")[:900],
+            )
+            with get_db() as conn:
+                conn.execute(
+                    "UPDATE presentation_requests SET delivery_status='sent', "
+                    "delivery_last_error=NULL, delivery_updated_at=CURRENT_TIMESTAMP "
+                    "WHERE id=? AND delivery_status='sending'",
+                    (request_id,),
+                )
+            return True
+        except Exception as exc:
+            logger.exception("Taqdimotni foydalanuvchiga yuborib bo‘lmadi: #%s", request_id)
+            with get_db() as conn:
+                conn.execute(
+                    "UPDATE presentation_requests SET delivery_status='pending', "
+                    "delivery_last_error=?, delivery_updated_at=CURRENT_TIMESTAMP "
+                    "WHERE id=? AND delivery_status='sending'",
+                    (str(exc)[:1000], request_id),
+                )
+            if attempt + 1 < max(1, attempts):
+                await asyncio.sleep(min(2 ** attempt, 5))
+    return False
+
+
+async def retry_pending_deliveries(bot: Bot, limit: int = 50) -> int:
+    """Retry a bounded batch of archived presentations awaiting user delivery."""
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT r.id, r.telegram_id, a.telegram_file_id, a.caption "
+            "FROM presentation_requests r JOIN archived_files a "
+            "ON a.request_id=r.id AND a.file_type='presentation' "
+            "WHERE r.status='completed' AND r.delivery_status='pending' "
+            "ORDER BY r.id LIMIT ?",
+            (limit,),
+        ).fetchall()
+    delivered = 0
+    for row in rows:
+        if await deliver_archived_presentation(
+            bot, row["id"], row["telegram_id"], row["telegram_file_id"], row["caption"]
+        ):
+            delivered += 1
+    return delivered
 
 
 def is_admin(user_id: int) -> bool:
@@ -1013,13 +1096,22 @@ async def save_request(
                     conn.execute("UPDATE users SET presentations_count=presentations_count+1 WHERE telegram_id=?", (user_id,))
 
             await progress(95, "Fayl arxivda saqlandi. Sizga yuborilmoqda.")
-            await message.answer_document(
-                archived_file_id,
-                caption=f"✅ <b>TAQDIMOT TAYYOR!</b>\n📝 {html.escape(data['topic'])}\n"
-                        f"📄 {data['slide_count']} ta slayd\n🎨 {html.escape(data['template_name'])}\n"
-                        "📁 Nusxasi arxivda saqlandi.",
+            delivery_caption = (
+                f"✅ <b>TAQDIMOT TAYYOR!</b>\n📝 {html.escape(data['topic'])}\n"
+                f"📄 {data['slide_count']} ta slayd\n🎨 {html.escape(data['template_name'])}\n"
+                "📁 Nusxasi arxivda saqlandi."
             )
-            await progress(100, "Tayyor! Fayl yuborildi.")
+            delivered = await deliver_archived_presentation(
+                bot, request_id, user_id, archived_file_id, delivery_caption, attempts=2
+            )
+            if delivered:
+                await progress(100, "Tayyor! Fayl yuborildi.")
+            else:
+                await progress(
+                    100,
+                    "Fayl arxivda saqlandi. Telegramga yuborish navbatga qo‘yildi; "
+                    "«📁 Mening taqdimotlarim» bo‘limidan ham olishingiz mumkin.",
+                )
             await archive_text(bot, "reports", f"✅ Taqdimot tayyor #{request_id}\nFoydalanuvchi: {user_id}")
     except Exception as exc:
         logger.exception("Taqdimot yaratishda xato, buyurtma #%s", request_id)
@@ -1801,6 +1893,8 @@ async def main() -> None:
     await load_presentation_limit()
     bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     await configure_bot_commands(bot)
+    recovered_deliveries = await retry_pending_deliveries(bot)
+    logger.info("Ishga tushishda %s ta kutayotgan taqdimot yetkazildi.", recovered_deliveries)
     logger.info("Tez Slayd bot ishga tushmoqda...")
     try:
         await dp.start_polling(bot)
