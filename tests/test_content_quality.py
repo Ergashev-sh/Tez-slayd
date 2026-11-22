@@ -1,0 +1,61 @@
+import unittest
+
+from content_quality import validate_slide_content
+
+
+def make_content(slide_count=10):
+    plans = 3 if slide_count == 10 else 5
+    data = {
+        "KIRISH_MATNI": " ".join(["Kirish mazmuni dolzarblik maqsad vazifalar haqida muhim ma'lumot beradi"] * 4),
+        "XULOSA": " ".join(["Xulosa natijalarni umumlashtiradi va asosiy fikrlarni mustahkamlaydi"] * 4),
+        "ADABIYOTLAR": "1. Birinchi manba\n2. Ikkinchi manba\n3. Uchinchi manba\n4. To‘rtinchi manba",
+    }
+    for index in range(1, plans + 1):
+        data[f"REJA_{index}"] = f"{index}-reja"
+        data[f"REJA_{index}_SARLAVHA"] = f"Reja mavzusi {index}"
+        data[f"REJA_{index}_MATN"] = " ".join([f"{index}-reja bo‘yicha batafsil tushuntirish va amaliy misollar keltiriladi"] * 4)
+    if slide_count == 10:
+        data["REJA_3_MATN_2"] = " ".join(["Uchinchi rejaning davomida qo‘shimcha tahlil va natijalar bayon etiladi"] * 4)
+    else:
+        for index in range(1, 5):
+            data[f"REJA_{index}_MATN_2"] = " ".join([f"{index}-rejaning ikkinchi qismida qo‘shimcha dalillar va izohlar beriladi"] * 4)
+    return data
+
+
+class ContentQualityTests(unittest.TestCase):
+    def test_valid_10_slide_content(self):
+        report = validate_slide_content(make_content(10), 10)
+        self.assertTrue(report["valid"])
+        self.assertEqual(report["body_slide_count"], 4)
+
+    def test_valid_15_slide_content(self):
+        report = validate_slide_content(make_content(15), 15)
+        self.assertEqual(report["body_slide_count"], 9)
+
+    def test_rejects_short_slide_text(self):
+        data = make_content()
+        data["REJA_1_MATN"] = "Juda qisqa matn."
+        with self.assertRaisesRegex(ValueError, "juda qisqa"):
+            validate_slide_content(data, 10)
+
+    def test_rejects_duplicate_plan_titles(self):
+        data = make_content()
+        data["REJA_2_SARLAVHA"] = data["REJA_1_SARLAVHA"]
+        with self.assertRaisesRegex(ValueError, "sarlavhalari takrorlangan"):
+            validate_slide_content(data, 10)
+
+    def test_rejects_duplicate_body(self):
+        data = make_content()
+        data["REJA_2_MATN"] = data["REJA_1_MATN"]
+        with self.assertRaisesRegex(ValueError, "takroriy mazmun"):
+            validate_slide_content(data, 10)
+
+    def test_rejects_missing_references(self):
+        data = make_content()
+        data["ADABIYOTLAR"] = "Bitta manba"
+        with self.assertRaisesRegex(ValueError, "kamida 3 ta"):
+            validate_slide_content(data, 10)
+
+
+if __name__ == "__main__":
+    unittest.main()
