@@ -8,9 +8,10 @@ from pptx import Presentation
 
 from layout_engine import analyze_slide_layout
 from quality_engine import apply_quality_pass, estimate_word_capacity
+from src.config import settings
 
 logger = logging.getLogger("tez-slayd.presentation")
-MODEL_NAME = "gemini-3.5-flash"
+MODEL_NAME = settings.gemini_model
 
 
 def _extract_json(text: str) -> dict:
