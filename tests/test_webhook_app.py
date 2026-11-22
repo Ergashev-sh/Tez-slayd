@@ -70,6 +70,67 @@ class WebhookQueueTests(TestCase):
         self.assertEqual(row["attempts"], 1)
         self.assertIn("qayta navbatga", row["last_error"])
 
+    def test_dispatch_retries_when_processed_state_write_fails(self):
+        import asyncio
+        from unittest.mock import AsyncMock
+
+        webhook_app._enqueue_update(79, {"update_id": 79})
+        instance = object.__new__(webhook_app.TelegramWorker)
+        instance.bot = object()
+        instance.dispatcher = Mock()
+        instance.dispatcher.feed_update = AsyncMock()
+        with patch.object(
+            webhook_app,
+            "_mark_update_processed",
+            side_effect=[RuntimeError("temporary SQLite write failure"), None],
+        ), patch.object(webhook_app.asyncio, "sleep", new=AsyncMock()):
+            asyncio.run(instance._drain_updates())
+
+        self.assertEqual(instance.dispatcher.feed_update.await_count, 2)
+        from bot import get_db
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT status, attempts, last_error FROM webhook_updates WHERE update_id=79"
+            ).fetchone()
+        self.assertEqual(row["status"], "processed")
+        self.assertEqual(row["attempts"], 2)
+        self.assertIsNone(row["last_error"])
+
+    def test_failed_transition_does_not_overwrite_non_processing_state(self):
+        webhook_app._enqueue_update(80, {"update_id": 80})
+        webhook_app._claim_next_update()
+        from bot import get_db
+        with get_db() as conn:
+            conn.execute(
+                "UPDATE webhook_updates SET status='failed', last_error='admin decision' "
+                "WHERE update_id=80"
+            )
+        webhook_app._fail_update_attempt(80, 1, "late handler error")
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT status, last_error FROM webhook_updates WHERE update_id=80"
+            ).fetchone()
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(row["last_error"], "admin decision")
+
+    def test_processed_transition_does_not_overwrite_failed_state(self):
+        webhook_app._enqueue_update(81, {"update_id": 81})
+        webhook_app._claim_next_update()
+        from bot import get_db
+        with get_db() as conn:
+            conn.execute(
+                "UPDATE webhook_updates SET status='failed', last_error='manual stop' "
+                "WHERE update_id=81"
+            )
+        webhook_app._mark_update_processed(81)
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT status, last_error, processed_at FROM webhook_updates WHERE update_id=81"
+            ).fetchone()
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(row["last_error"], "manual stop")
+        self.assertIsNone(row["processed_at"])
+
     def test_interrupted_processing_update_returns_to_pending(self):
         webhook_app._enqueue_update(77, {"update_id": 77})
         webhook_app._claim_next_update()

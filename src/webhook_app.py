@@ -175,6 +175,7 @@ class TelegramWorker:
             try:
                 update = Update.model_validate(row["payload"], context={"bot": self.bot})
                 await self.dispatcher.feed_update(self.bot, update)
+                await asyncio.to_thread(_mark_update_processed, row["update_id"])
             except asyncio.CancelledError:
                 await asyncio.to_thread(
                     _release_update_claim,
@@ -187,8 +188,6 @@ class TelegramWorker:
                 await asyncio.to_thread(_fail_update_attempt, row["update_id"], row["attempts"], str(exc))
                 if row["attempts"] < WEBHOOK_MAX_ATTEMPTS:
                     await asyncio.sleep(min(2 ** row["attempts"], 30))
-            else:
-                await asyncio.to_thread(_mark_update_processed, row["update_id"])
 
 
 WEBHOOK_QUEUE_LIMIT = 1000
@@ -257,12 +256,21 @@ def _release_update_claim(update_id: int, reason: str) -> None:
 def _fail_update_attempt(update_id: int, attempts: int, error: str) -> None:
     status = "failed" if attempts >= WEBHOOK_MAX_ATTEMPTS else "pending"
     with get_db() as conn:
-        conn.execute("UPDATE webhook_updates SET status=?, last_error=?, updated_at=CURRENT_TIMESTAMP WHERE update_id=?", (status, error[:1000], update_id))
+        conn.execute(
+            "UPDATE webhook_updates SET status=?, last_error=?, updated_at=CURRENT_TIMESTAMP "
+            "WHERE update_id=? AND status='processing'",
+            (status, error[:1000], update_id),
+        )
 
 
 def _mark_update_processed(update_id: int) -> None:
     with get_db() as conn:
-        conn.execute("UPDATE webhook_updates SET status='processed', last_error=NULL, processed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE update_id=?", (update_id,))
+        conn.execute(
+            "UPDATE webhook_updates SET status='processed', last_error=NULL, "
+            "processed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP "
+            "WHERE update_id=? AND status='processing'",
+            (update_id,),
+        )
 
 
 def _get_update_queue_counts() -> dict[str, int]:
