@@ -11,6 +11,7 @@ from quality_engine import apply_quality_pass, estimate_word_capacity
 from src.config import settings
 from src.gemini_retry import generate_content_with_retry
 from content_quality import validate_slide_content
+from design_system import build_design_system
 
 logger = logging.getLogger("tez-slayd.presentation")
 MODEL_NAME = settings.gemini_model
@@ -356,6 +357,20 @@ Mazmun:
 
 Shablonning har bir slaydi, barcha obyektlari, layout rollari va matn sig‘imlari:
 {json.dumps(template_info, ensure_ascii=False)}
+
+Taqdimot dizayn tizimi va slayd arxetiplari:
+{json.dumps(build_design_system(template_info, slide_count), ensure_ascii=False)}
+
+Dizayn tizimi bo‘yicha qo‘shimcha qoidalar:
+- Har bir slaydning vazifasiga mos arxetipni tanla: title, agenda, introduction,
+  single_focus, two_column, comparison, process, visual_story, data_table,
+  conclusion, references yoki thanks.
+- Barcha slaydlarda vizual til izchil bo‘lsin: sarlavha ierarxiyasi, matn zichligi,
+  bo‘sh joy, rang va tipografik uslubni shablondagi mavjud dizaynga mos saqla.
+- Bir xil ko‘rinishdagi mazmun slaydlarini ketma-ket takrorlama; jadval va rasmlarni
+  faqat ular mavjud va mazmunga mos bo‘lsa tanla.
+- Dizayn tizimi tavsiyalari shablon geometriyasidan ustun emas: mavjud obyektlarni
+  ko‘chirma, o‘lchamini yoki rangini o‘zgartirma, yangi element qo‘shma.
 
 VAZIFA:
 1. Yakuniy taqdimot uchun aynan {slide_count} ta manba slaydni tanla.

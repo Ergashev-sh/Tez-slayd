@@ -1,0 +1,83 @@
+import unittest
+
+from design_system import build_design_system
+
+
+class DesignSystemTests(unittest.TestCase):
+    def make_template_info(self):
+        return {
+            "slides": [
+                {
+                    "slide": 1,
+                    "layout": {
+                        "roles": {"title": 1, "image": 1},
+                        "text_regions": [{"shape_id": 1}],
+                        "image_regions": [{"shape_id": 2}],
+                        "visual_balance": {
+                            "classification": "balanced", "overlap_count": 0,
+                        },
+                    },
+                },
+                {
+                    "slide": 2,
+                    "layout": {
+                        "roles": {"table": 1},
+                        "text_regions": [{"shape_id": 3}],
+                        "image_regions": [],
+                        "visual_balance": {
+                            "classification": "dense", "overlap_count": 1,
+                        },
+                    },
+                },
+                {
+                    "slide": 3,
+                    "layout": {
+                        "roles": {"content": 3},
+                        "text_regions": [{"shape_id": 4}, {"shape_id": 5}, {"shape_id": 6}],
+                        "image_regions": [],
+                        "visual_balance": {
+                            "classification": "balanced", "overlap_count": 0,
+                        },
+                    },
+                },
+            ]
+        }
+
+    def test_10_slide_sequence_has_fixed_conclusion_references_and_thanks(self):
+        result = build_design_system(self.make_template_info(), 10)
+        roles = [item["role"] for item in result["fixed_sequence"]]
+        self.assertEqual(len(roles), 10)
+        self.assertEqual(roles[-3:], ["conclusion", "references", "thanks"])
+        self.assertEqual(roles[:3], ["title", "agenda", "introduction"])
+
+    def test_15_slide_sequence_has_nine_content_slides(self):
+        result = build_design_system(self.make_template_info(), 15)
+        roles = [item["role"] for item in result["fixed_sequence"]]
+        self.assertEqual(len(roles), 15)
+        self.assertEqual(roles.count("content"), 9)
+        self.assertEqual(roles[-3:], ["conclusion", "references", "thanks"])
+
+    def test_source_layout_profiles_classify_tables_images_and_text_groups(self):
+        result = build_design_system(self.make_template_info(), 10)
+        profiles = result["source_layout_profiles"]
+        self.assertEqual(profiles[0]["recommended_archetype"], "visual_story")
+        self.assertEqual(profiles[1]["recommended_archetype"], "data_table")
+        self.assertEqual(profiles[2]["recommended_archetype"], "two_column")
+
+    def test_empty_template_profile_is_still_valid(self):
+        result = build_design_system({"slides": []}, 10)
+        self.assertEqual(result["source_layout_profiles"], [])
+        self.assertEqual(len(result["fixed_sequence"]), 10)
+
+    def test_unsupported_slide_count_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Faqat 10 yoki 15"):
+            build_design_system({"slides": []}, 12)
+
+    def test_design_profiles_never_claim_to_change_template_style(self):
+        result = build_design_system(self.make_template_info(), 10)
+        self.assertTrue(any("ranglari" in rule for rule in result["preservation_rules"]))
+        self.assertEqual(result["version"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
