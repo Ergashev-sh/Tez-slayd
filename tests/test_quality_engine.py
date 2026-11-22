@@ -3,7 +3,7 @@ import unittest
 from pptx import Presentation
 from pptx.util import Inches, Pt
 
-from quality_engine import apply_quality_pass, estimate_word_capacity
+from quality_engine import analyze_design_consistency, apply_quality_pass, estimate_word_capacity
 
 
 class QualityEngineTests(unittest.TestCase):
@@ -94,7 +94,7 @@ class QualityEngineTests(unittest.TestCase):
             run.font.name = family
             run.font.size = Pt(size)
 
-        design = apply_quality_pass(presentation)["design_consistency"]
+        design = analyze_design_consistency(presentation)
         self.assertGreater(len(design["warnings"]), 0)
         self.assertGreater(len(design["font_families"]), 2)
         self.assertGreater(len(design["font_size_levels"]), 5)
