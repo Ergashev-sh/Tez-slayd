@@ -33,12 +33,16 @@ def generate_slide_content(api_key: str, topic: str, author: str, group: str, sl
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY .env faylida topilmadi.")
     client = genai.Client(api_key=api_key)
-    plans_count = 5 if slide_count == 15 else 3
+    if slide_count not in (10, 15, 20):
+        raise ValueError("Faqat 10, 15 yoki 20 slaydli format qo‘llab-quvvatlanadi.")
+    plans_count = 3 if slide_count == 10 else 5
     keys = [
         "KIRISH_MATNI", "XULOSA", "ADABIYOTLAR",
     ]
     for i in range(1, 6):
         keys += [f"REJA_{i}", f"REJA_{i}_SARLAVHA", f"REJA_{i}_MATN", f"REJA_{i}_MATN_2"]
+        if slide_count == 20:
+            keys.append(f"REJA_{i}_MATN_3")
     schema = {key: "string" for key in keys}
     prompt = f"""
 Sen O‘zbekiston oliy ta’lim talabalari uchun ilmiy-uslubiy taqdimot matnini tayyorlaydigan mutaxassissan.
@@ -56,6 +60,7 @@ Talablar:
 - KIRISH_MATNI 55-75 so‘z bo‘lsin: dolzarblik, maqsad va vazifani ixcham yorit.
 - Har bir faol reja uchun SARLAVHA 3-7 so‘z bo‘lsin.
 - HAR BIR SLAYD MATNI alohida yoziladi: MATN 45-65 so‘zdan oshmasin. Bir slaydga bir necha paragraf yoki uzun ro‘yxat tiqishtirma.
+- 20 slaydli formatda 15 ta asosiy mazmun slaydi bor: 5 ta rejaning har biri MATN, MATN_2 va MATN_3 orqali uchta alohida slaydda yoritiladi; barcha 15 matn 45-65 so‘z bo‘lsin.
 - 15 slaydli formatda 9 ta asosiy mazmun slaydi bor: 1–4-rejalar MATN va MATN_2 qismlariga bo‘linadi, 5-reja esa faqat MATN bilan yoritiladi. Birinchi to‘rt rejaning ikkinchi qismi 45-65 so‘z bo‘lsin; REJA_5_MATN_2 bo‘sh qolsin.
 - 10 slaydli formatda 4 ta asosiy mazmun slaydi bor: 1-reja uchun MATN, 2-reja uchun MATN, 3-reja uchun MATN va MATN_2. Faqat REJA_3_MATN_2 ni 45-65 so‘z bilan to‘ldir; REJA_1_MATN_2 va REJA_2_MATN_2 bo‘sh qolsin.
 - XULOSA 55-75 so‘z bo‘lsin, natijalarni aniq umumlashtirsin.
@@ -74,9 +79,11 @@ Talablar:
                 key = f"REJA_{i}{suffix}"
                 if not normalized.get(key):
                     raise ValueError(f"AI javobida {key} bo‘sh.")
-            needs_second_part = (slide_count == 15 and i <= 4) or (slide_count == 10 and i == 3)
+            needs_second_part = (slide_count == 15 and i <= 4) or (slide_count == 10 and i == 3) or slide_count == 20
             if needs_second_part and not normalized.get(f"REJA_{i}_MATN_2"):
                 raise ValueError(f"AI javobida REJA_{i}_MATN_2 bo‘sh.")
+            if slide_count == 20 and not normalized.get(f"REJA_{i}_MATN_3"):
+                raise ValueError(f"AI javobida REJA_{i}_MATN_3 bo‘sh.")
         report = validate_slide_content(normalized, slide_count)
         return normalized, report
 
@@ -118,6 +125,7 @@ Quyidagi JSONni tuzat yoki kerakli maydonlar yetishmasa, to‘liq qayta tuz.
 - Adabiyotlar kamida 3 ta alohida qatordan iborat bo‘lsin.
 - 10 slaydli formatda faqat REJA_3_MATN_2 to‘ldiriladi.
 - 15 slaydli formatda REJA_1..4_MATN_2 to‘ldiriladi.
+- 20 slaydli formatda barcha 5 rejaning MATN_2 va MATN_3 qismlari to‘ldiriladi.
 - Bo‘sh qolishi kerak bo‘lgan kalitlarni bo‘sh qoldir.
 - Mavjud to‘g‘ri ma’lumotlarni saqla; yangi fakt yoki bibliografik manba to‘qima.
 
@@ -336,8 +344,8 @@ def generate_template_mapping(api_key: str, topic: str, slide_count: int,
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY .env faylida topilmadi.")
     source_count = int(template_info.get("slide_count", 0))
-    if slide_count not in (10, 15):
-        raise ValueError("Faqat 10 yoki 15 slaydli taqdimot qo‘llab-quvvatlanadi.")
+    if isinstance(slide_count, bool) or slide_count not in (10, 15, 20):
+        raise ValueError("Faqat 10, 15 yoki 20 slaydli taqdimot qo‘llab-quvvatlanadi.")
     if source_count < slide_count:
         raise ValueError(
             f"Shablonda {source_count} ta slayd bor. {slide_count} slaydli taqdimot uchun "
@@ -554,8 +562,8 @@ def build_presentation(
     source_count = len(presentation.slides)
     # Never mutate the caller's mapping: it may be reused for another template.
     replacements = dict(replacements or {})
-    if slide_count not in (10, 15):
-        raise ValueError("Faqat 10 yoki 15 slaydli taqdimot qo‘llab-quvvatlanadi.")
+    if isinstance(slide_count, bool) or slide_count not in (10, 15, 20):
+        raise ValueError("Faqat 10, 15 yoki 20 slaydli taqdimot qo‘llab-quvvatlanadi.")
     if slide_order is None:
         if source_count == slide_count:
             slide_order = list(range(1, source_count + 1))

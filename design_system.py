@@ -17,6 +17,11 @@ SLIDE_ROLES_15 = [
     "content", "content", "content", "content",
     "conclusion", "references", "thanks",
 ]
+SLIDE_ROLES_20 = [
+    "title", "agenda", "introduction",
+    *("content" for _ in range(15)),
+    "conclusion", "references", "thanks",
+]
 
 ARCHETYPE_GUIDANCE = {
     "title": "Mavzu va muallifga vizual urg‘u; matnni minimal saqla.",
@@ -75,12 +80,12 @@ def _archetype_for_layout(layout: dict) -> str:
 
 def build_design_system(template_info: dict, slide_count: int) -> dict:
     """Build a compact semantic design brief from existing template layouts."""
-    if isinstance(slide_count, bool) or slide_count not in (10, 15):
-        raise ValueError("Faqat 10 yoki 15 slaydli dizayn tizimi qo‘llab-quvvatlanadi.")
+    if isinstance(slide_count, bool) or slide_count not in (10, 15, 20):
+        raise ValueError("Faqat 10, 15 yoki 20 slaydli dizayn tizimi qo‘llab-quvvatlanadi.")
 
     template_info = _as_mapping(template_info)
     slides = _as_list(template_info.get("slides"))
-    sequence = SLIDE_ROLES_10 if slide_count == 10 else SLIDE_ROLES_15
+    sequence = {10: SLIDE_ROLES_10, 15: SLIDE_ROLES_15, 20: SLIDE_ROLES_20}[slide_count]
     profiles = []
     for output_number, role in enumerate(sequence, 1):
         profiles.append({
@@ -117,7 +122,7 @@ def build_design_system(template_info: dict, slide_count: int) -> dict:
         "preservation_rules": [
             "Mavjud shablon geometriyasi, ranglari, shriftlari, rasmlari va jadvallarini saqla.",
             "Faqat aniqlangan matn hududlari va jadval kataklarini to‘ldir.",
-            "10/15 slaydning qat’iy ketma-ketligini saqla.",
+            "10/15/20 slaydning qat’iy ketma-ketligini saqla.",
             "Xulosa adabiyotlardan oldin, rahmat slaydi esa eng oxirida bo‘lsin.",
         ],
     }

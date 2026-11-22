@@ -442,6 +442,7 @@ def slide_keyboard() -> InlineKeyboardMarkup:
         [
             InlineKeyboardButton(text="📄 10 ta slayd", callback_data="slides:10"),
             InlineKeyboardButton(text="📑 15 ta slayd", callback_data="slides:15"),
+            InlineKeyboardButton(text="🎓 20 ta slayd", callback_data="slides:20"),
         ],
         cancel_button(),
     ])
@@ -664,7 +665,7 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
     await message.answer(
         "✨ <b>TEZ SLAYD</b>\n"
         "<i>Sun’iy intellekt yordamida PowerPoint taqdimotlari</i>\n\n"
-        "10 yoki 15 slaydli taqdimot yarating. Shablon maketlari AI tomonidan tahlil qilinadi va mavzuga mos joylashtiriladi.\n\n"
+        "10, 15 yoki 20 slaydli taqdimot yarating. Shablon maketlari AI tomonidan tahlil qilinadi va mavzuga mos joylashtiriladi.\n\n"
         "Boshlash uchun «➕ Yangi taqdimot» tugmasini bosing:",
         reply_markup=main_menu(message.from_user.id),
     )
@@ -834,7 +835,7 @@ async def menu_help_handler(message: Message) -> None:
 async def command_help_handler(message: Message) -> None:
     await message.answer(
         "ℹ️ <b>TEZ SLAYD — YORDAM</b>\n\n"
-        "➕ Yangi taqdimot — 10 yoki 15 slaydli PowerPoint yaratish.\n"
+        "➕ Yangi taqdimot — 10, 15 yoki 20 slaydli PowerPoint yaratish.\n"
         "📁 Mening taqdimotlarim — avvalgi fayllarni qayta olish.\n"
         "👤 Profilim — akkaunt va buyurtmalar haqida ma’lumot.\n\n"
         "/cancel — joriy jarayonni bekor qilish.",
@@ -909,8 +910,8 @@ async def choose_slide_count(callback: CallbackQuery, state: FSMContext) -> None
     except (ValueError, IndexError):
         await callback.message.answer("Slayd soni noto‘g‘ri. Qaytadan tanlang.", reply_markup=slide_keyboard())
         return
-    if slide_count not in (10, 15):
-        await callback.message.answer("Faqat 10 yoki 15 slayd tanlash mumkin.", reply_markup=slide_keyboard())
+    if slide_count not in (10, 15, 20):
+        await callback.message.answer("Faqat 10, 15 yoki 20 slayd tanlash mumkin.", reply_markup=slide_keyboard())
         return
     await state.update_data(slide_count=slide_count)
     await state.set_state(PresentationForm.template)

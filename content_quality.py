@@ -10,8 +10,8 @@ def _word_count(value: str) -> int:
 
 def validate_slide_content(data: dict, slide_count: int) -> dict:
     """Reject incomplete or suspiciously repetitive slide content before PPTX assembly."""
-    if slide_count not in (10, 15):
-        raise ValueError("Faqat 10 yoki 15 slaydli taqdimot qo‘llab-quvvatlanadi.")
+    if isinstance(slide_count, bool) or slide_count not in (10, 15, 20):
+        raise ValueError("Faqat 10, 15 yoki 20 slaydli taqdimot qo‘llab-quvvatlanadi.")
     if not isinstance(data, dict):
         raise ValueError("AI javobi JSON obyekt ko‘rinishida bo‘lishi kerak.")
 
@@ -19,8 +19,11 @@ def validate_slide_content(data: dict, slide_count: int) -> dict:
     expected_parts = (
         [(1, ""), (2, ""), (3, ""), (3, "_2")]
         if slide_count == 10
-        else [(plan, part) for plan in range(1, 5) for part in ("", "_2")]
-             + [(5, "")]
+        else (
+            [(plan, part) for plan in range(1, 5) for part in ("", "_2")] + [(5, "")]
+            if slide_count == 15
+            else [(plan, part) for plan in range(1, 6) for part in ("", "_2", "_3")]
+        )
     )
     required = ["KIRISH_MATNI", "XULOSA", "ADABIYOTLAR"]
     required += [f"REJA_{i}" for i in range(1, plans_count + 1)]
@@ -56,7 +59,11 @@ def validate_slide_content(data: dict, slide_count: int) -> dict:
     inactive_parts = (
         [f"REJA_{index}_MATN_2" for index in (1, 2)]
         if slide_count == 10
-        else ["REJA_5_MATN_2"]
+        else (
+            ["REJA_5_MATN_2"]
+            if slide_count == 15
+            else []
+        )
     )
     for key in inactive_parts:
         value = data.get(key, "")
