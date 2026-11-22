@@ -16,7 +16,12 @@ from aiogram.enums import ParseMode
 from aiogram.types import Update
 from flask import Flask, jsonify, request
 
-from bot import configure_bot_commands, dp as legacy_dispatcher, init_db as init_legacy_db
+from bot import (
+    configure_bot_commands,
+    dp as legacy_dispatcher,
+    init_db as init_legacy_db,
+    load_presentation_limit,
+)
 from src.config import settings
 
 logger = logging.getLogger("tez_slayd.webhook")
@@ -80,6 +85,7 @@ class TelegramWorker:
     async def _startup(self) -> None:
         settings.validate()
         init_legacy_db()
+        await load_presentation_limit()
 
         if not PUBLIC_URL.startswith("https://"):
             raise RuntimeError("Webhook HTTPS manzili noto‘g‘ri.")
