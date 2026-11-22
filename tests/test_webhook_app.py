@@ -2,7 +2,7 @@
 
 from concurrent.futures import Future
 from unittest import TestCase
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from src import webhook_app
 
@@ -111,7 +111,8 @@ class WebhookHealthTests(TestCase):
 
     def test_health_returns_ok_when_worker_is_ready(self):
         webhook_app.worker = FakeWorker()
-        response = self.client.get("/health")
+        with patch.object(webhook_app, "_get_update_queue_counts", return_value={"pending": 0, "processing": 0, "failed": 0}):
+            response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["status"], "ok")
         self.assertEqual(response.get_json()["queue"], {"pending": 0, "processing": 0, "failed": 0})
