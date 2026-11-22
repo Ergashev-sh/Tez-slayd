@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - main
+      - sync/server-code-20261122
 
 permissions:
   contents: read
