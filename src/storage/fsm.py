@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+from contextlib import contextmanager
 import sqlite3
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from aiogram.fsm.state import State
 from aiogram.fsm.storage.base import BaseStorage, StorageKey
@@ -30,8 +31,21 @@ class SQLiteFSMStorage(BaseStorage):
         connection.execute("PRAGMA busy_timeout = 15000")
         return connection
 
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        """Commit or roll back one short-lived connection, then always close it."""
+        connection = self._connect()
+        try:
+            yield connection
+            connection.commit()
+        except BaseException:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
     def _initialize(self) -> None:
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS fsm_storage (
@@ -67,7 +81,7 @@ class SQLiteFSMStorage(BaseStorage):
         return str(state)
 
     def _get_state(self, storage_key: str) -> str | None:
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute(
                 "SELECT state FROM fsm_storage WHERE storage_key = ?",
                 (storage_key,),
@@ -82,7 +96,7 @@ class SQLiteFSMStorage(BaseStorage):
         await asyncio.to_thread(self._set_state, storage_key, state_value)
 
     def _set_state(self, storage_key: str, state: str | None) -> None:
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute(
                 """
                 INSERT INTO fsm_storage (storage_key, state)
@@ -105,7 +119,7 @@ class SQLiteFSMStorage(BaseStorage):
         await asyncio.to_thread(self._set_data, storage_key, encoded)
 
     def _set_data(self, storage_key: str, encoded: str) -> None:
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute(
                 """
                 INSERT INTO fsm_storage (storage_key, data)
@@ -126,7 +140,7 @@ class SQLiteFSMStorage(BaseStorage):
         return value if isinstance(value, dict) else {}
 
     def _get_data(self, storage_key: str) -> str:
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute(
                 "SELECT data FROM fsm_storage WHERE storage_key = ?",
                 (storage_key,),

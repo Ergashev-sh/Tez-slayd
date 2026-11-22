@@ -2,6 +2,7 @@
 import asyncio
 import tempfile
 import unittest
+import sqlite3
 from pathlib import Path
 
 from aiogram.fsm.storage.base import StorageKey
@@ -15,6 +16,28 @@ class FormStates(StatesGroup):
 
 
 class SQLiteFSMStorageTests(unittest.TestCase):
+    def test_connection_is_closed_after_success_and_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            storage = SQLiteFSMStorage(Path(directory) / "bot.sqlite3")
+            with storage._connection() as connection:
+                connection.execute("SELECT 1")
+            with self.assertRaises(sqlite3.ProgrammingError):
+                connection.execute("SELECT 1")
+
+            with self.assertRaises(RuntimeError):
+                with storage._connection() as failed_connection:
+                    failed_connection.execute(
+                        "INSERT INTO fsm_storage(storage_key, state) VALUES ('rollback', 'state')"
+                    )
+                    raise RuntimeError("rollback test")
+            with self.assertRaises(sqlite3.ProgrammingError):
+                failed_connection.execute("SELECT 1")
+            with storage._connection() as check:
+                row = check.execute(
+                    "SELECT 1 FROM fsm_storage WHERE storage_key='rollback'"
+                ).fetchone()
+            self.assertIsNone(row)
+
     def test_state_and_data_survive_storage_recreation(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "bot.sqlite3"
