@@ -61,70 +61,80 @@ Talablar:
 - ADABIYOTLAR 4-6 ta haqiqiy, tanilgan kitob yoki rasmiy manba nomidan iborat bo‘lsin. Soxta muallif, nashriyot, yil yoki URL to‘qima. Ishonching komil bo‘lmagan bibliografik tafsilotni yozma; ishonchli umumiy nom bilan cheklan.
 - Har bir slaydga mos ixcham matn yoz; keraksiz takror va umumiy gaplardan qoch.
 """
-    response = generate_content_with_retry(client,
-        model=MODEL_NAME,
-        contents=prompt,
-        config={"response_mime_type": "application/json", "temperature": 0.55},
-    )
-    data = _extract_json(response.text)
-    for key in keys:
-        value = data.get(key, "")
-        data[key] = str(value).strip() if value is not None else ""
-    for i in range(1, plans_count + 1):
-        for suffix in ("", "_SARLAVHA", "_MATN"):
-            key = f"REJA_{i}{suffix}"
-            if not data.get(key):
-                raise ValueError(f"AI javobida {key} bo‘sh.")
-        needs_second_part = (slide_count == 15 and i <= 4) or (slide_count == 10 and i == 3)
-        if needs_second_part and not data.get(f"REJA_{i}_MATN_2"):
-            raise ValueError(f"AI javobida REJA_{i}_MATN_2 bo‘sh.")
+    def normalize_and_validate(candidate: dict) -> tuple[dict, dict]:
+        if not isinstance(candidate, dict):
+            raise ValueError("AI javobi JSON obyekt emas.")
+        normalized = {}
+        for key in keys:
+            value = candidate.get(key, "")
+            normalized[key] = str(value).strip() if value is not None else ""
+        for i in range(1, plans_count + 1):
+            for suffix in ("", "_SARLAVHA", "_MATN"):
+                key = f"REJA_{i}{suffix}"
+                if not normalized.get(key):
+                    raise ValueError(f"AI javobida {key} bo‘sh.")
+            needs_second_part = (slide_count == 15 and i <= 4) or (slide_count == 10 and i == 3)
+            if needs_second_part and not normalized.get(f"REJA_{i}_MATN_2"):
+                raise ValueError(f"AI javobida REJA_{i}_MATN_2 bo‘sh.")
+        report = validate_slide_content(normalized, slide_count)
+        return normalized, report
+
+    data = {}
     try:
-        quality_report = validate_slide_content(data, slide_count)
-    except ValueError as initial_error:
-        logger.warning("Gemini matni sifat tekshiruvidan o‘tmadi; tuzatish so‘raladi: %s", initial_error)
+        response = generate_content_with_retry(
+            client, model=MODEL_NAME, contents=prompt,
+            config={"response_mime_type": "application/json", "temperature": 0.55},
+        )
+        data, quality_report = normalize_and_validate(_extract_json(response.text))
+        logger.info("AI matni sifat tekshiruvi: %s", quality_report)
+    except Exception as initial_error:
+        logger.warning(
+            "Gemini javobi sifat tekshiruvidan o‘tmadi; tuzatish so‘raladi: %s",
+            initial_error,
+        )
         last_error = initial_error
         for attempt in range(1, 3):
             repair_prompt = f"""
 Sen ilmiy taqdimot matnini tahrirlovchi mutaxassissan.
 Mavzu: {topic}
 Slaydlar soni: {slide_count}
-Avvalgi matn sifat tekshiruvidan o‘tmadi. Muammo: {last_error}
+Avvalgi javobdagi muammo: {last_error}
 
-Quyidagi JSON matnni tuzat. Faqat mazkur xatoni bartaraf etib qolma:
-- Barcha mazmuniy talablarni saqla.
-- Reja nomlari bir-biridan farq qilsin.
-- Asosiy slaydlar matnlari takrorlanmasin.
-- Har bir kirish, asosiy matn va xulosa 18–95 so‘z oralig‘ida bo‘lsin.
+Quyidagi JSONni tuzat yoki kerakli maydonlar yetishmasa, to‘liq qayta tuz.
+- Barcha talab qilingan JSON kalitlarini qaytar.
+- Reja nomlari bir-biridan farq qilsin; asosiy slayd matnlari takrorlanmasin.
+- Kirish, asosiy matn va xulosa 18–95 so‘z oralig‘ida bo‘lsin.
 - Adabiyotlar kamida 3 ta alohida qatordan iborat bo‘lsin.
 - 10 slaydli formatda faqat REJA_3_MATN_2 to‘ldiriladi.
 - 15 slaydli formatda REJA_1..4_MATN_2 to‘ldiriladi.
 - Bo‘sh qolishi kerak bo‘lgan kalitlarni bo‘sh qoldir.
-- Mavjud to‘g‘ri ma’lumotlarni saqla, yangi fakt yoki bibliografik manba to‘qima.
+- Mavjud to‘g‘ri ma’lumotlarni saqla; yangi fakt yoki bibliografik manba to‘qima.
 
-JSON:
+Oldingi JSON:
 {json.dumps(data, ensure_ascii=False)}
 
-Faqat to‘liq JSON obyekt qaytar. Hech qanday izoh yozma.
+Faqat to‘liq JSON obyekt qaytar. Izoh yoki Markdown yozma.
 """
             try:
                 repaired = generate_content_with_retry(
                     client, model=MODEL_NAME, contents=repair_prompt,
                     config={"response_mime_type": "application/json", "temperature": 0.25},
                 )
-                candidate = _extract_json(repaired.text)
-                for key in keys:
-                    value = candidate.get(key, "")
-                    candidate[key] = str(value).strip() if value is not None else ""
-                quality_report = validate_slide_content(candidate, slide_count)
-                data = candidate
-                logger.info("Gemini matni %s-urinishda tuzatildi: %s", attempt, quality_report)
+                data, quality_report = normalize_and_validate(_extract_json(repaired.text))
+                logger.info(
+                    "Gemini matni %s-urinishda tuzatildi: %s",
+                    attempt, quality_report,
+                )
                 break
             except Exception as repair_error:
                 last_error = repair_error
-                logger.warning("Gemini matnini tuzatish %s-urinishda muvaffaqiyatsiz: %s", attempt, repair_error)
+                logger.warning(
+                    "Gemini matnini tuzatish %s-urinishda muvaffaqiyatsiz: %s",
+                    attempt, repair_error,
+                )
         else:
             raise ValueError(
-                f"AI matni sifat talablariga mos kelmadi; 2 ta tuzatish urinishidan keyin ham xato qoldi: {last_error}"
+                "AI javobi 2 ta tuzatish urinishidan keyin ham sifat talablariga mos kelmadi."
             ) from initial_error
     data.update({
         "MAVZU": topic,
