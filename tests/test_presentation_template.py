@@ -1,6 +1,7 @@
 import base64
 import unittest
 from io import BytesIO
+from zipfile import ZipFile
 
 from pptx import Presentation
 from pptx.util import Inches
@@ -157,6 +158,38 @@ class TemplateAnalysisTests(unittest.TestCase):
             [int(slide.shapes[0].text.split()[2]) for slide in generated.slides],
             [1, 2, 3, 4, 6, 8, 10, 13, 14, 15],
         )
+
+    def test_reordering_preserves_layout_master_and_theme_parts(self):
+        source = Presentation()
+        layouts = []
+        for index in range(10):
+            layout = source.slide_layouts[0] if index % 2 == 0 else source.slide_layouts[6]
+            slide = source.slides.add_slide(layout)
+            layouts.append(slide.slide_layout.name)
+
+        original_width = source.slide_width
+        original_height = source.slide_height
+        template = BytesIO()
+        source.save(template)
+
+        order = [10, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        output = build_presentation(
+            template.getvalue(), {}, 10, slide_order=order
+        )
+        generated = Presentation(BytesIO(output))
+
+        self.assertEqual(
+            [slide.slide_layout.name for slide in generated.slides],
+            [layouts[number - 1] for number in order],
+        )
+        self.assertEqual(generated.slide_width, original_width)
+        self.assertEqual(generated.slide_height, original_height)
+
+        with ZipFile(BytesIO(output)) as package:
+            names = set(package.namelist())
+            self.assertIn("ppt/theme/theme1.xml", names)
+            self.assertTrue(any(name.startswith("ppt/slideMasters/slideMaster") for name in names))
+            self.assertTrue(any(name.startswith("ppt/slideLayouts/slideLayout") for name in names))
 
     def test_build_presentation_does_not_mutate_replacements(self):
         source = Presentation()
