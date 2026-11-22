@@ -36,6 +36,10 @@ def validate_presentation(data: Any, slide_count: int) -> dict:
     if not isinstance(slides, list) or len(slides) != slide_count:
         raise ValueError(f"Aynan {slide_count} ta slayd yaratilishi kerak.")
 
+    plan_content = slides[1].get("content") if isinstance(slides[1], dict) else None
+    if not isinstance(plan_content, list) or len(plan_content) != 3:
+        raise ValueError("Reja slaydida aynan 3 ta band bo'lishi kerak.")
+
     expected_kinds = (
         ["title", "plan", "introduction"]
         + ["content"] * (slide_count - 6)
