@@ -139,6 +139,103 @@ class LegacyBotCompatibilityTests(unittest.TestCase):
 
         asyncio.run(run())
 
+
+    def _run_with_test_db(self, callback):
+        import tempfile
+        from pathlib import Path
+
+        async def run():
+            with tempfile.TemporaryDirectory() as directory:
+                with patch.object(bot, "DB_PATH", Path(directory) / "test.sqlite3"):
+                    bot.init_db()
+                    return await callback()
+
+        return asyncio.run(run())
+
+    def test_archived_presentation_cannot_be_opened_by_another_user(self):
+        async def scenario():
+            with bot.get_db() as conn:
+                conn.execute(
+                    "INSERT INTO archived_files(telegram_id,request_id,file_type,telegram_file_id,caption) "
+                    "VALUES (?,?,?,?,?)",
+                    (111, 7, "presentation", "secret-file-id", "Mavzu: Maxfiy"),
+                )
+            callback = AsyncMock()
+            callback.data = "myfile:1"
+            callback.from_user.id = 222
+            await bot.resend_user_presentation(callback)
+            callback.message.answer_document.assert_not_awaited()
+            self.assertIn("sizga tegishli emas", callback.message.answer.await_args.args[0])
+
+        self._run_with_test_db(scenario)
+
+    def test_user_can_resend_only_their_own_presentation(self):
+        async def scenario():
+            with bot.get_db() as conn:
+                conn.execute(
+                    "INSERT INTO archived_files(telegram_id,request_id,file_type,telegram_file_id,caption) "
+                    "VALUES (?,?,?,?,?)",
+                    (111, 7, "presentation", "owned-file-id", "Taqdimot #7"),
+                )
+            callback = AsyncMock()
+            callback.data = "myfile:1"
+            callback.from_user.id = 111
+            await bot.resend_user_presentation(callback)
+            callback.message.answer_document.assert_awaited_once_with(
+                "owned-file-id", caption="Taqdimot #7"
+            )
+
+        self._run_with_test_db(scenario)
+
+    def test_user_cannot_resend_non_presentation_archive_item(self):
+        async def scenario():
+            with bot.get_db() as conn:
+                conn.execute(
+                    "INSERT INTO archived_files(telegram_id,request_id,file_type,telegram_file_id,caption) "
+                    "VALUES (?,?,?,?,?)",
+                    (111, 7, "template", "template-file-id", "Template"),
+                )
+            callback = AsyncMock()
+            callback.data = "myfile:1"
+            callback.from_user.id = 111
+            await bot.resend_user_presentation(callback)
+            callback.message.answer_document.assert_not_awaited()
+            self.assertIn("topilmadi", callback.message.answer.await_args.args[0])
+
+        self._run_with_test_db(scenario)
+
+    def test_presentation_history_is_limited_to_latest_ten(self):
+        async def scenario():
+            with bot.get_db() as conn:
+                for index in range(12):
+                    conn.execute(
+                        "INSERT INTO archived_files(telegram_id,request_id,file_type,telegram_file_id,caption) "
+                        "VALUES (?,?,?,?,?)",
+                        (111, index + 1, "presentation", f"file-{index}", f"Taqdimot #{index + 1}"),
+                    )
+            message = AsyncMock()
+            message.from_user.id = 111
+            await bot.my_presentations(message)
+            markup = message.answer.await_args.kwargs["reply_markup"]
+            self.assertEqual(len(markup.inline_keyboard), 10)
+            labels = [row[0].text for row in markup.inline_keyboard]
+            self.assertIn("#12", labels[0])
+            self.assertNotIn("#1 ·", labels[-1])
+
+        self._run_with_test_db(scenario)
+
+    def test_invalid_archive_callback_id_is_rejected(self):
+        async def scenario():
+            callback = AsyncMock()
+            callback.data = "myfile:not-a-number"
+            callback.from_user.id = 111
+            await bot.resend_user_presentation(callback)
+            callback.message.answer_document.assert_not_awaited()
+            self.assertIn("noto‘g‘ri", callback.message.answer.await_args.args[0])
+
+        self._run_with_test_db(scenario)
+
+
     def test_user_and_admin_command_scopes_are_configured(self):
         fake_bot = AsyncMock()
         with patch.object(bot, "ADMIN_ID", "12345"):
