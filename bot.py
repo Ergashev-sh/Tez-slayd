@@ -28,6 +28,7 @@ from src.config import settings
 
 from presentation import build_presentation, generate_slide_content, inspect_template, generate_template_mapping
 from pptx_validator import validate_pptx_bytes
+from src.user_errors import user_facing_generation_error
 
 from storage import (
     get_setting, get_topic, init_storage_schema, register_user,
@@ -758,9 +759,12 @@ async def save_request(
                 "duration_seconds=?, error_message=? WHERE id=?",
                 (round(time.monotonic() - started_clock, 2), str(exc)[:1000], request_id),
             )
+        safe_message = user_facing_generation_error(exc)
         await status_message.edit_text(
             "❌ <b>TAQDIMOT YARATILMADI</b>\n"
-            f"Buyurtma: <code>#{request_id}</code>\nSabab: {html.escape(str(exc)[:650])}"
+            f"Buyurtma: <code>#{request_id}</code>\n"
+            f"Sabab: {html.escape(safe_message)}\n\n"
+            "Muammo davom etsa, buyurtma raqamini administratorga yuboring."
         )
     await message.answer("Bosh menyu:", reply_markup=main_menu(user_id))
 
