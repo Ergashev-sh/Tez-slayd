@@ -51,6 +51,54 @@ class QualityEngineTests(unittest.TestCase):
         self.assertEqual(report["out_of_bounds_shapes"], 1)
         self.assertTrue(any("chegarasidan" in item for item in report["warnings"]))
 
+    def test_design_audit_reports_typography_and_colors_without_mutating(self):
+        presentation = Presentation()
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+
+        title = slide.shapes.add_textbox(Inches(1), Inches(0.3), Inches(8), Inches(0.6))
+        title_run = title.text_frame.paragraphs[0].add_run()
+        title_run.text = "Taqdimot sarlavhasi"
+        title_run.font.name = "Arial"
+        title_run.font.size = Pt(28)
+        title_run.font.color.rgb = __import__("pptx").dml.color.RGBColor(20, 40, 60)
+
+        body = slide.shapes.add_textbox(Inches(1), Inches(2), Inches(8), Inches(2))
+        body_run = body.text_frame.paragraphs[0].add_run()
+        body_run.text = "Asosiy matn mazmuni"
+        body_run.font.name = "Arial"
+        body_run.font.size = Pt(16)
+        body_run.font.color.rgb = __import__("pptx").dml.color.RGBColor(40, 60, 80)
+
+        report = apply_quality_pass(presentation)
+        design = report["design_consistency"]
+
+        self.assertEqual(design["font_families"], ["Arial"])
+        self.assertEqual(design["font_size_levels"], [16.0, 28.0])
+        self.assertTrue(design["typographic_hierarchy_ok"])
+        self.assertEqual(len(design["explicit_text_colors"]), 2)
+        self.assertEqual(title_run.font.size.pt, 28)
+        self.assertEqual(body_run.font.size.pt, 16)
+
+    def test_design_audit_flags_excessive_font_families_and_sizes(self):
+        presentation = Presentation()
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        for index, (family, size) in enumerate([
+            ("Arial", 10), ("Calibri", 12), ("Verdana", 14),
+            ("Tahoma", 16), ("Georgia", 18), ("Times New Roman", 20),
+        ]):
+            shape = slide.shapes.add_textbox(
+                Inches(1), Inches(1 + index * 0.4), Inches(5), Inches(0.3)
+            )
+            run = shape.text_frame.paragraphs[0].add_run()
+            run.text = f"Matn {index}"
+            run.font.name = family
+            run.font.size = Pt(size)
+
+        design = apply_quality_pass(presentation)["design_consistency"]
+        self.assertGreater(len(design["warnings"]), 0)
+        self.assertGreater(len(design["font_families"]), 2)
+        self.assertGreater(len(design["font_size_levels"]), 5)
+
 
 if __name__ == "__main__":
     unittest.main()
