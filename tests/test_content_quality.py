@@ -62,15 +62,15 @@ class ContentQualityTests(unittest.TestCase):
 
     def test_rejects_empty_normalized_reference(self):
         data = make_content()
-        data["ADABIYOTLAR"] = "1. !!!\\n2. Ikkinchi manba\\n3. Uchinchi manba"
+        data["ADABIYOTLAR"] = "1. !!!\n2. Ikkinchi manba\n3. Uchinchi manba"
         with self.assertRaisesRegex(ValueError, "nomi bo‘sh"):
             validate_slide_content(data, 10)
 
     def test_numbered_duplicate_references_are_detected(self):
         data = make_content()
         data["ADABIYOTLAR"] = (
-            "1. O‘zbekiston Respublikasi qonunchiligi\\n"
-            "2) O‘zbekiston Respublikasi qonunchiligi\\n"
+            "1. O‘zbekiston Respublikasi qonunchiligi\n"
+            "2) O‘zbekiston Respublikasi qonunchiligi\n"
             "III. Informatika asoslari"
         )
         with self.assertRaisesRegex(ValueError, "takroriy manbalar"):
