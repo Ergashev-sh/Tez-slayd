@@ -23,6 +23,23 @@ def valid_content():
     return data
 
 
+def valid_content_15():
+    data = valid_content()
+    for index in range(1, 6):
+        data[f"REJA_{index}"] = f"{index}-reja"
+        data[f"REJA_{index}_SARLAVHA"] = f"Mustaqil mavzu {index}"
+        data[f"REJA_{index}_MATN"] = " ".join([
+            f"{index}-reja bo‘yicha nazariy tahlil va amaliy misollar muhim natijalarni batafsil yoritadi"
+        ] * 4)
+        data[f"REJA_{index}_MATN_2"] = (
+            " ".join([
+                f"{index}-rejaning ikkinchi qismida qo‘shimcha dalillar va tahliliy natijalar keng yoritiladi"
+            ] * 4)
+            if index <= 4 else ""
+        )
+    return data
+
+
 class PresentationContentRepairTests(unittest.TestCase):
     @patch("presentation.generate_content_with_retry")
     @patch("presentation.genai.Client")
@@ -69,6 +86,38 @@ class PresentationContentRepairTests(unittest.TestCase):
         self.assertEqual(result["REJA_1_MATN"], repaired["REJA_1_MATN"])
         self.assertTrue(validate_slide_content(result, 10)["valid"])
         self.assertEqual(result["MAVZU"], "Axborot texnologiyalari")
+
+
+    @patch("presentation.generate_content_with_retry")
+    @patch("presentation.genai.Client")
+    def test_valid_15_slide_content_passes_without_repair(self, client_mock, generate_mock):
+        generated = valid_content_15()
+        generate_mock.return_value = SimpleNamespace(
+            text=json.dumps(generated, ensure_ascii=False)
+        )
+
+        result = generate_slide_content("test-key", "Sun'iy intellekt", "", "", 15)
+
+        self.assertEqual(generate_mock.call_count, 1)
+        self.assertEqual(result["REJA_5_MATN_2"], "")
+        self.assertTrue(validate_slide_content(result, 15)["valid"])
+
+    @patch("presentation.generate_content_with_retry")
+    @patch("presentation.genai.Client")
+    def test_invalid_15_slide_content_is_repaired(self, client_mock, generate_mock):
+        initial = valid_content_15()
+        initial["REJA_2_MATN_2"] = ""
+        repaired = valid_content_15()
+        generate_mock.side_effect = [
+            SimpleNamespace(text=json.dumps(initial, ensure_ascii=False)),
+            SimpleNamespace(text=json.dumps(repaired, ensure_ascii=False)),
+        ]
+
+        result = generate_slide_content("test-key", "Axborot xavfsizligi", "", "", 15)
+
+        self.assertEqual(generate_mock.call_count, 2)
+        self.assertTrue(validate_slide_content(result, 15)["valid"])
+        self.assertTrue(result["REJA_2_MATN_2"])
 
 
 if __name__ == "__main__":
