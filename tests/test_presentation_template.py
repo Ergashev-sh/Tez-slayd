@@ -76,6 +76,52 @@ class TemplateAnalysisTests(unittest.TestCase):
         self.assertEqual(actual_order, requested_order)
         self.assertTrue(all("{{" not in slide.shapes[0].text for slide in generated.slides))
 
+    def test_build_presentation_rejects_duplicate_source_slide_numbers(self):
+        source = Presentation()
+        for _ in range(15):
+            source.slides.add_slide(source.slide_layouts[6])
+        output = BytesIO()
+        source.save(output)
+
+        with self.assertRaisesRegex(ValueError, "Tanlangan shablon slaydlari ro‘yxati noto‘g‘ri"):
+            build_presentation(
+                output.getvalue(), {}, 10,
+                slide_order=[1, 2, 3, 4, 5, 6, 7, 8, 9, 9],
+            )
+
+    def test_build_presentation_rejects_out_of_range_source_slide(self):
+        source = Presentation()
+        for _ in range(15):
+            source.slides.add_slide(source.slide_layouts[6])
+        output = BytesIO()
+        source.save(output)
+
+        with self.assertRaisesRegex(ValueError, "Tanlangan shablon slaydlari ro‘yxati noto‘g‘ri"):
+            build_presentation(
+                output.getvalue(), {}, 10,
+                slide_order=[1, 2, 3, 4, 5, 6, 7, 8, 9, 16],
+            )
+
+    def test_legacy_15_to_10_default_mapping_is_preserved(self):
+        source = Presentation()
+        for index in range(1, 16):
+            slide = source.slides.add_slide(source.slide_layouts[6])
+            shape = slide.shapes.add_textbox(
+                Inches(1), Inches(1), Inches(7), Inches(1)
+            )
+            shape.text = f"Legacy slayd {index}"
+        output = BytesIO()
+        source.save(output)
+
+        generated = Presentation(BytesIO(build_presentation(
+            output.getvalue(), {}, 10
+        )))
+        self.assertEqual(len(generated.slides), 10)
+        self.assertEqual(
+            [int(slide.shapes[0].text.split()[2]) for slide in generated.slides],
+            [1, 2, 3, 4, 6, 8, 10, 13, 14, 15],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
