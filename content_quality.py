@@ -12,6 +12,8 @@ def validate_slide_content(data: dict, slide_count: int) -> dict:
     """Reject incomplete or suspiciously repetitive slide content before PPTX assembly."""
     if slide_count not in (10, 15):
         raise ValueError("Faqat 10 yoki 15 slaydli taqdimot qo‘llab-quvvatlanadi.")
+    if not isinstance(data, dict):
+        raise ValueError("AI javobi JSON obyekt ko‘rinishida bo‘lishi kerak.")
 
     plans_count = 3 if slide_count == 10 else 5
     expected_parts = (
@@ -25,8 +27,9 @@ def validate_slide_content(data: dict, slide_count: int) -> dict:
     required += [f"REJA_{i}_SARLAVHA" for i in range(1, plans_count + 1)]
     required += [f"REJA_{i}_MATN" for i in range(1, plans_count + 1)]
     for key in required:
-        if not str(data.get(key, "")).strip():
-            raise ValueError(f"Slayd matni yetishmayapti: {key}.")
+        value = data.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Slayd matni yetishmayapti yoki matn turi noto‘g‘ri: {key}.")
 
     body_keys = [f"REJA_{i}_MATN{part}" for i, part in expected_parts]
     counts = {}
@@ -56,7 +59,10 @@ def validate_slide_content(data: dict, slide_count: int) -> dict:
         else ["REJA_5_MATN_2"]
     )
     for key in inactive_parts:
-        if str(data.get(key, "")).strip():
+        value = data.get(key, "")
+        if not isinstance(value, str):
+            raise ValueError(f"{key} matn ko‘rinishida bo‘lishi kerak.")
+        if value.strip():
             raise ValueError(f"{key} bu formatda ishlatilmaydi va bo‘sh qolishi kerak.")
 
     references = str(data["ADABIYOTLAR"]).strip()
@@ -74,6 +80,8 @@ def validate_slide_content(data: dict, slide_count: int) -> dict:
         )
         for line in reference_lines
     ]
+    if any(not source for source in normalized_references):
+        raise ValueError("Adabiyotlar ro‘yxatida nomi bo‘sh yoki raqamdan iborat manba bor.")
     if len(set(normalized_references)) != len(normalized_references):
         raise ValueError("Adabiyotlar ro‘yxatida takroriy manbalar aniqlandi.")
 
