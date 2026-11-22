@@ -21,6 +21,7 @@ from bot import (
     dp as legacy_dispatcher,
     init_db as init_legacy_db,
     load_presentation_limit,
+    recover_interrupted_requests,
 )
 from src.config import settings
 
@@ -85,6 +86,7 @@ class TelegramWorker:
     async def _startup(self) -> None:
         settings.validate()
         init_legacy_db()
+        recover_interrupted_requests()
         await load_presentation_limit()
 
         if not PUBLIC_URL.startswith("https://"):

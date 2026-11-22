@@ -145,6 +145,31 @@ def mark_request_failed(
     return True
 
 
+def recover_interrupted_requests() -> int:
+    """Close jobs left in processing state by a previous server process."""
+    with get_db() as conn:
+        cursor = conn.execute(
+            """
+            UPDATE presentation_requests
+            SET status='failed',
+                finished_at=CURRENT_TIMESTAMP,
+                duration_seconds=CASE
+                    WHEN started_at IS NOT NULL THEN
+                        MAX(0, (julianday(CURRENT_TIMESTAMP) - julianday(started_at)) * 86400)
+                    ELSE NULL
+                END,
+                error_message=?
+            WHERE status='processing'
+            """,
+            ("Server qayta ishga tushgani sababli buyurtma jarayoni uzilib qoldi. "
+             "Iltimos, taqdimotni qayta yarating.",),
+        )
+        recovered = cursor.rowcount
+    if recovered:
+        logger.warning("Server qayta ishga tushishidan qolgan %s ta buyurtma failed holatiga o‘tkazildi.", recovered)
+    return recovered
+
+
 def is_admin(user_id: int) -> bool:
     return bool(ADMIN_ID) and str(user_id) == ADMIN_ID
 
@@ -1648,6 +1673,7 @@ async def main() -> None:
     if not BOT_TOKEN:
         raise RuntimeError("BOT_TOKEN .env faylida ko‘rsatilmagan.")
     init_db()
+    recover_interrupted_requests()
     await load_presentation_limit()
     bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     await configure_bot_commands(bot)

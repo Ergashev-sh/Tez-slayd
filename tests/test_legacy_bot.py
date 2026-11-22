@@ -99,6 +99,51 @@ class LegacyBotCompatibilityTests(unittest.TestCase):
         self.assertIn("\n", rendered)
         self.assertNotIn("\\n", rendered)
 
+    def test_startup_recovery_marks_interrupted_jobs_failed(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(bot, "DB_PATH", Path(directory) / "recovery.sqlite3"):
+                bot.init_db()
+                with bot.get_db() as conn:
+                    conn.execute(
+                        "INSERT INTO presentation_requests "
+                        "(telegram_id,slide_count,template_code,template_name,topic,status,started_at) "
+                        "VALUES (1,10,'standard','Standart','Uzilgan ish','processing',datetime('now','-90 seconds'))"
+                    )
+                    conn.execute(
+                        "INSERT INTO presentation_requests "
+                        "(telegram_id,slide_count,template_code,template_name,topic,status) "
+                        "VALUES (2,10,'standard','Standart','Tayyor ish','completed')"
+                    )
+                recovered = bot.recover_interrupted_requests()
+                self.assertEqual(recovered, 1)
+                with bot.get_db() as conn:
+                    rows = conn.execute(
+                        "SELECT status,error_message,duration_seconds FROM presentation_requests ORDER BY id"
+                    ).fetchall()
+                self.assertEqual(rows[0]["status"], "failed")
+                self.assertIn("Server qayta ishga tushgani", rows[0]["error_message"])
+                self.assertGreaterEqual(rows[0]["duration_seconds"], 0)
+                self.assertEqual(rows[1]["status"], "completed")
+
+    def test_startup_recovery_is_idempotent(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(bot, "DB_PATH", Path(directory) / "recovery.sqlite3"):
+                bot.init_db()
+                with bot.get_db() as conn:
+                    conn.execute(
+                        "INSERT INTO presentation_requests "
+                        "(telegram_id,slide_count,template_code,template_name,topic,status) "
+                        "VALUES (1,10,'standard','Standart','Uzilgan ish','processing')"
+                    )
+                self.assertEqual(bot.recover_interrupted_requests(), 1)
+                self.assertEqual(bot.recover_interrupted_requests(), 0)
+
     def test_admin_orders_show_status_and_next_page(self):
         async def scenario():
             with bot.get_db() as conn:
