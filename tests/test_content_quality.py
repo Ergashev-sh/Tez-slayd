@@ -59,8 +59,8 @@ class ContentQualityTests(unittest.TestCase):
     def test_rejects_duplicate_references(self):
         data = make_content()
         data["ADABIYOTLAR"] = (
-            "1. O‘zbekiston Respublikasi qonunchiligi\\n"
-            "2. O‘zbekiston Respublikasi qonunchiligi\\n"
+            "1. O‘zbekiston Respublikasi qonunchiligi\n"
+            "2. O‘zbekiston Respublikasi qonunchiligi\n"
             "3. Informatika asoslari"
         )
         with self.assertRaisesRegex(ValueError, "takroriy manbalar"):
