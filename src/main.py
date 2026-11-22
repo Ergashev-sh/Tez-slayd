@@ -1,11 +1,61 @@
-"""Application entry point. Bot and web startup will be wired here."""
+"""Tez Slayd Bot application entry point."""
 
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from aiogram import Bot, Dispatcher
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+
+from src.bot.handlers.start import router as basic_router
 from src.config import settings
+from src.database.db import init_db
+
+
+def configure_logging() -> None:
+    level = getattr(logging, settings.log_level, logging.INFO)
+    logging.basicConfig(
+        level=level,
+        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+    )
+    logging.getLogger("aiogram").setLevel(level)
+
+
+async def run_bot() -> None:
+    settings.validate()
+    init_db()
+
+    bot = Bot(
+        token=settings.bot_token,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+    )
+    dispatcher = Dispatcher()
+    dispatcher.include_router(basic_router)
+
+    try:
+        bot_info = await bot.get_me()
+        logging.getLogger(__name__).info(
+            "Bot authenticated successfully as @%s (id=%s)",
+            bot_info.username,
+            bot_info.id,
+        )
+        await dispatcher.start_polling(
+            bot,
+            allowed_updates=dispatcher.resolve_used_update_types(),
+            close_bot_session=True,
+        )
+    finally:
+        await bot.session.close()
 
 
 def main() -> None:
-    print("Tez Slayd Bot project scaffold is ready.")
-    print(f"Environment: {settings.APP_ENV}")
+    configure_logging()
+    try:
+        asyncio.run(run_bot())
+    except KeyboardInterrupt:
+        logging.getLogger(__name__).info("Bot stopped by keyboard interrupt.")
 
 
 if __name__ == "__main__":
