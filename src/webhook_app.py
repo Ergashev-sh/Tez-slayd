@@ -24,6 +24,7 @@ from bot import (
     init_db as init_legacy_db,
     load_presentation_limit,
     recover_interrupted_requests,
+    retry_pending_deliveries,
 )
 from src.config import settings
 
@@ -104,6 +105,11 @@ class TelegramWorker:
 
         await self.bot.delete_my_commands()
         await configure_bot_commands(self.bot)
+        recovered_deliveries = await retry_pending_deliveries(self.bot)
+        logger.info(
+            "Webhook ishga tushishida %s ta kutayotgan taqdimot yetkazildi.",
+            recovered_deliveries,
+        )
 
         await self.bot.set_webhook(
             url=PUBLIC_URL,
