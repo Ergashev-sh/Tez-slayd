@@ -223,6 +223,8 @@ def recover_interrupted_requests() -> int:
             """
             UPDATE presentation_requests
             SET status='completed',
+                delivery_status='pending',
+                delivery_updated_at=CURRENT_TIMESTAMP,
                 finished_at=COALESCE(finished_at, CURRENT_TIMESTAMP),
                 duration_seconds=COALESCE(duration_seconds,
                     CASE WHEN started_at IS NOT NULL THEN
