@@ -15,7 +15,7 @@ from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.types import Update
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, render_template, request
 
 from bot import (
     get_db,
@@ -317,6 +317,12 @@ try:
 except Exception as exc:
     worker_error = str(exc)
     logger.exception("Telegram worker yaratilmadi.")
+
+
+@app.get("/miniapp")
+def mini_app():
+    """Serve the Telegram Mini App design gallery."""
+    return render_template("preview.html")
 
 
 @app.get("/")

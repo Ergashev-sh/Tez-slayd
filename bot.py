@@ -21,7 +21,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.types import (
     BotCommand, BotCommandScopeChat, BotCommandScopeDefault, Document, BufferedInputFile,
-    CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton,
+    CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, WebAppInfo,
     Message, ReplyKeyboardMarkup,
 )
 from dotenv import load_dotenv
@@ -497,6 +497,7 @@ def group_skip_keyboard() -> InlineKeyboardMarkup:
 
 def main_menu(user_id: int | None = None) -> ReplyKeyboardMarkup:
     rows = [
+        [KeyboardButton(text="📱 Mini App", web_app=WebAppInfo(url=settings.mini_app_url))],
         [
             KeyboardButton(text="➕ Yangi taqdimot"),
             KeyboardButton(text="📁 Mening taqdimotlarim"),
