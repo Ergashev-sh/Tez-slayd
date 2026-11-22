@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import sqlite3
+import time
 from pathlib import Path
 
 from aiogram import Bot, Dispatcher, F
@@ -108,6 +109,19 @@ def init_db() -> None:
             """
         )
         init_storage_schema(conn)
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(presentation_requests)")}
+        for name, definition in {
+            "started_at": "TEXT",
+            "finished_at": "TEXT",
+            "duration_seconds": "REAL",
+            "error_message": "TEXT",
+        }.items():
+            if name not in columns:
+                conn.execute(f"ALTER TABLE presentation_requests ADD COLUMN {name} {definition}")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_requests_status_created "
+            "ON presentation_requests(status, created_at)"
+        )
 
 
 def is_admin(user_id: int) -> bool:
@@ -198,6 +212,7 @@ def admin_keyboard() -> InlineKeyboardMarkup:
         ],
         [InlineKeyboardButton(text="🎨 Shablonlar", callback_data="admin:templates")],
         [InlineKeyboardButton(text="⚙️ Taqdimot tezligi", callback_data="admin:capacity")],
+        [InlineKeyboardButton(text="🖥 Monitoring", callback_data="admin:monitor")],
         [InlineKeyboardButton(text="🔄 Yangilash", callback_data="admin:home")],
     ])
 
@@ -633,12 +648,18 @@ async def save_request(
         except TelegramBadRequest:
             pass
 
+    started_clock = time.monotonic()
     try:
         await status_message.edit_text(
             "⏳ <b>Navbatga qo‘yildi.</b>\n"
             "Server yuklamasini boshqarish uchun bir vaqtda ko‘pi bilan 2 ta taqdimot tayyorlanadi."
         )
         async with PRESENTATION_LIMITER:
+            with get_db() as conn:
+                conn.execute(
+                    "UPDATE presentation_requests SET started_at=CURRENT_TIMESTAMP WHERE id=?",
+                    (request_id,),
+                )
             api_key = os.getenv("GEMINI_API_KEY", "").strip()
             template_id = data.get("template_id")
             if template_id:
@@ -708,7 +729,11 @@ async def save_request(
             )
             with get_db() as conn:
                 save_archived_file(conn, user_id, request_id, "presentation", archived.document.file_id, caption)
-                conn.execute("UPDATE presentation_requests SET status='completed' WHERE id=?", (request_id,))
+                conn.execute(
+                    "UPDATE presentation_requests SET status='completed', "
+                    "finished_at=CURRENT_TIMESTAMP, duration_seconds=? WHERE id=?",
+                    (round(time.monotonic() - started_clock, 2), request_id),
+                )
                 conn.execute("UPDATE users SET presentations_count=presentations_count+1 WHERE telegram_id=?", (user_id,))
     
             await progress(95, "Fayl arxiv guruhiga saqlandi. Sizga yuborilmoqda.")
@@ -723,7 +748,11 @@ async def save_request(
     except Exception as exc:
         logger.exception("Taqdimot yaratishda xato, buyurtma #%s", request_id)
         with get_db() as conn:
-            conn.execute("UPDATE presentation_requests SET status='failed' WHERE id=?", (request_id,))
+            conn.execute(
+                "UPDATE presentation_requests SET status='failed', finished_at=CURRENT_TIMESTAMP, "
+                "duration_seconds=?, error_message=? WHERE id=?",
+                (round(time.monotonic() - started_clock, 2), str(exc)[:1000], request_id),
+            )
         await status_message.edit_text(
             "❌ <b>TAQDIMOT YARATILMADI</b>\n"
             f"Buyurtma: <code>#{request_id}</code>\nSabab: {html.escape(str(exc)[:650])}"
@@ -861,6 +890,63 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
             f"✅ Parallel taqdimotlar limiti <b>{new_limit} ta</b> qilib saqlandi.\\n"
             "Yangi limit darhol qo‘llanadi. Ishlayotgan taqdimotlar to‘xtatilmaydi.",
             reply_markup=admin_back_keyboard(),
+        )
+        return
+
+    if action == "admin:monitor":
+        active = PRESENTATION_LIMITER.active
+        waiting = PRESENTATION_LIMITER.waiting
+        limit = PRESENTATION_LIMITER.limit
+        with get_db() as conn:
+            counts = {
+                row["status"]: row["amount"]
+                for row in conn.execute(
+                    "SELECT status, COUNT(*) AS amount FROM presentation_requests GROUP BY status"
+                ).fetchall()
+            }
+            avg = conn.execute(
+                "SELECT AVG(duration_seconds) FROM presentation_requests "
+                "WHERE status='completed' AND duration_seconds IS NOT NULL"
+            ).fetchone()[0]
+            failures = conn.execute(
+                "SELECT id, topic, error_message, created_at FROM presentation_requests "
+                "WHERE status='failed' ORDER BY id DESC LIMIT 5"
+            ).fetchall()
+            recent = conn.execute(
+                "SELECT id, topic, status, duration_seconds FROM presentation_requests "
+                "ORDER BY id DESC LIMIT 5"
+            ).fetchall()
+        lines = [
+            "🖥 <b>TEZ SLAYD — MONITORING</b>",
+            "",
+            f"⚙️ Parallel limit: <b>{limit}</b>",
+            f"🟢 Hozir ishlayapti: <b>{active}</b>",
+            f"⏳ Navbatda: <b>{waiting}</b>",
+            "",
+            f"📝 Jami: <b>{sum(counts.values())}</b>",
+            f"✅ Tayyor: <b>{counts.get('completed', 0)}</b>",
+            f"❌ Xatolik: <b>{counts.get('failed', 0)}</b>",
+            f"🔄 Jarayonda/boshqa: <b>{counts.get('processing', 0) + counts.get('pending', 0)}</b>",
+            f"⏱ O‘rtacha yaratish vaqti: <b>{f'{avg:.1f} soniya' if avg is not None else 'hali ma’lumot yo‘q'}</b>",
+            "",
+            "📌 <b>So‘nggi buyurtmalar</b>",
+        ]
+        for row in recent:
+            topic = html.escape((row["topic"] or "")[:42])
+            duration = f" · {row['duration_seconds']:.1f}s" if row["duration_seconds"] is not None else ""
+            lines.append(f"#{row['id']} · {row['status']} · {topic}{duration}")
+        if failures:
+            lines.extend(["", "⚠️ <b>Oxirgi xatolar</b>"])
+            for row in failures:
+                topic = html.escape((row["topic"] or "")[:35])
+                error = html.escape((row["error_message"] or "Sabab saqlanmagan")[:120])
+                lines.append(f"#{row['id']} · {topic} — {error}")
+        await callback.message.answer(
+            "\\n".join(lines),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🔄 Yangilash", callback_data="admin:monitor")],
+                [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")],
+            ]),
         )
         return
 
