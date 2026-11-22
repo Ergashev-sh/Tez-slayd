@@ -436,6 +436,8 @@ def build_presentation(
 ) -> bytes:
     presentation = Presentation(BytesIO(template_bytes))
     source_count = len(presentation.slides)
+    # Never mutate the caller's mapping: it may be reused for another template.
+    replacements = dict(replacements or {})
     if slide_count not in (10, 15):
         raise ValueError("Faqat 10 yoki 15 slaydli taqdimot qo‘llab-quvvatlanadi.")
     if slide_order is None:
@@ -446,8 +448,15 @@ def build_presentation(
             slide_order = [1, 2, 3, 4, 6, 8, 10, 13, 14, 15]
         else:
             raise ValueError("Shablon slaydlarini tanlash tahlili topilmadi.")
-    if (len(slide_order) != slide_count or len(set(slide_order)) != slide_count
-            or any(int(number) < 1 or int(number) > source_count for number in slide_order)):
+    valid_order = (
+        isinstance(slide_order, (list, tuple))
+        and len(slide_order) == slide_count
+        and all(isinstance(number, int) and not isinstance(number, bool) for number in slide_order)
+    )
+    if not valid_order:
+        raise ValueError("Tanlangan shablon slaydlari ro‘yxati noto‘g‘ri.")
+    if (len(set(slide_order)) != slide_count
+            or any(number < 1 or number > source_count for number in slide_order)):
         raise ValueError("Tanlangan shablon slaydlari ro‘yxati noto‘g‘ri.")
 
     # Avval asl slayd raqamlariga bog‘langan matnlarni joylaymiz.
