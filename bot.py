@@ -118,9 +118,20 @@ def init_db() -> None:
             "finished_at": "TEXT",
             "duration_seconds": "REAL",
             "error_message": "TEXT",
+            "delivery_status": "TEXT NOT NULL DEFAULT 'not_required'",
+            "delivery_attempts": "INTEGER NOT NULL DEFAULT 0",
+            "delivery_last_error": "TEXT",
+            "delivery_updated_at": "TEXT",
         }.items():
             if name not in columns:
                 conn.execute(f"ALTER TABLE presentation_requests ADD COLUMN {name} {definition}")
+        conn.execute(
+            "UPDATE presentation_requests SET delivery_status='pending', "
+            "delivery_updated_at=CURRENT_TIMESTAMP "
+            "WHERE status='completed' AND delivery_status='not_required' "
+            "AND EXISTS (SELECT 1 FROM archived_files a WHERE a.request_id=presentation_requests.id "
+            "AND a.file_type='presentation')"
+        )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_requests_status_created "
             "ON presentation_requests(status, created_at)"
@@ -991,7 +1002,8 @@ async def save_request(
                     )
             with get_db() as conn:
                 conn.execute(
-                    "UPDATE presentation_requests SET status='completed', "
+                    "UPDATE presentation_requests SET status='completed', delivery_status='pending', "
+                    "delivery_last_error=NULL, delivery_updated_at=CURRENT_TIMESTAMP, "
                     "finished_at=CURRENT_TIMESTAMP, duration_seconds=?, error_message=NULL WHERE id=?",
                     (round(time.monotonic() - started_clock, 2), request_id),
                 )
