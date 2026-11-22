@@ -22,6 +22,7 @@ ARCHETYPE_GUIDANCE = {
     "title": "Mavzu va muallifga vizual urg‘u; matnni minimal saqla.",
     "agenda": "Reja bandlarini aniq ierarxiya yoki tartibli ro‘yxat bilan ko‘rsat.",
     "introduction": "Dolzarblik, maqsad va vazifani ixcham kirish blokida jamla.",
+    "content": "Bitta asosiy fikrni aniq sarlavha va me’yoriy hajmdagi matn bilan yorit.",
     "single_focus": "Bitta asosiy g‘oya va qisqa izoh; ortiqcha bloklardan qoch.",
     "two_column": "Ikki teng mazmun guruhini yonma-yon taqqosla.",
     "comparison": "Faqat mavjud jadval yoki parallel matn hududlari bilan farqlarni ko‘rsat.",
