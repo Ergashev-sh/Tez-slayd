@@ -20,19 +20,19 @@ def validate_presentation(data: Any, slide_count: int) -> dict:
     if not isinstance(data, dict):
         raise ValueError("Gemini javobi JSON obyekt bo'lishi kerak.")
 
-    title = data.get("title")
+    for field in ("title", "subtitle", "language"):
+        value = data.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Taqdimotning '{field}' maydoni bo'sh.")
+
     outline = data.get("outline")
-    slides = data.get("slides")
-
-    if not isinstance(title, str) or not title.strip():
-        raise ValueError("Taqdimot sarlavhasi mavjud emas.")
-
     if not isinstance(outline, list) or len(outline) != 3:
         raise ValueError("Reja aynan 3 ta asosiy bo'limdan iborat bo'lishi kerak.")
 
     if not all(isinstance(item, str) and item.strip() for item in outline):
         raise ValueError("Rejadagi bo'limlar matn ko'rinishida bo'lishi kerak.")
 
+    slides = data.get("slides")
     if not isinstance(slides, list) or len(slides) != slide_count:
         raise ValueError(f"Aynan {slide_count} ta slayd yaratilishi kerak.")
 
@@ -48,7 +48,7 @@ def validate_presentation(data: Any, slide_count: int) -> dict:
         if not isinstance(slide, dict):
             raise ValueError(f"{index}-slayd noto'g'ri formatda.")
 
-        if slide.get("number") != index:
+        if type(slide.get("number")) is not int or slide["number"] != index:
             raise ValueError(f"{index}-slayd raqami noto'g'ri.")
 
         if slide.get("kind") != expected_kind:
@@ -56,21 +56,25 @@ def validate_presentation(data: Any, slide_count: int) -> dict:
                 f"{index}-slayd turi '{expected_kind}' bo'lishi kerak."
             )
 
-        if not isinstance(slide.get("title"), str) or not slide["title"].strip():
+        title = slide.get("title")
+        if not isinstance(title, str) or not title.strip():
             raise ValueError(f"{index}-slayd sarlavhasi bo'sh.")
 
         content = slide.get("content")
-        if not isinstance(content, list):
-            raise ValueError(f"{index}-slayd mazmuni ro'yxat bo'lishi kerak.")
+        if not isinstance(content, list) or not 1 <= len(content) <= 6:
+            raise ValueError(
+                f"{index}-slayd mazmuni 1 dan 6 tagacha fikrdan iborat bo'lishi kerak."
+            )
 
         if not all(isinstance(item, str) and item.strip() for item in content):
             raise ValueError(f"{index}-slaydda bo'sh yoki noto'g'ri matn bor.")
 
-        if len(content) > 6:
-            raise ValueError(f"{index}-slaydda matn haddan tashqari ko'p.")
+        notes = slide.get("notes")
+        if not isinstance(notes, str):
+            raise ValueError(f"{index}-slayd izohi matn ko'rinishida bo'lishi kerak.")
 
-    if len(slides[-2]["content"]) < 2:
-        raise ValueError("Manbalar slaydida kamida 2 ta manba bo'lishi kerak.")
+    if len(slides[-2]["content"]) < 3:
+        raise ValueError("Manbalar slaydida kamida 3 ta manba bo'lishi kerak.")
 
     return data
 
@@ -144,8 +148,10 @@ def generate_presentation_content(
 ) -> dict:
     """Generate and validate presentation content with Gemini."""
 
-    topic = topic.strip()
+    if not isinstance(topic, str):
+        raise ValueError("Mavzu matn ko'rinishida bo'lishi kerak.")
 
+    topic = topic.strip()
     if len(topic) < 3:
         raise ValueError("Mavzu kamida 3 ta belgidan iborat bo'lishi kerak.")
 
@@ -154,6 +160,9 @@ def generate_presentation_content(
 
     if slide_count not in (10, 15):
         raise ValueError("Slaydlar soni 10 yoki 15 bo'lishi kerak.")
+
+    if not isinstance(language, str) or not language.strip():
+        raise ValueError("Taqdimot tili ko'rsatilishi kerak.")
 
     if not settings.gemini_api_key:
         raise RuntimeError("GEMINI_API_KEY sozlanmagan.")
