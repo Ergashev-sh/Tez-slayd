@@ -1,0 +1,67 @@
+"""Security and route tests for the Telegram Mini App administrator panel."""
+
+import hashlib
+import hmac
+import json
+import time
+from types import SimpleNamespace
+from urllib.parse import urlencode
+from unittest.mock import patch
+
+from src.webhook_app import app
+
+
+def signed_init_data(bot_token: str, user_id: int) -> str:
+    values = {
+        "auth_date": str(int(time.time())),
+        "user": json.dumps({"id": user_id, "first_name": "Admin"}, separators=(",", ":")),
+        "query_id": "AAExample",
+    }
+    check_string = "\n".join(f"{key}={value}" for key, value in sorted(values.items()))
+    secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
+    values["hash"] = hmac.new(secret, check_string.encode(), hashlib.sha256).hexdigest()
+    return urlencode(values)
+
+
+def test_admin_page_loads_but_api_requires_telegram_auth():
+    client = app.test_client()
+    page = client.get("/miniapp/admin")
+    assert page.status_code == 200
+    assert "TEZ SLAYD" in page.get_data(as_text=True)
+    assert client.get("/api/admin/me").status_code == 403
+    assert client.get("/api/admin/overview").status_code == 403
+    assert client.get("/api/admin/orders").status_code == 403
+
+
+def test_admin_api_accepts_valid_signed_init_data_for_configured_admin():
+    token = "test-bot-token"
+    settings_stub = SimpleNamespace(bot_token=token, admin_id=123456)
+    init_data = signed_init_data(token, 123456)
+    with patch("src.webhook_app.settings", settings_stub):
+        response = app.test_client().get(
+            "/api/admin/me", headers={"X-Telegram-Init-Data": init_data}
+        )
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "admin": True}
+
+
+def test_admin_api_rejects_signed_data_from_non_admin():
+    token = "test-bot-token"
+    settings_stub = SimpleNamespace(bot_token=token, admin_id=123456)
+    init_data = signed_init_data(token, 999999)
+    with patch("src.webhook_app.settings", settings_stub):
+        response = app.test_client().get(
+            "/api/admin/me", headers={"X-Telegram-Init-Data": init_data}
+        )
+    assert response.status_code == 403
+
+
+def test_admin_api_rejects_tampered_init_data():
+    token = "test-bot-token"
+    settings_stub = SimpleNamespace(bot_token=token, admin_id=123456)
+    init_data = signed_init_data(token, 123456) + "&user=%7B%22id%22%3A999999%7D"
+    with patch("src.webhook_app.settings", settings_stub):
+        response = app.test_client().get(
+            "/api/admin/me", headers={"X-Telegram-Init-Data": init_data}
+        )
+    assert response.status_code == 403
