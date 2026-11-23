@@ -126,6 +126,9 @@ def init_db() -> None:
         )
         init_storage_schema(conn)
         columns = {row[1] for row in conn.execute("PRAGMA table_info(presentation_requests)")}
+        if "group_name" not in columns:
+            conn.execute("ALTER TABLE presentation_requests ADD COLUMN group_name TEXT")
+            columns.add("group_name")
         for name, definition in {
             "started_at": "TEXT",
             "finished_at": "TEXT",
@@ -169,6 +172,7 @@ def create_request_if_idle(
     template_name: str,
     topic: str,
     author: str | None,
+    group_name: str | None = None,
 ) -> int | None:
     """Atomically prevent duplicate/concurrent active orders for one user."""
     conn.execute("BEGIN IMMEDIATE")
@@ -182,9 +186,9 @@ def create_request_if_idle(
         return None
     cursor = conn.execute(
         """INSERT INTO presentation_requests
-        (telegram_id, username, slide_count, template_code, template_name, topic, author, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'processing')""",
-        (telegram_id, username, slide_count, template_code, template_name, topic, author),
+        (telegram_id, username, slide_count, template_code, template_name, topic, author, group_name, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'processing')""",
+        (telegram_id, username, slide_count, template_code, template_name, topic, author, group_name),
     )
     return int(cursor.lastrowid)
 
@@ -703,6 +707,19 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
     theme_code = payload.get("theme_code")
     template_id = payload.get("template_id")
     topic = payload.get("topic")
+    author = payload.get("author", "")
+    group_name = payload.get("group", "")
+    if not isinstance(author, str) or not isinstance(group_name, str):
+        await message.answer("Ism-familiya yoki guruh maydoni noto‘g‘ri.")
+        return
+    author = author.strip() or None
+    group_name = group_name.strip() or None
+    if author is not None and len(author) > 120:
+        await message.answer("Ism-familiya 120 belgidan oshmasin.")
+        return
+    if group_name is not None and len(group_name) > 60:
+        await message.answer("Guruh nomi 60 belgidan oshmasin.")
+        return
     if slide_count not in (10, 15, 20):
         await message.answer("Slayd soni 10, 15 yoki 20 bo‘lishi kerak.")
         return
@@ -753,15 +770,9 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
         topic=topic,
         template_id=selected_template_id,
     )
-    await state.set_state(PresentationForm.author)
-    await message.answer(
-        f"✅ <b>Buyurtma ma’lumotlari qabul qilindi</b>\n\n"
-        f"📐 Slaydlar: <b>{slide_count} ta</b>\n"
-        f"🎨 Dizayn: <b>{html.escape(theme_name)}</b>\n"
-        f"📝 Mavzu: <b>{html.escape(topic)}</b>\n\n"
-        "👤 <b>Muallif ism-familiyasi (ixtiyoriy)</b>\n"
-        "Ism-familiyangizni yuboring yoki «O‘tkazib yuborish» tugmasini bosing.",
-        reply_markup=skip_keyboard(),
+    await save_request(
+        message, state, author, message.from_user.id,
+        message.from_user.username, message.bot, group_name,
     )
 
 
@@ -1172,6 +1183,7 @@ async def save_request(
             template_name=data["template_name"],
             topic=data["topic"],
             author=author,
+            group_name=group,
         )
     if request_id is None:
         await state.clear()
@@ -1181,10 +1193,18 @@ async def save_request(
         )
         return
     await state.clear()
-    await archive_text(bot, "orders",
-        f"📝 Yangi buyurtma #{request_id}\nFoydalanuvchi: {user_id}\n"
-        f"Slayd: {data['slide_count']}\nDizayn: {data['template_name']}\n"
-        f"Mavzu: {data['topic']}\nMuallif: {author or 'ko‘rsatilmagan'}\nGuruh: {group or 'ko‘rsatilmagan'}")
+    order_details = [
+        f"📝 Yangi buyurtma #{request_id}",
+        f"Foydalanuvchi: {user_id}",
+        f"Slayd: {data['slide_count']}",
+        f"Dizayn: {data['template_name']}",
+        f"Mavzu: {data['topic']}",
+    ]
+    if author:
+        order_details.append(f"Muallif: {author}")
+    if group:
+        order_details.append(f"Guruh: {group}")
+    await archive_text(bot, "orders", "\\n".join(order_details))
     status_message = await message.answer(
         "⚙️ <b>TAQDIMOT TAYYORLANMOQDA</b>\n"
         f"🆔 Buyurtma: <code>#{request_id}</code>\n<code>▰▱▱▱▱▱▱▱▱▱</code> 5%\nBuyurtma qabul qilindi..."
