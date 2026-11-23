@@ -190,8 +190,9 @@ def generate_presentation_content(
 
     client = genai.Client(api_key=settings.gemini_api_key)
 
+    model_name = "gemini-3.8-flash"
     response = client.models.generate_content(
-        model=settings.gemini_model,
+        model=model_name,
         contents=_build_prompt(topic, slide_count, language),
         config=types.GenerateContentConfig(
             temperature=0.4,
