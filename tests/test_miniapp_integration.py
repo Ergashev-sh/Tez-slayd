@@ -86,7 +86,8 @@ class MiniAppIntegrationTests(unittest.TestCase):
     def test_mini_app_javascript_sends_selected_theme_and_slide_count(self):
         from pathlib import Path
         script = Path("src/static/js/slide-preview.js").read_text(encoding="utf-8")
-        self.assertIn("webApp.sendData(JSON.stringify", script)
+        self.assertIn("webApp.sendData(payload)", script)
+        self.assertIn("JSON.stringify({action:", script)
         self.assertIn("slide_count:slideCount", script)
         self.assertIn("theme_code:select.value", script)
         self.assertIn("create_presentation", script)
