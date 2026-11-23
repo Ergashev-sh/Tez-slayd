@@ -27,6 +27,46 @@ def init_storage_schema(conn: sqlite3.Connection) -> None:
         caption TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     """)
+
+    # The current application database may have been initialized by
+    # src.database.db with first_name/last_name/created_at instead of the
+    # legacy storage.py users schema. Migrate additively: never rebuild or
+    # delete the users table, and preserve every existing user row.
+    user_columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(users)")
+    }
+    user_migrations = {
+        "full_name": "TEXT",
+        "first_seen_at": "TEXT",
+        "presentations_count": "INTEGER NOT NULL DEFAULT 0",
+    }
+    for name, sql_type in user_migrations.items():
+        if name not in user_columns:
+            conn.execute(f"ALTER TABLE users ADD COLUMN {name} {sql_type}")
+            user_columns.add(name)
+
+    if {"first_name", "last_name"}.issubset(user_columns):
+        conn.execute("""
+            UPDATE users
+            SET full_name = TRIM(
+                COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')
+            )
+            WHERE full_name IS NULL OR full_name = ''
+        """)
+
+    if "created_at" in user_columns:
+        conn.execute("""
+            UPDATE users
+            SET first_seen_at = COALESCE(NULLIF(created_at, ''), CURRENT_TIMESTAMP)
+            WHERE first_seen_at IS NULL OR first_seen_at = ''
+        """)
+    else:
+        conn.execute("""
+            UPDATE users
+            SET first_seen_at = CURRENT_TIMESTAMP
+            WHERE first_seen_at IS NULL OR first_seen_at = ''
+        """)
+
     columns = {row[1] for row in conn.execute("PRAGMA table_info(presentation_templates)")}
     migrations = {
         "preview_file_id": "TEXT",
