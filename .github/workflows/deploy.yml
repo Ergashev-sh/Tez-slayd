@@ -78,12 +78,6 @@ jobs:
 
             OLD_REQ="$(git show HEAD:requirements.txt | sha256sum | awk '{print $1}')"
 
-            if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
-              STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-              git stash push --include-untracked -m "tez-slayd-preserved-before-deploy-$STAMP"
-              echo "Server source changes preserved in Git stash."
-            fi
-
             if git remote get-url origin >/dev/null 2>&1; then
               git remote set-url origin "$REPO"
             else
@@ -103,6 +97,17 @@ jobs:
                 exit 1
               fi
             done
+
+            if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
+              STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+              git stash push --include-untracked -m "tez-slayd-preserved-before-deploy-$STAMP"
+              test -z "$(git status --porcelain --untracked-files=all)" || {
+                echo "Refused: server source changes could not all be preserved."
+                exit 1
+              }
+              echo "Server source changes preserved in Git stash:"
+              git stash list -1
+            fi
 
             git checkout --detach "$TARGET"
             test -f .env
