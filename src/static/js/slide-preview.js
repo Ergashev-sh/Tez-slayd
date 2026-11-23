@@ -4,6 +4,8 @@ const PAGE_SIZE=6;
 const grid=document.getElementById("template-grid");
 const topic=document.getElementById("topic");
 const slideCount=document.getElementById("slide-count");
+const authorInput=document.getElementById("author");
+const groupInput=document.getElementById("group-name");
 const modal=document.getElementById("preview-modal");
 const modalPreview=document.getElementById("modal-preview");
 const status=document.getElementById("catalog-status");
@@ -81,7 +83,7 @@ document.getElementById("send-order").addEventListener("click",()=>{
  if(!selected){alert("Avval dizayn yoki PowerPoint shablonini tanlang.");return;}
  const app=window.Telegram&&window.Telegram.WebApp;
  if(!app||typeof app.sendData!=="function"){alert("Buyurtmani yuborish uchun Mini App’ni Telegram ichidan oching.");return;}
- const payload={action:"create_presentation",slide_count:count,topic:value,design_type:kind};
+ const payload={action:"create_presentation",slide_count:count,topic:value,design_type:kind,author:authorInput.value.trim(),group:groupInput.value.trim()};
  if(kind==="simple")payload.theme_code=selected.code;
  else payload.template_id=selected.id;
  const encoded=JSON.stringify(payload);
