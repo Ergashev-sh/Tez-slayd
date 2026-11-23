@@ -55,7 +55,7 @@ class ContentQualityTests(unittest.TestCase):
 
     def test_warns_on_short_but_usable_slide_text(self):
         data = make_content()
-        data["REJA_1_MATN"] = "Bu slayd qisqa, ammo mazmunli fikrni yetkazadi."
+        data["REJA_1_MATN"] = "Bu slayd qisqa, ammo mazmunli fikrni aniq va tushunarli yetkazadi."
         report = validate_slide_content(data, 10)
         self.assertTrue(report["valid"])
         self.assertTrue(report["warnings"])
