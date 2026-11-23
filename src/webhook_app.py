@@ -555,3 +555,206 @@ def telegram_webhook():
         return jsonify(ok=False, error="Update qabul qilinmadi"), 503
 
     return jsonify(ok=True), 200
+
+
+# Mini App administrator API. Every endpoint validates Telegram's signed initData.
+from functools import wraps
+from urllib.parse import parse_qsl
+
+
+def _telegram_admin_id() -> int | None:
+    raw = request.headers.get("X-Telegram-Init-Data", "")
+    if not raw or not settings.bot_token or not settings.admin_id:
+        return None
+    try:
+        values = dict(parse_qsl(raw, keep_blank_values=True, strict_parsing=True))
+        supplied_hash = values.pop("hash", "")
+        auth_date = int(values.get("auth_date", "0"))
+        now = int(__import__("time").time())
+        if not supplied_hash or auth_date > now + 60 or now - auth_date > 86400:
+            return None
+        check_string = "\n".join(f"{key}={value}" for key, value in sorted(values.items()))
+        secret = hmac.new(b"WebAppData", settings.bot_token.encode("utf-8"), hashlib.sha256).digest()
+        expected = hmac.new(secret, check_string.encode("utf-8"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, supplied_hash):
+            return None
+        user = json.loads(values.get("user", "{}"))
+        user_id = int(user.get("id", 0))
+        return user_id if user_id == settings.admin_id else None
+    except (ValueError, TypeError, KeyError, json.JSONDecodeError):
+        return None
+
+
+def admin_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if _telegram_admin_id() is None:
+            return jsonify(ok=False, error="Admin ruxsati yo‘q. Mini App’ni bot ichidan oching."), 403
+        return view(*args, **kwargs)
+    return wrapped
+
+
+@app.get("/miniapp/admin")
+def mini_app_admin():
+    return render_template("admin.html")
+
+
+@app.get("/api/admin/me")
+@admin_required
+def admin_me():
+    return jsonify(ok=True, admin=True)
+
+
+@app.get("/api/admin/overview")
+@admin_required
+def admin_overview():
+    with get_db() as conn:
+        users = int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0])
+        total = int(conn.execute("SELECT COUNT(*) FROM presentation_requests").fetchone()[0])
+        today = int(conn.execute(
+            "SELECT COUNT(*) FROM presentation_requests WHERE date(created_at)=date('now')"
+        ).fetchone()[0])
+        archived = int(conn.execute("SELECT COUNT(*) FROM archived_files").fetchone()[0])
+        statuses = {row["status"]: int(row["amount"]) for row in conn.execute(
+            "SELECT status, COUNT(*) AS amount FROM presentation_requests GROUP BY status"
+        ).fetchall()}
+        average = conn.execute(
+            "SELECT AVG(duration_seconds) FROM presentation_requests "
+            "WHERE status='completed' AND duration_seconds IS NOT NULL"
+        ).fetchone()[0]
+        templates = int(conn.execute(
+            "SELECT COUNT(*) FROM presentation_templates WHERE is_active=1"
+        ).fetchone()[0])
+        failed_latest = conn.execute(
+            "SELECT id, topic, error_message, created_at FROM presentation_requests "
+            "WHERE status='failed' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+    try:
+        with get_db() as conn:
+            setting = get_setting(conn, "presentation_concurrency")
+        concurrency = int(setting) if setting else DEFAULT_PRESENTATION_CONCURRENCY
+    except Exception:
+        concurrency = DEFAULT_PRESENTATION_CONCURRENCY
+    return jsonify(
+        users=users, requests=total, today=today, archived=archived,
+        statuses=statuses, average_seconds=round(float(average), 1) if average is not None else None,
+        active_templates=templates, concurrency=concurrency,
+        running=PRESENTATION_LIMITER.active, waiting=PRESENTATION_LIMITER.waiting,
+        limit=PRESENTATION_LIMITER.limit, webhook=_get_update_queue_counts(),
+        delivery=_get_delivery_queue_counts(),
+        latest_failure=dict(failed_latest) if failed_latest else None,
+    )
+
+
+@app.get("/api/admin/orders")
+@admin_required
+def admin_orders_api():
+    try:
+        page = max(0, min(int(request.args.get("page", "0")), 100000))
+    except ValueError:
+        return jsonify(ok=False, error="Sahifa noto‘g‘ri"), 400
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id, telegram_id, username, slide_count, template_name, topic, status, "
+            "created_at, duration_seconds, error_message, delivery_status "
+            "FROM presentation_requests ORDER BY id DESC LIMIT 11 OFFSET ?",
+            (page * 10,),
+        ).fetchall()
+    return jsonify(page=page, has_next=len(rows) > 10, items=[dict(row) for row in rows[:10]])
+
+
+@app.get("/api/admin/users")
+@admin_required
+def admin_users_api():
+    try:
+        page = max(0, min(int(request.args.get("page", "0")), 100000))
+    except ValueError:
+        return jsonify(ok=False, error="Sahifa noto‘g‘ri"), 400
+    with get_db() as conn:
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+        name_expr = "full_name" if "full_name" in columns else (
+            "TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,''))"
+            if {"first_name", "last_name"}.issubset(columns) else "''"
+        )
+        first_expr = "first_seen_at" if "first_seen_at" in columns else (
+            "created_at" if "created_at" in columns else "NULL"
+        )
+        last_expr = "last_seen_at" if "last_seen_at" in columns else first_expr
+        count_expr = "presentations_count" if "presentations_count" in columns else "0"
+        rows = conn.execute(
+            f"SELECT telegram_id, username, {name_expr} AS full_name, "
+            f"{first_expr} AS first_seen_at, {last_expr} AS last_seen_at, "
+            f"{count_expr} AS presentations_count FROM users "
+            f"ORDER BY last_seen_at DESC LIMIT 11 OFFSET ?",
+            (page * 10,),
+        ).fetchall()
+    return jsonify(page=page, has_next=len(rows) > 10, items=[dict(row) for row in rows[:10]])
+
+
+@app.get("/api/admin/templates")
+@admin_required
+def admin_templates_api():
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id, name, description, is_active, created_at "
+            "FROM presentation_templates ORDER BY id DESC"
+        ).fetchall()
+    return jsonify(items=[dict(row) for row in rows])
+
+
+@app.post("/api/admin/capacity")
+@admin_required
+def admin_capacity_api():
+    payload = request.get_json(silent=True) or {}
+    try:
+        value = int(payload.get("limit"))
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="Limit noto‘g‘ri"), 400
+    if value not in (1, 2, 3, 5, 10):
+        return jsonify(ok=False, error="Faqat 1, 2, 3, 5 yoki 10 mumkin"), 400
+    with get_db() as conn:
+        set_setting(conn, "presentation_concurrency", str(value))
+    future = asyncio.run_coroutine_threadsafe(PRESENTATION_LIMITER.set_limit(value), worker.loop)
+    try:
+        future.result(timeout=5)
+    except Exception:
+        logger.exception("Mini App orqali parallel limitni yangilashda xato")
+        return jsonify(ok=False, error="Limit saqlandi, ammo workerga qo‘llashda xato"), 503
+    return jsonify(ok=True, limit=value)
+
+
+@app.post("/api/admin/webhook/retry")
+@admin_required
+def admin_webhook_retry_api():
+    retried = retry_failed_webhook_updates(limit=100)
+    return jsonify(ok=True, retried=retried)
+
+
+@app.post("/api/admin/delivery/retry")
+@admin_required
+def admin_delivery_retry_api():
+    if worker is None or worker.bot is None or worker.loop is None or not worker.loop.is_running():
+        return jsonify(ok=False, error="Telegram worker tayyor emas"), 503
+    future = asyncio.run_coroutine_threadsafe(retry_pending_deliveries(worker.bot, limit=100), worker.loop)
+    try:
+        delivered = future.result(timeout=30)
+    except Exception:
+        logger.exception("Mini App orqali fayllarni qayta yuborishda xato")
+        return jsonify(ok=False, error="Qayta yuborish bajarilmadi"), 503
+    return jsonify(ok=True, delivered=delivered)
+
+
+@app.post("/api/admin/templates/<int:template_id>/toggle")
+@admin_required
+def admin_template_toggle_api(template_id: int):
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT is_active FROM presentation_templates WHERE id=?", (template_id,)
+        ).fetchone()
+        if not row:
+            return jsonify(ok=False, error="Shablon topilmadi"), 404
+        new_value = 0 if row["is_active"] else 1
+        conn.execute(
+            "UPDATE presentation_templates SET is_active=? WHERE id=?", (new_value, template_id)
+        )
+    return jsonify(ok=True, is_active=bool(new_value))
