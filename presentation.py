@@ -15,7 +15,7 @@ from content_quality import validate_slide_content
 from design_system import build_design_system
 
 logger = logging.getLogger("tez-slayd.presentation")
-MODEL_NAME = "gemini-3.8-flash"  # Pin the supported model; ignore stale GEMINI_MODEL in runtime .env
+MODEL_NAME = "gemini-3.5-flash-lite"  # Yengil, tez va tejamkor model; bitta modeldan foydalanamiz.
 
 
 def _extract_json(text: str) -> dict:
@@ -109,11 +109,10 @@ Talablar:
             max_output_tokens=4096,
             thinking_config=types.ThinkingConfig(thinking_level="LOW"),
         )
-        # 3.6 Flash asosiy model: 3.8 Flash uzoq javob berayotgan holatlarda
-        # tezroq muqobil yo'l. Har bir modelga faqat bittadan bounded urinish.
+        # Faqat bitta tanlangan model: boshqa modelga ortiqcha fallback so'rovi yuborilmaydi.
         response = None
         last_api_error = None
-        for model_name in ("gemini-3.6-flash", "gemini-3.8-flash"):
+        for model_name in (MODEL_NAME,):
             try:
                 response = call_with_retry(
                     lambda: client.models.generate_content(
