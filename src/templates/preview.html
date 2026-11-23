@@ -1,31 +1,40 @@
 <!doctype html>
-<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Tez Slayd Mini App — Dizaynlar</title><script src="https://telegram.org/js/telegram-web-app.js"></script><link rel="stylesheet" href="/static/css/slide-themes.css">
-<style>
-:root{color-scheme:dark}body{padding:clamp(12px,3vw,24px);padding-bottom:calc(24px + env(safe-area-inset-bottom))}.toolbar select:focus-visible,.order-panel input:focus-visible,.order-panel select:focus-visible,.order-panel button:focus-visible{outline:3px solid #8bb8ff;outline-offset:2px}
-.order-panel{max-width:1100px;margin:0 auto 20px;padding:18px;border:1px solid #35445b;border-radius:16px;background:#152238;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center}
-.order-panel label{font-size:13px;color:#b8c7dc}
-.order-panel input,.order-panel select{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid #35445b;background:#0c1422;color:white}
-.order-panel button{grid-column:1/-1;padding:14px;border:0;border-radius:12px;background:#3478DB;color:white;font-weight:700;font-size:15px;cursor:pointer}
-.order-panel .note{grid-column:1/-1;margin:0}
-@media(max-width:600px){.order-panel{grid-template-columns:1fr}}
-body{font-family:Arial,sans-serif;background:#0c1422;color:#eaf1ff;padding:clamp(12px,3vw,24px);padding-bottom:calc(24px + env(safe-area-inset-bottom))}
-.toolbar{max-width:1100px;margin:0 auto 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-select{padding:10px 14px;border-radius:10px;border:1px solid #35445b;background:#152238;color:white}
-#preview{max-width:1100px;margin:auto}.slide{margin:0 auto}
-.note{color:#9eacc2;font-size:13px}
-</style></head><body>
-<div class="toolbar"><strong>TEZ SLAYD · TEMPLATE LAB</strong>
-<label for="theme">Dizayn:</label><select id="theme"></select>
-<span class="note">15 ko‘rinish · 16:9 · 1–20 slaydga mos</span></div>
-<section class="order-panel" aria-label="Taqdimot buyurtmasi">
-<label for="slide-count">Slaydlar soni</label>
-<select id="slide-count"><option value="10">10 slayd</option><option value="15" selected>15 slayd</option><option value="20">20 slayd</option></select>
-<label for="topic">Taqdimot mavzusi</label>
-<input id="topic" type="text" maxlength="900" autocomplete="off" aria-describedby="topic-help" placeholder="Masalan: Sun’iy intellektning ta’limdagi o‘rni">
-<button id="send-order" type="button">🚀 Botga buyurtma yuborish</button>
-<p class="note" id="topic-help">Dizaynni tanlang, mavzuni kiriting va buyurtmani botga yuboring.</p>
-</section>
-<main id="preview"></main>
+<html lang="uz">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090d18"><title>Tez Slayd — Dizayn tanlash</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="/static/css/slide-themes.css">
+</head>
+<body>
+<div class="app-shell">
+<header class="app-header">
+  <a class="brand" href="#" aria-label="Tez Slayd"><span class="brand-mark">TS</span><span>TEZ <b>SLAYD</b><small>TAQDIMOT YARATISH</small></span></a>
+  <span class="secure-label"><i></i> Tez va qulay</span>
+</header>
+<main>
+  <section class="intro"><div class="eyebrow">01 / BUYURTMA</div><h1>G‘oyangizni <span>taqdimotga</span> aylantiring.</h1><p>Mavzuni kiriting, slaydlar sonini belgilang va o‘zingizga mos dizaynni tanlang.</p></section>
+  <section class="order-panel">
+    <div class="field-block topic-field"><label for="topic"><span>01</span> Taqdimot mavzusi</label><input id="topic" type="text" maxlength="900" autocomplete="off" placeholder="Masalan: Sun’iy intellektning ta’limdagi o‘rni"><small>Mavzuni aniq yozing — taqdimot mazmuni shunga mos tayyorlanadi.</small></div>
+    <div class="field-block"><label for="slide-count"><span>02</span> Slaydlar soni</label><select id="slide-count"><option value="10">10 ta slayd</option><option value="15" selected>15 ta slayd</option><option value="20">20 ta slayd</option></select></div>
+  </section>
+  <section class="catalog-section">
+    <div class="section-heading"><div><div class="eyebrow">03 / DIZAYN</div><h2>Uslubni tanlang</h2><p>Har bir shablonning ko‘rinishini oldindan ko‘ring.</p></div><span class="catalog-count">15 ta dizayn</span></div>
+    <div class="design-tabs" role="tablist" aria-label="Dizayn turi"><button class="design-tab active" data-kind="simple" role="tab" aria-selected="true"><span class="tab-icon">✦</span><span>Oddiy<small>HTML / CSS dizaynlar</small></span></button><button class="design-tab" data-kind="pptx" role="tab" aria-selected="false"><span class="tab-icon">▧</span><span>Shablondan<small>PowerPoint shablonlari</small></span></button></div>
+    <div id="template-grid" class="template-grid" aria-live="polite"></div>
+    <div class="catalog-footer"><span id="page-label">1–6 / 15</span><div class="pagination"><button id="prev-page" aria-label="Oldingi sahifa" disabled>←</button><button id="next-page" aria-label="Keyingi sahifa">→</button></div></div>
+  </section>
+  <section class="bottom-action"><div><small>TANLANGAN DIZAYN</small><strong id="selected-name">Academic</strong></div><button id="send-order" type="button">Davom etish <span>→</span></button></section>
+</main>
+<footer>TEZ SLAYD <span>·</span> TAQDIMOT YARATISH XIZMATI</footer>
+</div>
+<div class="modal-backdrop" id="preview-modal" aria-hidden="true">
+ <section class="preview-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div class="modal-head"><div><small>SHABLON KO‘RINISHI</small><h2 id="modal-title">Academic</h2></div><button id="close-modal" class="close-modal" aria-label="Yopish">×</button></div>
+  <div class="modal-slide-wrap"><button id="modal-prev" class="slide-nav" aria-label="Oldingi slayd">‹</button><div id="modal-preview"></div><button id="modal-next" class="slide-nav" aria-label="Keyingi slayd">›</button></div>
+  <div class="modal-foot"><span id="modal-slide-label">1 / 10</span><button id="choose-template">Shu dizaynni tanlash <span>✓</span></button></div>
+ </section>
+</div>
 <script>if(window.Telegram&&window.Telegram.WebApp){Telegram.WebApp.ready();Telegram.WebApp.expand();}</script>
-<script src="/static/js/slide-preview.js"></script></body></html>
+<script src="/static/js/slide-preview.js"></script>
+</body></html>
