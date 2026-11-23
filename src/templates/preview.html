@@ -101,5 +101,22 @@
  </section>
 </div>
 <script>if(window.Telegram&&window.Telegram.WebApp){Telegram.WebApp.ready();Telegram.WebApp.expand();}</script>
+<script>
+(async function(){
+  const tg=window.Telegram&&window.Telegram.WebApp;
+  if(!tg||!tg.initData)return;
+  try{
+    const response=await fetch("/api/admin/me",{headers:{"X-Telegram-Init-Data":tg.initData}});
+    if(!response.ok)return;
+    const header=document.querySelector(".app-header");
+    if(!header||document.getElementById("admin-panel-link"))return;
+    const link=document.createElement("a");
+    link.id="admin-panel-link";link.href="/miniapp/admin";link.textContent="🛠 Admin";
+    link.setAttribute("aria-label","Administrator panelini ochish");
+    link.style.cssText="margin-left:auto;padding:9px 13px;border-radius:12px;background:#172c4d;color:#fff;text-decoration:none;font-size:13px;font-weight:700;border:1px solid #477fd2;white-space:nowrap";
+    header.appendChild(link);
+  }catch(error){console.warn("Admin link tekshiruvi bajarilmadi",error);}
+})();
+</script>
 <script src="{{ url_for('static', filename='js/slide-preview.js') }}?v=20261123-cssfix1"></script>
 </body></html>
