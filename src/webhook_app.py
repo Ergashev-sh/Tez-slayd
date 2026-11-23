@@ -15,7 +15,8 @@ from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.types import Update
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, abort, jsonify, render_template, request, send_file
+from io import BytesIO
 
 from bot import (
     get_db,
@@ -26,6 +27,7 @@ from bot import (
     load_presentation_limit,
     recover_interrupted_requests,
     retry_pending_deliveries,
+    PPTX_THEMES,
 )
 from src.config import settings
 
@@ -317,6 +319,62 @@ try:
 except Exception as exc:
     worker_error = str(exc)
     logger.exception("Telegram worker yaratilmadi.")
+
+
+@app.get("/api/design-catalog")
+def design_catalog():
+    """Return only real built-in themes and active administrator-uploaded PPTX templates."""
+    themes = [
+        {
+            "code": code,
+            "name": details[0],
+            "description": "PowerPoint uchun tayyor dizayn",
+            "colors": ["#" + details[1], "#" + details[2], "#" + details[3], "#" + details[4]],
+        }
+        for code, details in PPTX_THEMES.items()
+    ]
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id, name, description, preview_file_id "
+            "FROM presentation_templates WHERE is_active=1 ORDER BY id DESC"
+        ).fetchall()
+    templates = [
+        {
+            "id": int(row["id"]),
+            "name": row["name"],
+            "description": row["description"] or "Administrator yuklagan PowerPoint shabloni",
+            "preview_url": f"/api/design-catalog/templates/{int(row['id'])}/preview" if row["preview_file_id"] else None,
+        }
+        for row in rows
+    ]
+    return jsonify(themes=themes, templates=templates)
+
+
+@app.get("/api/design-catalog/templates/<int:template_id>/preview")
+def design_template_preview(template_id: int):
+    """Proxy the actual preview photo stored in Telegram without exposing the bot token."""
+    if worker is None or worker.bot is None or worker.loop is None or not worker.loop.is_running():
+        abort(503)
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT preview_file_id FROM presentation_templates WHERE id=? AND is_active=1",
+            (template_id,),
+        ).fetchone()
+    if not row or not row["preview_file_id"]:
+        abort(404)
+
+    async def download():
+        file = await worker.bot.get_file(row["preview_file_id"])
+        stream = await worker.bot.download_file(file.file_path)
+        return stream.read()
+
+    try:
+        future = asyncio.run_coroutine_threadsafe(download(), worker.loop)
+        image_bytes = future.result(timeout=15)
+    except Exception:
+        logger.exception("Shablon preview rasmini olishda xato: %s", template_id)
+        abort(502)
+    return send_file(BytesIO(image_bytes), mimetype="image/jpeg", max_age=300)
 
 
 @app.get("/miniapp")
