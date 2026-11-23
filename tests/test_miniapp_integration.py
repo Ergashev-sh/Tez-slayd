@@ -83,8 +83,11 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertIn('id="topic-help"', body)
         self.assertIn('aria-describedby="topic-help"', body)
         self.assertIn("viewport-fit=cover", body)
-        self.assertIn("focus-visible", body)
-        self.assertIn("@media(max-width:680px)", body)
+        from pathlib import Path
+        css = Path("src/static/css/slide-themes.css").read_text(encoding="utf-8")
+        self.assertIn("slide-themes.css", body)
+        self.assertIn("focus-visible", css)
+        self.assertIn("@media(max-width:680px)", css)
 
     def test_mini_app_javascript_sends_selected_theme_and_slide_count(self):
         from pathlib import Path
