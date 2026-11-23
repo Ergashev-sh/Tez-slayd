@@ -1,0 +1,290 @@
+import base64
+import unittest
+from io import BytesIO
+from zipfile import ZipFile
+
+from pptx import Presentation
+from pptx.util import Inches
+
+from presentation import (
+    _apply_shape_replacements, _sanitize_template_placements,
+    build_presentation, inspect_template,
+)
+
+
+class TemplateAnalysisTests(unittest.TestCase):
+    def make_template(self):
+        presentation = Presentation()
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        title = slide.shapes.add_textbox(Inches(1), Inches(0.5), Inches(5), Inches(0.6))
+        title.text = "{{MAVZU}}"
+        table = slide.shapes.add_table(2, 2, Inches(1), Inches(2), Inches(6), Inches(2))
+        table.table.cell(0, 0).text = "Reja"
+        table.table.cell(0, 1).text = "Mazmun"
+        table.table.cell(1, 0).text = "1-reja"
+        table.table.cell(1, 1).text = "Eski matn"
+        output = BytesIO()
+        presentation.save(output)
+        return output.getvalue()
+
+    def test_inspection_detects_markers_and_table_cells(self):
+        info = inspect_template(self.make_template())
+
+        self.assertEqual(info["slide_count"], 1)
+        self.assertTrue(info["has_markers"])
+        self.assertGreater(info["slide_width"], 0)
+        self.assertGreater(info["slide_height"], 0)
+        self.assertEqual(len(info["slides"][0]["elements"]), 2)
+        self.assertIn("layout", info["slides"][0])
+        self.assertTrue(info["slides"][0]["layout"]["text_regions"])
+        shapes = info["slides"][0]["shapes"]
+        table_info = next(shape for shape in shapes if "table_cells" in shape)
+        self.assertEqual(len(table_info["table_cells"]), 4)
+        self.assertGreater(table_info["table_cells"][3]["word_capacity"], 0)
+
+    def test_ai_placements_only_target_safe_text_regions_and_table_cells(self):
+        presentation = Presentation()
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        title = slide.shapes.add_textbox(Inches(1), Inches(0.5), Inches(8), Inches(0.7))
+        title.text = "Sarlavha"
+        table = slide.shapes.add_table(1, 1, Inches(1), Inches(2), Inches(5), Inches(1))
+        table.table.cell(0, 0).text = "Jadval"
+        footer = slide.shapes.add_textbox(Inches(1), Inches(6.8), Inches(5), Inches(0.4))
+        footer.name = "Footer"
+        footer.text = "Sana"
+
+        output = BytesIO()
+        presentation.save(output)
+        info = inspect_template(output.getvalue())
+        title_id = title.shape_id
+        table_id = table.shape_id
+        footer_id = footer.shape_id
+
+        clean = _sanitize_template_placements([
+            {"slide": 1, "shape_id": title_id, "text": "Yangi mavzu"},
+            {"slide": 1, "shape_id": footer_id, "text": "Footer buzilmasin"},
+            {"slide": 1, "shape_id": table_id, "text": "Jadvalni butunlay almashtirma"},
+            {"slide": 1, "shape_id": table_id, "cell_row": 0, "cell_column": 0,
+             "text": "Yangi jadval katagi"},
+            {"slide": "1", "shape_id": title_id, "text": "Noto‘g‘ri ID"},
+        ], info, [1])
+
+        self.assertEqual(clean, {
+            f"1:{title_id}": "Yangi mavzu",
+            f"1:{table_id}:0:0": "Yangi jadval katagi",
+        })
+
+    def test_table_cell_mapping_is_applied(self):
+        presentation = Presentation(BytesIO(self.make_template()))
+        table_shape = next(shape for shape in presentation.slides[0].shapes if shape.has_table)
+        _apply_shape_replacements(
+            presentation,
+            {f"1:{table_shape.shape_id}:1:1": "Yangi mazmun"},
+        )
+
+        self.assertEqual(table_shape.table.cell(1, 1).text, "Yangi mazmun")
+
+    def test_build_presentation_keeps_requested_source_slide_order(self):
+        source = Presentation()
+        for index in range(1, 16):
+            slide = source.slides.add_slide(source.slide_layouts[6])
+            shape = slide.shapes.add_textbox(
+                Inches(1), Inches(1), Inches(7), Inches(1)
+            )
+            shape.text = f"Manba slayd {index} {{{{MAVZU}}}}"
+
+        template = BytesIO()
+        source.save(template)
+        requested_order = [15, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+        result = build_presentation(
+            template.getvalue(),
+            {"MAVZU": "Sinov mavzusi"},
+            10,
+            slide_order=requested_order,
+        )
+        generated = Presentation(BytesIO(result))
+
+        self.assertEqual(len(generated.slides), 10)
+        actual_order = [
+            int(slide.shapes[0].text.split()[2])
+            for slide in generated.slides
+        ]
+        self.assertEqual(actual_order, requested_order)
+        self.assertTrue(all("{{" not in slide.shapes[0].text for slide in generated.slides))
+
+    def test_build_presentation_rejects_duplicate_source_slide_numbers(self):
+        source = Presentation()
+        for _ in range(15):
+            source.slides.add_slide(source.slide_layouts[6])
+        output = BytesIO()
+        source.save(output)
+
+        with self.assertRaisesRegex(ValueError, "Tanlangan shablon slaydlari ro‘yxati noto‘g‘ri"):
+            build_presentation(
+                output.getvalue(), {}, 10,
+                slide_order=[1, 2, 3, 4, 5, 6, 7, 8, 9, 9],
+            )
+
+    def test_build_presentation_rejects_out_of_range_source_slide(self):
+        source = Presentation()
+        for _ in range(15):
+            source.slides.add_slide(source.slide_layouts[6])
+        output = BytesIO()
+        source.save(output)
+
+        with self.assertRaisesRegex(ValueError, "Tanlangan shablon slaydlari ro‘yxati noto‘g‘ri"):
+            build_presentation(
+                output.getvalue(), {}, 10,
+                slide_order=[1, 2, 3, 4, 5, 6, 7, 8, 9, 16],
+            )
+
+    def test_legacy_15_to_10_default_mapping_is_preserved(self):
+        source = Presentation()
+        for index in range(1, 16):
+            slide = source.slides.add_slide(source.slide_layouts[6])
+            shape = slide.shapes.add_textbox(
+                Inches(1), Inches(1), Inches(7), Inches(1)
+            )
+            shape.text = f"Legacy slayd {index}"
+        output = BytesIO()
+        source.save(output)
+
+        generated = Presentation(BytesIO(build_presentation(
+            output.getvalue(), {}, 10
+        )))
+        self.assertEqual(len(generated.slides), 10)
+        self.assertEqual(
+            [int(slide.shapes[0].text.split()[2]) for slide in generated.slides],
+            [1, 2, 3, 4, 6, 8, 10, 13, 14, 15],
+        )
+
+    def test_reordering_preserves_layout_master_and_theme_parts(self):
+        source = Presentation()
+        layouts = []
+        for index in range(10):
+            layout = source.slide_layouts[0] if index % 2 == 0 else source.slide_layouts[6]
+            slide = source.slides.add_slide(layout)
+            layouts.append(slide.slide_layout.name)
+
+        original_width = source.slide_width
+        original_height = source.slide_height
+        template = BytesIO()
+        source.save(template)
+
+        order = [10, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        output = build_presentation(
+            template.getvalue(), {}, 10, slide_order=order
+        )
+        generated = Presentation(BytesIO(output))
+
+        self.assertEqual(
+            [slide.slide_layout.name for slide in generated.slides],
+            [layouts[number - 1] for number in order],
+        )
+        self.assertEqual(generated.slide_width, original_width)
+        self.assertEqual(generated.slide_height, original_height)
+
+        with ZipFile(BytesIO(output)) as package:
+            names = set(package.namelist())
+            self.assertIn("ppt/theme/theme1.xml", names)
+            self.assertTrue(any(name.startswith("ppt/slideMasters/slideMaster") for name in names))
+            self.assertTrue(any(name.startswith("ppt/slideLayouts/slideLayout") for name in names))
+
+    def test_grouped_text_replacement_preserves_font_and_color(self):
+        source = Presentation()
+        slides = [source.slides.add_slide(source.slide_layouts[6]) for _ in range(10)]
+        group = slides[0].shapes.add_group_shape()
+        textbox = group.shapes.add_textbox(
+            Inches(1), Inches(1), Inches(5), Inches(1)
+        )
+        run = textbox.text_frame.paragraphs[0].add_run()
+        run.text = "{{MAVZU}}"
+        run.font.name = "Arial"
+        run.font.size = Inches(0.25)
+        from pptx.dml.color import RGBColor
+        run.font.color.rgb = RGBColor(12, 34, 56)
+
+        template = BytesIO()
+        source.save(template)
+        output = build_presentation(
+            template.getvalue(),
+            {"MAVZU": "Yangi mavzu"},
+            10,
+            slide_order=[10, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        )
+        generated = Presentation(BytesIO(output))
+        moved_group = next(
+            shape for shape in generated.slides[1].shapes
+            if shape.shape_type == 6
+        )
+        moved_text = moved_group.shapes[0]
+        moved_run = moved_text.text_frame.paragraphs[0].runs[0]
+
+        self.assertEqual(moved_run.text, "Yangi mavzu")
+        self.assertEqual(moved_run.font.name, "Arial")
+        self.assertEqual(moved_run.font.size, Inches(0.25))
+        self.assertEqual(tuple(moved_run.font.color.rgb), (12, 34, 56))
+
+    def test_build_presentation_does_not_mutate_replacements(self):
+        source = Presentation()
+        for _ in range(10):
+            source.slides.add_slide(source.slide_layouts[6])
+        output = BytesIO()
+        source.save(output)
+        replacements = {"REJA_3_SARLAVHA": "Uchinchi reja", "REJA_3_MATN_2": "Davom"}
+        original = dict(replacements)
+
+        build_presentation(output.getvalue(), replacements, 10)
+
+        self.assertEqual(replacements, original)
+
+    def test_reordering_preserves_tables_and_images(self):
+        source = Presentation()
+        slides = [source.slides.add_slide(source.slide_layouts[6]) for _ in range(10)]
+        table = slides[0].shapes.add_table(
+            1, 1, Inches(1), Inches(2), Inches(3), Inches(1)
+        )
+        table.table.cell(0, 0).text = "Jadval saqlansin"
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII="
+        )
+        slides[0].shapes.add_picture(BytesIO(png), Inches(5), Inches(2))
+
+        source.slide_width = Inches(13.333)
+        source.slide_height = Inches(7.5)
+        expected_size = (source.slide_width, source.slide_height)
+        output = BytesIO()
+        source.save(output)
+        result = Presentation(BytesIO(build_presentation(
+            output.getvalue(), {}, 10,
+            slide_order=[10, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        )))
+
+        self.assertEqual((result.slide_width, result.slide_height), expected_size)
+        moved_slide = result.slides[1]
+        self.assertTrue(any(shape.has_table for shape in moved_slide.shapes))
+        self.assertTrue(any(shape.shape_type == 13 for shape in moved_slide.shapes))
+        moved_table = next(shape.table for shape in moved_slide.shapes if shape.has_table)
+        self.assertEqual(moved_table.cell(0, 0).text, "Jadval saqlansin")
+
+    def test_build_presentation_rejects_non_integer_slide_order(self):
+        source = Presentation()
+        for _ in range(10):
+            source.slides.add_slide(source.slide_layouts[6])
+        output = BytesIO()
+        source.save(output)
+
+        for invalid_order in (
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, "10"],
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, True],
+        ):
+            with self.subTest(order=invalid_order):
+                with self.assertRaisesRegex(ValueError, "Tanlangan shablon slaydlari ro‘yxati noto‘g‘ri"):
+                    build_presentation(
+                        output.getvalue(), {}, 10, slide_order=invalid_order
+                    )
+
+
+if __name__ == "__main__":
+    unittest.main()

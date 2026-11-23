@@ -1,65 +1,132 @@
-name: Deploy to Alwaysdata
+name: Deploy source to Alwaysdata (SSH)
+
+on:
+  push:
+    branches:
+      - sync/server-code-20261122
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: tez-slayd-alwaysdata-deploy
   cancel-in-progress: false
 
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy and validate on Alwaysdata
-        uses: appleboy/ssh-action@v1.2.0
+      - name: Validate deployment credentials
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -eu
+          test -n "$SSH_PRIVATE_KEY" || { echo "::error::GitHub Secret SSH_PRIVATE_KEY is missing"; exit 1; }
+
+      - name: Deploy source safely over SSH
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17
+        env:
+          DEPLOY_REF: ${{ github.ref_name }}
         with:
           host: ssh-tez-slayd-bot.alwaysdata.net
           username: tez-slayd-bot
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22
           command_timeout: 20m
+          envs: DEPLOY_REF
           script: |
             set -eu
-
             APP="/home/tez-slayd-bot/app"
             REPO="git@github.com:Ergashev-sh/Tez-slayd.git"
             VENV="$APP/.venv"
 
-            echo "[1/6] Checking app directory..."
-            test -d "$APP"
+            test "$DEPLOY_REF" = "sync/server-code-20261122" || {
+              echo "Refused: unexpected deployment branch: $DEPLOY_REF"
+              exit 1
+            }
+
             cd "$APP"
-            test -f .env || { echo "ERROR: .env is missing; refusing to continue."; exit 1; }
+            test -f .env || { echo "Refused: .env missing"; exit 1; }
+            test -x "$VENV/bin/python" || { echo "Refused: existing .venv missing"; exit 1; }
+            for runtime_dir in data logs backups; do
+              test -d "$runtime_dir" || { echo "Refused: $runtime_dir/ missing"; exit 1; }
+              TRACKED="$(git ls-files -- "$runtime_dir")"
+              test "$TRACKED" = "$runtime_dir/.gitkeep" || {
+                echo "Refused: unexpected tracked files under $runtime_dir/: $TRACKED"
+                exit 1
+              }
+            done
 
-            echo "[2/6] Preparing virtual environment..."
-            if [ ! -x "$VENV/bin/python" ]; then
-              python -m venv "$VENV"
-            fi
-            test -x "$VENV/bin/python"
+            for protected in .env .venv; do
+              if [ -n "$(git ls-files -- "$protected")" ]; then
+                echo "Refused: protected runtime path is tracked: $protected"
+                exit 1
+              fi
+            done
 
-            echo "[3/6] Updating source from GitHub..."
-            if [ ! -d .git ]; then
-              git init
-            fi
+            OLD_HEAD="$(git rev-parse HEAD)"
+            OLD_REQ="$(git show "$OLD_HEAD":requirements.txt | sha256sum | awk '{print $1}')"
+
             if git remote get-url origin >/dev/null 2>&1; then
               git remote set-url origin "$REPO"
             else
               git remote add origin "$REPO"
             fi
-            git fetch --prune origin main
-            git checkout -B main origin/main
+            git fetch --no-tags origin "$DEPLOY_REF"
+            TARGET="$(git rev-parse FETCH_HEAD)"
+            NEW_REQ="$(git show "$TARGET":requirements.txt | sha256sum | awk '{print $1}')"
+            test "$OLD_REQ" = "$NEW_REQ" || {
+              echo "Refused: requirements.txt changed; virtualenv must not be modified automatically."
+              exit 1
+            }
 
-            echo "[4/6] Installing dependencies..."
-            "$VENV/bin/python" -m pip install --disable-pip-version-check -r requirements.txt
+            for runtime_dir in data logs backups; do
+              TARGET_TRACKED="$(git ls-tree -r --name-only "$TARGET" -- "$runtime_dir")"
+              test "$TARGET_TRACKED" = "$runtime_dir/.gitkeep" || {
+                echo "Refused: target contains unexpected tracked files under $runtime_dir/: $TARGET_TRACKED"
+                exit 1
+              }
+              OLD_KEEP="$(git rev-parse "$OLD_HEAD:$runtime_dir/.gitkeep")"
+              NEW_KEEP="$(git rev-parse "$TARGET:$runtime_dir/.gitkeep")"
+              test "$OLD_KEEP" = "$NEW_KEEP" || {
+                echo "Refused: $runtime_dir placeholder changed."
+                exit 1
+              }
+            done
 
-            echo "[5/6] Running validation..."
-            "$VENV/bin/python" -m compileall -q src tests
-            "$VENV/bin/python" -m unittest discover -s tests -v
-            "$VENV/bin/python" -c "from src.config import settings; print('Config OK; BOT_TOKEN configured:', bool(settings.bot_token))"
+            for protected in .env .venv; do
+              if [ -n "$(git ls-tree -r --name-only "$TARGET" -- "$protected")" ]; then
+                echo "Refused: target contains protected runtime path: $protected"
+                exit 1
+              fi
+            done
 
-            echo "[6/6] Deployment completed."
-            echo "Commit: $(git rev-parse --short HEAD)"
-            echo "Preserved: .env, .venv, data/, logs/"
+            if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
+              STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+              git stash push --include-untracked -m "tez-slayd-preserved-before-deploy-$STAMP"
+              echo "Existing server source changes saved in Git stash."
+            fi
+
+            test -z "$(git status --porcelain --untracked-files=all)" || {
+              echo "Refused: working tree is not clean after preservation."
+              exit 1
+            }
+
+            git checkout --detach "$TARGET"
+            if ! "$VENV/bin/python" -m compileall -q src tests wsgi.py; then
+              echo "Compile check failed; restoring previous source revision."
+              git checkout --detach "$OLD_HEAD"
+              exit 1
+            fi
+
+            test -f .env
+            test -x "$VENV/bin/python"
+            for runtime_dir in data logs backups; do test -d "$runtime_dir"; done
+            echo "DEPLOYED_COMMIT=$(git rev-parse --short HEAD)"
+            echo "Runtime .env, .venv, data/, logs/, backups/ were preserved."
+            echo "Source deployment completed. Alwaysdata WSGI restart is managed by the site control plane; no API token is configured."
+

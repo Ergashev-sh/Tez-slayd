@@ -174,6 +174,73 @@ def _check_bounds(shape, slide_width: int, slide_height: int, report: QualityRep
         report.warnings.append(f"{slide_no}-slayd, {shape.name}: obyekt slayd chegarasidan chiqib ketgan.")
 
 
+
+def analyze_design_consistency(presentation) -> dict:
+    """Audit typography and explicit text colors without changing template styling."""
+    font_sizes = []
+    font_families = set()
+    text_colors = set()
+    title_sizes = []
+    body_sizes = []
+
+    for slide in presentation.slides:
+        for shape in _iter_shapes(slide.shapes):
+            if not getattr(shape, "has_text_frame", False):
+                continue
+            text = _frame_text(shape.text_frame)
+            if not text:
+                continue
+            is_title_region = (
+                shape.top <= presentation.slide_height * 0.25
+                and shape.height <= presentation.slide_height * 0.2
+                and len(text.split()) <= 14
+            )
+            for paragraph in shape.text_frame.paragraphs:
+                for run in paragraph.runs:
+                    if not run.text.strip():
+                        continue
+                    if run.font.size is not None:
+                        size = round(run.font.size.pt, 1)
+                        font_sizes.append(size)
+                        (title_sizes if is_title_region else body_sizes).append(size)
+                    if run.font.name:
+                        font_families.add(run.font.name)
+                    try:
+                        if run.font.color.type is not None and run.font.color.rgb is not None:
+                            text_colors.add(str(run.font.color.rgb).upper())
+                    except (AttributeError, TypeError, ValueError):
+                        # Theme/scheme colors are intentionally not resolved or rewritten.
+                        pass
+
+    unique_sizes = sorted(set(font_sizes))
+    unique_colors = sorted(text_colors)
+    warnings = []
+    if len(unique_sizes) > 5:
+        warnings.append("Shrift o‘lchamlari haddan tashqari ko‘p; 2–5 pog‘onali tipografik ierarxiya tavsiya etiladi.")
+    if len(font_families) > 2:
+        warnings.append("Bir nechta shrift oilasi ishlatilgan; 1–2 ta shrift bilan cheklash tavsiya etiladi.")
+    if len(unique_colors) > 6:
+        warnings.append("Matn ranglari ko‘p; asosiy va urg‘u ranglarini izchil ishlating.")
+
+    title_average = round(sum(title_sizes) / len(title_sizes), 1) if title_sizes else None
+    body_average = round(sum(body_sizes) / len(body_sizes), 1) if body_sizes else None
+    hierarchy_ok = (
+        title_average is None or body_average is None or title_average >= body_average
+    )
+    if not hierarchy_ok:
+        warnings.append("Sarlavha hududlaridagi o‘rtacha shrift asosiy matndan kichik.")
+
+    return {
+        "font_size_levels": unique_sizes,
+        "font_families": sorted(font_families),
+        "explicit_text_colors": unique_colors,
+        "title_font_average_pt": title_average,
+        "body_font_average_pt": body_average,
+        "typographic_hierarchy_ok": hierarchy_ok,
+        "warnings": warnings,
+        "note": "Tahlil faqat aniq belgilangan shrift va ranglarni hisoblaydi; mavzu ranglari o‘zgartirilmaydi.",
+    }
+
 def apply_quality_pass(presentation, *, strict: bool = False) -> dict:
     """Fit text frames and report elements extending beyond slide boundaries.
 
@@ -205,6 +272,7 @@ def apply_quality_pass(presentation, *, strict: bool = False) -> dict:
                         _fit_frame(CellGeometry(), cell.text_frame, report)
 
     result = report.to_dict()
+    result["design_consistency"] = analyze_design_consistency(presentation)
     if strict and (report.out_of_bounds_shapes or report.warnings):
         raise ValueError("PowerPoint sifat tekshiruvi ogohlantirish berdi: " + " | ".join(report.warnings or []))
     logger.info(

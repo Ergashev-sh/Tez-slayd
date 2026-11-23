@@ -1,0 +1,77 @@
+"""LibreOffice rendering smoke test for every native PowerPoint theme/layout."""
+from __future__ import annotations
+
+import subprocess
+import tempfile
+import sys
+from pathlib import Path
+
+# Running a script from tests/ puts that directory first on sys.path.
+# Add the repository root so the src package is importable in CI.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src.templates.pptx_themes import THEMES, build_theme_template
+
+
+def main() -> None:
+    with tempfile.TemporaryDirectory(prefix="tez-slayd-render-") as temporary:
+        root = Path(temporary)
+        source = root / "pptx"
+        output = root / "pdf"
+        source.mkdir()
+        output.mkdir()
+
+        expected: dict[str, int] = {}
+        for theme in THEMES:
+            for count in (10, 15, 20):
+                name = f"{theme}-{count}.pptx"
+                (source / name).write_bytes(build_theme_template(theme, count))
+                expected[f"{theme}-{count}.pdf"] = count
+
+        command = [
+            "soffice",
+            "--headless",
+            "--convert-to",
+            "pdf",
+            "--outdir",
+            str(output),
+            *[str(path) for path in sorted(source.glob("*.pptx"))],
+        ]
+        completed = subprocess.run(
+            command, check=False, capture_output=True, text=True, timeout=240
+        )
+        if completed.returncode:
+            raise RuntimeError(
+                "LibreOffice PPTX render failed: "
+                + (completed.stderr or completed.stdout)[-4000:]
+            )
+
+        missing = sorted(set(expected) - {path.name for path in output.glob("*.pdf")})
+        if missing:
+            raise AssertionError(f"PDF render missing for: {', '.join(missing)}")
+
+        for filename, pages in expected.items():
+            result = subprocess.run(
+                ["pdfinfo", str(output / filename)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            page_line = next(
+                (line for line in result.stdout.splitlines() if line.startswith("Pages:")),
+                "",
+            )
+            actual = int(page_line.split(":", 1)[1].strip()) if page_line else -1
+            if actual != pages:
+                raise AssertionError(
+                    f"{filename}: expected {pages} pages, got {actual}"
+                )
+
+        print(
+            f"LibreOffice render smoke test passed: "
+            f"{len(expected)} PPTX files, {sum(expected.values())} PDF pages."
+        )
+
+
+if __name__ == "__main__":
+    main()

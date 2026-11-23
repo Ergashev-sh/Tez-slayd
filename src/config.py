@@ -21,8 +21,10 @@ class Settings:
     bot_token: str = _env("BOT_TOKEN")
     admin_id: int | None = int(_env("ADMIN_ID")) if _env("ADMIN_ID").isdigit() else None
     gemini_api_key: str = _env("GEMINI_API_KEY")
+    gemini_model: str = _env("GEMINI_MODEL", "gemini-2.5-flash")
     app_env: str = _env("APP_ENV", "production")
     app_secret_key: str = _env("APP_SECRET_KEY")
+    mini_app_url: str = _env("MINI_APP_URL", "https://tez-slayd-bot.alwaysdata.net/miniapp")
     database_path: Path = Path(_env("DATABASE_PATH", "data/tez_slayd.sqlite3"))
     log_level: str = _env("LOG_LEVEL", "INFO").upper()
 
@@ -33,6 +35,8 @@ class Settings:
     def validate(self) -> None:
         if not self.bot_token:
             raise RuntimeError("BOT_TOKEN .env faylida sozlanmagan.")
+        if not self.mini_app_url.startswith("https://"):
+            raise RuntimeError("MINI_APP_URL HTTPS manzil bo‘lishi kerak.")
         if self.log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
             raise RuntimeError("LOG_LEVEL noto‘g‘ri. DEBUG/INFO/WARNING/ERROR/CRITICAL dan foydalaning.")
 

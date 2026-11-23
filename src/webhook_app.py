@@ -1,0 +1,447 @@
+"""Flask WSGI adapter for the Tez Slayd Telegram webhook."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import logging
+import threading
+import json
+from concurrent.futures import Future, TimeoutError
+from typing import Any
+
+from aiogram import Bot
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.types import Update
+from flask import Flask, abort, jsonify, render_template, request, send_file
+from io import BytesIO
+
+from bot import (
+    get_db,
+    configure_bot_commands,
+    delivery_retry_loop,
+    dp as legacy_dispatcher,
+    init_db as init_legacy_db,
+    load_presentation_limit,
+    recover_interrupted_requests,
+    retry_pending_deliveries,
+    PPTX_THEMES,
+)
+from src.config import settings
+
+logger = logging.getLogger("tez_slayd.webhook")
+
+PUBLIC_URL = "https://tez-slayd-bot.alwaysdata.net/telegram/webhook"
+
+WEBHOOK_SECRET = settings.bot_token and hashlib.sha256(
+    ("tez-slayd-webhook:" + settings.bot_token).encode("utf-8")
+).hexdigest()
+
+app = Flask(__name__)
+
+
+def _shutdown_worker_loop(loop: asyncio.AbstractEventLoop, bot: Bot | None) -> None:
+    """Cancel workers and close every loop resource, even if session cleanup fails."""
+    try:
+        pending = asyncio.all_tasks(loop)
+        for task in pending:
+            task.cancel()
+        if pending:
+            loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+    finally:
+        try:
+            if bot is not None:
+                loop.run_until_complete(bot.session.close())
+        except Exception:
+            logger.exception("Telegram bot sessiyasini yopishda xato.")
+        finally:
+            try:
+                loop.run_until_complete(loop.shutdown_asyncgens())
+            except Exception:
+                logger.exception("Async generatorlarni yopishda xato.")
+            finally:
+                try:
+                    loop.run_until_complete(loop.shutdown_default_executor())
+                except Exception:
+                    logger.exception("SQLite executor vazifalarini tugatishda xato.")
+                finally:
+                    loop.close()
+
+
+class TelegramWorker:
+    """Run aiogram on a persistent asyncio event loop."""
+
+    def __init__(self) -> None:
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self.bot: Bot | None = None
+        # Reuse the complete legacy dispatcher so all previous commands,
+        # FSM steps, keyboards and admin callbacks remain available on webhook.
+        self.dispatcher = legacy_dispatcher
+        self.ready: Future[bool] = Future()
+        self._drain_task: asyncio.Task[None] | None = None
+        self._queue_poll_task: asyncio.Task[None] | None = None
+        self._delivery_retry_task: asyncio.Task[None] | None = None
+
+        self.thread = threading.Thread(
+            target=self._serve,
+            name="tez-slayd-telegram",
+            daemon=True,
+        )
+        self.thread.start()
+
+    def _serve(self) -> None:
+        loop = asyncio.new_event_loop()
+        self.loop = loop
+        asyncio.set_event_loop(loop)
+
+        try:
+            loop.run_until_complete(self._startup())
+            self.ready.set_result(True)
+            logger.info("Telegram webhook worker ishga tushdi.")
+            loop.run_forever()
+        except BaseException as exc:
+            logger.exception("Telegram worker ishga tushmadi.")
+            if not self.ready.done():
+                self.ready.set_exception(exc)
+        finally:
+            _shutdown_worker_loop(loop, self.bot)
+
+    async def _startup(self) -> None:
+        settings.validate()
+        init_legacy_db()
+        recover_interrupted_requests()
+        _initialize_update_queue()
+        _recover_interrupted_updates()
+        await load_presentation_limit()
+
+        if not PUBLIC_URL.startswith("https://"):
+            raise RuntimeError("Webhook HTTPS manzili noto‘g‘ri.")
+
+        self.bot = Bot(
+            token=settings.bot_token,
+            default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+        )
+
+        await self.bot.delete_my_commands()
+        await configure_bot_commands(self.bot)
+        recovered_deliveries = await retry_pending_deliveries(self.bot)
+        logger.info(
+            "Webhook ishga tushishida %s ta kutayotgan taqdimot yetkazildi.",
+            recovered_deliveries,
+        )
+        self._delivery_retry_task = asyncio.create_task(delivery_retry_loop(self.bot))
+
+        await self.bot.set_webhook(
+            url=PUBLIC_URL,
+            secret_token=WEBHOOK_SECRET,
+            allowed_updates=self.dispatcher.resolve_used_update_types(),
+            drop_pending_updates=False,
+            max_connections=20,
+        )
+
+        logger.info("Telegram webhook manzili sozlandi.")
+        self._ensure_drain()
+        self._queue_poll_task = asyncio.create_task(self._poll_pending_updates())
+
+    def submit_update(self, payload: dict[str, Any]) -> None:
+        if (
+            self.loop is None
+            or self.bot is None
+            or not self.loop.is_running()
+            or not self.thread.is_alive()
+        ):
+            raise RuntimeError("Telegram worker tayyor emas.")
+
+        update = Update.model_validate(payload, context={"bot": self.bot})
+        # Persist before returning HTTP 200: Telegram retries only if this fails.
+        _enqueue_update(update.update_id, payload)
+        self.loop.call_soon_threadsafe(self._ensure_drain)
+
+    def _ensure_drain(self) -> None:
+        if self._drain_task is None or self._drain_task.done():
+            self._drain_task = asyncio.create_task(self._drain_updates())
+
+    async def _poll_pending_updates(self) -> None:
+        """Wake the durable queue worker for operator-requeued updates."""
+        while True:
+            self._ensure_drain()
+            await asyncio.sleep(5)
+
+    async def _drain_updates(self) -> None:
+        while True:
+            row = await asyncio.to_thread(_claim_next_update)
+            if row is None:
+                return
+            try:
+                update = Update.model_validate(row["payload"], context={"bot": self.bot})
+                await self.dispatcher.feed_update(self.bot, update)
+                await asyncio.to_thread(_mark_update_processed, row["update_id"])
+            except asyncio.CancelledError:
+                await asyncio.to_thread(
+                    _release_update_claim,
+                    row["update_id"],
+                    "Worker to‘xtadi; update qayta navbatga qo‘yildi.",
+                )
+                raise
+            except Exception as exc:
+                logger.exception("Telegram update bajarilmadi: %s", row["update_id"])
+                await asyncio.to_thread(_fail_update_attempt, row["update_id"], row["attempts"], str(exc))
+                if row["attempts"] < WEBHOOK_MAX_ATTEMPTS:
+                    await asyncio.sleep(min(2 ** row["attempts"], 30))
+
+
+WEBHOOK_QUEUE_LIMIT = 1000
+WEBHOOK_MAX_ATTEMPTS = 5
+
+
+def _initialize_update_queue() -> None:
+    with get_db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS webhook_updates (
+                update_id INTEGER PRIMARY KEY,
+                payload TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                attempts INTEGER NOT NULL DEFAULT 0,
+                last_error TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                processed_at TEXT
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_webhook_updates_status_id ON webhook_updates(status, update_id)")
+
+
+def _recover_interrupted_updates() -> int:
+    with get_db() as conn:
+        cursor = conn.execute("UPDATE webhook_updates SET status='pending', updated_at=CURRENT_TIMESTAMP WHERE status='processing'")
+        conn.execute("DELETE FROM webhook_updates WHERE (status='processed' AND processed_at < datetime('now','-7 days')) OR (status='failed' AND updated_at < datetime('now','-30 days'))")
+        return cursor.rowcount
+
+
+def _enqueue_update(update_id: int, payload: dict[str, Any]) -> bool:
+    encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute("SELECT status FROM webhook_updates WHERE update_id=?", (update_id,)).fetchone()
+        if existing:
+            return False
+        pending = conn.execute("SELECT COUNT(*) FROM webhook_updates WHERE status IN ('pending','processing')").fetchone()[0]
+        if pending >= WEBHOOK_QUEUE_LIMIT:
+            raise OverflowError("Webhook navbati to‘lib qolgan.")
+        conn.execute("INSERT INTO webhook_updates(update_id,payload) VALUES (?,?)", (update_id, encoded))
+    return True
+
+
+def _claim_next_update() -> dict[str, Any] | None:
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT update_id,payload,attempts FROM webhook_updates WHERE status='pending' ORDER BY update_id LIMIT 1").fetchone()
+        if row is None:
+            return None
+        attempts = int(row["attempts"]) + 1
+        conn.execute("UPDATE webhook_updates SET status='processing', attempts=?, updated_at=CURRENT_TIMESTAMP WHERE update_id=?", (attempts, row["update_id"]))
+        return {"update_id": row["update_id"], "payload": json.loads(row["payload"]), "attempts": attempts}
+
+
+def _release_update_claim(update_id: int, reason: str) -> None:
+    """Return an interrupted update to pending without losing its attempt count."""
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE webhook_updates SET status='pending', last_error=?, "
+            "updated_at=CURRENT_TIMESTAMP WHERE update_id=? AND status='processing'",
+            (reason[:1000], update_id),
+        )
+
+
+def _fail_update_attempt(update_id: int, attempts: int, error: str) -> None:
+    status = "failed" if attempts >= WEBHOOK_MAX_ATTEMPTS else "pending"
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE webhook_updates SET status=?, last_error=?, updated_at=CURRENT_TIMESTAMP "
+            "WHERE update_id=? AND status='processing'",
+            (status, error[:1000], update_id),
+        )
+
+
+def _mark_update_processed(update_id: int) -> None:
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE webhook_updates SET status='processed', last_error=NULL, "
+            "processed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP "
+            "WHERE update_id=? AND status='processing'",
+            (update_id,),
+        )
+
+
+def _get_update_queue_counts() -> dict[str, int]:
+    with get_db() as conn:
+        rows = conn.execute("SELECT status,COUNT(*) AS amount FROM webhook_updates GROUP BY status").fetchall()
+    counts = {"pending": 0, "processing": 0, "failed": 0}
+    for row in rows:
+        if row["status"] in counts:
+            counts[row["status"]] = int(row["amount"])
+    return counts
+
+
+def _get_delivery_queue_counts() -> dict[str, int]:
+    """Return durable user-delivery states without failing on legacy schemas."""
+    counts = {"pending": 0, "sending": 0, "sent": 0, "failed": 0}
+    with get_db() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='presentation_requests'"
+        ).fetchone()
+        if not exists:
+            return counts
+        columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(presentation_requests)").fetchall()
+        }
+        if "delivery_status" not in columns:
+            return counts
+        rows = conn.execute(
+            "SELECT delivery_status, COUNT(*) AS amount "
+            "FROM presentation_requests GROUP BY delivery_status"
+        ).fetchall()
+    for row in rows:
+        status = row["delivery_status"]
+        if status in counts:
+            counts[status] = int(row["amount"])
+    return counts
+
+
+worker: TelegramWorker | None = None
+worker_error: str | None = None
+
+try:
+    worker = TelegramWorker()
+except Exception as exc:
+    worker_error = str(exc)
+    logger.exception("Telegram worker yaratilmadi.")
+
+
+@app.get("/api/design-catalog")
+def design_catalog():
+    """Return only real built-in themes and active administrator-uploaded PPTX templates."""
+    themes = [
+        {
+            "code": code,
+            "name": details[0],
+            "description": "PowerPoint uchun tayyor dizayn",
+            "colors": ["#" + details[1], "#" + details[2], "#" + details[3], "#" + details[4]],
+        }
+        for code, details in PPTX_THEMES.items()
+    ]
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id, name, description, preview_file_id "
+            "FROM presentation_templates WHERE is_active=1 ORDER BY id DESC"
+        ).fetchall()
+    templates = [
+        {
+            "id": int(row["id"]),
+            "name": row["name"],
+            "description": row["description"] or "Administrator yuklagan PowerPoint shabloni",
+            "preview_url": f"/api/design-catalog/templates/{int(row['id'])}/preview" if row["preview_file_id"] else None,
+        }
+        for row in rows
+    ]
+    return jsonify(themes=themes, templates=templates)
+
+
+@app.get("/api/design-catalog/templates/<int:template_id>/preview")
+def design_template_preview(template_id: int):
+    """Proxy the actual preview photo stored in Telegram without exposing the bot token."""
+    if worker is None or worker.bot is None or worker.loop is None or not worker.loop.is_running():
+        abort(503)
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT preview_file_id FROM presentation_templates WHERE id=? AND is_active=1",
+            (template_id,),
+        ).fetchone()
+    if not row or not row["preview_file_id"]:
+        abort(404)
+
+    async def download():
+        file = await worker.bot.get_file(row["preview_file_id"])
+        stream = await worker.bot.download_file(file.file_path)
+        return stream.read()
+
+    try:
+        future = asyncio.run_coroutine_threadsafe(download(), worker.loop)
+        image_bytes = future.result(timeout=15)
+    except Exception:
+        logger.exception("Shablon preview rasmini olishda xato: %s", template_id)
+        abort(502)
+    return send_file(BytesIO(image_bytes), mimetype="image/jpeg", max_age=300)
+
+
+@app.get("/miniapp")
+def mini_app():
+    """Serve the Telegram Mini App design gallery."""
+    return render_template("preview.html")
+
+
+@app.get("/")
+@app.get("/health")
+def health():
+    if worker is None:
+        return jsonify(status="error", detail="Worker yaratilmagan"), 503
+
+    if not worker.thread.is_alive():
+        return jsonify(status="error", detail="Worker ishlamayapti"), 503
+
+    if not worker.ready.done():
+        return jsonify(status="starting"), 503
+
+    try:
+        worker.ready.result()
+    except Exception:
+        logger.exception("Worker tayyor emas.")
+        return jsonify(status="error", detail="Telegram worker ishga tushmadi"), 503
+
+    queue = _get_update_queue_counts()
+    delivery = _get_delivery_queue_counts()
+    return jsonify(
+        status="ok",
+        service="Tez Slayd Telegram webhook",
+        queue=queue,
+        delivery=delivery,
+    ), 200
+
+
+@app.post("/telegram/webhook")
+def telegram_webhook():
+    if worker is None or not worker.thread.is_alive():
+        return jsonify(ok=False, error="Worker mavjud emas yoki ishlamayapti"), 503
+
+    try:
+        worker.ready.result(timeout=20)
+    except TimeoutError:
+        return jsonify(ok=False, error="Worker ishga tushmoqda"), 503
+    except Exception:
+        logger.exception("Webhook worker tayyor emas.")
+        return jsonify(ok=False, error="Worker xatosi"), 503
+
+    supplied_secret = request.headers.get(
+        "X-Telegram-Bot-Api-Secret-Token", ""
+    )
+
+    if not hmac.compare_digest(supplied_secret, WEBHOOK_SECRET):
+        return jsonify(ok=False, error="Unauthorized"), 403
+
+    payload = request.get_json(silent=True)
+
+    if not isinstance(payload, dict):
+        return jsonify(ok=False, error="Invalid JSON"), 400
+
+    try:
+        worker.submit_update(payload)
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="Invalid update"), 400
+    except Exception:
+        logger.exception("Update navbatga qo‘yilmadi.")
+        return jsonify(ok=False, error="Update qabul qilinmadi"), 503
+
+    return jsonify(ok=True), 200
