@@ -1,120 +1,118 @@
-name: Deploy to Alwaysdata
+name: Deploy to Alwaysdata (SSH only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type DEPLOY to update server source; NO keeps server unchanged"
+        required: true
+        type: choice
+        options:
+          - NO
+          - DEPLOY
+        default: NO
+
+permissions:
+  contents: read
 
 concurrency:
   group: tez-slayd-alwaysdata-deploy
   cancel-in-progress: false
 
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
-
 jobs:
-  deploy:
+  deploy-source:
+    if: ${{ inputs.confirm == 'DEPLOY' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Validate deployment secrets
+      - name: Validate SSH secret
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          ALWAYSDATA_API_KEY: ${{ secrets.ALWAYSDATA_API_KEY }}
-          ALWAYSDATA_SITE_ID: ${{ secrets.ALWAYSDATA_SITE_ID }}
         run: |
           set -eu
-          test -n "$SSH_PRIVATE_KEY" || { echo "Missing SSH_PRIVATE_KEY"; exit 1; }
-          test -n "$ALWAYSDATA_API_KEY" || { echo "Missing ALWAYSDATA_API_KEY"; exit 1; }
-          case "$ALWAYSDATA_SITE_ID" in
-            ''|*[!0-9]*) echo "ALWAYSDATA_SITE_ID must be numeric"; exit 1 ;;
-          esac
+          test -n "$SSH_PRIVATE_KEY" || {
+            echo "Missing SSH_PRIVATE_KEY"
+            exit 1
+          }
 
-      - name: Deploy and validate on Alwaysdata
-        uses: appleboy/ssh-action@v1.2.0
+      - name: Preserve server changes and update source (no restart)
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17
+        env:
+          DEPLOY_REF: ${{ github.ref_name }}
         with:
           host: ssh-tez-slayd-bot.alwaysdata.net
           username: tez-slayd-bot
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22
           command_timeout: 20m
+          envs: DEPLOY_REF
           script: |
             set -eu
-
             APP="/home/tez-slayd-bot/app"
             REPO="git@github.com:Ergashev-sh/Tez-slayd.git"
+            EXPECTED_HEAD="da51b9ede1f5471b18d703fbc4f8be67e4329dfa"
             VENV="$APP/.venv"
 
-            echo "[1/7] Checking app directory..."
-            test -d "$APP"
+            case "$DEPLOY_REF" in
+              sync/server-code-20261122) ;;
+              *) echo "Refused: unexpected deployment branch: $DEPLOY_REF"; exit 1 ;;
+            esac
+
             cd "$APP"
-            test -f .env || { echo "ERROR: .env is missing; refusing to continue."; exit 1; }
+            test -f .env || { echo "Refused: .env missing"; exit 1; }
+            test -x "$VENV/bin/python" || { echo "Refused: existing .venv missing"; exit 1; }
+            test -d data || { echo "Refused: data/ missing"; exit 1; }
+            test -d logs || { echo "Refused: logs/ missing"; exit 1; }
 
-            echo "[2/7] Preparing virtual environment..."
-            if [ ! -x "$VENV/bin/python" ]; then
-              python -m venv "$VENV"
+            CURRENT_HEAD="$(git rev-parse HEAD)"
+            test "$CURRENT_HEAD" = "$EXPECTED_HEAD" || {
+              echo "Refused: server HEAD changed since read-only inspection ($CURRENT_HEAD)"
+              exit 1
+            }
+
+            for protected in .env .venv data logs backups; do
+              if [ -n "$(git ls-files -- "$protected")" ]; then
+                echo "Refused: protected runtime path is tracked: $protected"
+                exit 1
+              fi
+            done
+
+            OLD_REQ="$(git show HEAD:requirements.txt | sha256sum | awk '{print $1}')"
+
+            if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
+              STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+              git stash push --include-untracked -m "tez-slayd-preserved-before-deploy-$STAMP"
+              echo "Server source changes preserved in Git stash."
             fi
-            test -x "$VENV/bin/python"
 
-            if [ ! -d .git ]; then
-              git init
-            fi
-
-            echo "[3/7] Preserving server-side changes..."
-            if [ -n "$(git status --porcelain)" ]; then
-              git stash push --include-untracked -m "Automatic pre-deploy backup $(date -u +%Y%m%dT%H%M%SZ)"
-            fi
-
-            echo "[4/7] Updating source from GitHub..."
             if git remote get-url origin >/dev/null 2>&1; then
               git remote set-url origin "$REPO"
             else
               git remote add origin "$REPO"
             fi
-            git fetch --prune origin main
-            git checkout -B main origin/main
+            git fetch --no-tags origin "$DEPLOY_REF"
+            TARGET="$(git rev-parse FETCH_HEAD)"
+            NEW_REQ="$(git show "$TARGET":requirements.txt | sha256sum | awk '{print $1}')"
+            test "$OLD_REQ" = "$NEW_REQ" || {
+              echo "Refused: requirements.txt changed; virtualenv must not be modified automatically."
+              exit 1
+            }
 
-            echo "[5/7] Installing dependencies..."
-            "$VENV/bin/python" -m pip install --disable-pip-version-check -r requirements.txt
+            for protected in .env .venv data logs backups; do
+              if [ -n "$(git ls-tree -r --name-only "$TARGET" -- "$protected")" ]; then
+                echo "Refused: target commit contains protected runtime path: $protected"
+                exit 1
+              fi
+            done
 
-            echo "[6/7] Running validation..."
+            git checkout --detach "$TARGET"
+            test -f .env
+            test -x "$VENV/bin/python"
+            test -d data
+            test -d logs
+
             "$VENV/bin/python" -m compileall -q src tests wsgi.py
-            "$VENV/bin/python" -m unittest discover -s tests -v
-            "$VENV/bin/python" -c "from src.config import settings; print('Config OK; BOT_TOKEN configured:', bool(settings.bot_token))"
-
-            echo "[7/7] Source validation completed."
-            echo "Commit: $(git rev-parse --short HEAD)"
+            echo "Source updated to: $(git rev-parse --short HEAD)"
             echo "Preserved: .env, .venv, data/, logs/, backups/"
-            echo "Any pre-deploy Git changes remain recoverable in git stash."
-
-      - name: Restart Alwaysdata WSGI site
-        env:
-          ALWAYSDATA_API_KEY: ${{ secrets.ALWAYSDATA_API_KEY }}
-          ALWAYSDATA_SITE_ID: ${{ secrets.ALWAYSDATA_SITE_ID }}
-        run: |
-          set -eu
-          test -n "$ALWAYSDATA_API_KEY" || {
-            echo "Missing GitHub secret: ALWAYSDATA_API_KEY"
-            exit 1
-          }
-          test -n "$ALWAYSDATA_SITE_ID" || {
-            echo "Missing GitHub secret: ALWAYSDATA_SITE_ID"
-            exit 1
-          }
-
-          curl --fail --silent --show-error \
-            --request POST \
-            --user "$ALWAYSDATA_API_KEY account=tez-slayd-bot:" \
-            "https://api.alwaysdata.com/v1/site/$ALWAYSDATA_SITE_ID/restart/"
-
-      - name: Verify public webhook health
-        run: |
-          set -eu
-          for attempt in $(seq 1 12); do
-            if curl --fail --silent --show-error \
-              https://tez-slayd-bot.alwaysdata.net/health; then
-              echo
-              exit 0
-            fi
-            echo "Health check attempt $attempt failed; waiting..."
-            sleep 5
-          done
-          echo "Webhook health check failed after restart."
-          exit 1
+            echo "Local pre-deploy changes remain in Git stash."
+            echo "No package installation and NO site restart were performed."
+            echo "Restart manually in Alwaysdata > Web > Sites after review."
