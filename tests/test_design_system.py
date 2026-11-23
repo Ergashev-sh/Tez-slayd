@@ -57,6 +57,13 @@ class DesignSystemTests(unittest.TestCase):
         self.assertEqual(roles.count("content"), 9)
         self.assertEqual(roles[-3:], ["conclusion", "references", "thanks"])
 
+    def test_20_slide_sequence_has_fourteen_content_slides(self):
+        result = build_design_system(self.make_template_info(), 20)
+        roles = [item["role"] for item in result["fixed_sequence"]]
+        self.assertEqual(len(roles), 20)
+        self.assertEqual(roles.count("content"), 14)
+        self.assertEqual(roles[-3:], ["conclusion", "references", "thanks"])
+
     def test_source_layout_profiles_classify_tables_images_and_text_groups(self):
         result = build_design_system(self.make_template_info(), 10)
         profiles = result["source_layout_profiles"]
