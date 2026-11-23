@@ -47,15 +47,28 @@ function renderCatalog(){
  document.getElementById("selected-name").textContent=selected?selected.name:"Tanlanmagan";
  document.getElementById("send-order").disabled=!selected;
 }
+function renderThemeSlide(){
+ if(!previewItem||kind!=="simple")return;
+ const total=Number(slideCount.value)||10;
+ const number=Math.min(Math.max(slideIndex+1,1),total);
+ modalPreview.innerHTML='<img class="modal-real-preview" src="/api/design-catalog/themes/'+encodeURIComponent(previewItem.code)+'/slides/'+number+'.svg?count='+total+'&v=2" alt="'+esc(previewItem.name)+' — '+number+'-slayd" loading="eager">';
+ document.getElementById("modal-slide-label").textContent=number+" / "+total+" slayd";
+ document.getElementById("modal-prev").hidden=false;
+ document.getElementById("modal-next").hidden=false;
+ document.getElementById("modal-prev").disabled=number<=1;
+ document.getElementById("modal-next").disabled=number>=total;
+}
 function openPreview(item){
  previewItem=item;slideIndex=0;
  document.getElementById("modal-title").textContent=item.name;
  modal.classList.add("open");modal.setAttribute("aria-hidden","false");
- modalPreview.innerHTML=kind==="pptx"&&item.preview_url
+ if(kind==="simple"){renderThemeSlide();return;}
+ modalPreview.innerHTML=item.preview_url
   ?'<img class="modal-real-preview" src="'+esc(item.preview_url)+'" alt="'+esc(item.name)+' shablonining haqiqiy ko‘rinishi">'
-  :(kind==="pptx"?'<div class="no-preview modal-no-preview">Bu shablon uchun admin preview rasmi mavjud emas.</div>':'<div class="theme-modal-art">'+cardVisual(item)+'<p>'+esc(item.description||"PowerPoint taqdimoti uchun tayyor dizayn")+'</p></div>');
- document.getElementById("modal-slide-label").textContent=kind==="pptx"?"Admin yuklagan haqiqiy shablon":"PowerPoint dizayn uslubi";
- document.getElementById("modal-prev").hidden=true;document.getElementById("modal-next").hidden=true;
+  :'<div class="no-preview modal-no-preview">Bu shablon uchun admin preview rasmi mavjud emas.</div>';
+ document.getElementById("modal-slide-label").textContent="Admin yuklagan shablon previewsi";
+ document.getElementById("modal-prev").hidden=true;
+ document.getElementById("modal-next").hidden=true;
 }
 function closePreview(){modal.classList.remove("open");modal.setAttribute("aria-hidden","true");}
 async function loadCatalog(){
@@ -77,11 +90,13 @@ document.querySelectorAll(".design-tab").forEach(btn=>btn.addEventListener("clic
  document.querySelector(".catalog-count").textContent=kind==="simple"?"HTML/CSS dizaynlar":"PowerPoint shablonlar";
  renderCatalog();
 }));
-slideCount.addEventListener("change",updatePrice);
+slideCount.addEventListener("change",()=>{updatePrice();if(modal.classList.contains("open")&&kind==="simple"){slideIndex=0;renderThemeSlide();}});
 document.getElementById("prev-page").addEventListener("click",()=>{page=Math.max(0,page-1);renderCatalog();});
 document.getElementById("next-page").addEventListener("click",()=>{if((page+1)*PAGE_SIZE<currentItems().length)page++;renderCatalog();});
 grid.addEventListener("click",event=>{const card=event.target.closest(".template-card");if(!card)return;});
 document.getElementById("close-modal").addEventListener("click",closePreview);
+document.getElementById("modal-prev").addEventListener("click",()=>{if(slideIndex>0){slideIndex--;renderThemeSlide();}});
+document.getElementById("modal-next").addEventListener("click",()=>{const total=Number(slideCount.value)||10;if(slideIndex<total-1){slideIndex++;renderThemeSlide();}});
 modal.addEventListener("click",event=>{if(event.target===modal)closePreview();});
 document.getElementById("choose-template").addEventListener("click",()=>{selected=previewItem;closePreview();renderCatalog();});
 document.getElementById("send-order").addEventListener("click",()=>{
@@ -98,7 +113,7 @@ document.getElementById("send-order").addEventListener("click",()=>{
  const button=document.getElementById("send-order");button.disabled=true;button.textContent="Yuborilmoqda…";
  try{app.sendData(encoded);}catch(error){button.disabled=false;button.innerHTML='Davom etish <span>→</span>';alert("Yuborishda xatolik. Qaytadan urinib ko‘ring.");}
 });
-document.addEventListener("keydown",event=>{if(event.key==="Escape")closePreview();});
+document.addEventListener("keydown",event=>{if(event.key==="Escape")closePreview();if(!modal.classList.contains("open")||kind!=="simple")return;if(event.key==="ArrowLeft")document.getElementById("modal-prev").click();if(event.key==="ArrowRight")document.getElementById("modal-next").click();});
 updatePrice();
 loadCatalog();
 })();
