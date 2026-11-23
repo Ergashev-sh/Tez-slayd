@@ -32,9 +32,7 @@ def init_storage_schema(conn: sqlite3.Connection) -> None:
     # src.database.db with first_name/last_name/created_at instead of the
     # legacy storage.py users schema. Migrate additively: never rebuild or
     # delete the users table, and preserve every existing user row.
-    user_columns = {
-        row[1] for row in conn.execute("PRAGMA table_info(users)")
-    }
+    user_columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
     user_migrations = {
         "full_name": "TEXT",
         "first_seen_at": "TEXT",
@@ -82,12 +80,42 @@ def init_storage_schema(conn: sqlite3.Connection) -> None:
 
 
 def register_user(conn: sqlite3.Connection, user: Any) -> None:
+    """Upsert a Telegram user across both legacy and current users-table schemas."""
     full_name = " ".join(part for part in [user.first_name, user.last_name] if part)
-    conn.execute("""
-        INSERT INTO users (telegram_id, username, full_name) VALUES (?, ?, ?)
-        ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username,
-        full_name=excluded.full_name, last_seen_at=CURRENT_TIMESTAMP
-    """, (user.id, user.username, full_name))
+    available = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
+
+    insert_columns = ["telegram_id", "username"]
+    insert_values = ["?", "?"]
+    params: list[Any] = [user.id, user.username]
+    update_columns = ["username=excluded.username"]
+
+    for column, value in (
+        ("first_name", user.first_name or ""),
+        ("last_name", user.last_name or ""),
+        ("full_name", full_name),
+    ):
+        if column in available:
+            insert_columns.append(column)
+            insert_values.append("?")
+            params.append(value)
+            update_columns.append(f"{column}=excluded.{column}")
+
+    # The newer schema requires created_at and does not give it a default.
+    # Include timestamp columns when present; only last_seen_at is refreshed
+    # on conflict, so a user's original registration time remains unchanged.
+    for column in ("created_at", "first_seen_at", "last_seen_at"):
+        if column in available:
+            insert_columns.append(column)
+            insert_values.append("CURRENT_TIMESTAMP")
+            if column == "last_seen_at":
+                update_columns.append("last_seen_at=CURRENT_TIMESTAMP")
+
+    sql = (
+        f"INSERT INTO users ({', '.join(insert_columns)}) "
+        f"VALUES ({', '.join(insert_values)}) "
+        f"ON CONFLICT(telegram_id) DO UPDATE SET {', '.join(update_columns)}"
+    )
+    conn.execute(sql, params)
 
 
 def set_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
