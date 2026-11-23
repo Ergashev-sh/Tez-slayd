@@ -6,6 +6,7 @@ const topic=document.getElementById("topic");
 const slideCount=document.getElementById("slide-count");
 const authorInput=document.getElementById("author");
 const groupInput=document.getElementById("group-name");
+const priceSummary=document.getElementById("price-summary");
 const modal=document.getElementById("preview-modal");
 const modalPreview=document.getElementById("modal-preview");
 const status=document.getElementById("catalog-status");
@@ -13,6 +14,12 @@ const countLabel=document.getElementById("catalog-count");
 let catalog={simple:[],pptx:[]},kind="simple",page=0,selected=null,previewItem=null,slideIndex=0;
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const currentItems=()=>catalog[kind]||[];
+function updatePrice(){
+ const count=Number(slideCount.value)||10;
+ const base=kind==="pptx"?5000:4000;
+ const total=base+Math.max(0,count-10)*500;
+ if(priceSummary)priceSummary.innerHTML="Jami: "+total.toLocaleString("uz-UZ")+" so‘m · "+count+" ta slayd<small style=\"display:block;color:#91a2bb;margin-top:3px\">10 slayddan keyin har bir qo‘shimcha slayd +500 so‘m</small>";
+}
 function cardVisual(item){
  if(kind==="pptx") return item.preview_url?'<img class="real-template-preview" src="'+esc(item.preview_url)+'" alt="'+esc(item.name)+' shablonining haqiqiy ko‘rinishi" loading="lazy">' : '<div class="no-preview">Admin preview rasmini hali yuklamagan</div>';
  const colors=item.colors||["#101827","#f5f8ff","#72aaff","#24334a"];
@@ -67,10 +74,11 @@ async function loadCatalog(){
 }
 document.querySelectorAll(".design-tab").forEach(btn=>btn.addEventListener("click",()=>{
  document.querySelectorAll(".design-tab").forEach(b=>{b.classList.toggle("active",b===btn);b.setAttribute("aria-selected",String(b===btn));});
- kind=btn.dataset.kind;page=0;selected=null;
+ kind=btn.dataset.kind;page=0;selected=null;updatePrice();
  document.querySelector(".catalog-count").textContent=kind==="simple"?"HTML/CSS dizaynlar":"PowerPoint shablonlar";
  renderCatalog();
 }));
+slideCount.addEventListener("change",updatePrice);
 document.getElementById("prev-page").addEventListener("click",()=>{page=Math.max(0,page-1);renderCatalog();});
 document.getElementById("next-page").addEventListener("click",()=>{if((page+1)*PAGE_SIZE<currentItems().length)page++;renderCatalog();});
 grid.addEventListener("click",event=>{const card=event.target.closest(".template-card");if(!card)return;});
@@ -92,5 +100,6 @@ document.getElementById("send-order").addEventListener("click",()=>{
  try{app.sendData(encoded);}catch(error){button.disabled=false;button.innerHTML='Davom etish <span>→</span>';alert("Yuborishda xatolik. Qaytadan urinib ko‘ring.");}
 });
 document.addEventListener("keydown",event=>{if(event.key==="Escape")closePreview();});
+updatePrice();
 loadCatalog();
 })();
