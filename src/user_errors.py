@@ -7,8 +7,10 @@ def user_facing_generation_error(error: Exception) -> str:
         return "AI xizmati sozlamasida muammo bor. Administratorga xabar berildi."
     if any(token in message for token in ("429", "resource_exhausted", "quota", "rate limit")):
         return "AI xizmatining vaqtinchalik limiti to‘ldi. Birozdan keyin qayta urinib ko‘ring."
+    if "503" in message and any(token in message for token in ("unavailable", "high demand", "overloaded")):
+        return "AI xizmati hozir band. Iltimos, birozdan keyin qayta urinib ko‘ring."
     if any(token in message for token in ("timeout", "timed out", "connection", "503", "502", "504")):
-        return "AI serveri bilan aloqa vaqtincha uzildi. Birozdan keyin qayta urinib ko‘ring."
+        return "Taqdimotni hozir yaratib bo‘lmadi. Iltimos, birozdan keyin qayta urinib ko‘ring."
     if any(token in message for token in ("shablon", "presentation1.pptx")):
         return "Tanlangan PowerPoint shablonida muammo bor. Administratorga xabar bering."
     if any(token in message for token in ("pptx", "powerpoint", "zip", "slayd")):
