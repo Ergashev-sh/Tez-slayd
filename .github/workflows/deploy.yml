@@ -4,9 +4,9 @@ concurrency:
   group: tez-slayd-alwaysdata-deploy
   cancel-in-progress: false
 
-# Main branch currently does not contain the production Mini App assets.
-# Deploy only from the verified sync/server-code-20261122 branch.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
