@@ -113,7 +113,7 @@ def _is_retryable(error: Exception) -> bool:
 def call_with_retry(
     operation: Callable[[], Any],
     *,
-    attempts: int = 2,
+    attempts: int = 3,
     base_delay: float = 2.0,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Any:
