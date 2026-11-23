@@ -593,7 +593,8 @@ def admin_orders_keyboard(page: int, has_next: bool) -> InlineKeyboardMarkup:
     if has_next:
         navigation.append(InlineKeyboardButton(
             text="Keyingi ➡️", callback_data=f"admin:orders:page:{page + 1}"
-        ))    buttons = [navigation] if navigation else []
+        ))
+    buttons = [navigation] if navigation else []
     buttons.append([InlineKeyboardButton(
         text="⬅️ Admin panelga qaytish", callback_data="admin:home"
     )])
