@@ -47,10 +47,10 @@ async def run_bot() -> None:
         await dispatcher.start_polling(
             bot,
             allowed_updates=dispatcher.resolve_used_update_types(),
-            close_bot_session=True,
         )
     finally:
         await bot.session.close()
+        logging.getLogger(__name__).info("Bot sessiyasi yopildi.")
 
 
 def main() -> None:

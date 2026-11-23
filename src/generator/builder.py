@@ -42,9 +42,6 @@ def _clear_placeholder_text(slide) -> None:
 
 
 def _set_slide_bg(slide, color: RGBColor) -> None:
-    from pptx.oxml.ns import qn
-    import lxml.etree as etree
-
     bg = slide.background
     fill = bg.fill
     fill.solid()
@@ -71,7 +68,6 @@ def _add_textbox(slide, text: str, left, top, width, height,
 
 def _add_accent_line(slide, top, width_ratio: float = 0.12) -> None:
     """Sarlavha tagiga qisqa aksent chiziq qo'shadi."""
-    from pptx.util import Emu
     line_w = int(SLIDE_W * width_ratio)
     line = slide.shapes.add_shape(
         1,  # MSO_SHAPE_TYPE.RECTANGLE
@@ -100,7 +96,6 @@ def _build_cover_slide(prs: Presentation, title: str, topic: str) -> None:
         color=C_TITLE, align=PP_ALIGN.CENTER,
     )
     # Aksent chiziq (markazda)
-    from pptx.util import Emu
     line_w = Inches(2.0)
     line = slide.shapes.add_shape(
         1, (SLIDE_W - line_w) // 2, Inches(4.1), line_w, Pt(4)

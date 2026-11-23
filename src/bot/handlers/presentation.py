@@ -94,7 +94,10 @@ async def got_topic(message: Message, state: FSMContext) -> None:
 
 @router.callback_query(OrderStates.waiting_slide_count, F.data.startswith("slides:"))
 async def got_slide_count(callback: CallbackQuery, state: FSMContext) -> None:
-    slide_count = int(callback.data.split(":")[1])  # type: ignore[union-attr]
+    if not callback.data:
+        await callback.answer("Noto'g'ri so'rov.")
+        return
+    slide_count = int(callback.data.split(":")[1])
     data = await state.get_data()
     topic = data["topic"]
 

@@ -12,6 +12,7 @@ from dataclasses import asdict, dataclass
 from typing import Iterable
 
 from pptx.enum.text import MSO_AUTO_SIZE
+from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 logger = logging.getLogger("tez-slayd.quality")
 
@@ -38,7 +39,7 @@ class QualityReport:
 
 
 def _shape_children(shape):
-    if getattr(shape, "shape_type", None) == 6:
+    if getattr(shape, "shape_type", None) == MSO_SHAPE_TYPE.GROUP:
         yield from shape.shapes
 
 

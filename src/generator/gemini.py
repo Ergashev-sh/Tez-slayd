@@ -79,6 +79,11 @@ def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
         ),
     )
 
+    # Gemini ba'zida None qaytarishi mumkin (bloklanganida yoki bo'sh javobda)
+    if not response.text:
+        logger.error("Gemini bo'sh yoki bloklangan javob qaytardi.")
+        raise ValueError("Gemini javob bermadi. Mavzuni o'zgartirib qayta urining.")
+
     raw = response.text.strip()
     # Markdown kod bloki ichida kelsa tozalaymiz
     raw = re.sub(r"^```(?:json)?\s*", "", raw)
