@@ -106,6 +106,31 @@ class MiniAppIntegrationTests(unittest.TestCase):
 
         asyncio.run(scenario())
 
+    def test_mini_app_submission_rejects_non_integer_slide_count(self):
+        async def scenario():
+            message = AsyncMock()
+            message.web_app_data = SimpleNamespace(data=json.dumps({
+                "action": "create_presentation", "slide_count": 10.5,
+                "theme_code": "academic", "topic": "Valid topic",
+            }))
+            state = AsyncMock()
+            await handle_mini_app_data(message, state)
+            state.update_data.assert_not_awaited()
+            self.assertIn("10, 15 yoki 20", message.answer.await_args.args[0])
+
+        asyncio.run(scenario())
+
+    def test_mini_app_submission_rejects_oversized_utf8_payload(self):
+        async def scenario():
+            message = AsyncMock()
+            message.web_app_data = SimpleNamespace(data=("😀" * 1100))
+            state = AsyncMock()
+            await handle_mini_app_data(message, state)
+            state.update_data.assert_not_awaited()
+            self.assertIn("juda uzun", message.answer.await_args.args[0])
+
+        asyncio.run(scenario())
+
     def test_mini_app_route_serves_design_gallery(self):
         client = app.test_client()
         response = client.get("/miniapp")

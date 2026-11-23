@@ -31,8 +31,10 @@ sendButton.addEventListener("click",()=>{
  const webApp=window.Telegram&&window.Telegram.WebApp;
  if(!webApp||typeof webApp.sendData!=="function"){alert("Buyurtma yuborish uchun Mini App’ni Telegram ichidan oching.");return}
  if(!themes.includes(select.value)){alert("Dizayn tanlovi noto‘g‘ri.");return}
+ const payload=JSON.stringify({action:"create_presentation",slide_count:slideCount,theme_code:select.value,topic});
+ if(new TextEncoder().encode(payload).length>4096){alert("Mavzu juda uzun. Uni qisqartiring.");return}
  sendButton.disabled=true;sendButton.textContent="Yuborilmoqda…";
- try{webApp.sendData(JSON.stringify({action:"create_presentation",slide_count:slideCount,theme_code:select.value,topic}))}
+ try{webApp.sendData(payload)}
  catch(error){sendButton.disabled=false;sendButton.textContent="🚀 Botga buyurtma yuborish";alert("Yuborishda xatolik. Qaytadan urinib ko‘ring.")}
 });
 })();

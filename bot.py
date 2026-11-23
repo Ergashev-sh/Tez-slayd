@@ -685,7 +685,7 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
 async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
     """Validate a Mini App submission and continue through the existing bot FSM."""
     raw = message.web_app_data.data if message.web_app_data else ""
-    if not raw or len(raw) > 4096:
+    if not raw or len(raw.encode("utf-8")) > 4096:
         await message.answer("Mini App ma’lumoti noto‘g‘ri yoki juda uzun. Qaytadan urinib ko‘ring.")
         return
     try:
@@ -696,9 +696,8 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
     if not isinstance(payload, dict) or payload.get("action") != "create_presentation":
         await message.answer("Mini App so‘rovi tanilmadi. Bosh menyudan qayta oching.")
         return
-    try:
-        slide_count = int(payload.get("slide_count"))
-    except (TypeError, ValueError):
+    slide_count = payload.get("slide_count")
+    if isinstance(slide_count, bool) or not isinstance(slide_count, int):
         slide_count = 0
     theme_code = payload.get("theme_code")
     topic = payload.get("topic")

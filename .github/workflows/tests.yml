@@ -40,6 +40,14 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
+      - name: Set up Node.js for Mini App syntax checks
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate Mini App JavaScript
+        run: node --check src/static/js/slide-preview.js
+
       - name: Compile Python files
         run: python -m compileall -q src tests wsgi.py
 
