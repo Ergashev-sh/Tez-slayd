@@ -47,11 +47,18 @@ class ContentQualityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "juda qisqa"):
             validate_slide_content(data, 20)
 
-    def test_rejects_short_slide_text(self):
+    def test_rejects_near_empty_slide_text(self):
         data = make_content()
         data["REJA_1_MATN"] = "Juda qisqa matn."
         with self.assertRaisesRegex(ValueError, "juda qisqa"):
             validate_slide_content(data, 10)
+
+    def test_warns_on_short_but_usable_slide_text(self):
+        data = make_content()
+        data["REJA_1_MATN"] = "Bu slayd qisqa, ammo mazmunli fikrni yetkazadi."
+        report = validate_slide_content(data, 10)
+        self.assertTrue(report["valid"])
+        self.assertTrue(report["warnings"])
 
     def test_rejects_duplicate_plan_titles(self):
         data = make_content()
@@ -59,11 +66,12 @@ class ContentQualityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "sarlavhalari takrorlangan"):
             validate_slide_content(data, 10)
 
-    def test_rejects_duplicate_body(self):
+    def test_warns_on_duplicate_body_instead_of_failing_order(self):
         data = make_content()
         data["REJA_2_MATN"] = data["REJA_1_MATN"]
-        with self.assertRaisesRegex(ValueError, "takroriy mazmun"):
-            validate_slide_content(data, 10)
+        report = validate_slide_content(data, 10)
+        self.assertTrue(report["valid"])
+        self.assertTrue(any("takrorlangan" in warning for warning in report["warnings"]))
 
     def test_rejects_non_object_payload(self):
         with self.assertRaisesRegex(ValueError, "JSON obyekt"):
@@ -81,30 +89,21 @@ class ContentQualityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "nomi bo‘sh"):
             validate_slide_content(data, 10)
 
-    def test_numbered_duplicate_references_are_detected(self):
+    def test_warns_on_numbered_duplicate_references(self):
         data = make_content()
         data["ADABIYOTLAR"] = (
             "1. O‘zbekiston Respublikasi qonunchiligi\n"
             "2) O‘zbekiston Respublikasi qonunchiligi\n"
             "III. Informatika asoslari"
         )
-        with self.assertRaisesRegex(ValueError, "takroriy manbalar"):
-            validate_slide_content(data, 10)
+        report = validate_slide_content(data, 10)
+        self.assertTrue(report["valid"])
+        self.assertTrue(any("takroriy manba" in warning for warning in report["warnings"]))
 
     def test_rejects_missing_references(self):
         data = make_content()
         data["ADABIYOTLAR"] = "Bitta manba"
         with self.assertRaisesRegex(ValueError, "kamida 3 ta"):
-            validate_slide_content(data, 10)
-
-    def test_rejects_duplicate_references(self):
-        data = make_content()
-        data["ADABIYOTLAR"] = (
-            "1. O‘zbekiston Respublikasi qonunchiligi\n"
-            "2. O‘zbekiston Respublikasi qonunchiligi\n"
-            "3. Informatika asoslari"
-        )
-        with self.assertRaisesRegex(ValueError, "takroriy manbalar"):
             validate_slide_content(data, 10)
 
     def test_rejects_inactive_second_part_in_10_slide_format(self):
