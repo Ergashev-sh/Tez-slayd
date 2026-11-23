@@ -22,8 +22,7 @@ function updatePrice(){
 }
 function cardVisual(item){
  if(kind==="pptx") return item.preview_url?'<img class="real-template-preview" src="'+esc(item.preview_url)+'" alt="'+esc(item.name)+' shablonining haqiqiy ko‘rinishi" loading="lazy">' : '<div class="no-preview">Admin preview rasmini hali yuklamagan</div>';
- const colors=item.colors||["#101827","#f5f8ff","#72aaff","#24334a"];
- return '<div class="theme-art" style="--art-bg:'+esc(colors[0])+';--art-fg:'+esc(colors[1])+';--art-accent:'+esc(colors[2])+';--art-panel:'+esc(colors[3])+'"><span class="art-kicker">TEZ SLAYD</span><i></i><b></b><em></em><small></small></div>';
+ return '<img class="real-template-preview" src="/api/design-catalog/themes/'+encodeURIComponent(item.code)+'/cover.svg?v=1" alt="'+esc(item.name)+' dizaynining haqiqiy birinchi slaydi" loading="lazy">';
 }
 function renderCatalog(){
  const items=currentItems(),start=page*PAGE_SIZE,visible=items.slice(start,start+PAGE_SIZE);
