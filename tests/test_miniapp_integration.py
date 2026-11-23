@@ -4,7 +4,7 @@ import asyncio
 import json
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from bot import main_menu, handle_mini_app_data, PresentationForm, PPTX_THEMES
 from src.config import settings
@@ -21,7 +21,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertEqual(mini_app_buttons[0].web_app.url, settings.mini_app_url)
         self.assertTrue(mini_app_buttons[0].web_app.url.startswith("https://"))
 
-    def test_mini_app_submission_enters_existing_author_step(self):
+    def test_mini_app_submission_passes_valid_order_to_existing_pipeline(self):
         async def scenario():
             message = AsyncMock()
             message.web_app_data = SimpleNamespace(data=json.dumps({
@@ -29,17 +29,19 @@ class MiniAppIntegrationTests(unittest.TestCase):
                 "theme_code": "academic", "topic": "Sun’iy intellekt va ta’lim",
             }))
             state = AsyncMock()
-            await handle_mini_app_data(message, state)
+            with patch("bot.save_request", new_callable=AsyncMock) as save_request:
+                await handle_mini_app_data(message, state)
             state.clear.assert_awaited_once()
             saved = state.update_data.await_args.kwargs
             self.assertEqual(saved["slide_count"], 20)
             self.assertEqual(saved["theme_code"], "academic")
             self.assertEqual(saved["template_code"], "standard")
             self.assertEqual(saved["topic"], "Sun’iy intellekt va ta’lim")
-            state.set_state.assert_awaited_once_with(PresentationForm.author)
-            self.assertIn("Buyurtma ma’lumotlari qabul qilindi", message.answer.await_args.args[0])
+            save_request.assert_awaited_once()
+            self.assertIs(save_request.await_args.args[1], state)
+            self.assertEqual(save_request.await_args.args[2], None)
+            self.assertEqual(save_request.await_args.args[6], None)
 
-        import asyncio
         asyncio.run(scenario())
 
     def test_mini_app_submission_rejects_unknown_theme(self):
@@ -61,13 +63,13 @@ class MiniAppIntegrationTests(unittest.TestCase):
         async def scenario():
             message = AsyncMock()
             message.web_app_data = SimpleNamespace(data=json.dumps({
-                "action": "create_presentation", "slide_count": 12,
+                "action": "create_presentation", "slide_count": 9,
                 "theme_code": "academic", "topic": "Valid topic",
             }))
             state = AsyncMock()
             await handle_mini_app_data(message, state)
             state.update_data.assert_not_awaited()
-            self.assertIn("10, 15 yoki 20", message.answer.await_args.args[0])
+            self.assertIn("10 dan 20 tagacha", message.answer.await_args.args[0])
 
         import asyncio
         asyncio.run(scenario())
@@ -79,42 +81,44 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertIn('for="slide-count"', body)
         self.assertIn('for="topic"', body)
         self.assertIn('id="topic-help"', body)
+        self.assertIn('aria-describedby="topic-help"', body)
         self.assertIn("viewport-fit=cover", body)
         self.assertIn("focus-visible", body)
-        self.assertIn("@media(max-width:600px)", body)
+        self.assertIn("@media(max-width:680px)", body)
 
     def test_mini_app_javascript_sends_selected_theme_and_slide_count(self):
         from pathlib import Path
         script = Path("src/static/js/slide-preview.js").read_text(encoding="utf-8")
-        self.assertIn("webApp.sendData(payload)", script)
-        self.assertIn("JSON.stringify({action:", script)
-        self.assertIn("slide_count:slideCount", script)
-        self.assertIn("theme_code:select.value", script)
+        self.assertIn("app.sendData(encoded)", script)
+        self.assertIn("JSON.stringify(payload)", script)
+        self.assertIn("slide_count:count", script)
+        self.assertIn("payload.theme_code=selected.code", script)
+        self.assertIn("payload.template_id=selected.id", script)
         self.assertIn("create_presentation", script)
 
     def test_mini_app_preview_renders_the_selected_slide_count(self):
         from pathlib import Path
         script = Path("src/static/js/slide-preview.js").read_text(encoding="utf-8")
-        self.assertIn("function buildSample(count)", script)
-        self.assertIn("const bodyCount=count-6", script)
-        self.assertIn('countSelect.addEventListener("change",render)', script)
-        self.assertIn("sample.length", script)
-        self.assertIn('role:"conclusion"', script)
-        self.assertIn('role:"references"', script)
-        self.assertIn('role:"thanks"', script)
+        self.assertIn("function appendPreviewSlides()", script)
+        self.assertIn("function renderThemeSlides()", script)
+        self.assertIn("modalPreview.dataset.nextSlide", script)
+        self.assertIn("loading=", script)
+        self.assertIn("/slides/", script)
+        self.assertIn('slideCount.addEventListener("change"', script)
 
-    def test_mini_app_submission_escapes_user_topic_in_html_message(self):
+    def test_mini_app_submission_keeps_user_topic_as_data(self):
         async def scenario():
             message = AsyncMock()
+            topic = "<script>alert(1)</script>"
             message.web_app_data = SimpleNamespace(data=json.dumps({
                 "action": "create_presentation", "slide_count": 10,
-                "theme_code": "minimal", "topic": "<script>alert(1)</script>",
+                "theme_code": "minimal", "topic": topic,
             }))
             state = AsyncMock()
-            await handle_mini_app_data(message, state)
-            rendered = message.answer.await_args.args[0]
-            self.assertNotIn("<script>", rendered)
-            self.assertIn("&lt;script&gt;", rendered)
+            with patch("bot.save_request", new_callable=AsyncMock) as save_request:
+                await handle_mini_app_data(message, state)
+            self.assertEqual(state.update_data.await_args.kwargs["topic"], topic)
+            save_request.assert_awaited_once()
 
         asyncio.run(scenario())
 
@@ -146,12 +150,15 @@ class MiniAppIntegrationTests(unittest.TestCase):
     def test_all_fifteen_preview_themes_match_powerpoint_themes(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
-        script = (root / "src/static/js/slide-preview.js").read_text(encoding="utf-8")
-        css = (root / "src/static/css/slide-themes.css").read_text(encoding="utf-8")
+        client = app.test_client()
+        response = client.get("/api/design-catalog")
+        self.assertEqual(response.status_code, 200)
+        catalog = response.get_json()
+        theme_codes = {item["code"] for item in catalog["themes"]}
         self.assertEqual(len(PPTX_THEMES), 15)
-        for theme_code in PPTX_THEMES:
-            self.assertIn('"' + theme_code + '"', script)
-            self.assertIn(".theme-" + theme_code, css)
+        self.assertTrue(set(PPTX_THEMES).issubset(theme_codes))
+        css = (root / "src/static/css/slide-themes.css").read_text(encoding="utf-8")
+        self.assertIn(".vertical-slides-list", css)
 
     def test_mini_app_route_serves_design_gallery(self):
         client = app.test_client()
