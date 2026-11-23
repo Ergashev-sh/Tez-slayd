@@ -1,7 +1,8 @@
 <!doctype html>
-<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tez Slayd Mini App — Dizaynlar</title><script src="https://telegram.org/js/telegram-web-app.js"></script><link rel="stylesheet" href="/static/css/slide-themes.css">
 <style>
+:root{color-scheme:dark}body{padding:clamp(12px,3vw,24px);padding-bottom:calc(24px + env(safe-area-inset-bottom))}.toolbar select:focus-visible,.order-panel input:focus-visible,.order-panel select:focus-visible,.order-panel button:focus-visible{outline:3px solid #8bb8ff;outline-offset:2px}
 .order-panel{max-width:1100px;margin:0 auto 20px;padding:18px;border:1px solid #35445b;border-radius:16px;background:#152238;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center}
 .order-panel label{font-size:13px;color:#b8c7dc}
 .order-panel input,.order-panel select{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid #35445b;background:#0c1422;color:white}
@@ -21,9 +22,9 @@ select{padding:10px 14px;border-radius:10px;border:1px solid #35445b;background:
 <label for="slide-count">Slaydlar soni</label>
 <select id="slide-count"><option value="10">10 slayd</option><option value="15" selected>15 slayd</option><option value="20">20 slayd</option></select>
 <label for="topic">Taqdimot mavzusi</label>
-<input id="topic" type="text" maxlength="1000" placeholder="Masalan: Sun’iy intellektning ta’limdagi o‘rni">
+<input id="topic" type="text" maxlength="1000" autocomplete="off" aria-describedby="topic-help" placeholder="Masalan: Sun’iy intellektning ta’limdagi o‘rni">
 <button id="send-order" type="button">🚀 Botga buyurtma yuborish</button>
-<p class="note">Dizaynni tanlang, mavzuni kiriting va buyurtmani botga yuboring.</p>
+<p class="note" id="topic-help">Dizaynni tanlang, mavzuni kiriting va buyurtmani botga yuboring.</p>
 </section>
 <main id="preview"></main>
 <script>if(window.Telegram&&window.Telegram.WebApp){Telegram.WebApp.ready();Telegram.WebApp.expand();}</script>

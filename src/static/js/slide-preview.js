@@ -30,6 +30,9 @@ sendButton.addEventListener("click",()=>{
  if(topic.length>1000){alert("Mavzu 1000 belgidan oshmasin.");return}
  const webApp=window.Telegram&&window.Telegram.WebApp;
  if(!webApp||typeof webApp.sendData!=="function"){alert("Buyurtma yuborish uchun Mini App’ni Telegram ichidan oching.");return}
- webApp.sendData(JSON.stringify({action:"create_presentation",slide_count:slideCount,theme_code:select.value,topic}));
+ if(!themes.includes(select.value)){alert("Dizayn tanlovi noto‘g‘ri.");return}
+ sendButton.disabled=true;sendButton.textContent="Yuborilmoqda…";
+ try{webApp.sendData(JSON.stringify({action:"create_presentation",slide_count:slideCount,theme_code:select.value,topic}))}
+ catch(error){sendButton.disabled=false;sendButton.textContent="🚀 Botga buyurtma yuborish";alert("Yuborishda xatolik. Qaytadan urinib ko‘ring.")}
 });
 })();

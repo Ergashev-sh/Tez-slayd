@@ -72,6 +72,40 @@ class MiniAppIntegrationTests(unittest.TestCase):
         import asyncio
         asyncio.run(scenario())
 
+    def test_mini_app_form_is_accessible_and_mobile_ready(self):
+        client = app.test_client()
+        response = client.get("/miniapp")
+        body = response.get_data(as_text=True)
+        self.assertIn('for="slide-count"', body)
+        self.assertIn('for="topic"', body)
+        self.assertIn('id="topic-help"', body)
+        self.assertIn("viewport-fit=cover", body)
+        self.assertIn("focus-visible", body)
+        self.assertIn("@media(max-width:600px)", body)
+
+    def test_mini_app_javascript_sends_selected_theme_and_slide_count(self):
+        from pathlib import Path
+        script = Path("src/static/js/slide-preview.js").read_text(encoding="utf-8")
+        self.assertIn("webApp.sendData(JSON.stringify", script)
+        self.assertIn("slide_count:slideCount", script)
+        self.assertIn("theme_code:select.value", script)
+        self.assertIn("create_presentation", script)
+
+    def test_mini_app_submission_escapes_user_topic_in_html_message(self):
+        async def scenario():
+            message = AsyncMock()
+            message.web_app_data = SimpleNamespace(data=json.dumps({
+                "action": "create_presentation", "slide_count": 10,
+                "theme_code": "minimal", "topic": "<script>alert(1)</script>",
+            }))
+            state = AsyncMock()
+            await handle_mini_app_data(message, state)
+            rendered = message.answer.await_args.args[0]
+            self.assertNotIn("<script>", rendered)
+            self.assertIn("&lt;script&gt;", rendered)
+
+        asyncio.run(scenario())
+
     def test_mini_app_route_serves_design_gallery(self):
         client = app.test_client()
         response = client.get("/miniapp")
