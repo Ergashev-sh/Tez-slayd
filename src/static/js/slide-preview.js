@@ -51,10 +51,11 @@ function appendPreviewSlides(){
  if(!previewItem||kind!=="simple")return;
  const total=Number(slideCount.value)||10;
  let next=Number(modalPreview.dataset.nextSlide||1);
+ if(next>total)return;
  const end=Math.min(next+2,total);
  let markup="";
  for(let number=next;number<=end;number++){
-  markup+='<figure class="vertical-slide-preview"><figcaption>'+number+' / '+total+'-slayd</figcaption><img class="modal-real-preview" src="/api/design-catalog/themes/'+encodeURIComponent(previewItem.code)+'/slides/'+number+'.svg?count='+total+'&v=2" alt="'+esc(previewItem.name)+' — '+number+'-slayd" loading="'+(number===1?'eager':'lazy')+'"></figure>';
+  markup+='<figure class="vertical-slide-preview"><figcaption>'+number+' / '+total+'-slayd</figcaption><img class="modal-real-preview" src="/api/design-catalog/themes/'+encodeURIComponent(previewItem.code)+'/slides/'+number+'.svg?count='+total+'&v=2" alt="'+esc(previewItem.name)+' — '+number+'-slayd" loading="eager"></figure>';
  }
  modalPreview.insertAdjacentHTML("beforeend",markup);
  modalPreview.dataset.nextSlide=String(end+1);
@@ -64,12 +65,11 @@ function renderThemeSlides(){
  modalPreview.innerHTML="";
  modalPreview.dataset.nextSlide="1";
  modalPreview.scrollTop=0;
- appendPreviewSlides();
- appendPreviewSlides();
+ while(Number(modalPreview.dataset.nextSlide||1)<=Math.min(6,Number(slideCount.value)||10)) appendPreviewSlides();
  document.getElementById("modal-slide-label").textContent=(Number(slideCount.value)||10)+" ta slayd · pastga aylantiring";
 }
 modalPreview.addEventListener("scroll",()=>{
- if(modalPreview.scrollTop+modalPreview.clientHeight>=modalPreview.scrollHeight-700){
+ if(modalPreview.scrollTop+modalPreview.clientHeight>=modalPreview.scrollHeight-250){
   const total=Number(slideCount.value)||10;
   if(Number(modalPreview.dataset.nextSlide||1)<=total)appendPreviewSlides();
  }
