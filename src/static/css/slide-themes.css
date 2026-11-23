@@ -444,3 +444,135 @@ button:focus-visible{outline:3px solid #8db0f4;outline-offset:3px}
  .template-description{font-size:8px}
  .template-open{font-size:8px}
 }
+
+
+/* Keep the Mini App inside the Telegram viewport: no page-level vertical scrolling.
+   Long content (template gallery / slide preview) scrolls only inside its own panel. */
+html,body{height:100%;min-height:0;overflow:hidden}
+body{height:100dvh;min-height:100dvh;overscroll-behavior:none}
+.app-shell.wizard-shell{
+ height:100dvh;min-height:0;box-sizing:border-box;overflow:hidden;
+ display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom);
+}
+.wizard-shell .app-header{height:58px;min-height:58px;flex:0 0 58px}
+.wizard-main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.wizard-hero{flex:0 0 auto;padding:15px 0 11px}
+.wizard-hero h1{font-size:clamp(24px,3.4vw,34px);margin:6px 0 4px}
+.wizard-hero p{font-size:12px;line-height:1.45}
+.eyebrow{font-size:9px}
+.wizard-progress{flex:0 0 auto;padding:10px 15px 9px;margin-bottom:10px}
+.progress-track{margin:7px 0}
+.progress-steps span{font-size:9px}
+.wizard-card{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.wizard-step{
+ flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+ padding:17px 22px 15px;scrollbar-width:thin;scrollbar-color:#c5d2e6 transparent;
+}
+.wizard-step::-webkit-scrollbar{width:5px}
+.wizard-step::-webkit-scrollbar-thumb{background:#c5d2e6;border-radius:8px}
+.wizard-step h2{margin:9px 0 5px;font-size:clamp(20px,3vw,25px)}
+.step-description{margin:0 0 13px;font-size:12px;line-height:1.45}
+.step-kicker span{width:23px;height:23px}
+.topic-field textarea{min-height:88px;height:88px;resize:none;padding:11px}
+.tip-card{margin-top:11px;padding:10px 12px}
+.design-tabs{margin-bottom:10px;padding:4px}
+.design-tab{padding:8px 10px}
+.design-tab .tab-icon{width:28px;height:28px}
+.catalog-heading{margin-bottom:8px}
+.wizard-step .template-grid{
+ max-height:clamp(145px,30vh,290px);overflow-y:auto;overscroll-behavior:contain;
+ padding:2px 4px 5px 2px;scrollbar-width:thin;scrollbar-color:#c5d2e6 #f3f6fb;
+}
+.wizard-step .template-grid::-webkit-scrollbar{width:5px}
+.wizard-step .template-grid::-webkit-scrollbar-thumb{background:#c5d2e6;border-radius:8px}
+.wizard-step .template-thumb{aspect-ratio:16/8;padding:0}
+.template-info{padding:7px 9px 8px}
+.template-description{margin-top:3px}
+.template-open{margin-top:6px;padding-top:5px}
+.selection-note{margin-top:8px;padding:8px 10px}
+.slide-count-grid{margin:6px 0 13px}
+.count-option{padding:12px 6px 10px}
+.count-option b{font-size:23px}
+.count-custom{max-width:100%}
+.count-custom select{padding:10px 12px}
+.price-card{margin-top:12px;padding:12px 14px}
+.review-row{padding:10px 12px}
+.review-total{margin-top:10px;padding:12px 14px}
+.payment-note{margin-top:8px}
+.wizard-actions{
+ flex:0 0 auto;position:relative;z-index:2;padding:10px 16px;
+ padding-bottom:max(10px,env(safe-area-inset-bottom));
+ background:#fbfcfe;
+}
+.back-button,.next-button{min-height:42px}
+.wizard-shell footer{display:none}
+@media(max-width:680px){
+ .app-shell.wizard-shell{width:100%;padding:0 12px env(safe-area-inset-bottom)}
+ .wizard-shell .app-header{height:52px;min-height:52px;flex-basis:52px}
+ .wizard-hero{padding:10px 0 8px}
+ .wizard-hero h1{font-size:25px;line-height:1.12;margin:5px 0 3px}
+ .wizard-hero p{font-size:10px;line-height:1.35}
+ .eyebrow{font-size:8px;letter-spacing:.1em}
+ .wizard-progress{padding:8px 11px 7px;margin-bottom:8px}
+ .progress-top{font-size:10px}
+ .progress-top b{font-size:9px}
+ .progress-track{height:4px;margin:6px 0}
+ .progress-steps span{font-size:8px}
+ .wizard-card{border-radius:15px}
+ .wizard-step{padding:14px 13px 12px}
+ .wizard-step h2{font-size:21px;margin:8px 0 4px}
+ .step-description{font-size:10px;margin-bottom:10px}
+ .step-kicker{font-size:8px}
+ .step-kicker span{width:21px;height:21px}
+ .topic-field textarea{height:78px;min-height:78px;font-size:12px}
+ .tip-card{margin-top:9px;padding:8px 9px}
+ .tip-card b{font-size:10px}
+ .tip-card small{font-size:9px}
+ .design-tabs{gap:5px;margin-bottom:8px}
+ .design-tab{gap:6px;padding:7px 6px;font-size:10px}
+ .design-tab .tab-icon{width:25px;height:25px}
+ .design-tab small{font-size:8px}
+ .catalog-heading{margin-bottom:6px}
+ .catalog-heading .catalog-count{padding:4px 7px}
+ .wizard-step .template-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:clamp(130px,27vh,225px)}
+ .template-info{padding:6px 7px}
+ .template-meta b{font-size:10px}
+ .template-description{font-size:8px}
+ .template-open{font-size:8px;margin-top:5px;padding-top:4px}
+ .selection-note{margin-top:6px;padding:7px 8px;font-size:9px}
+ .slide-count-grid{gap:6px;margin:5px 0 10px}
+ .count-option{padding:10px 3px 8px;gap:3px}
+ .count-option b{font-size:21px}
+ .count-option span{font-size:9px}
+ .count-option small{font-size:8px;margin-top:2px}
+ .count-custom label{font-size:10px}
+ .count-custom select{font-size:11px;padding:9px 10px}
+ .price-card{margin-top:9px;padding:10px 11px}
+ .price-card>strong{font-size:19px}
+ .review-row{grid-template-columns:54px minmax(0,1fr) auto;gap:5px;padding:9px 8px}
+ .review-row>span{font-size:9px}
+ .review-row>strong{font-size:10px}
+ .review-row>button{font-size:8px}
+ .review-total{margin-top:8px;padding:10px 11px}
+ .review-total span{font-size:10px}
+ .review-total strong{font-size:17px}
+ .payment-note{font-size:9px;line-height:1.4}
+ .wizard-actions{padding:8px 10px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+ .back-button,.next-button{min-height:39px;font-size:10px;padding:0 12px}
+}
+@media(max-height:700px){
+ .wizard-hero{padding-top:7px;padding-bottom:6px}
+ .wizard-hero h1{font-size:23px}
+ .wizard-progress{padding-top:6px;padding-bottom:6px}
+ .wizard-step{padding-top:10px;padding-bottom:9px}
+ .wizard-step .template-grid{max-height:23vh}
+ .tip-card{margin-top:7px}
+ .wizard-actions{padding-top:6px;padding-bottom:max(6px,env(safe-area-inset-bottom))}
+}
+@media(max-height:590px){
+ .wizard-hero p{display:none}
+ .wizard-hero h1{font-size:21px}
+ .progress-steps{display:none}
+ .wizard-step .template-grid{max-height:19vh}
+ .tip-card{display:none}
+}
