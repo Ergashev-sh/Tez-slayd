@@ -10,7 +10,7 @@ from pptx import Presentation
 from layout_engine import analyze_slide_layout
 from quality_engine import apply_quality_pass, estimate_word_capacity
 from src.config import settings
-from src.gemini_retry import generate_content_with_retry
+from src.gemini_retry import call_with_retry, _is_retryable
 from content_quality import validate_slide_content
 from design_system import build_design_system
 
@@ -34,9 +34,11 @@ def generate_slide_content(api_key: str, topic: str, author: str, group: str, sl
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY .env faylida topilmadi.")
     # Bound each Gemini HTTP request so a stalled API call cannot hold a job forever.
+    # Har bir Gemini urinishini 60 soniyada cheklaymiz: uzoq osilib qolgan
+    # so'rov butun navbatni bir necha daqiqaga band qilib qo'ymasligi kerak.
     client = genai.Client(
         api_key=api_key,
-        http_options=types.HttpOptions(timeout=90000),
+        http_options=types.HttpOptions(timeout=60000),
     )
     if slide_count not in (10, 15, 20):
         raise ValueError("Faqat 10, 15 yoki 20 slaydli format qo‘llab-quvvatlanadi.")
@@ -101,10 +103,38 @@ Talablar:
     # API/network failures are not content-validation failures. Do not waste two
     # extra Gemini calls trying to "repair" a request that never returned content.
     try:
-        response = generate_content_with_retry(
-            client, model=MODEL_NAME, contents=prompt,
-            config={"response_mime_type": "application/json", "temperature": 0.55},
+        request_config = types.GenerateContentConfig(
+            response_mime_type="application/json",
+            temperature=0.4,
+            max_output_tokens=4096,
+            thinking_config=types.ThinkingConfig(thinking_level="LOW"),
         )
+        # 3.6 Flash asosiy model: 3.8 Flash uzoq javob berayotgan holatlarda
+        # tezroq muqobil yo'l. Har bir modelga faqat bittadan bounded urinish.
+        response = None
+        last_api_error = None
+        for model_name in ("gemini-3.6-flash", "gemini-3.8-flash"):
+            try:
+                response = call_with_retry(
+                    lambda: client.models.generate_content(
+                        model=model_name,
+                        contents=prompt,
+                        config=request_config,
+                    ),
+                    attempts=1,
+                )
+                logger.info("Gemini matni %s modeli orqali olindi.", model_name)
+                break
+            except Exception as model_error:
+                last_api_error = model_error
+                logger.warning(
+                    "Gemini %s modeli muvaffaqiyatsiz: %s",
+                    model_name, model_error,
+                )
+                if not _is_retryable(model_error):
+                    raise
+        if response is None:
+            raise last_api_error or RuntimeError("Gemini javob qaytarmadi.")
     except Exception as api_error:
         logger.exception("Gemini API asosiy so‘rovda xato berdi.")
         raise RuntimeError(
