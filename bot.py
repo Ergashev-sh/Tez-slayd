@@ -1268,6 +1268,7 @@ async def save_request(
             else:
                 await progress(30, "Tanlangan dizayn PowerPoint slaydlariga qo‘llandi.")
     
+            await progress(35, "Gemini AI slaydlar matnini yaratmoqda. Bu bosqich biroz vaqt olishi mumkin.")
             replacements = await asyncio.to_thread(
                 generate_slide_content, api_key, data["topic"], author or "", group or "", int(data["slide_count"])
             )
