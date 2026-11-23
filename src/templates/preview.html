@@ -2,6 +2,12 @@
 <html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tez Slayd Mini App — Dizaynlar</title><script src="https://telegram.org/js/telegram-web-app.js"></script><link rel="stylesheet" href="/static/css/slide-themes.css">
 <style>
+.order-panel{max-width:1100px;margin:0 auto 20px;padding:18px;border:1px solid #35445b;border-radius:16px;background:#152238;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center}
+.order-panel label{font-size:13px;color:#b8c7dc}
+.order-panel input,.order-panel select{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid #35445b;background:#0c1422;color:white}
+.order-panel button{grid-column:1/-1;padding:14px;border:0;border-radius:12px;background:#3478DB;color:white;font-weight:700;font-size:15px;cursor:pointer}
+.order-panel .note{grid-column:1/-1;margin:0}
+@media(max-width:600px){.order-panel{grid-template-columns:1fr}}
 body{font-family:Arial,sans-serif;background:#0c1422;color:#eaf1ff;padding:24px}
 .toolbar{max-width:1100px;margin:0 auto 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 select{padding:10px 14px;border-radius:10px;border:1px solid #35445b;background:#152238;color:white}

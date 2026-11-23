@@ -1,6 +1,10 @@
 """Telegram Mini App launch and route integration tests."""
 
+import asyncio
+import json
 import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from bot import main_menu, handle_mini_app_data, PresentationForm
 from src.config import settings
