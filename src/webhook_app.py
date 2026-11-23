@@ -350,6 +350,40 @@ def design_catalog():
     return jsonify(themes=themes, templates=templates)
 
 
+@app.get("/api/design-catalog/themes/<theme_code>/cover.svg")
+def design_theme_cover_preview(theme_code: str):
+    """Render a lightweight SVG thumbnail using the built-in PPTX cover layout."""
+    from xml.sax.saxutils import escape
+
+    details = PPTX_THEMES.get(theme_code)
+    if not details:
+        abort(404)
+    _name, bg, fg, accent, panel, font = details
+    parts = [
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">',
+        f'<rect width="1280" height="720" fill="#{bg}"/>',
+    ]
+    # Keep decoration coordinates aligned with _decorate() in pptx_themes.py.
+    if theme_code in {"corporate", "tech"}:
+        parts.append(f'<rect x="0" y="0" width="15.36" height="720" fill="#{accent}"/>')
+    elif theme_code in {"professional", "editorial", "swiss"}:
+        parts.append(f'<rect x="62.4" y="52.8" width="1152" height="4.32" fill="#{accent}"/>')
+    elif theme_code in {"gradient", "glass", "creative"}:
+        parts.append(f'<circle cx="1200" cy="-115" r="201.6" fill="#{panel}"/>')
+    elif theme_code in {"luxury", "academic", "nature", "warm", "minimal"}:
+        parts.append(f'<rect x="69.12" y="664.32" width="1137.6" height="3.36" fill="#{accent}"/>')
+    elif theme_code == "dark":
+        parts.append(f'<rect x="1046.4" y="52.8" width="158.4" height="40.32" rx="12" fill="#{panel}"/>')
+    safe_font = escape(font, {'"': '&quot;', "'": '&apos;'})
+    parts.extend([
+        f'<text x="94.4" y="272" fill="#{fg}" font-family="{safe_font},Arial,sans-serif" font-size="45.33" font-weight="700" dominant-baseline="middle">TAQDIMOT MAVZUSI</text>',
+        f'<text x="98.4" y="436.8" fill="#{accent}" font-family="{safe_font},Arial,sans-serif" font-size="22.67" dominant-baseline="middle">ISM FAMILYA</text>',
+        f'<text x="98.4" y="489.6" fill="#{fg}" font-family="{safe_font},Arial,sans-serif" font-size="18.67" dominant-baseline="middle">GURUH</text>',
+        '</svg>',
+    ])
+    return send_file(BytesIO("".join(parts).encode("utf-8")), mimetype="image/svg+xml", max_age=3600)
+
+
 @app.get("/api/design-catalog/templates/<int:template_id>/preview")
 def design_template_preview(template_id: int):
     """Proxy the actual preview photo stored in Telegram without exposing the bot token."""
