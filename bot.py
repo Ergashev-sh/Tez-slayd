@@ -497,12 +497,17 @@ def group_skip_keyboard() -> InlineKeyboardMarkup:
 def main_menu(user_id: int | None = None) -> ReplyKeyboardMarkup:
     rows = [
         [KeyboardButton(text="📱 Mini App", web_app=WebAppInfo(url=settings.mini_app_url))],
+    ]
+    # Admin kirish tugmasi faqat tasdiqlangan administratorga ko‘rsatiladi.
+    if user_id is not None and is_admin(user_id):
+        rows.append([KeyboardButton(text="🛠 Admin panel")])
+    rows.extend([
         [KeyboardButton(text="📁 Mening taqdimotlarim")],
         [
             KeyboardButton(text="👤 Profilim"),
             KeyboardButton(text="ℹ️ Yordam"),
         ],
-    ]
+    ])
     return ReplyKeyboardMarkup(
         keyboard=rows,
         resize_keyboard=True,
