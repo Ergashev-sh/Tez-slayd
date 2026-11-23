@@ -384,6 +384,86 @@ def design_theme_cover_preview(theme_code: str):
     return send_file(BytesIO("".join(parts).encode("utf-8")), mimetype="image/svg+xml", max_age=3600)
 
 
+@app.get("/api/design-catalog/themes/<theme_code>/slides/<int:slide_number>.svg")
+def design_theme_slide_preview(theme_code: str, slide_number: int):
+    """Render each sample slide with the same layout rules as the editable PPTX theme."""
+    from xml.sax.saxutils import escape
+
+    details = PPTX_THEMES.get(theme_code)
+    if not details:
+        abort(404)
+    try:
+        slide_count = int(request.args.get("count", "10"))
+    except (TypeError, ValueError):
+        abort(400)
+    if slide_count not in (10, 15, 20) or not 1 <= slide_number <= slide_count:
+        abort(404)
+
+    _name, bg, fg, accent, panel, font = details
+    parts = [
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">',
+        f'<rect width="1280" height="720" fill="#{bg}"/>',
+    ]
+    if theme_code in {"corporate", "tech"}:
+        parts.append(f'<rect x="0" y="0" width="15.36" height="720" fill="#{accent}"/>')
+    elif theme_code in {"professional", "editorial", "swiss"}:
+        parts.append(f'<rect x="62.4" y="52.8" width="1152" height="4.32" fill="#{accent}"/>')
+    elif theme_code in {"gradient", "glass", "creative"}:
+        parts.append(f'<circle cx="1200" cy="-115" r="201.6" fill="#{panel}"/>')
+    elif theme_code in {"luxury", "academic", "nature", "warm", "minimal"}:
+        parts.append(f'<rect x="69.12" y="664.32" width="1137.6" height="3.36" fill="#{accent}"/>')
+    elif theme_code == "dark":
+        parts.append(f'<rect x="1046.4" y="52.8" width="158.4" height="40.32" rx="12" fill="#{panel}"/>')
+
+    safe_font = escape(font, {'"': '&quot;', "'": '&apos;'})
+    def txt(value, x, y, size, color, bold=False, anchor="start", width=None):
+        escaped = escape(value)
+        weight = "700" if bold else "400"
+        parts.append(
+            f'<text x="{x}" y="{y}" fill="#{color}" font-family="{safe_font},Arial,sans-serif" '
+            f'font-size="{size}" font-weight="{weight}" text-anchor="{anchor}" '
+            f'dominant-baseline="middle">{escaped}</text>'
+        )
+
+    def text_lines(lines, x, y, gap, size, color, limit=10):
+        for index, line in enumerate(lines[:limit]):
+            txt(line, x, y + index * gap, size, color)
+
+    if slide_number == 1:
+        txt("TAQDIMOT MAVZUSI", 94.4, 259.2, 45.33, fg, True)
+        txt("ISM FAMILYA", 98.4, 420, 22.67, accent)
+        txt("GURUH", 98.4, 465.6, 18.67, fg)
+    elif slide_number == 2:
+        txt("TAQDIMOT REJASI", 94.4, 103.2, 37.33, accent, True)
+        text_lines([f"{i}. REJA BO‘LIMI {i}" for i in range(1, 6)], 105.6, 180, 86.4, 25.33)
+    elif slide_number == 3:
+        txt("KIRISH", 94.4, 103.2, 37.33, accent, True)
+        text_lines(["Mavzuning dolzarbligi va ahamiyati", "Asosiy tushunchalar va maqsadlar", "Taqdimotning qisqacha mazmuni"], 99.2, 210, 44, 22.67)
+    elif slide_number == slide_count - 2:
+        txt("XULOSA", 94.4, 103.2, 37.33, accent, True)
+        text_lines(["Asosiy natijalar va muhim fikrlar", "Mavzu bo‘yicha yakuniy xulosalar", "Amaliy tavsiyalar"], 99.2, 210, 52, 22.67)
+    elif slide_number == slide_count - 1:
+        txt("FOYDALANILGAN ADABIYOTLAR", 94.4, 100, 33.33, accent, True)
+        text_lines(["1. Asosiy adabiyot va o‘quv qo‘llanmalar", "2. Ilmiy maqolalar va tadqiqotlar", "3. Elektron manbalar"], 104, 185, 44, 20)
+    elif slide_number == slide_count:
+        txt("E’tiboringiz uchun rahmat", 640, 302, 50.67, fg, True, "middle")
+    else:
+        if slide_count == 10:
+            mapping = [(1, ""), (2, ""), (3, ""), (3, "_2")]
+        elif slide_count == 15:
+            mapping = [(plan, part) for plan in range(1, 5) for part in ("", "_2")] + [(5, "")]
+        else:
+            mapping = [(plan, part) for plan in range(1, 5) for part in ("", "_2", "_3")] + [(5, ""), (5, "_2")]
+        plan, part = mapping[slide_number - 4]
+        txt(f"REJA {plan}. ASOSIY BO‘LIM", 94.4, 110, 36, accent, True)
+        text_lines(["Mavzu bo‘yicha asosiy ma’lumotlar", "Muhim jihatlar va tahliliy fikrlar", "Misollar, dalillar va izohlar"], 99.2, 210, 55, 22)
+
+    if slide_number not in (1, slide_count):
+        txt(f"TEZ SLAYD  ·  {slide_number:02d}", 1208, 674, 10.67, accent, True, "end")
+    parts.append('</svg>')
+    return send_file(BytesIO("".join(parts).encode("utf-8")), mimetype="image/svg+xml", max_age=3600)
+
+
 @app.get("/api/design-catalog/templates/<int:template_id>/preview")
 def design_template_preview(template_id: int):
     """Proxy the actual preview photo stored in Telegram without exposing the bot token."""
