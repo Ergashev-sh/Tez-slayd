@@ -376,9 +376,9 @@ def design_theme_cover_preview(theme_code: str):
         parts.append(f'<rect x="1046.4" y="52.8" width="158.4" height="40.32" rx="12" fill="#{panel}"/>')
     safe_font = escape(font, {'"': '&quot;', "'": '&apos;'})
     parts.extend([
-        f'<text x="94.4" y="272" fill="#{fg}" font-family="{safe_font},Arial,sans-serif" font-size="45.33" font-weight="700" dominant-baseline="middle">TAQDIMOT MAVZUSI</text>',
-        f'<text x="98.4" y="436.8" fill="#{accent}" font-family="{safe_font},Arial,sans-serif" font-size="22.67" dominant-baseline="middle">ISM FAMILYA</text>',
-        f'<text x="98.4" y="489.6" fill="#{fg}" font-family="{safe_font},Arial,sans-serif" font-size="18.67" dominant-baseline="middle">GURUH</text>',
+        f'<text x="94.4" y="259.2" fill="#{fg}" font-family="{safe_font},Arial,sans-serif" font-size="45.33" font-weight="700" dominant-baseline="middle">TAQDIMOT MAVZUSI</text>',
+        f'<text x="98.4" y="420" fill="#{accent}" font-family="{safe_font},Arial,sans-serif" font-size="22.67" dominant-baseline="middle">ISM FAMILYA</text>',
+        f'<text x="98.4" y="465.6" fill="#{fg}" font-family="{safe_font},Arial,sans-serif" font-size="18.67" dominant-baseline="middle">GURUH</text>',
         '</svg>',
     ])
     return send_file(BytesIO("".join(parts).encode("utf-8")), mimetype="image/svg+xml", max_age=3600)
