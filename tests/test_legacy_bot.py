@@ -27,6 +27,7 @@ class LegacyBotCompatibilityTests(unittest.TestCase):
         self.assertEqual(
             labels,
             [
+                "📱 Mini App",
                 "➕ Yangi taqdimot",
                 "📁 Mening taqdimotlarim",
                 "👤 Profilim",
