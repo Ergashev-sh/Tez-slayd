@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -13,6 +14,11 @@ from google.genai import types as genai_types
 from src.config import settings
 
 logger = logging.getLogger("tez-slayd.gemini")
+
+# Retry sozlamalari
+_MAX_RETRIES = 3
+_RETRY_DELAYS = [5, 15, 30]  # soniyalar
+_RETRYABLE_CODES = {429, 500, 502, 503, 504}
 
 
 @dataclass
@@ -61,30 +67,22 @@ Faqat JSON qaytarasan, boshqa hech narsa yozma. Format:
 """
 
 
-def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
-    """Gemini orqali taqdimot tarkibini yaratadi."""
-    if not settings.gemini_api_key:
-        raise RuntimeError("GEMINI_API_KEY .env faylida sozlanmagan.")
+def _is_retryable_error(exc: Exception) -> bool:
+    """Xato retry qilishga yaroqli ekanligini tekshiradi."""
+    err_str = str(exc)
+    # 504 DEADLINE_EXCEEDED, 429 RESOURCE_EXHAUSTED, 503 UNAVAILABLE
+    for code in _RETRYABLE_CODES:
+        if str(code) in err_str:
+            return True
+    for keyword in ("DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED", "UNAVAILABLE", "timeout"):
+        if keyword.lower() in err_str.lower():
+            return True
+    return False
 
-    client = _client()
-    prompt = _OUTLINE_PROMPT.format(topic=topic, slide_count=slide_count)
 
-    logger.info("Gemini so'rovi yuborilmoqda: mavzu=%r slayd=%d", topic, slide_count)
-    response = client.models.generate_content(
-        model="gemini-2.0-flash",
-        contents=prompt,
-        config=genai_types.GenerateContentConfig(
-            temperature=0.7,
-            max_output_tokens=4096,
-        ),
-    )
-
-    # Gemini ba'zida None qaytarishi mumkin (bloklanganida yoki bo'sh javobda)
-    if not response.text:
-        logger.error("Gemini bo'sh yoki bloklangan javob qaytardi.")
-        raise ValueError("Gemini javob bermadi. Mavzuni o'zgartirib qayta urining.")
-
-    raw = response.text.strip()
+def _parse_outline(raw: str, topic: str) -> PresentationOutline:
+    """Gemini JSON javobini PresentationOutline ga o'giradi."""
+    raw = raw.strip()
     # Markdown kod bloki ichida kelsa tozalaymiz
     raw = re.sub(r"^```(?:json)?\s*", "", raw)
     raw = re.sub(r"\s*```$", "", raw)
@@ -107,5 +105,65 @@ def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
     if not slides:
         raise ValueError("Gemini bo'sh slayd ro'yxati qaytardi.")
 
-    logger.info("Outline tayyor: %d ta slayd yaratildi.", len(slides))
     return PresentationOutline(topic=topic, slide_count=len(slides), slides=slides)
+
+
+async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
+    """Gemini orqali taqdimot tarkibini yaratadi (retry bilan)."""
+    if not settings.gemini_api_key:
+        raise RuntimeError("GEMINI_API_KEY .env faylida sozlanmagan.")
+
+    client = _client()
+    prompt = _OUTLINE_PROMPT.format(topic=topic, slide_count=slide_count)
+    last_exc: Exception | None = None
+
+    for attempt in range(_MAX_RETRIES):
+        try:
+            logger.info(
+                "Gemini so'rovi yuborilmoqda (urinish %d/%d): mavzu=%r slayd=%d",
+                attempt + 1, _MAX_RETRIES, topic, slide_count,
+            )
+            # Blocking Gemini call ni thread pool da ishlatamiz
+            response = await asyncio.get_event_loop().run_in_executor(
+                None,
+                lambda: client.models.generate_content(
+                    model="gemini-2.0-flash",
+                    contents=prompt,
+                    config=genai_types.GenerateContentConfig(
+                        temperature=0.7,
+                        max_output_tokens=4096,
+                    ),
+                ),
+            )
+
+            # Gemini ba'zida None qaytarishi mumkin (bloklanganida yoki bo'sh javobda)
+            if not response.text:
+                logger.error("Gemini bo'sh yoki bloklangan javob qaytardi.")
+                raise ValueError("Gemini javob bermadi. Mavzuni o'zgartirib qayta urining.")
+
+            outline = _parse_outline(response.text, topic)
+            logger.info("Outline tayyor: %d ta slayd yaratildi.", len(outline.slides))
+            return outline
+
+        except ValueError:
+            # Parse xatolari — retry qilishdan foyda yo'q
+            raise
+        except Exception as exc:
+            last_exc = exc
+            if _is_retryable_error(exc) and attempt < _MAX_RETRIES - 1:
+                delay = _RETRY_DELAYS[attempt]
+                logger.warning(
+                    "Gemini so'rovi muvaffaqiyatsiz (urinish %d/%d): %s. "
+                    "%d soniyadan so'ng qayta uriniladi...",
+                    attempt + 1, _MAX_RETRIES, exc, delay,
+                )
+                await asyncio.sleep(delay)
+            else:
+                break
+
+    # Barcha urinishlar muvaffaqiyatsiz
+    logger.error("Gemini %d ta urinishdan so'ng javob bermadi: %s", _MAX_RETRIES, last_exc)
+    raise RuntimeError(
+        f"Gemini API so'rovi {_MAX_RETRIES} ta urinishdan so'ng bajarilmadi. "
+        "Iltimos, biroz kuting va qayta urining."
+    ) from last_exc

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from html import escape
 from io import BytesIO
@@ -141,13 +142,34 @@ async def confirm_yes(callback: CallbackQuery, state: FSMContext) -> None:
     logger.info("Taqdimot yaratish boshlandi: user=%d mavzu=%r slayd=%d", user_id, topic, slide_count)
 
     try:
-        outline = generate_outline(topic, slide_count)
-        pptx_buf: BytesIO = build_presentation(outline)
-    except Exception as exc:
+        outline = await generate_outline(topic, slide_count)
+        # build_presentation CPU-bound — thread pool da ishlatamiz
+        loop = asyncio.get_event_loop()
+        pptx_buf: BytesIO = await loop.run_in_executor(None, build_presentation, outline)
+    except RuntimeError as exc:
+        # Gemini API muammolari (timeout, quota, server xatosi)
         logger.exception("Taqdimot yaratishda xato: user=%d", user_id)
         await callback.message.answer(  # type: ignore[union-attr]
-            "⚠️ Xatolik yuz berdi. Iltimos, keyinroq qayta urining.\n\n"
-            f"<code>{escape(str(exc)[:200])}</code>"
+            "⚠️ <b>Vaqtinchalik texnik nosozlik.</b>\n\n"
+            "AI serveri hozir band yoki sekin ishlayapti. "
+            "Iltimos, 1–2 daqiqadan so'ng qayta urining.\n\n"
+            f"<i>{escape(str(exc)[:200])}</i>"
+        )
+        return
+    except ValueError as exc:
+        # Parse yoki validatsiya xatolari
+        logger.exception("Taqdimot yaratishda xato: user=%d", user_id)
+        await callback.message.answer(  # type: ignore[union-attr]
+            "⚠️ <b>Mavzu bilan bog'liq muammo.</b>\n\n"
+            f"{escape(str(exc)[:200])}\n\n"
+            "Mavzuni boshqacha yozib qayta urining."
+        )
+        return
+    except Exception as exc:
+        logger.exception("Taqdimot yaratishda kutilmagan xato: user=%d", user_id)
+        await callback.message.answer(  # type: ignore[union-attr]
+            "⚠️ <b>Kutilmagan xatolik yuz berdi.</b>\n\n"
+            "Iltimos, keyinroq qayta urining."
         )
         return
 
