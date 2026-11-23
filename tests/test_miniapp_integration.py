@@ -85,7 +85,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertNotIn("prev-page", body)
         self.assertNotIn("next-page", body)
         self.assertIn("progress-fill", body)
-        self.assertIn("Buyurtmani yuborish", body)
+        self.assertIn("Botga yuborish", body)
         self.assertIn('for="topic"', body)
         self.assertIn('id="topic-help"', body)
         self.assertIn('aria-describedby="topic-help"', body)
