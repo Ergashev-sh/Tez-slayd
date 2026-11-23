@@ -396,7 +396,7 @@ def design_theme_slide_preview(theme_code: str, slide_number: int):
         slide_count = int(request.args.get("count", "10"))
     except (TypeError, ValueError):
         abort(400)
-    if slide_count not in (10, 15, 20) or not 1 <= slide_number <= slide_count:
+    if not 10 <= slide_count <= 20 or not 1 <= slide_number <= slide_count:
         abort(404)
 
     _name, bg, fg, accent, panel, font = details
@@ -448,13 +448,9 @@ def design_theme_slide_preview(theme_code: str, slide_number: int):
     elif slide_number == slide_count:
         txt("E’tiboringiz uchun rahmat", 640, 302, 50.67, fg, True, "middle")
     else:
-        if slide_count == 10:
-            mapping = [(1, ""), (2, ""), (3, ""), (3, "_2")]
-        elif slide_count == 15:
-            mapping = [(plan, part) for plan in range(1, 5) for part in ("", "_2")] + [(5, "")]
-        else:
-            mapping = [(plan, part) for plan in range(1, 5) for part in ("", "_2", "_3")] + [(5, ""), (5, "_2")]
-        plan, part = mapping[slide_number - 4]
+        content_count = slide_count - 6
+        content_index = slide_number - 4
+        plan = min(3, (content_index * 3 // content_count) + 1)
         txt(f"REJA {plan}. ASOSIY BO‘LIM", 94.4, 110, 36, accent, True)
         text_lines(["Mavzu bo‘yicha asosiy ma’lumotlar", "Muhim jihatlar va tahliliy fikrlar", "Misollar, dalillar va izohlar"], 99.2, 210, 55, 22)
 
