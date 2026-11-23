@@ -9,6 +9,7 @@ from google import genai
 from google.genai import types
 
 from src.config import settings
+from src.gemini_retry import generate_content_with_retry
 
 
 def validate_presentation(data: Any, slide_count: int) -> dict:
@@ -191,7 +192,8 @@ def generate_presentation_content(
     client = genai.Client(api_key=settings.gemini_api_key)
 
     model_name = "gemini-3.8-flash"
-    response = client.models.generate_content(
+    response = generate_content_with_retry(
+        client,
         model=model_name,
         contents=_build_prompt(topic, slide_count, language),
         config=types.GenerateContentConfig(
