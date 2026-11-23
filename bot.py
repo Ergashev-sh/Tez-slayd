@@ -1356,6 +1356,23 @@ async def save_request(
             )
         if failure_recorded:
             safe_message = user_facing_generation_error(exc)
+            # Send the administrator the real exception immediately; keep the
+            # user-facing message generic and never expose internal details.
+            if ADMIN_ID.isdigit():
+                try:
+                    admin_error = (
+                        f"🚨 <b>TAQDIMOT XATOSI</b>\\n"
+                        f"Buyurtma: <code>#{request_id}</code>\\n"
+                        f"Foydalanuvchi ID: <code>{user_id}</code>\\n"
+                        f"Slaydlar: <b>{data.get('slide_count', '?')}</b>\\n"
+                        f"Mavzu: {html.escape(str(data.get('topic', ''))[:180])}\\n"
+                        f"Xato turi: <code>{html.escape(type(exc).__name__)}</code>\\n"
+                        f"Sabab: <code>{html.escape(str(exc)[:900])}</code>\\n\\n"
+                        "Batafsil traceback server jurnalida."
+                    )
+                    await bot.send_message(chat_id=int(ADMIN_ID), text=admin_error)
+                except Exception:
+                    logger.exception("Buyurtma xatosi haqida adminga xabar yuborilmadi: #%s", request_id)
             response = (
                 "❌ <b>TAQDIMOT YARATILMADI</b>\n"
                 f"Buyurtma: <code>#{request_id}</code>\n"
