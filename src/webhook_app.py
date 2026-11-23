@@ -425,7 +425,7 @@ def design_theme_slide_preview(theme_code: str, slide_number: int):
             f'dominant-baseline="middle">{escaped}</text>'
         )
 
-    def text_lines(lines, x, y, gap, size, color, limit=10):
+    def text_lines(lines, x, y, gap, size, color=fg, limit=10):
         for index, line in enumerate(lines[:limit]):
             txt(line, x, y + index * gap, size, color)
 
