@@ -169,13 +169,24 @@ class MiniAppIntegrationTests(unittest.TestCase):
         css = (root / "src/static/css/slide-themes.css").read_text(encoding="utf-8")
         self.assertIn(".vertical-slides-list", css)
 
+    def test_preview_api_serves_every_slide_for_all_ui_counts(self):
+        client = app.test_client()
+        for slide_count in range(10, 21):
+            for slide_number in (1, 2, slide_count - 2, slide_count - 1, slide_count):
+                with self.subTest(slide_count=slide_count, slide_number=slide_number):
+                    response = client.get(
+                        f"/api/design-catalog/themes/academic/slides/{slide_number}.svg?count={slide_count}"
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    self.assertIn("<svg", response.get_data(as_text=True))
+
     def test_mini_app_route_serves_design_gallery(self):
         client = app.test_client()
         response = client.get("/miniapp")
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
         self.assertIn("Tez Slayd Mini App", body)
-        self.assertIn("slide-preview.js", body)
+        self.assertIn("slide-preview.js?v=20261123-3", body)
         self.assertIn("telegram-web-app.js", body)
 
 
