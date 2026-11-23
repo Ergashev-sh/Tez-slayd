@@ -297,8 +297,7 @@ def recover_interrupted_requests() -> int:
             WHERE status='processing'
             """,
             ("Server qayta ishga tushgani sababli buyurtma jarayoni uzilib qoldi. "
-             "Iltimos, taqdimotni qayta yarating.",),
-        )
+             "Iltimos, taqdimotni qayta yarating.",),        )
         recovered = cursor.rowcount + archived_cursor.rowcount
     with get_db() as conn:
         delivery_cursor = conn.execute(
@@ -498,10 +497,7 @@ def group_skip_keyboard() -> InlineKeyboardMarkup:
 def main_menu(user_id: int | None = None) -> ReplyKeyboardMarkup:
     rows = [
         [KeyboardButton(text="📱 Mini App", web_app=WebAppInfo(url=settings.mini_app_url))],
-        [
-            KeyboardButton(text="➕ Yangi taqdimot"),
-            KeyboardButton(text="📁 Mening taqdimotlarim"),
-        ],
+        [KeyboardButton(text="📁 Mening taqdimotlarim")],
         [
             KeyboardButton(text="👤 Profilim"),
             KeyboardButton(text="ℹ️ Yordam"),
@@ -597,8 +593,7 @@ def admin_orders_keyboard(page: int, has_next: bool) -> InlineKeyboardMarkup:
     if has_next:
         navigation.append(InlineKeyboardButton(
             text="Keyingi ➡️", callback_data=f"admin:orders:page:{page + 1}"
-        ))
-    buttons = [navigation] if navigation else []
+        ))    buttons = [navigation] if navigation else []
     buttons.append([InlineKeyboardButton(
         text="⬅️ Admin panelga qaytish", callback_data="admin:home"
     )])
@@ -759,6 +754,7 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
 
     await state.clear()
     await state.update_data(
+        submission_source="mini_app",
         slide_count=slide_count,
         template_code=template_code,
         template_name=template_name,
@@ -780,10 +776,10 @@ async def mini_app_submission(message: Message, state: FSMContext) -> None:
 @dp.message(F.text == "➕ Yangi taqdimot")
 async def menu_new_presentation(message: Message, state: FSMContext) -> None:
     await state.clear()
-    await state.set_state(PresentationForm.slide_count)
     await message.answer(
-        "📐 <b>1/5 — Slaydlar soni</b>\n\nTaqdimotingiz nechta slayddan iborat bo‘lsin?",
-        reply_markup=slide_keyboard(),
+        "📱 Taqdimot yaratish faqat Mini App orqali amalga oshiriladi. "
+        "Bosh menyudagi «📱 Mini App» tugmasini bosing.",
+        reply_markup=main_menu(message.from_user.id),
     )
 
 
@@ -898,7 +894,6 @@ async def resend_user_presentation(callback: CallbackQuery) -> None:
         logger.exception("Foydalanuvchi arxiv faylini qayta chaqira olmadi: %s", archive_id)
         await callback.message.answer("⚠️ Faylni arxivdan olib bo‘lmadi. Administratorga murojaat qiling.")
 
-
 @dp.message(F.text == "👤 Profilim")
 async def profile_handler(message: Message) -> None:
     with get_db() as conn:
@@ -925,11 +920,12 @@ async def profile_handler(message: Message) -> None:
 @dp.message(F.text == "ℹ️ Yordam")
 async def menu_help_handler(message: Message) -> None:
     await message.answer(
-        "ℹ️ <b>TEZ SLAYD — QO‘LLANMA</b>\n\n"
-        "1. «➕ Yangi taqdimot» tugmasini bosing.\n"
-        "2. 10 dan 20 tagacha slaydli formatni tanlang.\n"
-        "3. Mavjud shablonlardan birini tanlang.\n"
-        "4. Taqdimot mavzusini yuboring.\n"
+        "ℹ️ <b>TEZ SLAYD — QO‘LLANMA</b>\n\n"        "Taqdimot yaratish uchun bosh menyudagi «📱 Mini App» tugmasini bosing.\n"
+        "Slaydlar soni, dizayn, mavzu va muallif ma’lumotlarini Mini App ichida tanlang.\n\n"
+
+
+
+
         "5. Muallif ism-familiyasi va guruhni kiriting (ikkalasi ham ixtiyoriy).\n\n"
         "Bot matnlarni tayyorlaydi, shablon maketlarini tahlil qiladi va PowerPoint faylini yuboradi.\n"
         "Jarayonni istalgan vaqtda /cancel buyrug‘i bilan bekor qilishingiz mumkin.",
@@ -941,7 +937,7 @@ async def menu_help_handler(message: Message) -> None:
 async def command_help_handler(message: Message) -> None:
     await message.answer(
         "ℹ️ <b>TEZ SLAYD — YORDAM</b>\n\n"
-        "➕ Yangi taqdimot — 10 dan 20 tagacha slaydli PowerPoint yaratish.\n"
+        "📱 Mini App — yangi taqdimot yaratish.\n"
         "📁 Mening taqdimotlarim — avvalgi fayllarni qayta olish.\n"
         "👤 Profilim — akkaunt va buyurtmalar haqida ma’lumot.\n\n"
         "/cancel — joriy jarayonni bekor qilish.",
@@ -970,7 +966,7 @@ async def help_handler(callback: CallbackQuery) -> None:
         "2. 10 dan 20 tagacha slaydli formatni tanlang.\n"
         "3. Mavjud shablonlardan birini tanlang.\n"
         "4. Taqdimot mavzusini yuboring.\n"
-        "5. Muallif ism-familiyasi va guruhni kiriting (ixtiyoriy).\n\n"
+
         "Bot taqdimot matnlarini tayyorlaydi va tanlangan shablon maketlariga joylashtiradi.\n"
         "Jarayonni «✖️ Bekor qilish» tugmasi yoki /cancel buyrug‘i bilan to‘xtatishingiz mumkin.",
         reply_markup=main_menu(callback.from_user.id),
@@ -979,12 +975,11 @@ async def help_handler(callback: CallbackQuery) -> None:
 
 @dp.callback_query(F.data == "new:presentation")
 async def new_presentation(callback: CallbackQuery, state: FSMContext) -> None:
-    await callback.answer()
+    await callback.answer("Mini App orqali yarating.", show_alert=True)
     await state.clear()
-    await state.set_state(PresentationForm.slide_count)
     await callback.message.answer(
-        "📐 <b>1/5 — Slaydlar soni</b>\n\nTaqdimotingiz nechta slayddan iborat bo‘lsin?",
-        reply_markup=slide_keyboard(),
+        "📱 Taqdimot yaratish faqat Mini App orqali amalga oshiriladi.",
+        reply_markup=main_menu(callback.from_user.id),
     )
 
 
@@ -1169,6 +1164,14 @@ async def save_request(
     user_id: int, username: str | None, bot: Bot, group: str | None = None,
 ) -> None:
     data = await state.get_data()
+    if data.get("submission_source") != "mini_app":
+        await state.clear()
+        await message.answer(
+            "📱 Taqdimot yaratish endi faqat Mini App orqali amalga oshiriladi. "
+            "Bosh menyudagi «📱 Mini App» tugmasini bosing.",
+            reply_markup=main_menu(user_id),
+        )
+        return
     with get_db() as conn:
         request_id = create_request_if_idle(
             conn,
@@ -1197,8 +1200,7 @@ async def save_request(
         f"Mavzu: {data['topic']}",
     ]
     if author:
-        order_details.append(f"Muallif: {author}")
-    if group:
+        order_details.append(f"Muallif: {author}")    if group:
         order_details.append(f"Guruh: {group}")
     await archive_text(bot, "orders", "\\n".join(order_details))
     status_message = await message.answer(
@@ -1497,8 +1499,7 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
                 InlineKeyboardButton(text=("✅ " if str(value) == str(current) else "") + f"{value} ta", callback_data=f"admin:capacity:set:{value}")
                 for value in (1, 2, 3, 5, 10)
             ],
-            [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")],
-        ])
+            [InlineKeyboardButton(text="⬅️ Admin panelga qaytish", callback_data="admin:home")],        ])
         await callback.message.answer(
             "⚙️ <b>TAQDIMOT YARATISH TEZLIGI</b>\n\n"
             f"Hozirgi limit: <b>{current} ta</b> parallel jarayon.\n"
@@ -1797,8 +1798,7 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
             await callback.message.answer("Shablon topilmadi.")
         elif row["preview_file_id"]:
             await callback.message.answer_photo(
-                row["preview_file_id"],
-                caption=f"🎨 <b>{html.escape(row['name'])}</b>\n"
+                row["preview_file_id"],                caption=f"🎨 <b>{html.escape(row['name'])}</b>\n"
                         f"📁 {html.escape(row['original_file_name'])}\n"
                         f"Holati: {'Faol' if row['is_active'] else 'Faol emas'}",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
@@ -2097,8 +2097,7 @@ async def send_templates_to_admin(bot: Bot, admin_id: int) -> None:
             elif row["telegram_file_id"]:
                 await bot.send_document(admin_id, row["telegram_file_id"],
                     caption=f"🎨 #{row['id']} · {html.escape(row['name'])}")
-        except Exception:
-            logger.exception("Admin uchun shablon yuborilmadi: %s", row["id"])
+        except Exception:            logger.exception("Admin uchun shablon yuborilmadi: %s", row["id"])
 
 
 @dp.message(Command("shablonlar"))
