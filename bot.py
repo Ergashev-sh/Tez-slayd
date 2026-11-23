@@ -28,7 +28,7 @@ from dotenv import load_dotenv
 
 from src.config import settings
 
-from presentation import build_presentation, generate_slide_content, inspect_template, generate_template_mapping
+from presentation import build_presentation, generate_slide_content, inspect_template, generate_template_mapping, MODEL_NAME
 from src.templates.pptx_themes import THEMES as PPTX_THEMES, build_theme_template
 from pptx_validator import validate_pptx_bytes
 from src.user_errors import user_facing_generation_error
@@ -1204,7 +1204,8 @@ async def save_request(
         f"Mavzu: {data['topic']}",
     ]
     if author:
-        order_details.append(f"Muallif: {author}")    if group:
+        order_details.append(f"Muallif: {author}")
+    if group:
         order_details.append(f"Guruh: {group}")
     await archive_text(bot, "orders", "\\n".join(order_details))
     status_message = await message.answer(
@@ -1367,15 +1368,40 @@ async def save_request(
             # user-facing message generic and never expose internal details.
             if ADMIN_ID.isdigit():
                 try:
+                    raw_error = str(exc)
+                    normalized_error = raw_error.casefold()
+                    if "503" in normalized_error and any(
+                        token in normalized_error for token in ("unavailable", "high demand", "overloaded")
+                    ):
+                        admin_diagnosis = (
+                            "Gemini serveri hozir yuqori yuklama ostida. "
+                            "Bu vaqtinchalik xizmat bandligi xatosi."
+                        )
+                        admin_action = "1–2 daqiqadan keyin qayta urinib ko‘ring. Takrorlansa, model/API holatini tekshiring."
+                    elif any(token in normalized_error for token in ("429", "resource_exhausted", "quota", "rate limit")):
+                        admin_diagnosis = "Gemini API kvotasi yoki so‘rov tezligi limiti yuzaga kelgan."
+                        admin_action = "Gemini API kvotasi va billing/limit sozlamalarini tekshiring."
+                    elif any(token in normalized_error for token in ("api key", "api_key", "gemini_api_key")):
+                        admin_diagnosis = "Gemini API kaliti topilmadi yoki noto‘g‘ri."
+                        admin_action = ".env dagi GEMINI_API_KEY sozlamasini tekshiring."
+                    elif any(token in normalized_error for token in ("timeout", "timed out", "504")):
+                        admin_diagnosis = "Gemini so‘rovi belgilangan vaqt ichida javob bermadi."
+                        admin_action = "Tarmoq va Gemini xizmat holatini tekshirib, keyin qayta urinib ko‘ring."
+                    else:
+                        admin_diagnosis = "Taqdimot yaratish jarayonida ichki xatolik yuz berdi."
+                        admin_action = "Texnik xato tafsilotini tekshiring; traceback server jurnalida mavjud."
                     admin_error = (
                         f"🚨 <b>TAQDIMOT XATOSI</b>\\n"
                         f"Buyurtma: <code>#{request_id}</code>\\n"
                         f"Foydalanuvchi ID: <code>{user_id}</code>\\n"
                         f"Slaydlar: <b>{data.get('slide_count', '?')}</b>\\n"
-                        f"Mavzu: {html.escape(str(data.get('topic', ''))[:180])}\\n"
-                        f"Xato turi: <code>{html.escape(type(exc).__name__)}</code>\\n"
-                        f"Sabab: <code>{html.escape(str(exc)[:900])}</code>\\n\\n"
-                        "Batafsil traceback server jurnalida."
+                        f"Mavzu: {html.escape(str(data.get('topic', ''))[:180])}\\n\\n"
+                        f"🔎 <b>Muammo:</b> {html.escape(admin_diagnosis)}\\n"
+                        f"🛠 <b>Tavsiya:</b> {html.escape(admin_action)}\\n"
+                        f"🤖 <b>Model:</b> <code>{html.escape(MODEL_NAME)}</code>\\n"
+                        f"⚙️ <b>Xato turi:</b> <code>{html.escape(type(exc).__name__)}</code>\\n"
+                        f"📋 <b>Texnik tafsilot:</b> <code>{html.escape(raw_error[:700])}</code>\\n\\n"
+                        "To‘liq traceback server jurnalida."
                     )
                     await bot.send_message(chat_id=int(ADMIN_ID), text=admin_error)
                 except Exception:
