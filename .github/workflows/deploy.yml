@@ -60,8 +60,9 @@ jobs:
             cd "$APP"
             test -f .env || { echo "Refused: .env missing"; exit 1; }
             test -x "$VENV/bin/python" || { echo "Refused: existing .venv missing"; exit 1; }
-            test -d data || { echo "Refused: data/ missing"; exit 1; }
-            test -d logs || { echo "Refused: logs/ missing"; exit 1; }
+            for runtime_dir in data logs backups; do
+              test -d "$runtime_dir" || { echo "Refused: $runtime_dir/ missing"; exit 1; }
+            done
 
             CURRENT_HEAD="$(git rev-parse HEAD)"
             test "$CURRENT_HEAD" = "$EXPECTED_HEAD" || {
@@ -69,21 +70,26 @@ jobs:
               exit 1
             }
 
-            for protected in .env .venv logs backups; do
+            for protected in .env .venv; do
               if [ -n "$(git ls-files -- "$protected")" ]; then
                 echo "Refused: protected runtime path is tracked: $protected"
                 exit 1
               fi
             done
 
-            # data/.gitkeep is a repository placeholder only. Real runtime data is ignored.
-            DATA_TRACKED="$(git ls-files -- data)"
-            test "$DATA_TRACKED" = "data/.gitkeep" || {
-              echo "Refused: unexpected tracked file(s) under data/: $DATA_TRACKED"
-              exit 1
-            }
+            # These directories contain only tracked .gitkeep placeholders.
+            # Real runtime data/logs/backups must remain ignored and untouched.
+            for runtime_dir in data logs backups; do
+              TRACKED="$(git ls-files -- "$runtime_dir")"
+              test "$TRACKED" = "$runtime_dir/.gitkeep" || {
+                echo "Refused: unexpected tracked file(s) under $runtime_dir/: $TRACKED"
+                exit 1
+              }
+              OLD_KEEP="$(git rev-parse "HEAD:$runtime_dir/.gitkeep")"
+              TARGET_TRACKED="$(git ls-tree -r --name-only FETCH_HEAD -- "$runtime_dir" 2>/dev/null || true)"
+              : # Target checks are repeated after fetch below.
+            done
 
-            OLD_DATA_KEEP="$(git rev-parse HEAD:data/.gitkeep)"
             OLD_REQ="$(git show HEAD:requirements.txt | sha256sum | awk '{print $1}')"
 
             if git remote get-url origin >/dev/null 2>&1; then
@@ -99,18 +105,21 @@ jobs:
               exit 1
             }
 
-            TARGET_DATA="$(git ls-tree -r --name-only "$TARGET" -- data)"
-            test "$TARGET_DATA" = "data/.gitkeep" || {
-              echo "Refused: target contains unexpected tracked data files: $TARGET_DATA"
-              exit 1
-            }
-            NEW_DATA_KEEP="$(git rev-parse "$TARGET:data/.gitkeep")"
-            test "$OLD_DATA_KEEP" = "$NEW_DATA_KEEP" || {
-              echo "Refused: data placeholder changed between commits."
-              exit 1
-            }
+            for runtime_dir in data logs backups; do
+              TARGET_TRACKED="$(git ls-tree -r --name-only "$TARGET" -- "$runtime_dir")"
+              test "$TARGET_TRACKED" = "$runtime_dir/.gitkeep" || {
+                echo "Refused: target contains unexpected tracked files under $runtime_dir/: $TARGET_TRACKED"
+                exit 1
+              }
+              OLD_KEEP="$(git rev-parse "HEAD:$runtime_dir/.gitkeep")"
+              NEW_KEEP="$(git rev-parse "$TARGET:$runtime_dir/.gitkeep")"
+              test "$OLD_KEEP" = "$NEW_KEEP" || {
+                echo "Refused: $runtime_dir placeholder changed between commits."
+                exit 1
+              }
+            done
 
-            for protected in .env .venv logs backups; do
+            for protected in .env .venv; do
               if [ -n "$(git ls-tree -r --name-only "$TARGET" -- "$protected")" ]; then
                 echo "Refused: target commit contains protected runtime path: $protected"
                 exit 1
@@ -119,7 +128,7 @@ jobs:
 
             if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
               STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-              git stash push --include-untracked -m "tez-slayd-preserved-before-deploy-$STAMP" -- . ':(exclude)data/**'
+              git stash push --include-untracked -m "tez-slayd-preserved-before-deploy-$STAMP" -- . ':(exclude)data/**' ':(exclude)logs/**' ':(exclude)backups/**' ':(exclude).env' ':(exclude).venv/**'
               test -z "$(git status --porcelain --untracked-files=all)" || {
                 echo "Refused: server source changes could not all be preserved."
                 exit 1
@@ -131,14 +140,15 @@ jobs:
             git checkout --detach "$TARGET"
             test -f .env
             test -x "$VENV/bin/python"
-            test -d data
-            test -d logs
-            test "$(git rev-parse HEAD:data/.gitkeep)" = "$OLD_DATA_KEEP"
+            for runtime_dir in data logs backups; do
+              test -d "$runtime_dir"
+              test "$(git rev-parse "HEAD:$runtime_dir/.gitkeep")" = "$(git rev-parse "$CURRENT_HEAD:$runtime_dir/.gitkeep")"
+            done
 
             "$VENV/bin/python" -m compileall -q src tests wsgi.py
             echo "Source updated to: $(git rev-parse --short HEAD)"
             echo "Preserved: .env, .venv, ignored data/, logs/, backups/"
-            echo "Repository placeholder data/.gitkeep unchanged."
+            echo "Repository .gitkeep placeholders unchanged."
             echo "Local pre-deploy source changes remain in Git stash."
             echo "No package installation and NO site restart were performed."
             echo "Restart manually in Alwaysdata > Web > Sites after review."
