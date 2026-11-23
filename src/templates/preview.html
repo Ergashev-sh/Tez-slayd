@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f6f8fc">
 <title>Tez Slayd Mini App — Taqdimot yaratish</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<link rel="stylesheet" href="/static/css/slide-themes.css?v=20261123-viewport1">
+<link rel="stylesheet" href="/static/css/slide-themes.css?v=20261123-ux2">
 </head>
 <body>
 <div class="app-shell wizard-shell">
@@ -38,7 +38,8 @@
         <div class="field-block topic-field">
           <label for="topic">Mavzu</label>
           <textarea id="topic" maxlength="900" rows="3" autocomplete="off" aria-describedby="topic-help" placeholder="Masalan: Sun’iy intellektning ta’limdagi o‘rni"></textarea>
-          <small id="topic-help">Mavzuni aniq yozing. Kamida 3 ta belgi.</small>
+          <div class="topic-help-row"><small id="topic-help">Mavzuni aniq yozing. Kamida 3 ta belgi.</small><small id="topic-counter" aria-live="polite">0 / 900</small></div>
+          <div class="topic-examples" aria-label="Mavzu namunalari"><span>Namuna:</span><button type="button" data-topic-example="Sun’iy intellektning ta’limdagi o‘rni">Sun’iy intellekt</button><button type="button" data-topic-example="Quyosh energiyasi va uning afzalliklari">Quyosh energiyasi</button><button type="button" data-topic-example="O‘zbekistonning buyuk allomalari">Buyuk allomalar</button></div>
         </div>
         <div class="tip-card"><span class="tip-icon">✦</span><span><b>Yaxshi natija uchun</b><small>Mavzu nomini qisqa va tushunarli kiriting. Masalan, “Quyosh energiyasi va uning afzalliklari”.</small></span></div>
       </section>
@@ -53,7 +54,7 @@
         </div>
         <div class="catalog-heading"><span id="catalog-status" class="catalog-status" role="status">Dizaynlar yuklanmoqda…</span><span id="catalog-count" class="catalog-count">—</span></div>
         <div id="template-grid" class="template-grid" aria-live="polite"></div>
-        <div class="selection-note" id="selection-note">Dizayn tanlanmagan</div>
+        <div class="selection-note" id="selection-note" role="status" aria-live="polite">Dizayn tanlanmagan</div>
       </section>
 
       <section class="wizard-step" data-step="2" aria-labelledby="step-title-3" hidden>
@@ -67,7 +68,7 @@
           <button type="button" data-count="20" class="count-option"><b>20</b><span>slayd</span><small>Keng</small></button>
         </div>
         <div class="field-block count-custom"><label for="slide-count">Aniq slayd soni (10–20)</label><select id="slide-count"><option value="10" selected>10 ta slayd</option><option value="11">11 ta slayd</option><option value="12">12 ta slayd</option><option value="13">13 ta slayd</option><option value="14">14 ta slayd</option><option value="15">15 ta slayd</option><option value="16">16 ta slayd</option><option value="17">17 ta slayd</option><option value="18">18 ta slayd</option><option value="19">19 ta slayd</option><option value="20">20 ta slayd</option></select></div>
-        <div class="price-card"><div><small>TAQDIMOT NARXI</small><span id="price-caption">10 ta slayd uchun</span></div><strong id="price-value">4 000 <small>so‘m</small></strong></div>
+        <div class="price-card" aria-live="polite"><div><small>TAQDIMOT NARXI</small><span id="price-caption">10 ta slayd uchun</span><small class="price-breakdown" id="price-breakdown">Boshlang‘ich narx</small></div><strong id="price-value">4 000 <small>so‘m</small></strong></div>
       </section>
 
       <section class="wizard-step" data-step="3" aria-labelledby="step-title-4" hidden>
