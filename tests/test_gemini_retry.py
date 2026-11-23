@@ -1,6 +1,8 @@
 """Tests for bounded Gemini API retry behavior."""
 import unittest
+from unittest.mock import patch
 
+import src.gemini_retry as gemini_retry
 from src.gemini_retry import call_with_retry
 
 
@@ -13,6 +15,12 @@ class PermanentAPIError(Exception):
 
 
 class GeminiRetryTests(unittest.TestCase):
+    def setUp(self):
+        # The quota guard is process-wide in production; isolate each unit test.
+        guard = patch.object(gemini_retry, '_QUOTA_BLOCKED_UNTIL', 0.0)
+        guard.start()
+        self.addCleanup(guard.stop)
+
     def test_retries_transient_error_then_returns_result(self):
         calls = []
         delays = []
