@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from bot import main_menu, handle_mini_app_data, PresentationForm
+from bot import main_menu, handle_mini_app_data, PresentationForm, PPTX_THEMES
 from src.config import settings
 from src.webhook_app import app
 
@@ -130,6 +130,16 @@ class MiniAppIntegrationTests(unittest.TestCase):
             self.assertIn("juda uzun", message.answer.await_args.args[0])
 
         asyncio.run(scenario())
+
+    def test_all_fifteen_preview_themes_match_powerpoint_themes(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        script = (root / "src/static/js/slide-preview.js").read_text(encoding="utf-8")
+        css = (root / "src/static/css/slide-themes.css").read_text(encoding="utf-8")
+        self.assertEqual(len(PPTX_THEMES), 15)
+        for theme_code in PPTX_THEMES:
+            self.assertIn('"' + theme_code + '"', script)
+            self.assertIn(".theme-" + theme_code, css)
 
     def test_mini_app_route_serves_design_gallery(self):
         client = app.test_client()

@@ -9,7 +9,7 @@
 .order-panel button{grid-column:1/-1;padding:14px;border:0;border-radius:12px;background:#3478DB;color:white;font-weight:700;font-size:15px;cursor:pointer}
 .order-panel .note{grid-column:1/-1;margin:0}
 @media(max-width:600px){.order-panel{grid-template-columns:1fr}}
-body{font-family:Arial,sans-serif;background:#0c1422;color:#eaf1ff;padding:24px}
+body{font-family:Arial,sans-serif;background:#0c1422;color:#eaf1ff;padding:clamp(12px,3vw,24px);padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 .toolbar{max-width:1100px;margin:0 auto 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 select{padding:10px 14px;border-radius:10px;border:1px solid #35445b;background:#152238;color:white}
 #preview{max-width:1100px;margin:auto}.slide{margin:0 auto}
