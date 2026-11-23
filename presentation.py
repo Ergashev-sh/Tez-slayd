@@ -10,7 +10,7 @@ from pptx import Presentation
 from layout_engine import analyze_slide_layout
 from quality_engine import apply_quality_pass, estimate_word_capacity
 from src.config import settings
-from src.gemini_retry import call_with_retry, _is_retryable
+from src.gemini_retry import call_with_retry, _is_retryable, generate_content_with_retry
 from content_quality import validate_slide_content
 from design_system import build_design_system
 
@@ -114,13 +114,11 @@ Talablar:
         last_api_error = None
         for model_name in (MODEL_NAME,):
             try:
-                response = call_with_retry(
-                    lambda: client.models.generate_content(
-                        model=model_name,
-                        contents=prompt,
-                        config=request_config,
-                    ),
-                    attempts=1,
+                response = generate_content_with_retry(
+                    client,
+                    model=model_name,
+                    contents=prompt,
+                    config=request_config,
                 )
                 logger.info("Gemini matni %s modeli orqali olindi.", model_name)
                 break
