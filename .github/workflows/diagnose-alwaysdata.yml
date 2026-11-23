@@ -44,6 +44,21 @@ jobs:
             else
               git diff --cached --no-ext-diff --unified=3 -- src/bot/handlers/start.py
             fi
+            echo "=== server file hashes (no file contents) ==="
+            for file in src/bot/handlers/start.py src/config.py src/generator/content.py src/webhook_app.py wsgi.py tests/test_generator_content.py; do
+              if [ -f "$file" ]; then
+                printf "%s " "$file"
+                git hash-object "$file"
+              else
+                echo "$file MISSING"
+              fi
+            done
+            echo "=== config.py unstaged diff ==="
+            if git diff --quiet -- src/config.py; then
+              echo "No unstaged config.py diff"
+            else
+              git diff --no-ext-diff --unified=2 -- src/config.py
+            fi
             echo "=== runtime files (presence only) ==="
             test -f .env && echo ".env: present" || echo ".env: MISSING"
             test -x .venv/bin/python && echo ".venv: present" || echo ".venv: MISSING"
