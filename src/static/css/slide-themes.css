@@ -576,3 +576,27 @@ body{height:100dvh;min-height:100dvh;overscroll-behavior:none}
  .wizard-step .template-grid{max-height:19vh}
  .tip-card{display:none}
 }
+
+
+/* UX polish: clearer topic entry, pricing and touch targets */
+.topic-help-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#topic-counter{white-space:nowrap;color:#7d91ad;font-variant-numeric:tabular-nums}
+.topic-examples{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:10px}
+.topic-examples>span{font-size:10px;color:#8291a7}
+.topic-examples button{border:1px solid #dce6f5;border-radius:999px;background:#f5f8fd;color:#45628c;padding:7px 10px;font:600 10px/1.2 inherit;cursor:pointer;transition:background .15s,border-color .15s}
+.topic-examples button:hover,.topic-examples button:focus-visible{background:#eaf2ff;border-color:#8eb5f5;outline:none}
+.price-breakdown{display:block!important;margin-top:5px;color:#7c8ca5!important;font-size:10px!important;line-height:1.35}
+.template-card:focus-visible,.design-tab:focus-visible,.count-option:focus-visible,.topic-examples button:focus-visible{outline:3px solid #80aaf0;outline-offset:2px}
+.template-card{touch-action:manipulation}
+.selection-note{line-height:1.4}
+.wizard-actions button{touch-action:manipulation}
+@media(max-width:680px){
+ .topic-examples{gap:5px;margin-top:8px}
+ .topic-examples>span{font-size:9px}
+ .topic-examples button{padding:7px 8px;font-size:9px}
+ .price-breakdown{font-size:9px!important}
+}
+@media(max-height:700px){
+ .topic-examples{margin-top:6px;gap:5px}
+ .topic-examples button{padding:6px 8px}
+}
