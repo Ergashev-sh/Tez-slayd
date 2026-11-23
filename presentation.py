@@ -4,6 +4,7 @@ import re
 from io import BytesIO
 
 from google import genai
+from google.genai import types
 from pptx import Presentation
 
 from layout_engine import analyze_slide_layout
@@ -32,7 +33,11 @@ def _extract_json(text: str) -> dict:
 def generate_slide_content(api_key: str, topic: str, author: str, group: str, slide_count: int) -> dict:
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY .env faylida topilmadi.")
-    client = genai.Client(api_key=api_key)
+    # Bound each Gemini HTTP request so a stalled API call cannot hold a job forever.
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=90000),
+    )
     if slide_count not in (10, 15, 20):
         raise ValueError("Faqat 10, 15 yoki 20 slaydli format qo‘llab-quvvatlanadi.")
     plans_count = 3 if slide_count == 10 else 5
@@ -92,12 +97,24 @@ Talablar:
     data = {}
     initial_response_text = ""
     repair_context = "{}"
+
+    # API/network failures are not content-validation failures. Do not waste two
+    # extra Gemini calls trying to "repair" a request that never returned content.
     try:
         response = generate_content_with_retry(
             client, model=MODEL_NAME, contents=prompt,
             config={"response_mime_type": "application/json", "temperature": 0.55},
         )
-        initial_response_text = response.text or ""
+    except Exception as api_error:
+        logger.exception("Gemini API asosiy so‘rovda xato berdi.")
+        raise RuntimeError(
+            f"Gemini API so‘rovi bajarilmadi: {api_error}"
+        ) from api_error
+
+    initial_response_text = response.text or ""
+    try:
+        if not initial_response_text.strip():
+            raise ValueError("Gemini bo‘sh javob qaytardi.")
         candidate = _extract_json(initial_response_text)
         # Keep the original candidate even if validation fails, so repair does not
         # discard fields that Gemini already generated correctly.
