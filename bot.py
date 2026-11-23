@@ -1016,8 +1016,8 @@ async def choose_slide_count(callback: CallbackQuery, state: FSMContext) -> None
     except (ValueError, IndexError):
         await callback.message.answer("Slayd soni noto‘g‘ri. Qaytadan tanlang.", reply_markup=slide_keyboard())
         return
-    if not 10 <= slide_count <= 20:
-        await callback.message.answer("10 dan 20 tagacha slayd tanlash mumkin.", reply_markup=slide_keyboard())
+    if slide_count not in (10, 15, 20):
+        await callback.message.answer("Faqat 10, 15 yoki 20 ta slayd tanlash mumkin.", reply_markup=slide_keyboard())
         return
     await state.update_data(slide_count=slide_count)
     await state.set_state(PresentationForm.template)
