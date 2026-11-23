@@ -14,7 +14,7 @@ from content_quality import validate_slide_content
 from design_system import build_design_system
 
 logger = logging.getLogger("tez-slayd.presentation")
-MODEL_NAME = settings.gemini_model
+MODEL_NAME = "gemini-3.8-flash"  # Pin the supported model; ignore stale GEMINI_MODEL in runtime .env
 
 
 def _extract_json(text: str) -> dict:
