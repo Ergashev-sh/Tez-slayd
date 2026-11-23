@@ -6,6 +6,7 @@ Authentication, validation and other permanent errors fail immediately.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -24,10 +25,12 @@ _RETRYABLE_NAMES = {
     "connectionerror",
     "timeout",
     "timeouterror",
+    "servererror",
 }
 
 
 def _is_retryable(error: Exception) -> bool:
+    """Recognize transient failures across google-genai exception versions."""
     if isinstance(error, (TimeoutError, ConnectionError)):
         return True
 
@@ -35,13 +38,27 @@ def _is_retryable(error: Exception) -> bool:
     if name in _RETRYABLE_NAMES:
         return True
 
-    for attribute in ("status_code", "code"):
-        value = getattr(error, attribute, None)
+    # SDK versions expose the HTTP status differently. Check common fields,
+    # including the nested response object used by some transport adapters.
+    candidates = [
+        getattr(error, "status_code", None),
+        getattr(error, "code", None),
+        getattr(getattr(error, "response", None), "status_code", None),
+    ]
+    for value in candidates:
         try:
             if int(value) in _RETRYABLE_STATUS_CODES:
                 return True
         except (TypeError, ValueError):
             continue
+
+    # Some Google API errors expose only a formatted message, e.g.
+    # "504 DEADLINE_EXCEEDED" without a directly readable status attribute.
+    message = str(error).upper()
+    if "DEADLINE_EXCEEDED" in message:
+        return True
+    if re.search(r"(?<!\\d)(?:408|425|429|500|502|503|504)(?!\\d)", message):
+        return True
 
     return False
 
@@ -49,11 +66,11 @@ def _is_retryable(error: Exception) -> bool:
 def call_with_retry(
     operation: Callable[[], Any],
     *,
-    attempts: int = 3,
-    base_delay: float = 1.0,
+    attempts: int = 4,
+    base_delay: float = 2.0,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Any:
-    """Run an API operation with short exponential backoff."""
+    """Run an API operation with bounded exponential backoff."""
     if attempts < 1:
         raise ValueError("attempts kamida 1 bo‘lishi kerak.")
 
@@ -65,8 +82,8 @@ def call_with_retry(
                 raise
             delay = base_delay * (2 ** (attempt - 1))
             logger.warning(
-                "Gemini vaqtinchalik xatosi; %s/%s urinishdan so‘ng %.1f soniya kutamiz (%s).",
-                attempt, attempts, delay, error.__class__.__name__,
+                "Gemini vaqtinchalik xatosi; %s/%s urinishdan so‘ng %.1f soniya kutamiz (%s): %s",
+                attempt, attempts, delay, error.__class__.__name__, error,
             )
             sleep(delay)
 
