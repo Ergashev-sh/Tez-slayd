@@ -79,6 +79,9 @@ class MiniAppIntegrationTests(unittest.TestCase):
         response = client.get("/miniapp")
         body = response.get_data(as_text=True)
         self.assertIn('for="slide-count"', body)
+        self.assertIn('data-step="4"', body)
+        self.assertIn("progress-fill", body)
+        self.assertIn("Buyurtmani yuborish", body)
         self.assertIn('for="topic"', body)
         self.assertIn('id="topic-help"', body)
         self.assertIn('aria-describedby="topic-help"', body)
@@ -186,7 +189,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
         self.assertIn("Tez Slayd Mini App", body)
-        self.assertIn("slide-preview.js?v=20261123-3", body)
+        self.assertIn("slide-preview.js?v=20261123-wizard1", body)
         self.assertIn("telegram-web-app.js", body)
 
 
