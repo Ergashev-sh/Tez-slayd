@@ -699,13 +699,12 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
     slide_count = payload.get("slide_count")
     if isinstance(slide_count, bool) or not isinstance(slide_count, int):
         slide_count = 0
+    design_type = payload.get("design_type", "simple")
     theme_code = payload.get("theme_code")
+    template_id = payload.get("template_id")
     topic = payload.get("topic")
     if slide_count not in (10, 15, 20):
         await message.answer("Slayd soni 10, 15 yoki 20 bo‘lishi kerak.")
-        return
-    if not isinstance(theme_code, str) or theme_code not in PPTX_THEMES:
-        await message.answer("Tanlangan dizayn topilmadi. Mini App ichidan qayta tanlang.")
         return
     if not isinstance(topic, str):
         await message.answer("Taqdimot mavzusini matn ko‘rinishida kiriting.")
@@ -714,15 +713,45 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
     if len(topic) < 3 or len(topic) > 1000:
         await message.answer("Mavzu 3–1000 belgi oralig‘ida bo‘lishi kerak.")
         return
-    theme_name = PPTX_THEMES[theme_code][0]
+
+    selected_template_id = None
+    selected_theme_code = None
+    if design_type == "simple":
+        if not isinstance(theme_code, str) or theme_code not in PPTX_THEMES:
+            await message.answer("Tanlangan dizayn topilmadi. Katalogni yangilab, qayta tanlang.")
+            return
+        theme_name = PPTX_THEMES[theme_code][0]
+        template_code = "standard"
+        template_name = f"Standart · {theme_name}"
+        selected_theme_code = theme_code
+    elif design_type == "pptx":
+        if isinstance(template_id, bool) or not isinstance(template_id, int) or template_id < 1:
+            await message.answer("PowerPoint shabloni tanlanmagan. Katalogdan qayta tanlang.")
+            return
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT id, name FROM presentation_templates WHERE id=? AND is_active=1",
+                (template_id,),
+            ).fetchone()
+        if not row:
+            await message.answer("Tanlangan PowerPoint shabloni faol emas yoki o‘chirilgan. Qayta tanlang.")
+            return
+        selected_template_id = int(row["id"])
+        template_code = f"uploaded_{selected_template_id}"
+        template_name = row["name"]
+        theme_name = row["name"]
+    else:
+        await message.answer("Dizayn turi noto‘g‘ri. Mini App’ni yangilab qayta urinib ko‘ring.")
+        return
+
     await state.clear()
     await state.update_data(
         slide_count=slide_count,
-        template_code="standard",
-        template_name=f"Standart · {theme_name}",
-        theme_code=theme_code,
+        template_code=template_code,
+        template_name=template_name,
+        theme_code=selected_theme_code,
         topic=topic,
-        template_id=None,
+        template_id=selected_template_id,
     )
     await state.set_state(PresentationForm.author)
     await message.answer(
