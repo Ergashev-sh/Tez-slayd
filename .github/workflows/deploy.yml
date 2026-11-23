@@ -1,16 +1,13 @@
-name: Deploy to Alwaysdata (SSH only)
+name: Deploy to Alwaysdata
 
 on:
+  push:
+    branches:
+      - sync/server-code-20261122
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
   workflow_dispatch:
-    inputs:
-      confirm:
-        description: "Type DEPLOY to update server source; NO keeps server unchanged"
-        required: true
-        type: choice
-        options:
-          - NO
-          - DEPLOY
-        default: NO
 
 permissions:
   contents: read
@@ -20,21 +17,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy-source:
-    if: ${{ inputs.confirm == 'DEPLOY' }}
+  deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Validate SSH secret
+      - name: Validate deployment credentials
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          ALWAYSDATA_API_KEY: ${{ secrets.ALWAYSDATA_API_KEY }}
         run: |
           set -eu
-          test -n "$SSH_PRIVATE_KEY" || {
-            echo "Missing SSH_PRIVATE_KEY"
-            exit 1
-          }
+          test -n "$SSH_PRIVATE_KEY" || { echo "::error::GitHub Secret SSH_PRIVATE_KEY is missing"; exit 1; }
+          test -n "$ALWAYSDATA_API_KEY" || { echo "::error::GitHub Secret ALWAYSDATA_API_KEY is missing"; exit 1; }
 
-      - name: Preserve server changes and update source (no restart)
+      - name: Find Alwaysdata site
+        id: site
+        env:
+          ALWAYSDATA_API_KEY: ${{ secrets.ALWAYSDATA_API_KEY }}
+        run: |
+          set -eu
+          RESPONSE="$(curl --fail --silent --show-error --basic \
+            --user "$ALWAYSDATA_API_KEY account=tez-slayd-bot:" \
+            "https://api.alwaysdata.com/v1/site/")"
+          SITE_ID="$(printf '%s' "$RESPONSE" | jq -er '
+            [ .[] | select((.addresses // []) | index("tez-slayd-bot.alwaysdata.net")) | .id ] |
+            if length == 1 then .[0] else error("Expected exactly one matching Alwaysdata site") end
+          ')"
+          echo "site_id=$SITE_ID" >> "$GITHUB_OUTPUT"
+          echo "Alwaysdata site identified."
+
+      - name: Deploy source safely over SSH
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17
         env:
           DEPLOY_REF: ${{ github.ref_name }}
@@ -49,26 +60,24 @@ jobs:
             set -eu
             APP="/home/tez-slayd-bot/app"
             REPO="git@github.com:Ergashev-sh/Tez-slayd.git"
-            EXPECTED_HEAD="da51b9ede1f5471b18d703fbc4f8be67e4329dfa"
             VENV="$APP/.venv"
 
-            case "$DEPLOY_REF" in
-              sync/server-code-20261122) ;;
-              *) echo "Refused: unexpected deployment branch: $DEPLOY_REF"; exit 1 ;;
-            esac
+            test "$DEPLOY_REF" = "sync/server-code-20261122" || {
+              echo "Refused: unexpected deployment branch: $DEPLOY_REF"
+              exit 1
+            }
 
             cd "$APP"
             test -f .env || { echo "Refused: .env missing"; exit 1; }
             test -x "$VENV/bin/python" || { echo "Refused: existing .venv missing"; exit 1; }
             for runtime_dir in data logs backups; do
               test -d "$runtime_dir" || { echo "Refused: $runtime_dir/ missing"; exit 1; }
+              TRACKED="$(git ls-files -- "$runtime_dir")"
+              test "$TRACKED" = "$runtime_dir/.gitkeep" || {
+                echo "Refused: unexpected tracked files under $runtime_dir/: $TRACKED"
+                exit 1
+              }
             done
-
-            CURRENT_HEAD="$(git rev-parse HEAD)"
-            test "$CURRENT_HEAD" = "$EXPECTED_HEAD" || {
-              echo "Refused: server HEAD changed since read-only inspection ($CURRENT_HEAD)"
-              exit 1
-            }
 
             for protected in .env .venv; do
               if [ -n "$(git ls-files -- "$protected")" ]; then
@@ -77,20 +86,8 @@ jobs:
               fi
             done
 
-            # These directories contain only tracked .gitkeep placeholders.
-            # Real runtime data/logs/backups must remain ignored and untouched.
-            for runtime_dir in data logs backups; do
-              TRACKED="$(git ls-files -- "$runtime_dir")"
-              test "$TRACKED" = "$runtime_dir/.gitkeep" || {
-                echo "Refused: unexpected tracked file(s) under $runtime_dir/: $TRACKED"
-                exit 1
-              }
-              OLD_KEEP="$(git rev-parse "HEAD:$runtime_dir/.gitkeep")"
-              TARGET_TRACKED="$(git ls-tree -r --name-only FETCH_HEAD -- "$runtime_dir" 2>/dev/null || true)"
-              : # Target checks are repeated after fetch below.
-            done
-
-            OLD_REQ="$(git show HEAD:requirements.txt | sha256sum | awk '{print $1}')"
+            OLD_HEAD="$(git rev-parse HEAD)"
+            OLD_REQ="$(git show "$OLD_HEAD":requirements.txt | sha256sum | awk '{print $1}')"
 
             if git remote get-url origin >/dev/null 2>&1; then
               git remote set-url origin "$REPO"
@@ -111,46 +108,53 @@ jobs:
                 echo "Refused: target contains unexpected tracked files under $runtime_dir/: $TARGET_TRACKED"
                 exit 1
               }
-              OLD_KEEP="$(git rev-parse "HEAD:$runtime_dir/.gitkeep")"
+              OLD_KEEP="$(git rev-parse "$OLD_HEAD:$runtime_dir/.gitkeep")"
               NEW_KEEP="$(git rev-parse "$TARGET:$runtime_dir/.gitkeep")"
               test "$OLD_KEEP" = "$NEW_KEEP" || {
-                echo "Refused: $runtime_dir placeholder changed between commits."
+                echo "Refused: $runtime_dir placeholder changed."
                 exit 1
               }
             done
 
             for protected in .env .venv; do
               if [ -n "$(git ls-tree -r --name-only "$TARGET" -- "$protected")" ]; then
-                echo "Refused: target commit contains protected runtime path: $protected"
+                echo "Refused: target contains protected runtime path: $protected"
                 exit 1
               fi
             done
 
             if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
               STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-              # -u stashes tracked changes and non-ignored untracked source files only.
-              # Ignored runtime paths (.env, .venv, data/, logs/, backups/) stay untouched.
               git stash push --include-untracked -m "tez-slayd-preserved-before-deploy-$STAMP"
-              test -z "$(git status --porcelain --untracked-files=all)" || {
-                echo "Refused: server source changes could not all be preserved."
-                exit 1
-              }
-              echo "Server source changes preserved in Git stash:"
-              git stash list -1
+              echo "Existing server source changes saved in Git stash."
             fi
 
+            test -z "$(git status --porcelain --untracked-files=all)" || {
+              echo "Refused: working tree is not clean after preservation."
+              exit 1
+            }
+
             git checkout --detach "$TARGET"
+            if ! "$VENV/bin/python" -m compileall -q src tests wsgi.py; then
+              echo "Compile check failed; restoring previous source revision."
+              git checkout --detach "$OLD_HEAD"
+              exit 1
+            fi
+
             test -f .env
             test -x "$VENV/bin/python"
-            for runtime_dir in data logs backups; do
-              test -d "$runtime_dir"
-              test "$(git rev-parse "HEAD:$runtime_dir/.gitkeep")" = "$(git rev-parse "$CURRENT_HEAD:$runtime_dir/.gitkeep")"
-            done
+            for runtime_dir in data logs backups; do test -d "$runtime_dir"; done
+            echo "DEPLOYED_COMMIT=$(git rev-parse --short HEAD)"
+            echo "Runtime .env, .venv, data/, logs/, backups/ were preserved."
 
-            "$VENV/bin/python" -m compileall -q src tests wsgi.py
-            echo "Source updated to: $(git rev-parse --short HEAD)"
-            echo "Preserved: .env, .venv, ignored data/, logs/, backups/"
-            echo "Repository .gitkeep placeholders unchanged."
-            echo "Local pre-deploy source changes remain in Git stash."
-            echo "No package installation and NO site restart were performed."
-            echo "Restart manually in Alwaysdata > Web > Sites after review."
+      - name: Restart Alwaysdata WSGI site through official API
+        env:
+          ALWAYSDATA_API_KEY: ${{ secrets.ALWAYSDATA_API_KEY }}
+          SITE_ID: ${{ steps.site.outputs.site_id }}
+        run: |
+          set -eu
+          curl --fail --silent --show-error --basic \
+            --user "$ALWAYSDATA_API_KEY account=tez-slayd-bot:" \
+            --request POST \
+            "https://api.alwaysdata.com/v1/site/$SITE_ID/restart/"
+          echo "Alwaysdata site restart requested successfully."
