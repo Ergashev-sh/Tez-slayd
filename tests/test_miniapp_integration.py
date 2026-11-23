@@ -4,7 +4,7 @@ import asyncio
 import json
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from bot import main_menu, handle_mini_app_data, PresentationForm, PPTX_THEMES
 from src.config import settings
@@ -151,7 +151,13 @@ class MiniAppIntegrationTests(unittest.TestCase):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
         client = app.test_client()
-        response = client.get("/api/design-catalog")
+        connection = MagicMock()
+        connection.execute.return_value.fetchall.return_value = []
+        database_context = MagicMock()
+        database_context.__enter__.return_value = connection
+        database_context.__exit__.return_value = False
+        with patch("src.webhook_app.get_db", return_value=database_context):
+            response = client.get("/api/design-catalog")
         self.assertEqual(response.status_code, 200)
         catalog = response.get_json()
         theme_codes = {item["code"] for item in catalog["themes"]}
