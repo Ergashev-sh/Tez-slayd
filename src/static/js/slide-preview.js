@@ -47,15 +47,33 @@ function renderCatalog(){
  document.getElementById("selected-name").textContent=selected?selected.name:"Tanlanmagan";
  document.getElementById("send-order").disabled=!selected;
 }
-function renderThemeSlides(){
+function appendPreviewSlides(){
  if(!previewItem||kind!=="simple")return;
  const total=Number(slideCount.value)||10;
- modalPreview.innerHTML=Array.from({length:total},(_,index)=>{
-  const number=index+1;
-  return '<figure class="vertical-slide-preview"><figcaption>'+number+' / '+total+'-slayd</figcaption><img class="modal-real-preview" src="/api/design-catalog/themes/'+encodeURIComponent(previewItem.code)+'/slides/'+number+'.svg?count='+total+'&v=2" alt="'+esc(previewItem.name)+' — '+number+'-slayd" loading="'+(number===1?'eager':'lazy')+'"></figure>';
- }).join("");
- document.getElementById("modal-slide-label").textContent=total+" ta slayd · pastga aylantiring";
+ let next=Number(modalPreview.dataset.nextSlide||1);
+ const end=Math.min(next+2,total);
+ let markup="";
+ for(let number=next;number<=end;number++){
+  markup+='<figure class="vertical-slide-preview"><figcaption>'+number+' / '+total+'-slayd</figcaption><img class="modal-real-preview" src="/api/design-catalog/themes/'+encodeURIComponent(previewItem.code)+'/slides/'+number+'.svg?count='+total+'&v=2" alt="'+esc(previewItem.name)+' — '+number+'-slayd" loading="'+(number===1?'eager':'lazy')+'"></figure>';
+ }
+ modalPreview.insertAdjacentHTML("beforeend",markup);
+ modalPreview.dataset.nextSlide=String(end+1);
 }
+function renderThemeSlides(){
+ if(!previewItem||kind!=="simple")return;
+ modalPreview.innerHTML="";
+ modalPreview.dataset.nextSlide="1";
+ modalPreview.scrollTop=0;
+ appendPreviewSlides();
+ appendPreviewSlides();
+ document.getElementById("modal-slide-label").textContent=(Number(slideCount.value)||10)+" ta slayd · pastga aylantiring";
+}
+modalPreview.addEventListener("scroll",()=>{
+ if(modalPreview.scrollTop+modalPreview.clientHeight>=modalPreview.scrollHeight-700){
+  const total=Number(slideCount.value)||10;
+  if(Number(modalPreview.dataset.nextSlide||1)<=total)appendPreviewSlides();
+ }
+},{passive:true});
 function openPreview(item){
  previewItem=item;
  document.getElementById("modal-title").textContent=item.name;
