@@ -1,4 +1,4 @@
-name: Deploy to Alwaysdata
+name: Deploy source to Alwaysdata (SSH)
 
 on:
   push:
@@ -23,27 +23,9 @@ jobs:
       - name: Validate deployment credentials
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          ALWAYSDATA_API_KEY: ${{ secrets.ALWAYSDATA_API_KEY }}
         run: |
           set -eu
           test -n "$SSH_PRIVATE_KEY" || { echo "::error::GitHub Secret SSH_PRIVATE_KEY is missing"; exit 1; }
-          test -n "$ALWAYSDATA_API_KEY" || { echo "::error::GitHub Secret ALWAYSDATA_API_KEY is missing"; exit 1; }
-
-      - name: Find Alwaysdata site
-        id: site
-        env:
-          ALWAYSDATA_API_KEY: ${{ secrets.ALWAYSDATA_API_KEY }}
-        run: |
-          set -eu
-          RESPONSE="$(curl --fail --silent --show-error --basic \
-            --user "$ALWAYSDATA_API_KEY account=tez-slayd-bot:" \
-            "https://api.alwaysdata.com/v1/site/")"
-          SITE_ID="$(printf '%s' "$RESPONSE" | jq -er '
-            [ .[] | select((.addresses // []) | index("tez-slayd-bot.alwaysdata.net")) | .id ] |
-            if length == 1 then .[0] else error("Expected exactly one matching Alwaysdata site") end
-          ')"
-          echo "site_id=$SITE_ID" >> "$GITHUB_OUTPUT"
-          echo "Alwaysdata site identified."
 
       - name: Deploy source safely over SSH
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17
@@ -146,15 +128,5 @@ jobs:
             for runtime_dir in data logs backups; do test -d "$runtime_dir"; done
             echo "DEPLOYED_COMMIT=$(git rev-parse --short HEAD)"
             echo "Runtime .env, .venv, data/, logs/, backups/ were preserved."
+            echo "Source deployment completed. Alwaysdata WSGI restart is managed by the site control plane; no API token is configured."
 
-      - name: Restart Alwaysdata WSGI site through official API
-        env:
-          ALWAYSDATA_API_KEY: ${{ secrets.ALWAYSDATA_API_KEY }}
-          SITE_ID: ${{ steps.site.outputs.site_id }}
-        run: |
-          set -eu
-          curl --fail --silent --show-error --basic \
-            --user "$ALWAYSDATA_API_KEY account=tez-slayd-bot:" \
-            --request POST \
-            "https://api.alwaysdata.com/v1/site/$SITE_ID/restart/"
-          echo "Alwaysdata site restart requested successfully."
