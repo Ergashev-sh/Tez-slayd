@@ -17,6 +17,8 @@ const price=()=>((kind==="pptx"?5000:4000)+Math.max(0,count()-10)*500);
 function money(value){return Number(value).toLocaleString("uz-UZ")+" so‘m";}
 function updatePrice(){
  $("price-caption").textContent=count()+" ta slayd uchun";
+ const base=kind==="pptx"?5000:4000, extra=Math.max(0,count()-10);
+ $("price-breakdown").textContent=extra?money(base)+" + "+extra+" × 500 so‘m":"Boshlang‘ich narx";
  $("price-value").innerHTML=money(price()).replace(" so‘m","")+" <small>so‘m</small>";
  $("review-price").textContent=money(price());
  $("review-count").textContent=count()+" ta slayd";
@@ -172,7 +174,16 @@ slideCount.addEventListener("change",()=>{
  updatePrice();
  if(modal.classList.contains("open")&&kind==="simple")renderThemeSlides();
 });
-topic.addEventListener("input",updatePrice);
+topic.addEventListener("input",()=>{
+ $("topic-counter").textContent=topic.value.length+" / 900";
+ updatePrice();
+});
+document.querySelectorAll("[data-topic-example]").forEach(button=>button.addEventListener("click",()=>{
+ topic.value=button.dataset.topicExample;
+ $("topic-counter").textContent=topic.value.length+" / 900";
+ topic.focus();updatePrice();
+}));
+$("topic-counter").textContent=topic.value.length+" / 900";
 document.addEventListener("keydown",event=>{if(event.key==="Escape")closePreview();});
 showStep(0);loadCatalog();
 })();
