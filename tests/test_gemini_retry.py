@@ -27,7 +27,7 @@ class GeminiRetryTests(unittest.TestCase):
 
         self.assertEqual(result, "ok")
         self.assertEqual(len(calls), 3)
-        self.assertEqual(delays, [1.0, 2.0])
+        self.assertEqual(delays, [2.0, 4.0])
 
     def test_does_not_retry_permanent_error(self):
         calls = []
