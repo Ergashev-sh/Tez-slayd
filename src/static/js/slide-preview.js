@@ -12,7 +12,7 @@ let catalog={simple:[],pptx:[]},kind="simple",page=0,selected=null,previewItem=n
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const currentItems=()=>catalog[kind]||[];
 function cardVisual(item){
- if(kind==="pptx"&&item.preview_url) return '<img class="real-template-preview" src="'+esc(item.preview_url)+'" alt="'+esc(item.name)+' shablonining haqiqiy ko‘rinishi" loading="lazy">';
+ if(kind==="pptx") return item.preview_url?'<img class="real-template-preview" src="'+esc(item.preview_url)+'" alt="'+esc(item.name)+' shablonining haqiqiy ko‘rinishi" loading="lazy">' : '<div class="no-preview">Admin preview rasmini hali yuklamagan</div>';
  const colors=item.colors||["#101827","#f5f8ff","#72aaff","#24334a"];
  return '<div class="theme-art" style="--art-bg:'+esc(colors[0])+';--art-fg:'+esc(colors[1])+';--art-accent:'+esc(colors[2])+';--art-panel:'+esc(colors[3])+'"><span class="art-kicker">TEZ SLAYD</span><i></i><b></b><em></em><small></small></div>';
 }
@@ -45,7 +45,7 @@ function openPreview(item){
  modal.classList.add("open");modal.setAttribute("aria-hidden","false");
  modalPreview.innerHTML=kind==="pptx"&&item.preview_url
   ?'<img class="modal-real-preview" src="'+esc(item.preview_url)+'" alt="'+esc(item.name)+' shablonining haqiqiy ko‘rinishi">'
-  :'<div class="theme-modal-art">'+cardVisual(item)+'<p>'+esc(item.description||"PowerPoint taqdimoti uchun tayyor dizayn")+'</p></div>';
+  :(kind==="pptx"?'<div class="no-preview modal-no-preview">Bu shablon uchun admin preview rasmi mavjud emas.</div>':'<div class="theme-modal-art">'+cardVisual(item)+'<p>'+esc(item.description||"PowerPoint taqdimoti uchun tayyor dizayn")+'</p></div>');
  document.getElementById("modal-slide-label").textContent=kind==="pptx"?"Admin yuklagan haqiqiy shablon":"PowerPoint dizayn uslubi";
  document.getElementById("modal-prev").hidden=true;document.getElementById("modal-next").hidden=true;
 }
