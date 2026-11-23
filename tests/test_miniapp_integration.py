@@ -92,6 +92,17 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertIn("theme_code:select.value", script)
         self.assertIn("create_presentation", script)
 
+    def test_mini_app_preview_renders_the_selected_slide_count(self):
+        from pathlib import Path
+        script = Path("src/static/js/slide-preview.js").read_text(encoding="utf-8")
+        self.assertIn("function buildSample(count)", script)
+        self.assertIn("const bodyCount=count-6", script)
+        self.assertIn('countSelect.addEventListener("change",render)', script)
+        self.assertIn("sample.length", script)
+        self.assertIn('role:"conclusion"', script)
+        self.assertIn('role:"references"', script)
+        self.assertIn('role:"thanks"', script)
+
     def test_mini_app_submission_escapes_user_topic_in_html_message(self):
         async def scenario():
             message = AsyncMock()
