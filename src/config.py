@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 ROOT_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT_DIR / ".env")
 
-DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 _DEPRECATED_GEMINI_MODELS = {"gemini-2.5-flash", "models/gemini-2.5-flash"}
 
 
