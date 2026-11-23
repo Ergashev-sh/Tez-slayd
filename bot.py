@@ -503,11 +503,6 @@ def main_menu(user_id: int | None = None) -> ReplyKeyboardMarkup:
             KeyboardButton(text="ℹ️ Yordam"),
         ],
     ]
-    if user_id is not None and is_admin(user_id):
-        rows.append([KeyboardButton(
-            text="🛠 Admin panel",
-            web_app=WebAppInfo(url=settings.mini_app_url.rstrip("/") + "/admin"),
-        )])
     return ReplyKeyboardMarkup(
         keyboard=rows,
         resize_keyboard=True,
