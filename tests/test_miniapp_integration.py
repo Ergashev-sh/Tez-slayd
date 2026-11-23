@@ -2,7 +2,7 @@
 
 import unittest
 
-from bot import main_menu
+from bot import main_menu, handle_mini_app_data, PresentationForm
 from src.config import settings
 from src.webhook_app import app
 
@@ -16,6 +16,57 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertEqual(mini_app_buttons[0].text, "📱 Mini App")
         self.assertEqual(mini_app_buttons[0].web_app.url, settings.mini_app_url)
         self.assertTrue(mini_app_buttons[0].web_app.url.startswith("https://"))
+
+    def test_mini_app_submission_enters_existing_author_step(self):
+        async def scenario():
+            message = AsyncMock()
+            message.web_app_data = SimpleNamespace(data=json.dumps({
+                "action": "create_presentation", "slide_count": 20,
+                "theme_code": "academic", "topic": "Sun’iy intellekt va ta’lim",
+            }))
+            state = AsyncMock()
+            await handle_mini_app_data(message, state)
+            state.clear.assert_awaited_once()
+            saved = state.update_data.await_args.kwargs
+            self.assertEqual(saved["slide_count"], 20)
+            self.assertEqual(saved["theme_code"], "academic")
+            self.assertEqual(saved["template_code"], "standard")
+            self.assertEqual(saved["topic"], "Sun’iy intellekt va ta’lim")
+            state.set_state.assert_awaited_once_with(PresentationForm.author)
+            self.assertIn("Buyurtma ma’lumotlari qabul qilindi", message.answer.await_args.args[0])
+
+        import asyncio
+        asyncio.run(scenario())
+
+    def test_mini_app_submission_rejects_unknown_theme(self):
+        async def scenario():
+            message = AsyncMock()
+            message.web_app_data = SimpleNamespace(data=json.dumps({
+                "action": "create_presentation", "slide_count": 10,
+                "theme_code": "unknown", "topic": "Valid topic",
+            }))
+            state = AsyncMock()
+            await handle_mini_app_data(message, state)
+            state.update_data.assert_not_awaited()
+            self.assertIn("dizayn topilmadi", message.answer.await_args.args[0].lower())
+
+        import asyncio
+        asyncio.run(scenario())
+
+    def test_mini_app_submission_rejects_invalid_slide_count(self):
+        async def scenario():
+            message = AsyncMock()
+            message.web_app_data = SimpleNamespace(data=json.dumps({
+                "action": "create_presentation", "slide_count": 12,
+                "theme_code": "academic", "topic": "Valid topic",
+            }))
+            state = AsyncMock()
+            await handle_mini_app_data(message, state)
+            state.update_data.assert_not_awaited()
+            self.assertIn("10, 15 yoki 20", message.answer.await_args.args[0])
+
+        import asyncio
+        asyncio.run(scenario())
 
     def test_mini_app_route_serves_design_gallery(self):
         client = app.test_client()

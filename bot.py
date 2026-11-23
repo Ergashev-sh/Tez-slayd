@@ -682,6 +682,66 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
     )
 
 
+async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
+    """Validate a Mini App submission and continue through the existing bot FSM."""
+    raw = message.web_app_data.data if message.web_app_data else ""
+    if not raw or len(raw) > 4096:
+        await message.answer("Mini App ma’lumoti noto‘g‘ri yoki juda uzun. Qaytadan urinib ko‘ring.")
+        return
+    try:
+        payload = json.loads(raw)
+    except (TypeError, ValueError):
+        await message.answer("Mini App yuborgan ma’lumotni o‘qib bo‘lmadi. Qaytadan urinib ko‘ring.")
+        return
+    if not isinstance(payload, dict) or payload.get("action") != "create_presentation":
+        await message.answer("Mini App so‘rovi tanilmadi. Bosh menyudan qayta oching.")
+        return
+    try:
+        slide_count = int(payload.get("slide_count"))
+    except (TypeError, ValueError):
+        slide_count = 0
+    theme_code = payload.get("theme_code")
+    topic = payload.get("topic")
+    if slide_count not in (10, 15, 20):
+        await message.answer("Slayd soni 10, 15 yoki 20 bo‘lishi kerak.")
+        return
+    if not isinstance(theme_code, str) or theme_code not in PPTX_THEMES:
+        await message.answer("Tanlangan dizayn topilmadi. Mini App ichidan qayta tanlang.")
+        return
+    if not isinstance(topic, str):
+        await message.answer("Taqdimot mavzusini matn ko‘rinishida kiriting.")
+        return
+    topic = topic.strip()
+    if len(topic) < 3 or len(topic) > 1000:
+        await message.answer("Mavzu 3–1000 belgi oralig‘ida bo‘lishi kerak.")
+        return
+    theme_name = PPTX_THEMES[theme_code][0]
+    await state.clear()
+    await state.update_data(
+        slide_count=slide_count,
+        template_code="standard",
+        template_name=f"Standart · {theme_name}",
+        theme_code=theme_code,
+        topic=topic,
+        template_id=None,
+    )
+    await state.set_state(PresentationForm.author)
+    await message.answer(
+        f"✅ <b>Buyurtma ma’lumotlari qabul qilindi</b>\n\n"
+        f"📐 Slaydlar: <b>{slide_count} ta</b>\n"
+        f"🎨 Dizayn: <b>{html.escape(theme_name)}</b>\n"
+        f"📝 Mavzu: <b>{html.escape(topic)}</b>\n\n"
+        "👤 <b>Muallif ism-familiyasi (ixtiyoriy)</b>\n"
+        "Ism-familiyangizni yuboring yoki «O‘tkazib yuborish» tugmasini bosing.",
+        reply_markup=skip_keyboard(),
+    )
+
+
+@dp.message(F.web_app_data)
+async def mini_app_submission(message: Message, state: FSMContext) -> None:
+    await handle_mini_app_data(message, state)
+
+
 @dp.message(F.text == "➕ Yangi taqdimot")
 async def menu_new_presentation(message: Message, state: FSMContext) -> None:
     await state.clear()

@@ -22,4 +22,14 @@ if(s.bullets){const ul=document.createElement("ul");s.bullets.forEach(t=>{const 
 main.append(copy);const foot=document.createElement("div");foot.className="slide-footer";foot.innerHTML="<span>TEZ SLAYD</span><span>"+String(i+1).padStart(2,"0")+" / "+sample.length+"</span>";
 el.append(top,main,foot);preview.append(el)})}
 select.value="academic";select.addEventListener("change",render);render();
+const sendButton=document.getElementById("send-order");
+sendButton.addEventListener("click",()=>{
+ const topic=document.getElementById("topic").value.trim();
+ const slideCount=Number(document.getElementById("slide-count").value);
+ if(topic.length<3){alert("Mavzuni kamida 3 ta belgi bilan kiriting.");return}
+ if(topic.length>1000){alert("Mavzu 1000 belgidan oshmasin.");return}
+ const webApp=window.Telegram&&window.Telegram.WebApp;
+ if(!webApp||typeof webApp.sendData!=="function"){alert("Buyurtma yuborish uchun Mini App’ni Telegram ichidan oching.");return}
+ webApp.sendData(JSON.stringify({action:"create_presentation",slide_count:slideCount,theme_code:select.value,topic}));
+});
 })();
