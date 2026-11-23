@@ -118,30 +118,42 @@ Talablar:
 Sen ilmiy taqdimot matnini tahrirlovchi mutaxassissan.
 Mavzu: {topic}
 Slaydlar soni: {slide_count}
-Avvalgi javobdagi muammo: {last_error}
+Rejalar soni: {plans_count}
+Avvalgi javobdagi aniq xato: {last_error}
 
-Quyidagi JSONni tuzat yoki kerakli maydonlar yetishmasa, to‘liq qayta tuz.
-- Barcha talab qilingan JSON kalitlarini qaytar.
-- Reja nomlari bir-biridan farq qilsin; asosiy slayd matnlari takrorlanmasin.
-- Kirish, asosiy matn va xulosa 18–95 so‘z oralig‘ida bo‘lsin.
-- Adabiyotlar kamida 3 ta alohida qatordan iborat bo‘lsin.
-- 10 slaydli formatda faqat REJA_3_MATN_2 to‘ldiriladi.
-- 15 slaydli formatda REJA_1..4_MATN_2 to‘ldiriladi.
-- 20 slaydli formatda barcha 5 rejaning MATN_2, 1–4-rejalarning MATN_3 qismlari to‘ldiriladi; REJA_5_MATN_3 bo‘sh qoladi.
-- Bo‘sh qolishi kerak bo‘lgan kalitlarni bo‘sh qoldir.
-- Mavjud to‘g‘ri ma’lumotlarni saqla; yangi fakt yoki bibliografik manba to‘qima.
+SEN QAYTARISHING SHART BO‘LGAN JSON SXEMASI (barcha kalitlar majburiy):
+{json.dumps(schema, ensure_ascii=False)}
+
+Tuzatish qoidalari:
+- Faqat yuqoridagi sxemadagi kalitlardan foydalan; barcha qiymatlar satr bo‘lsin.
+- Barcha faol REJA_1..REJA_{plans_count} bandlari, SARLAVHA va MATN maydonlari to‘ldirilsin.
+- KIRISH_MATNI, XULOSA va har bir faol MATN maydoni 18–95 so‘z bo‘lsin.
+- Reja sarlavhalari o‘zaro farqli, asosiy matnlar mazmunan takrorlanmasin.
+- ADABIYOTLAR kamida 3 ta haqiqiy manbadan iborat bo‘lsin; har biri alohida qatorda.
+- Faol bo‘lmagan reja maydonlari va ishlatilmaydigan MATN_2/MATN_3 maydonlari bo‘sh satr bo‘lsin.
+- 10 slayd: REJA_1_MATN, REJA_2_MATN, REJA_3_MATN va REJA_3_MATN_2 faol.
+  REJA_1_MATN_2 va REJA_2_MATN_2 bo‘sh.
+- 15 slayd: REJA_1..4 uchun MATN va MATN_2, REJA_5 uchun faqat MATN faol.
+  REJA_5_MATN_2 bo‘sh.
+- 20 slayd: REJA_1..4 uchun MATN, MATN_2, MATN_3; REJA_5 uchun MATN va MATN_2 faol.
+  REJA_5_MATN_3 bo‘sh.
+- Hech qanday izoh, Markdown yoki code fence yozma. Faqat to‘liq JSON obyekt qaytar.
+- Mavjud to‘g‘ri ma’lumotlarni saqla; fakt yoki bibliografik tafsilot to‘qima.
 
 Avvalgi Gemini javobi (JSON yoki xom matn):
 {repair_context[:12000]}
-
-Faqat to‘liq JSON obyekt qaytar. Izoh yoki Markdown yozma.
 """
             try:
                 repaired = generate_content_with_retry(
                     client, model=MODEL_NAME, contents=repair_prompt,
-                    config={"response_mime_type": "application/json", "temperature": 0.25},
+                    config={"response_mime_type": "application/json", "temperature": 0.15},
                 )
-                data, quality_report = normalize_and_validate(_extract_json(repaired.text))
+                repaired_text = repaired.text or ""
+                repaired_candidate = _extract_json(repaired_text)
+                # Each attempt builds on the latest answer rather than retrying
+                # the same broken initial response twice.
+                repair_context = json.dumps(repaired_candidate, ensure_ascii=False)
+                data, quality_report = normalize_and_validate(repaired_candidate)
                 logger.info(
                     "Gemini matni %s-urinishda tuzatildi: %s",
                     attempt, quality_report,
@@ -154,9 +166,17 @@ Faqat to‘liq JSON obyekt qaytar. Izoh yoki Markdown yozma.
                     attempt, repair_error,
                 )
         else:
+            # Surface the final validator/API error to monitoring instead of
+            # hiding it behind the generic retry message.
+            logger.error(
+                "Gemini matni ikki tuzatish urinishidan keyin ham yaroqsiz. "
+                "Dastlabki xato: %s | Oxirgi xato: %s",
+                initial_error, last_error,
+            )
             raise ValueError(
-                "AI javobi 2 ta tuzatish urinishidan keyin ham sifat talablariga mos kelmadi."
-            ) from initial_error
+                "AI javobi ikki tuzatish urinishidan keyin ham yaroqsiz. "
+                f"Oxirgi sabab: {last_error}"
+            ) from last_error
     data.update({
         "MAVZU": topic,
         "ISM_FAMILYA": author or "Ko‘rsatilmagan",
