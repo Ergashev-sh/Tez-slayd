@@ -20,6 +20,10 @@
       <div class="eyebrow"><span class="eyebrow-dot"></span> G‘OYADAN TAYYOR TAQDIMOTGACHA</div>
       <h1>Slaydingizni <span>yaratishni boshlang.</span></h1>
       <p>Mavzuni yozing, dizaynni tanlang va buyurtmani yuboring. Qolganini biz bajaramiz.</p>
+      <a id="admin-panel-entry" href="/miniapp/admin" hidden
+         style="display:none;align-items:center;justify-content:center;gap:9px;margin-top:18px;padding:13px 18px;border-radius:14px;background:#172c4d;color:#fff;text-decoration:none;font-size:14px;font-weight:750;border:1px solid #477fd2;width:fit-content">
+        🛠 Admin paneliga o‘tish
+      </a>
     </section>
 
     <section class="wizard-progress" aria-label="Buyurtma bosqichlari">
@@ -108,13 +112,10 @@
   try{
     const response=await fetch("/api/admin/me",{headers:{"X-Telegram-Init-Data":tg.initData}});
     if(!response.ok)return;
-    const header=document.querySelector(".app-header");
-    if(!header||document.getElementById("admin-panel-link"))return;
-    const link=document.createElement("a");
-    link.id="admin-panel-link";link.href="/miniapp/admin";link.textContent="🛠 Admin";
-    link.setAttribute("aria-label","Administrator panelini ochish");
-    link.style.cssText="margin-left:auto;padding:9px 13px;border-radius:12px;background:#172c4d;color:#fff;text-decoration:none;font-size:13px;font-weight:700;border:1px solid #477fd2;white-space:nowrap";
-    header.appendChild(link);
+    const entry=document.getElementById("admin-panel-entry");
+    if(!entry)return;
+    entry.hidden=false;
+    entry.style.display="inline-flex";
   }catch(error){console.warn("Admin link tekshiruvi bajarilmadi",error);}
 })();
 </script>
