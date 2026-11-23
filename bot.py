@@ -1193,10 +1193,18 @@ async def save_request(
         )
         return
     await state.clear()
-    await archive_text(bot, "orders",
-        f"📝 Yangi buyurtma #{request_id}\nFoydalanuvchi: {user_id}\n"
-        f"Slayd: {data['slide_count']}\nDizayn: {data['template_name']}\n"
-        f"Mavzu: {data['topic']}\nMuallif: {author or 'ko‘rsatilmagan'}\nGuruh: {group or 'ko‘rsatilmagan'}")
+    order_details = [
+        f"📝 Yangi buyurtma #{request_id}",
+        f"Foydalanuvchi: {user_id}",
+        f"Slayd: {data['slide_count']}",
+        f"Dizayn: {data['template_name']}",
+        f"Mavzu: {data['topic']}",
+    ]
+    if author:
+        order_details.append(f"Muallif: {author}")
+    if group:
+        order_details.append(f"Guruh: {group}")
+    await archive_text(bot, "orders", "\\n".join(order_details))
     status_message = await message.answer(
         "⚙️ <b>TAQDIMOT TAYYORLANMOQDA</b>\n"
         f"🆔 Buyurtma: <code>#{request_id}</code>\n<code>▰▱▱▱▱▱▱▱▱▱</code> 5%\nBuyurtma qabul qilindi..."
