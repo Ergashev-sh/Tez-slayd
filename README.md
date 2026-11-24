@@ -169,7 +169,7 @@ To‘lovlar faqat Telegram’dan mustaqil veb-saytda amalga oshiriladi. Mini App
 ### Foydalanuvchi oqimi
 
 1. Foydalanuvchi `/billing` sahifasiga kiradi.
-2. Telegram Login orqali o‘z akkauntini tasdiqlaydi. Login ma’lumotlari bot tokeni yordamida serverda HMAC imzo va amal qilish muddati bo‘yicha tekshiriladi.
+2. Telegram Login Widget orqali o‘z akkauntini tasdiqlaydi. Login ma’lumotlari bot tokeni yordamida serverda HMAC imzo, CSRF state va amal qilish muddati bo‘yicha tekshiriladi. BotFather’da Login Widget uchun `tez-slayd-bot.alwaysdata.net` domeniga ruxsat beriladi.
 3. Shaxsiy kabinetda joriy balans, hisob harakati va buyurtmalar tarixini ko‘radi.
 4. Click orqali 5 000–2 000 000 so‘m oralig‘ida balansini to‘ldiradi.
 5. Click serverga `Prepare` va `Complete` so‘rovlarini yuboradi. Balans faqat imzo, buyurtma va summa tekshirilganidan keyin yangilanadi.
