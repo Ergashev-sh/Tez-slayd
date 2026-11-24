@@ -2093,6 +2093,8 @@ async def _process_template_upload(
     heartbeat_task = asyncio.create_task(_template_upload_heartbeat(file_unique_id))
     try:
         _set_template_upload_stage(file_unique_id, "1/4 · Fayl yuklab olinmoqda", 5)
+        if _template_upload_cancelled(file_unique_id):
+            raise asyncio.CancelledError
         with get_db() as conn:
             group_id = get_setting(conn, "storage_chat_id")
             thread_id = get_topic(conn, "templates")
