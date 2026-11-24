@@ -1990,8 +1990,10 @@ def _claim_template_upload(file_unique_id: str, telegram_id: int) -> str:
     with get_db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         conn.execute(
-            "DELETE FROM template_upload_jobs WHERE status='processing' "
-            "AND updated_at < datetime('now','-45 minutes')"
+            "UPDATE template_upload_jobs SET status='failed', "
+            "error_message='Jarayon 30 daqiqadan ortiq yangilanmadi; qayta urinish mumkin.', "
+            "updated_at=CURRENT_TIMESTAMP "
+            "WHERE status='processing' AND updated_at < datetime('now','-30 minutes')"
         )
         row = conn.execute(
             "SELECT status FROM template_upload_jobs WHERE file_unique_id=?",
@@ -2239,6 +2241,35 @@ async def admin_templates_command(message: Message, bot: Bot) -> None:
     await send_templates_to_admin(bot, message.from_user.id)
 
 
+@dp.message(Command("shablon_tozalash"))
+async def cleanup_stale_template_uploads(message: Message) -> None:
+    """Release only abandoned template-upload locks; never delete saved templates."""
+    if not message.from_user or not is_admin(message.from_user.id):
+        await message.answer("⛔ Bu buyruq faqat administrator uchun.")
+        return
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        stale = conn.execute(
+            "SELECT COUNT(*) FROM template_upload_jobs "
+            "WHERE status='processing' AND updated_at < datetime('now','-30 minutes')"
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE template_upload_jobs SET status='failed', "
+            "error_message='Administrator eskirgan jarayonni tozaladi; faylni qayta yuborish mumkin.', "
+            "updated_at=CURRENT_TIMESTAMP "
+            "WHERE status='processing' AND updated_at < datetime('now','-30 minutes')"
+        )
+        remaining = conn.execute(
+            "SELECT COUNT(*) FROM template_upload_jobs WHERE status='processing'"
+        ).fetchone()[0]
+    await message.answer(
+        "🧹 <b>Shablon jarayonlari tekshirildi.</b>\\n"
+        f"Tozalangan eskirgan jarayonlar: <b>{stale} ta</b>\\n"
+        f"Hali faol deb turgan jarayonlar: <b>{remaining} ta</b>\\n\\n"
+        "Saqlangan shablonlar o‘chirilmagan. Tozalangan faylni qayta yuborishingiz mumkin."
+    )
+
+
 @dp.message(Command("ombor"))
 async def bind_storage_group(message: Message) -> None:
     if not is_admin(message.from_user.id):
@@ -2315,6 +2346,7 @@ async def configure_bot_commands(bot: Bot) -> None:
             BotCommand(command="ombor_mavzu", description="Omborxona bo‘limini ulash"),
             BotCommand(command="ombor_holat", description="Omborxona holatini ko‘rish"),
             BotCommand(command="shablonlar", description="Shablon PPTX fayllarini olish"),
+            BotCommand(command="shablon_tozalash", description="Eskirgan PPTX tahlil jarayonlarini tozalash"),
         ]
         await bot.set_my_commands(
             commands=admin_commands,
