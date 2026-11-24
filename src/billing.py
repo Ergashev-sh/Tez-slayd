@@ -231,6 +231,8 @@ def click_prepare(data: dict[str, Any]) -> dict[str, Any]:
         if existing:
             if existing["payment_order_id"] != order_id or int(existing["amount_uzs"]) != amount:
                 return _click_response(data, -8, "Error in request from click")
+            if existing["status"] == "cancelled":
+                return _click_response(data, -9, "Transaction cancelled")
             return _click_response(
                 data, 0, "Success",
                 merchant_prepare_id=int(existing["merchant_prepare_id"]),
@@ -317,6 +319,8 @@ def click_complete(data: dict[str, Any]) -> dict[str, Any]:
             return _click_response(data, -2, "Incorrect parameter amount")
         if transaction["status"] == "completed" or transaction["order_status"] == "paid":
             return _click_response(data, -4, "Already paid", merchant_confirm_id=prepare_id)
+        if transaction["status"] == "cancelled" or transaction["order_status"] in ("cancelled", "expired"):
+            return _click_response(data, -9, "Transaction cancelled", merchant_confirm_id=prepare_id)
         if click_error != 0:
             conn.execute(
                 "UPDATE click_transactions SET status='cancelled' WHERE id=? AND status='prepared'",
