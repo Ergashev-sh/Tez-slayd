@@ -719,7 +719,7 @@ def admin_template_uploads_api():
     """Show recent PPTX/POTX processing jobs without exposing Telegram file identifiers."""
     with get_db() as conn:
         rows = conn.execute(
-            "SELECT j.telegram_id, j.status, j.stage, j.template_id, j.error_message, "
+            "SELECT j.file_unique_id, j.telegram_id, j.status, j.stage, j.progress, j.template_id, j.error_message, "
             "j.created_at, j.updated_at, u.username, "
             "COALESCE(u.full_name, '') AS full_name "
             "FROM template_upload_jobs j LEFT JOIN users u ON u.telegram_id=j.telegram_id "
@@ -775,6 +775,33 @@ def admin_delivery_retry_api():
         return jsonify(ok=False, error="Qayta yuborish bajarilmadi", requeued=requeued), 503
     return jsonify(ok=True, requeued=requeued, delivered=delivered)
 
+
+
+
+@app.post("/api/admin/template-uploads/<file_unique_id>/cancel")
+@admin_required
+def admin_cancel_template_upload_api(file_unique_id: str):
+    """Cancel an active template upload without deleting saved templates or rows."""
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT status FROM template_upload_jobs WHERE file_unique_id=?", (file_unique_id,)
+        ).fetchone()
+        if not row:
+            return jsonify(ok=False, error="Yuklash jarayoni topilmadi"), 404
+        if row["status"] != "processing":
+            return jsonify(ok=False, error="Bu jarayon faol emas"), 409
+        conn.execute(
+            "UPDATE template_upload_jobs SET status='cancelled', "
+            "stage='Administrator tomonidan bekor qilindi', "
+            "error_message='Administrator tomonidan bekor qilindi', "
+            "updated_at=CURRENT_TIMESTAMP WHERE file_unique_id=? AND status='processing'",
+            (file_unique_id,),
+        )
+    task = __import__("bot").TEMPLATE_UPLOAD_TASKS_BY_FILE.get(file_unique_id)
+    if task is not None and worker is not None and worker.loop is not None and worker.loop.is_running():
+        worker.loop.call_soon_threadsafe(task.cancel)
+    return jsonify(ok=True, status="cancelled")
 
 @app.post("/api/admin/templates/<int:template_id>/toggle")
 @admin_required
