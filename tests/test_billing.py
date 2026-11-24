@@ -94,6 +94,39 @@ class ClickWalletTests(unittest.TestCase):
         self.assertEqual(result["error"], -1)
         self.assertEqual(billing.get_wallet_summary(700002)["balance_uzs"], 0)
 
+    def test_cancelled_click_transaction_cannot_be_credited_later(self) -> None:
+        order_id, _ = billing.create_topup_order(700004, 5_000)
+        prepare = self.signed_payload(
+            action=0,
+            order_id=order_id,
+            click_id="click-transaction-cancelled",
+            amount="5000.00",
+        )
+        prepared = billing.click_prepare(prepare)
+        self.assertEqual(prepared["error"], 0)
+        prepare_id = prepared["merchant_prepare_id"]
+
+        cancelled = self.signed_payload(
+            action=1,
+            order_id=order_id,
+            click_id="click-transaction-cancelled",
+            amount="5000.00",
+            merchant_prepare_id=str(prepare_id),
+            error="-1",
+        )
+        self.assertEqual(billing.click_complete(cancelled)["error"], -9)
+
+        forged_success_retry = self.signed_payload(
+            action=1,
+            order_id=order_id,
+            click_id="click-transaction-cancelled",
+            amount="5000.00",
+            merchant_prepare_id=str(prepare_id),
+            error="0",
+        )
+        self.assertEqual(billing.click_complete(forged_success_retry)["error"], -9)
+        self.assertEqual(billing.get_wallet_summary(700004)["balance_uzs"], 0)
+
     def test_failed_presentation_order_refunds_once(self) -> None:
         conn = billing._connect()
         try:
