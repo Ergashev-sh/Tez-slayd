@@ -385,6 +385,21 @@ def billing_admin_audit():
     return jsonify(ok=True, items=[dict(row) for row in rows])
 
 
+@billing_bp.get("/api/billing/admin/orders")
+@website_admin_required
+def billing_admin_orders():
+    with _db_session() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, telegram_id, topic, slide_count, template_name, price_uzs,
+                   status, presentation_request_id, created_at, updated_at
+            FROM website_presentation_orders
+            ORDER BY created_at DESC LIMIT 100
+            """
+        ).fetchall()
+    return jsonify(ok=True, items=[dict(row) for row in rows])
+
+
 @billing_bp.get("/api/billing/admin/payments")
 @website_admin_required
 def billing_admin_payments():
