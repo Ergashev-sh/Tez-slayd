@@ -99,8 +99,9 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertIn('aria-describedby="topic-help"', body)
         self.assertIn("viewport-fit=cover", body)
         from pathlib import Path
-        css = Path("src/static/css/slide-themes.css").read_text(encoding="utf-8")
+        css = Path("src/static/css/miniapp.css").read_text(encoding="utf-8")
         self.assertIn("slide-themes.css", body)
+        self.assertIn("miniapp.css", body)
         self.assertIn("focus-visible", css)
         self.assertIn("@media(max-width:680px)", css)
 
@@ -198,7 +199,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertEqual(len(PPTX_THEMES), 15)
         self.assertEqual(theme_codes, {"academic"})
         self.assertEqual(catalog["themes"][0]["name"], "Maximalism")
-        css = (root / "src/static/css/slide-themes.css").read_text(encoding="utf-8")
+        css = (root / "src/static/css/miniapp.css").read_text(encoding="utf-8")
         self.assertIn(".vertical-slides-list", css)
 
     def test_preview_api_serves_every_slide_for_all_ui_counts(self):
