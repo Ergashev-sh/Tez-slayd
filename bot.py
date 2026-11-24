@@ -1170,7 +1170,7 @@ async def topic_not_text(message: Message) -> None:
 async def save_request(
     message: Message, state: FSMContext, author: str | None,
     user_id: int, username: str | None, bot: Bot, group: str | None = None,
-) -> None:
+) -> int | None:
     data = await state.get_data()
     if data.get("submission_source") != "mini_app":
         await state.clear()
