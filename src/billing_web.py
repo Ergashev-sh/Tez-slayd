@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import html
 import secrets
+import time
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -11,7 +14,6 @@ from functools import wraps
 from types import SimpleNamespace
 from typing import Any, Iterator
 
-from authlib.integrations.flask_client import OAuth
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, session, url_for
 
@@ -33,8 +35,6 @@ from src.config import settings
 from storage import register_user
 
 billing_bp = Blueprint("billing", __name__)
-oauth = OAuth()
-telegram = None
 
 
 @contextmanager
@@ -50,18 +50,16 @@ def _db_session() -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
-def configure_billing_oauth(app) -> None:
-    """Register Telegram's OIDC client after the Flask app is created."""
-    global telegram
-    oauth.init_app(app)
-    if settings.telegram_login_client_id and settings.telegram_login_client_secret:
-        telegram = oauth.register(
-            name="telegram",
-            client_id=settings.telegram_login_client_id,
-            client_secret=settings.telegram_login_client_secret,
-            server_metadata_url="https://oauth.telegram.org/.well-known/openid-configuration",
-            client_kwargs={"scope": "openid profile"},
-        )
+def telegram_login_ready() -> bool:
+    return bool(settings.bot_token and settings.telegram_bot_username and settings.app_secret_key)
+
+
+def _login_state() -> str:
+    value = session.get("telegram_login_state")
+    if not value:
+        value = secrets.token_urlsafe(32)
+        session["telegram_login_state"] = value
+    return value
 
 
 def _csrf_token() -> str:
@@ -113,7 +111,10 @@ def billing_home():
         authenticated=authenticated,
         user_name=session.get("display_name", ""),
         csrf_token=_csrf_token() if settings.app_secret_key else "",
-        login_ready=telegram is not None and bool(settings.app_secret_key),
+        login_ready=telegram_login_ready(),
+        login_state=_login_state() if telegram_login_ready() else "",
+        bot_username=settings.telegram_bot_username,
+        login_callback_url=url_for("billing.telegram_callback", state=_login_state(), _external=True, _scheme="https") if telegram_login_ready() else "",
         is_admin=bool(authenticated and settings.admin_id and int(session.get("telegram_id", 0)) == settings.admin_id),
         min_topup=MIN_TOPUP_UZS,
         max_topup=MAX_TOPUP_UZS,
@@ -134,50 +135,72 @@ def billing_admin_home():
     )
 
 
-@billing_bp.get("/auth/telegram")
-def telegram_login():
-    if telegram is None or not settings.app_secret_key:
-        return "Telegram Login yoki APP_SECRET_KEY hali sozlanmagan. Administrator server sozlamalarini to'ldirishi kerak.", 503
-    callback_url = url_for("billing.telegram_callback", _external=True, _scheme="https")
-    return telegram.authorize_redirect(callback_url)
-
-
 @billing_bp.get("/auth/telegram/callback")
 def telegram_callback():
-    if telegram is None:
+    if not telegram_login_ready():
         abort(503)
+    expected_state = session.pop("telegram_login_state", "")
+    supplied_state = request.args.get("state", "")
+    if not expected_state or not supplied_state or not secrets.compare_digest(expected_state, supplied_state):
+        abort(403)
+
+    data = request.args.to_dict(flat=True)
+    supplied_hash = data.pop("hash", "")
     try:
-        token = telegram.authorize_access_token()
-        profile = token.get("userinfo") or {}
-        telegram_id = int(profile.get("sub", 0))
-        if telegram_id <= 0 or not settings.app_secret_key:
-            raise ValueError("Telegram OIDC subject or server session secret is missing")
-        first_name = str(profile.get("name") or profile.get("given_name") or "").strip()
-        last_name = str(profile.get("family_name") or "").strip()
-        username = str(profile.get("preferred_username") or "").strip() or None
-        with _db_session() as conn:
-            register_user(
-                conn,
-                SimpleNamespace(
-                    id=telegram_id,
-                    username=username,
-                    first_name=first_name,
-                    last_name=last_name,
-                ),
+        auth_date = int(data.get("auth_date", "0"))
+        now = int(time.time())
+        telegram_id = int(data.get("id", "0"))
+    except (TypeError, ValueError):
+        abort(400)
+    if not supplied_hash or telegram_id <= 0 or auth_date > now + 60 or now - auth_date > 86400:
+        abort(403)
+
+    check_string = "\\n".join(f"{key}={value}" for key, value in sorted(data.items()))
+    secret_key = hashlib.sha256(settings.bot_token.encode("utf-8")).digest()
+    expected_hash = hmac.new(secret_key, check_string.encode("utf-8"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected_hash, supplied_hash.lower()):
+        abort(403)
+
+    first_name = str(data.get("first_name", "")).strip()
+    last_name = str(data.get("last_name", "")).strip()
+    username = str(data.get("username", "")).strip() or None
+    with _db_session() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS telegram_login_replays (
+                auth_hash TEXT PRIMARY KEY,
+                auth_date INTEGER NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
-            conn.execute(
-                "INSERT OR IGNORE INTO wallets(telegram_id, balance_uzs) VALUES(?,0)",
-                (telegram_id,),
-            )
-        session.clear()
-        session.permanent = True
-        session["telegram_id"] = telegram_id
-        session["display_name"] = first_name or username or f"Foydalanuvchi {telegram_id}"
-        _csrf_token()
-        return redirect(url_for("billing.billing_home"))
-    except Exception:
-        current_app.logger.exception("Telegram OIDC login failed")
-        return "Telegram orqali kirish amalga oshmadi. Qaytadan urinib ko'ring.", 400
+            """
+        )
+        conn.execute("DELETE FROM telegram_login_replays WHERE auth_date < ?", (now - 172800,))
+        replay = conn.execute(
+            "INSERT OR IGNORE INTO telegram_login_replays(auth_hash,auth_date) VALUES(?,?)",
+            (supplied_hash.lower(), auth_date),
+        )
+        if replay.rowcount != 1:
+            abort(403)
+        register_user(
+            conn,
+            SimpleNamespace(
+                id=telegram_id,
+                username=username,
+                first_name=first_name,
+                last_name=last_name,
+            ),
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO wallets(telegram_id, balance_uzs) VALUES(?,0)",
+            (telegram_id,),
+        )
+
+    session.clear()
+    session.permanent = True
+    session["telegram_id"] = telegram_id
+    session["display_name"] = first_name or username or f"Foydalanuvchi {telegram_id}"
+    _csrf_token()
+    return redirect(url_for("billing.billing_home"))
 
 
 @billing_bp.post("/auth/logout")
@@ -319,7 +342,7 @@ def click_return():
         authenticated=True,
         user_name=session.get("display_name", ""),
         csrf_token=_csrf_token(),
-        login_ready=telegram is not None and bool(settings.app_secret_key),
+        login_ready=telegram_login_ready(),
         is_admin=bool(settings.admin_id and int(session.get("telegram_id", 0)) == settings.admin_id),
         min_topup=MIN_TOPUP_UZS,
         max_topup=MAX_TOPUP_UZS,
