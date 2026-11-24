@@ -258,6 +258,7 @@ Admin panel orqali:
 - Foydalanuvchilarni ko‘rish va boshqarish.
 - Buyurtmalarni kuzatish va holatini yangilash.
 - To‘lovlarni nazorat qilish.
+- Mustaqil sayt admini (`/billing/admin`) orqali balanslarni qidirish va tuzatish, Click to‘lovlari hamda audit jurnalini ko‘rish.
 - HTML/CSS dizaynlarini qo‘shish, tahrirlash va o‘chirish.
 - PowerPoint shablonlarini yuklash va boshqarish.
 - Shablonlarni tahlil qilish natijalarini ko‘rish.
@@ -284,8 +285,9 @@ Texnologiyalar va yakuniy arxitektura ishlab chiqish boshlanishidan oldin alohid
 Hozircha belgilangan yo‘nalishlar:
 
 - Telegram bot — foydalanuvchi bilan aloqa va tayyor faylni yuborish.
-- Telegram Mini App — asosiy foydalanuvchi interfeysi.
-- HTML, CSS va JavaScript — Mini App va HTML/CSS dizaynlar.
+- Telegram Mini App — mavjud taqdimot interfeysi; unda Click to‘lovi yoki balans sotib olish yo‘q.
+- Mustaqil veb-sayt (`/billing`) — Telegram Login, balans, Click to‘lovlari va taqdimot buyurtmalari.
+- HTML, CSS va JavaScript — Mini App va mustaqil veb-sayt interfeyslari.
 - Google Gemini — matn va taqdimot mazmunini yaratish hamda tahlil jarayonlari uchun rejalashtirilgan AI xizmati.
 - Ma’lumotlar bazasi — foydalanuvchilar, buyurtmalar, to‘lovlar, limitlar va referal hisobini yuritish.
 - Telegram ombor guruhi — shablonlar, taqdimotlar, buyurtmalar, foydalanuvchilar qaydlari va hisobotlarni arxivlash.
@@ -306,7 +308,7 @@ Maxfiy sozlamalar `.env` faylida saqlanadi. Quyidagi nomlar dastlabki konfigurat
 | `CLICK_MERCHANT_ID` | Click merchant ID |
 | `CLICK_SECRET_KEY` | Click Shop API maxfiy kaliti |
 
-Haqiqiy qiymatlar repozitoriyga yozilmaydi. `.env` fayli Git orqali ommaga yuborilmasligi kerak. To‘lov provayderi tanlangach, uning talab qiladigan konfiguratsiyasi aniqlashtiriladi. Ombor guruhi sozlamalari esa bot orqali ulanadi va ma’lumotlar bazasida saqlanadi.
+Haqiqiy qiymatlar repozitoriyga yozilmaydi. `.env` fayli Git orqali ommaga yuborilmasligi kerak. Click merchant kabinetida Prepare va Complete callback URL’lari sozlanadi; BotFather’da Telegram Login Widget uchun sayt domeniga ruxsat beriladi. Ombor guruhi sozlamalari bot orqali ulanadi va ma’lumotlar bazasida saqlanadi.
 
 ---
 
