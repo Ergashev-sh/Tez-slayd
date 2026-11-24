@@ -2284,9 +2284,9 @@ async def cleanup_stale_template_uploads(message: Message) -> None:
             "SELECT COUNT(*) FROM template_upload_jobs WHERE status='processing'"
         ).fetchone()[0]
     await message.answer(
-        "🧹 <b>Shablon jarayonlari tekshirildi.</b>\\n"
-        f"Tozalangan eskirgan jarayonlar: <b>{stale} ta</b>\\n"
-        f"Hali faol deb turgan jarayonlar: <b>{remaining} ta</b>\\n\\n"
+        "🧹 <b>Shablon jarayonlari tekshirildi.</b>\n"
+        f"Tozalangan eskirgan jarayonlar: <b>{stale} ta</b>\n"
+        f"Hali faol deb turgan jarayonlar: <b>{remaining} ta</b>\n\n"
         "Saqlangan shablonlar o‘chirilmagan. Tozalangan faylni qayta yuborishingiz mumkin."
     )
 
