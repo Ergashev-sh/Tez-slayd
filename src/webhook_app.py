@@ -337,6 +337,9 @@ except Exception as exc:
     worker_error = str(exc)
     logger.exception("Telegram worker yaratilmadi.")
 
+# Billing routes use the same persistent Telegram worker; no second bot process is started.
+app.extensions["telegram_worker"] = worker
+
 
 @app.get("/api/design-catalog")
 def design_catalog():
