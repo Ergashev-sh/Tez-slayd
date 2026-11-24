@@ -1192,6 +1192,13 @@ async def save_request(
             author=author,
             group_name=group,
         )
+        if request_id is not None and data.get("website_order_id"):
+            conn.execute(
+                "UPDATE website_presentation_orders SET presentation_request_id=?, "
+                "status='processing', updated_at=CURRENT_TIMESTAMP "
+                "WHERE id=? AND telegram_id=? AND status='processing'",
+                (request_id, data["website_order_id"], user_id),
+            )
     if request_id is None:
         await state.clear()
         await message.answer(
@@ -1477,6 +1484,7 @@ async def start_website_order(
         group_name=None,
         template_id=int(order["template_id"]) if order["template_id"] else None,
         theme_code=order["theme_code"] or "academic",
+        website_order_id=order_id,
     )
     try:
         request_id = await save_request(
