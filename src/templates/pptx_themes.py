@@ -93,6 +93,8 @@ def _decorate(slide, number, bg, fg, accent, panel):
  sticker.fill.fore_color.rgb = _rgb(fg)
  sticker.line.fill.background()
  tf = sticker.text_frame
+ tf.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
+ tf.word_wrap = True
  tf.text = "TEZ SLAYD  /  MAXIMALISM"
  tf.margin_left = Inches(.08)
  tf.margin_right = Inches(.04)
