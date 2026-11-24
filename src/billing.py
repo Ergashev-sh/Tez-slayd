@@ -167,7 +167,7 @@ def create_topup_order(telegram_id: int, amount_uzs: int) -> tuple[str, str]:
     finally:
         conn.close()
 
-    return_url = settings.public_base_url.rstrip("/") + "/billing/return"
+    return_url = settings.public_base_url.rstrip("/") + "/billing/return?" + urlencode({"order": order_id})
     query = urlencode({
         "service_id": settings.click_service_id,
         "merchant_id": settings.click_merchant_id,
