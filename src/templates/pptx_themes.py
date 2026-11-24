@@ -147,7 +147,7 @@ def build_theme_template(theme,slide_count):
  blank=prs.slide_layouts[6]
  for n in range(1,slide_count+1):
   slide=prs.slides.add_slide(blank)
-  bg,fg,accent,panel = _slide_palette(n)
+  bg,fg,accent,panel = _slide_palette(n, theme)
   _decorate(slide,n,bg,fg,accent,panel)
   _content(slide,n,slide_count,fg,accent,font)
   if n not in (1,slide_count):
@@ -311,7 +311,7 @@ def apply_topic_visuals(presentation, replacements, theme, slide_count):
   if slide_number > len(presentation.slides) - 3:
    break
   key = f"REJA_{plan}_MATN{part}"
-  _bg, fg, accent, panel = _slide_palette(slide_number)
+  _bg, fg, accent, panel = _slide_palette(slide_number, theme)
   visual_type = _draw_visual_panel(
    presentation.slides[slide_number - 1], replacements.get(key, ""),
    theme, fg, accent, panel, font,
