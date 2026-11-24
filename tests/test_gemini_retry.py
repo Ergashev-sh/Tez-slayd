@@ -61,6 +61,18 @@ class GeminiRetryTests(unittest.TestCase):
 
         self.assertEqual(len(calls), 2)
 
+    def test_parses_fractional_retry_after_duration(self):
+        from src.gemini_retry import _retry_after_seconds
+
+        self.assertAlmostEqual(
+            _retry_after_seconds(RuntimeError("Please retry in 1.5h")),
+            5400.0,
+        )
+        self.assertAlmostEqual(
+            _retry_after_seconds(RuntimeError("Please retry in 2.5m")),
+            150.0,
+        )
+
     def test_rejects_zero_attempts(self):
         with self.assertRaises(ValueError):
             call_with_retry(lambda: None, attempts=0)
