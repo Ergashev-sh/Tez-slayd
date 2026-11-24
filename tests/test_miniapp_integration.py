@@ -181,7 +181,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
 
         asyncio.run(scenario())
 
-    def test_all_fifteen_preview_themes_match_powerpoint_themes(self):
+    def test_preview_catalog_exposes_only_maximalism_builtin_theme(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
         client = app.test_client()
@@ -196,7 +196,8 @@ class MiniAppIntegrationTests(unittest.TestCase):
         catalog = response.get_json()
         theme_codes = {item["code"] for item in catalog["themes"]}
         self.assertEqual(len(PPTX_THEMES), 15)
-        self.assertTrue(set(PPTX_THEMES).issubset(theme_codes))
+        self.assertEqual(theme_codes, {"academic"})
+        self.assertEqual(catalog["themes"][0]["name"], "Maximalism")
         css = (root / "src/static/css/slide-themes.css").read_text(encoding="utf-8")
         self.assertIn(".vertical-slides-list", css)
 
