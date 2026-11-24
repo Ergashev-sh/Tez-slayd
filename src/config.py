@@ -45,8 +45,7 @@ class Settings:
     click_secret_key: str = _env("CLICK_SECRET_KEY")
 
     # Telegram OIDC credentials are issued by @BotFather → Login Widget.
-    telegram_login_client_id: str = _env("TELEGRAM_LOGIN_CLIENT_ID")
-    telegram_login_client_secret: str = _env("TELEGRAM_LOGIN_CLIENT_SECRET")
+    telegram_bot_username: str = _env("TELEGRAM_BOT_USERNAME").lstrip("@")
 
     def resolved_database_path(self) -> Path:
         path = self.database_path
