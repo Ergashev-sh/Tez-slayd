@@ -52,5 +52,32 @@ class TemplateLocalizationTests(unittest.TestCase):
                 presentation.translate_template_to_uzbek("test-api-key", source_bytes.getvalue())
 
 
+
+class TemplateUploadLeaseTests(unittest.TestCase):
+    def test_live_upload_heartbeat_refreshes_processing_lease(self):
+        import tempfile
+        from pathlib import Path
+        import bot
+
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.object(bot, "DB_PATH", Path(temp) / "uploads.sqlite3"):
+                bot.init_db()
+                with bot.get_db() as conn:
+                    conn.execute(
+                        "INSERT INTO template_upload_jobs(file_unique_id, telegram_id, status, updated_at) "
+                        "VALUES ('file-1', 123, 'processing', datetime('now','-40 minutes'))"
+                    )
+                    before = conn.execute(
+                        "SELECT updated_at FROM template_upload_jobs WHERE file_unique_id='file-1'"
+                    ).fetchone()[0]
+                bot._touch_template_upload("file-1")
+                with bot.get_db() as conn:
+                    row = conn.execute(
+                        "SELECT status, updated_at FROM template_upload_jobs WHERE file_unique_id='file-1'"
+                    ).fetchone()
+                self.assertEqual(row["status"], "processing")
+                self.assertNotEqual(row["updated_at"], before)
+
+
 if __name__ == "__main__":
     unittest.main()
