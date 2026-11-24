@@ -148,18 +148,18 @@ class NativePowerPointThemeTests(unittest.TestCase):
             await choose_builtin_theme(callback, state)
             state.update_data.assert_awaited_once_with(
                 template_code="standard",
-                template_name="Standart · Maximalism",
+                template_name="Standart · Academic Editorial",
                 theme_code="academic",
                 template_id=None,
             )
             state.set_state.assert_awaited_once_with(PresentationForm.topic)
-            self.assertIn("Maximalism", callback.message.answer.await_args.args[0])
+            self.assertIn("Academic Editorial", callback.message.answer.await_args.args[0])
 
         asyncio.run(run())
 
-    def test_all_legacy_theme_codes_use_the_same_maximalism_palette(self):
-        self.assertEqual(len({details[1:5] for details in THEMES.values()}), 1)
-        self.assertTrue(all(details[0] == "Maximalism" for details in THEMES.values()))
+    def test_all_legacy_theme_codes_have_independent_named_palettes(self):
+        self.assertEqual(len({details[1:5] for details in THEMES.values()}), 15)
+        self.assertEqual(len({details[0] for details in THEMES.values()}), 15)
 
     def test_unknown_theme_and_invalid_slide_count_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "Noma’lum dizayn"):
