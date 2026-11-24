@@ -63,26 +63,6 @@ jobs:
     needs: validate
     runs-on: ubuntu-latest
     steps:
-      - name: Prepare and validate SSH private key
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_PRIVATE_KEY_B64: ${{ secrets.SSH_PRIVATE_KEY_B64 }}
-        run: |
-          set -eu
-          KEY_FILE="$GITHUB_WORKSPACE/.tez-slayd-deploy-key"
-          if [ -n "$SSH_PRIVATE_KEY_B64" ]; then
-            printf '%s' "$SSH_PRIVATE_KEY_B64" | tr -d '[:space:]' | base64 --decode > "$KEY_FILE"
-          else
-            test -n "$SSH_PRIVATE_KEY" || { echo "::error::GitHub Secret SSH_PRIVATE_KEY is missing"; exit 1; }
-            printf '%s' "$SSH_PRIVATE_KEY" | sed 's/\\r\\n/\n/g; s/\\n/\n/g' | tr -d '\r' > "$KEY_FILE"
-          fi
-          chmod 600 "$KEY_FILE"
-          if ! ssh-keygen -y -f "$KEY_FILE" >/dev/null 2>&1; then
-            rm -f "$KEY_FILE"
-            echo "::error::GitHub SSH key could not be decoded. Save the complete OpenSSH private key in SSH_PRIVATE_KEY, or its Base64-encoded full file in SSH_PRIVATE_KEY_B64. Do not include quotes, ellipses, or the public key."
-            exit 1
-          fi
-
       - name: Deploy source safely over SSH
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17
         env:
@@ -91,7 +71,7 @@ jobs:
         with:
           host: ssh-tez-slayd-bot.alwaysdata.net
           username: tez-slayd-bot
-          key_path: /github/workspace/.tez-slayd-deploy-key
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22
           command_timeout: 20m
           envs: DEPLOY_REF,DEPLOY_SHA
@@ -191,7 +171,4 @@ jobs:
             echo "Runtime .env, .venv, data/, logs/, backups/ were preserved."
             echo "Source deployment completed. Alwaysdata WSGI restart is managed by the site control plane; no API token is configured."
 
-      - name: Remove temporary SSH key
-        if: always()
-        run: rm -f "$GITHUB_WORKSPACE/.tez-slayd-deploy-key"
 
