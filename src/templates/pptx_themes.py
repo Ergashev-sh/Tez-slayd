@@ -17,21 +17,21 @@ MAXIMALISM_PALETTES = [
 ]
 MAXIMALISM_FONT = "Aptos Display"
 THEMES = {
- "minimal":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
- "professional":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
- "modern":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
- "corporate":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
- "gradient":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
- "dark":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
- "academic":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
- "creative":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
- "editorial":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
- "swiss":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
- "glass":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
- "nature":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
- "luxury":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
- "tech":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
- "warm":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
+ "minimal":("Minimal Pop","FFF7E8","202020","F05A78","3454D1",MAXIMALISM_FONT),
+ "professional":("Bold Business","F2F5FA","14233B","F08A24","2457A6",MAXIMALISM_FONT),
+ "modern":("Neo Modern","EAF4FF","15243A","2678D8","53C7C8",MAXIMALISM_FONT),
+ "corporate":("Corporate Pop","F4F2EA","1D2B36","E3A72F","356B73",MAXIMALISM_FONT),
+ "gradient":("Color Burst","FFF0F5","281B3B","F04E98","6551D8",MAXIMALISM_FONT),
+ "dark":("Night Contrast","171A2B","F8F4EA","C5F36B","E34F82",MAXIMALISM_FONT),
+ "academic":("Academic Editorial","F7F0E5","252525","9C3D46","D9B96E",MAXIMALISM_FONT),
+ "creative":("Creative Burst","FFF36B","171717","F02E68","5735D5",MAXIMALISM_FONT),
+ "editorial":("Editorial Cut","F5F0E8","222222","D94738","A5A04B",MAXIMALISM_FONT),
+ "swiss":("Swiss Grid","FFFFFF","111111","E53935","275DAD",MAXIMALISM_FONT),
+ "glass":("Glass Layers","E7F6F7","17323B","18A6A6","6557C8",MAXIMALISM_FONT),
+ "nature":("Eco Forms","EDF4E5","203B2C","D87938","6C9B58",MAXIMALISM_FONT),
+ "luxury":("Luxury Signal","211B1B","F5E9CC","C8A75B","7A3346",MAXIMALISM_FONT),
+ "tech":("Tech Matrix","111D32","F1F7FF","36D6E7","7259E8",MAXIMALISM_FONT),
+ "warm":("Warm Geometry","FCE8D8","3A2721","E46D42","8B5BC7",MAXIMALISM_FONT),
 }
 
 def _rgb(value):
@@ -63,8 +63,12 @@ def _text(slide,text,x,y,w,h,size,color,font,bold=False,align=PP_ALIGN.LEFT):
 def _marker(slide,key,x,y,w,h,size,color,font,bold=False):
  return _text(slide,"{{"+key+"}}",x,y,w,h,size,color,font,bold)
 
-def _slide_palette(number):
- return MAXIMALISM_PALETTES[(max(1, int(number)) - 1) % len(MAXIMALISM_PALETTES)]
+def _slide_palette(number, theme):
+ # Each design keeps the Maximalism layout but has its own distinct color system.
+ details = THEMES.get(theme)
+ if details is None:
+  raise ValueError(f"Noma’lum dizayn: {theme}")
+ return details[1:5]
 
 
 def _decorate(slide, number, bg, fg, accent, panel):
