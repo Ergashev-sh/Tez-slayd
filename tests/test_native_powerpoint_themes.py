@@ -1,4 +1,4 @@
-"""Tests for the 15 native PowerPoint themes and slide-count layouts."""
+"""Tests for the unified Maximalism PowerPoint theme and slide-count layouts."""
 import unittest
 from io import BytesIO
 from pptx import Presentation
@@ -22,7 +22,7 @@ def iter_text(presentation):
 
 class NativePowerPointThemeTests(unittest.TestCase):
     def test_all_fifteen_themes_generate_editable_ten_slide_templates(self):
-        self.assertEqual(len(THEMES), 15)
+        self.assertEqual(len(THEMES), 15)  # Legacy identifiers remain accepted internally.
         for theme in THEMES:
             with self.subTest(theme=theme):
                 presentation = Presentation(BytesIO(build_theme_template(theme, 10)))
@@ -129,10 +129,10 @@ class NativePowerPointThemeTests(unittest.TestCase):
             for button in row
             if button.callback_data and button.callback_data.startswith("theme:")
         ]
-        self.assertEqual(len(theme_buttons), 15)
+        self.assertEqual(len(theme_buttons), 1)
         self.assertEqual(
             {button.callback_data.split(":", 1)[1] for button in theme_buttons},
-            set(THEMES),
+            {"academic"},
         )
 
     def test_theme_callback_saves_selection_before_topic_step(self):
@@ -148,12 +148,12 @@ class NativePowerPointThemeTests(unittest.TestCase):
             await choose_builtin_theme(callback, state)
             state.update_data.assert_awaited_once_with(
                 template_code="standard",
-                template_name="Standart · Academic",
+                template_name="Standart · Maximalism",
                 theme_code="academic",
                 template_id=None,
             )
             state.set_state.assert_awaited_once_with(PresentationForm.topic)
-            self.assertIn("Academic", callback.message.answer.await_args.args[0])
+            self.assertIn("Maximalism", callback.message.answer.await_args.args[0])
 
         asyncio.run(run())
 
