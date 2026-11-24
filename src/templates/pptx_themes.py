@@ -8,22 +8,30 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
 
+MAXIMALISM_PALETTES = [
+ ("FFF0D6", "171717", "F42F68", "4B3BE5"),
+ ("FFE84A", "171717", "F42F68", "171717"),
+ ("4B3BE5", "FFFFFF", "FFE84A", "F42F68"),
+ ("F42F68", "171717", "FFE84A", "4B3BE5"),
+ ("171717", "FFFFFF", "FFE84A", "F42F68"),
+]
+MAXIMALISM_FONT = "Aptos Display"
 THEMES = {
- "minimal":("Minimal","FFFFFF","111827","111827","F3F4F6","Aptos"),
- "professional":("Professional","F7F9FC","182B49","3478DB","EAF1FB","Aptos"),
- "modern":("Modern","F5F7FF","10152D","6658E8","E8E6FF","Aptos Display"),
- "corporate":("Corporate","FFFFFF","102A43","087E8B","E8F4F4","Aptos"),
- "gradient":("Gradient","171B43","FFFFFF","FFCF70","30356B","Aptos Display"),
- "dark":("Dark","101318","F5F7FA","69A7FF","202631","Aptos"),
- "academic":("Academic","FBFAF6","242B36","245B83","EDF1F3","Georgia"),
- "creative":("Creative","FFF5EC","3A2142","F05A42","FFE1D4","Aptos Display"),
- "editorial":("Editorial","F8F6F1","191919","B34132","EEE9DF","Georgia"),
- "swiss":("Swiss Grid","FFFFFF","101010","E32D2D","F1F1F1","Arial"),
- "glass":("Glass","E8EDFA","202B45","526DE5","FFFFFF","Aptos"),
- "nature":("Nature","F1F5EB","20382D","3E7957","E0EADC","Georgia"),
- "luxury":("Luxury","151515","F3E8CF","C8A96B","29251E","Georgia"),
- "tech":("Tech","071523","E4F5FF","00C2FF","10283A","Aptos"),
- "warm":("Warm","FBF0DF","422F27","B85C38","F2DFC7","Georgia"),
+ "minimal":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
+ "professional":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
+ "modern":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
+ "corporate":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
+ "gradient":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
+ "dark":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
+ "academic":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
+ "creative":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
+ "editorial":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
+ "swiss":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
+ "glass":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
+ "nature":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
+ "luxury":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
+ "tech":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
+ "warm":("Maximalism","FFF0D6","171717","F42F68","4B3BE5",MAXIMALISM_FONT),
 }
 
 def _rgb(value):
@@ -130,16 +138,15 @@ def build_theme_template(theme,slide_count):
   raise ValueError(f"Noma’lum dizayn: {theme}")
  if isinstance(slide_count,bool) or slide_count not in (10,15,20):
   raise ValueError("Faqat 10, 15 yoki 20 slaydli format qo‘llab-quvvatlanadi.")
- _,bg,fg,accent,panel,font=THEMES[theme]
+ font = MAXIMALISM_FONT
  prs=Presentation()
  prs.slide_width=Inches(13.333)
  prs.slide_height=Inches(7.5)
  blank=prs.slide_layouts[6]
  for n in range(1,slide_count+1):
   slide=prs.slides.add_slide(blank)
-  slide.background.fill.solid()
-  slide.background.fill.fore_color.rgb=_rgb(bg)
-  _decorate(slide,theme,accent,panel)
+  bg,fg,accent,panel = _slide_palette(n)
+  _decorate(slide,n,bg,fg,accent,panel)
   _content(slide,n,slide_count,fg,accent,font)
   if n not in (1,slide_count):
    _text(slide,f"TEZ SLAYD  ·  {n:02d}", Inches(10.7), Inches(6.93), Inches(1.9), Inches(.22),8,accent,font,True,PP_ALIGN.RIGHT)
@@ -287,10 +294,10 @@ def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
 
 
 def apply_topic_visuals(presentation, replacements, theme, slide_count):
- """Add editable, topic-aware visuals to built-in themes after text replacement."""
+ """Add editable, topic-aware maximalist visuals to built-in themes."""
  if theme not in THEMES:
   return {"added": 0, "charts": 0, "diagrams": 0}
- _bg, _fg, _accent, _panel, font = THEMES[theme]
+ font = MAXIMALISM_FONT
  if slide_count == 10:
   mapping = [(1, ""), (2, ""), (3, ""), (3, "_2")]
  elif slide_count == 15:
@@ -302,6 +309,7 @@ def apply_topic_visuals(presentation, replacements, theme, slide_count):
   if slide_number > len(presentation.slides) - 3:
    break
   key = f"REJA_{plan}_MATN{part}"
+  _bg, fg, accent, panel = _slide_palette(slide_number)
   visual_type = _draw_visual_panel(
    presentation.slides[slide_number - 1], replacements.get(key, ""),
    theme, fg, accent, panel, font,
