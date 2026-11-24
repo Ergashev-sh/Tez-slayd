@@ -45,9 +45,9 @@ def _retry_after_seconds(error: Exception) -> float:
     """Read Google's 'Please retry in 19h47m...' hint when present."""
     message = str(error)
     match = re.search(
-        r"retry in\s+(?:(\d+(?:\\.\d+)?)h)?"
-        r"(?:(\d+(?:\\.\d+)?)m)?"
-        r"(?:(\d+(?:\\.\d+)?)s)?",
+        r"retry in\s+(?:(\d+(?:\.\d+)?)h)?"
+        r"(?:(\d+(?:\.\d+)?)m)?"
+        r"(?:(\d+(?:\.\d+)?)s)?",
         message,
         flags=re.IGNORECASE,
     )
