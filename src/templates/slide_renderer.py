@@ -1,7 +1,7 @@
 """HTML/CSS slide template renderer for Tez Slayd.
 
 Dependency-free renderer for safe 16:9 HTML slides. Supports up to 20 slides
-and 15 visual themes. PPTX export remains a separate pipeline.
+in the unified Maximalism visual style. PPTX export remains a separate pipeline.
 """
 from __future__ import annotations
 
