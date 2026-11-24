@@ -2083,7 +2083,7 @@ async def _process_template_upload(
             chat_id=int(group_id),
             message_thread_id=thread_id,
             document=BufferedInputFile(localized_bytes, filename=localized_filename),
-            caption=f"🎨 Shablon: {html.escape(name)}\n📁 Fayl: {html.escape(filename)}",
+            caption=f"🎨 Shablon: {html.escape(name)}\n🇺🇿 O‘zbekcha fayl: {html.escape(localized_filename)}",
         )
 
         await status_message.edit_text(
