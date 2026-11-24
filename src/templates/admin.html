@@ -15,6 +15,75 @@ h1{font-size:clamp(25px,5vw,36px);line-height:1.1;margin:0 0 8px} .sub{color:var
 .table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}th{color:var(--muted);font-weight:600}td small{display:block;color:var(--muted);margin-top:3px;max-width:310px;overflow-wrap:anywhere}.status{display:inline-block;padding:3px 8px;border-radius:30px;background:#27334a;font-size:11px;white-space:nowrap}.status.completed{background:#123a31;color:var(--green)}.status.failed{background:#432430;color:#ff9aa5}.status.processing{background:#26375a;color:#9cc0ff}.status.pending{background:#3b3420;color:#f3d58b}.pagination{display:flex;justify-content:space-between;align-items:center;margin-top:14px}.empty{padding:22px;text-align:center;color:var(--muted)}.error{color:#ff9aa5;padding:12px 0}.hidden{display:none!important}.row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}.row strong{display:block}.row small{color:var(--muted)}.loading{color:var(--muted);padding:22px;text-align:center}.upload-job{padding:13px 0;border-bottom:1px solid var(--line)}.upload-job:last-child{border:0}.upload-meta{display:flex;justify-content:space-between;align-items:center;gap:10px}.upload-stage{color:var(--cyan);font-size:12px;margin:6px 0}.upload-error{color:#ff9aa5;font-size:12px;overflow-wrap:anywhere}.upload-progress-head{display:flex;justify-content:space-between;gap:8px;font-size:12px;margin-top:8px}.upload-progress-head b{font-variant-numeric:tabular-nums;color:var(--cyan)}.upload-track{height:6px;background:#25324a;border-radius:99px;overflow:hidden;margin-top:9px}.upload-track span{display:block;height:100%;background:linear-gradient(90deg,#5794ff,#51d5e8);border-radius:99px}.upload-note{font-size:11px;color:var(--muted);margin-top:5px}.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1c2c46;border:1px solid #3a557b;padding:11px 16px;border-radius:12px;max-width:90vw;z-index:9}
 @media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{padding:16px 13px 36px}.stat{padding:14px}.stat strong{font-size:24px}.top{margin-bottom:20px}}
 @media(max-width:380px){.grid{gap:8px}.stat strong{font-size:21px}}
+
+
+/* BIG UPDATE — premium admin workspace */
+:root{--bg:#080d18;--panel:#111d30;--panel2:#172740;--line:#293d58;--text:#f4f7ff;--muted:#93a8c5;--blue:#78adff;--cyan:#8bc9ff}
+html{min-height:100%;background:var(--bg)}
+body{background:radial-gradient(ellipse at 8% 0%,#2a548b38,transparent 35%),radial-gradient(ellipse at 92% 12%,#1e47742b,transparent 30%),var(--bg);font-family:Inter,Manrope,system-ui,-apple-system,Segoe UI,sans-serif}
+.wrap{width:min(1240px,100%);padding:28px 22px 56px}
+.top{padding-bottom:19px;border-bottom:1px solid #ffffff12;margin-bottom:30px}
+.logo{width:48px;height:48px;border-radius:16px;box-shadow:0 10px 28px #5794ff44}
+.brand{font-size:15px;letter-spacing:.08em}
+.brand small{font-size:9px}
+.pill{padding:8px 13px;background:#102c2b;border-color:#28665b;font-size:11px}
+h1{font-size:clamp(34px,5vw,52px);letter-spacing:-.06em;margin-bottom:10px}
+.sub{font-size:14px;line-height:1.7;margin-bottom:26px}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;overflow:visible;padding:0;margin:0 0 22px}
+.tab{min-width:0;min-height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;white-space:normal;padding:12px 8px;border-radius:16px;background:linear-gradient(145deg,#121f33,#0e1828);border-color:#2b3e58;color:#91a5c1;font-size:11px;font-weight:700;transition:transform .2s,border-color .2s,background .2s}
+.tab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tab span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.tab:hover{transform:translateY(-2px);border-color:#5c85ba;color:#dceaff}
+.tab.active{background:linear-gradient(145deg,#254a76,#172f4e);border-color:#79adff;color:#fff;box-shadow:0 10px 25px #0004,inset 0 0 0 1px #79adff22}
+.grid{gap:14px;margin:18px 0}
+.stat,.panel{border-radius:20px;border-color:#293e5a;background:linear-gradient(150deg,#172740,#101a2b);box-shadow:0 12px 32px #0003}
+.stat{padding:20px}
+.stat span{font-size:12px}
+.stat strong{font-size:clamp(26px,3vw,34px);letter-spacing:-.055em}
+.stat em{font-size:10px}
+.panel{padding:21px;margin:14px 0}
+.panel-head{margin-bottom:16px}
+.panel h2{font-size:18px;letter-spacing:-.025em}
+.btn{border-radius:12px;padding:11px 15px;font-size:12px;font-weight:750;transition:transform .18s,filter .18s}
+.btn:hover{transform:translateY(-1px);filter:brightness(1.08)}
+.btn.secondary{background:#182a42;border-color:#354d6d}
+.icon-action{width:40px;height:40px;display:grid;place-items:center;padding:0}
+.icon-action svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+select{min-height:42px;border-radius:12px}
+.table-wrap{border:1px solid #2a3d57;border-radius:14px}
+table{min-width:620px}
+th,td{padding:14px 12px;font-size:12px}
+th{background:#14233a;color:#a9bdd9}
+td{color:#e1eaf7}
+tr:last-child td{border-bottom:0}
+.status{padding:5px 10px;font-size:10px;font-weight:750}
+.row{padding:15px 4px}
+.row strong{font-size:13px}
+.row small{font-size:11px;line-height:1.5}
+.upload-job{padding:17px 2px}
+.upload-stage{font-size:12px}
+.upload-track{height:7px}
+.pagination{gap:10px}
+.toast{border-radius:14px;box-shadow:0 14px 40px #0008}
+#gate{border-radius:18px}
+@media(max-width:760px){
+ .wrap{padding:18px 13px 38px}
+ .top{margin-bottom:24px}
+ .tabs{gap:7px}
+ .tab{min-height:66px;padding:9px 4px;font-size:9px;gap:6px}
+ .tab svg{width:20px;height:20px}
+ .grid{gap:9px}
+ .stat,.panel{border-radius:16px}
+ .stat{padding:14px}
+ .panel{padding:15px}
+ .panel h2{font-size:16px}
+}
+@media(max-width:420px){
+ .tabs{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+ .tab{min-height:60px;border-radius:12px;font-size:8px}
+ .tab svg{width:18px;height:18px}
+}
+
 </style>
 </head>
 <body>
@@ -23,16 +92,20 @@ h1{font-size:clamp(25px,5vw,36px);line-height:1.1;margin:0 0 8px} .sub{color:var
 <h1>Admin panel</h1><p class="sub">Tizim holati, buyurtmalar va foydalanuvchilar boshqaruvi.</p>
 <div id="app" class="hidden">
 <nav class="tabs" aria-label="Admin bo‘limlari">
-<button class="tab active" data-tab="dashboard">Umumiy</button><button class="tab" data-tab="orders">Buyurtmalar</button><button class="tab" data-tab="users">Foydalanuvchilar</button><button class="tab" data-tab="templates">Shablonlar</button><button class="tab" data-tab="system">Tizim</button>
+<button class="tab active" data-tab="dashboard" aria-label="Umumiy" title="Umumiy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg><span>Umumiy</span></button>
+<button class="tab" data-tab="orders" aria-label="Buyurtmalar" title="Buyurtmalar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v5h5M10 13h6M10 17h6"/></svg><span>Buyurtmalar</span></button>
+<button class="tab" data-tab="users" aria-label="Foydalanuvchilar" title="Foydalanuvchilar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20v-1.5A5.5 5.5 0 0 1 8.5 13h1A5.5 5.5 0 0 1 15 18.5V20M16 5.2a3.5 3.5 0 0 1 0 6.6M18 14a4 4 0 0 1 3 3.9V20"/></svg><span>Foydalanuvchilar</span></button>
+<button class="tab" data-tab="templates" aria-label="Shablonlar" title="Shablonlar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/></svg><span>Shablonlar</span></button>
+<button class="tab" data-tab="system" aria-label="Tizim" title="Tizim"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.1 1.8-2 2-1.8-1.1a7.7 7.7 0 0 1-1.5.6L15 20.5h-3l-.3-2.1a7.7 7.7 0 0 1-1.5-.6l-1.8 1.1-2-2 1.1-1.8a7.7 7.7 0 0 1-.6-1.5L4.8 13v-3l2.1-.3a7.7 7.7 0 0 1 .6-1.5L6.4 6.4l2-2 1.8 1.1a7.7 7.7 0 0 1 1.5-.6L12 2.8h3l.3 2.1a7.7 7.7 0 0 1 1.5.6l1.8-1.1 2 2-1.1 1.8a7.7 7.7 0 0 1 .6 1.5l2.1.3v3l-2.1.3a7.7 7.7 0 0 1-.1 1.7Z"/></svg><span>Tizim</span></button>
 </nav>
 <section id="dashboard" class="view">
 <div class="grid" id="stats"><div class="loading">Yuklanmoqda…</div></div>
-<div class="panel"><div class="panel-head"><h2>Jarayon holati</h2><button class="btn secondary" id="refresh">Yangilash</button></div><div id="health" class="muted">—</div></div>
+<div class="panel"><div class="panel-head"><h2>Jarayon holati</h2><button class="btn secondary icon-action" id="refresh" type="button" aria-label="Yangilash" title="Yangilash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.5-3"/></svg></button></div><div id="health" class="muted">—</div></div>
 <div class="panel"><h2>Oxirgi xatolik</h2><div id="latest" class="muted">Xatolik yo‘q</div></div>
 </section>
-<section id="orders" class="view hidden"><div class="panel"><div class="panel-head"><h2>So‘nggi buyurtmalar</h2><button class="btn secondary" id="orders-refresh">Yangilash</button></div><div id="orders-table" class="loading">Yuklanmoqda…</div><div class="pagination"><button class="btn secondary" id="orders-prev">← Oldingi</button><span id="orders-page" class="muted">1-sahifa</span><button class="btn secondary" id="orders-next">Keyingi →</button></div></div></section>
-<section id="users" class="view hidden"><div class="panel"><div class="panel-head"><h2>Foydalanuvchilar</h2><button class="btn secondary" id="users-refresh">Yangilash</button></div><div id="users-table" class="loading">Yuklanmoqda…</div><div class="pagination"><button class="btn secondary" id="users-prev">← Oldingi</button><span id="users-page" class="muted">1-sahifa</span><button class="btn secondary" id="users-next">Keyingi →</button></div></div></section>
-<section id="templates" class="view hidden"><div class="panel"><div class="panel-head"><h2>PowerPoint shablonlari</h2><button class="btn secondary" id="templates-refresh">Yangilash</button></div><h2 style="margin:18px 0 6px">Shablon yuklash jarayonlari</h2><p class="muted">Faol tahlillar avtomatik yangilanadi. Jarayon tugagan yoki xato bergan fayllar ham oxirgi holati bilan ko‘rsatiladi.</p><div id="template-uploads" class="loading">Jarayonlar yuklanmoqda…</div><div style="height:1px;background:var(--line);margin:18px 0"></div><h2>Saqlangan shablonlar</h2><div id="templates-list" class="loading">Yuklanmoqda…</div><p class="muted">Yangi fayl yuklash va rasm biriktirish Telegram botdagi admin panel orqali bajariladi.</p></div></section>
+<section id="orders" class="view hidden"><div class="panel"><div class="panel-head"><h2>So‘nggi buyurtmalar</h2><button class="btn secondary icon-action" id="orders-refresh" type="button" aria-label="Yangilash" title="Yangilash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.5-3"/></svg></button></div><div id="orders-table" class="loading">Yuklanmoqda…</div><div class="pagination"><button class="btn secondary" id="orders-prev">← Oldingi</button><span id="orders-page" class="muted">1-sahifa</span><button class="btn secondary" id="orders-next">Keyingi →</button></div></div></section>
+<section id="users" class="view hidden"><div class="panel"><div class="panel-head"><h2>Foydalanuvchilar</h2><button class="btn secondary icon-action" id="users-refresh" type="button" aria-label="Yangilash" title="Yangilash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.5-3"/></svg></button></div><div id="users-table" class="loading">Yuklanmoqda…</div><div class="pagination"><button class="btn secondary" id="users-prev">← Oldingi</button><span id="users-page" class="muted">1-sahifa</span><button class="btn secondary" id="users-next">Keyingi →</button></div></div></section>
+<section id="templates" class="view hidden"><div class="panel"><div class="panel-head"><h2>PowerPoint shablonlari</h2><button class="btn secondary icon-action" id="templates-refresh" type="button" aria-label="Yangilash" title="Yangilash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.5-3"/></svg></button></div><h2 style="margin:18px 0 6px">Shablon yuklash jarayonlari</h2><p class="muted">Faol tahlillar avtomatik yangilanadi. Jarayon tugagan yoki xato bergan fayllar ham oxirgi holati bilan ko‘rsatiladi.</p><div id="template-uploads" class="loading">Jarayonlar yuklanmoqda…</div><div style="height:1px;background:var(--line);margin:18px 0"></div><h2>Saqlangan shablonlar</h2><div id="templates-list" class="loading">Yuklanmoqda…</div><p class="muted">Yangi fayl yuklash va rasm biriktirish Telegram botdagi admin panel orqali bajariladi.</p></div></section>
 <section id="system" class="view hidden">
 <div class="panel"><h2>Parallel taqdimot yaratish limiti</h2><p class="muted">Yuqori limit server xotirasi va Gemini API yuklamasini oshirishi mumkin.</p><div class="actions"><select id="capacity"><option value="1">1 ta</option><option value="2">2 ta</option><option value="3">3 ta</option><option value="5">5 ta</option><option value="10">10 ta</option></select><button class="btn" id="save-capacity">Saqlash</button></div></div>
 <div class="panel"><h2>Navbatlarni boshqarish</h2><p class="muted">Faqat muvaffaqiyatsiz webhook update’lar va kutayotgan fayllar qayta urinishga yuboriladi.</p><div class="actions"><button class="btn secondary" id="retry-webhook">Webhook xatolarini qayta urinish</button><button class="btn secondary" id="retry-delivery">Fayllarni qayta yuborish (xatolar bilan)</button></div></div>
