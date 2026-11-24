@@ -69,10 +69,18 @@ class MiniAppIntegrationTests(unittest.TestCase):
             state = AsyncMock()
             await handle_mini_app_data(message, state)
             state.update_data.assert_not_awaited()
-            self.assertIn("10 dan 20 tagacha", message.answer.await_args.args[0])
+            self.assertIn("10, 15 yoki 20", message.answer.await_args.args[0])
 
         import asyncio
         asyncio.run(scenario())
+
+    def test_mini_app_only_offers_supported_slide_counts(self):
+        body = app.test_client().get("/miniapp").get_data(as_text=True)
+        self.assertIn('<option value="10" selected>10 ta slayd</option>', body)
+        self.assertIn('<option value="15">15 ta slayd</option>', body)
+        self.assertIn('<option value="20">20 ta slayd</option>', body)
+        self.assertNotIn('<option value="12">12 ta slayd</option>', body)
+        self.assertNotIn('data-count="12"', body)
 
     def test_mini_app_form_is_accessible_and_mobile_ready(self):
         client = app.test_client()
@@ -131,6 +139,20 @@ class MiniAppIntegrationTests(unittest.TestCase):
                 await handle_mini_app_data(message, state)
             self.assertEqual(state.update_data.await_args.kwargs["topic"], topic)
             save_request.assert_awaited_once()
+
+        asyncio.run(scenario())
+
+    def test_mini_app_submission_rejects_unsupported_twelve_slide_format(self):
+        async def scenario():
+            message = AsyncMock()
+            message.web_app_data = SimpleNamespace(data=json.dumps({
+                "action": "create_presentation", "slide_count": 12,
+                "theme_code": "academic", "topic": "Valid topic",
+            }))
+            state = AsyncMock()
+            await handle_mini_app_data(message, state)
+            state.update_data.assert_not_awaited()
+            self.assertIn("10, 15 yoki 20", message.answer.await_args.args[0])
 
         asyncio.run(scenario())
 
