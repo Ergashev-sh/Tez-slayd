@@ -23,7 +23,7 @@ class HtmlSlideStylesTests(unittest.TestCase):
         self.assertIn("css/slide-themes.css", html)
         self.assertIn("css/miniapp.css", html)
         self.assertEqual(html.count('rel="stylesheet"'), 2)
-        self.assertIn("maximalism2", html)
+        self.assertIn("15themes1", html)
         self.assertIn("csssplit2", html)
 
     def test_standalone_renderer_loads_only_slide_styles(self):
