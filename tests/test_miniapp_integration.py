@@ -182,7 +182,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
 
         asyncio.run(scenario())
 
-    def test_preview_catalog_exposes_only_maximalism_builtin_theme(self):
+    def test_preview_catalog_exposes_all_fifteen_builtin_themes(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
         client = app.test_client()
@@ -195,23 +195,28 @@ class MiniAppIntegrationTests(unittest.TestCase):
             response = client.get("/api/design-catalog")
         self.assertEqual(response.status_code, 200)
         catalog = response.get_json()
-        theme_codes = {item["code"] for item in catalog["themes"]}
+        themes = catalog["themes"]
+        theme_codes = {item["code"] for item in themes}
+        theme_names = {item["name"] for item in themes}
         self.assertEqual(len(PPTX_THEMES), 15)
-        self.assertEqual(theme_codes, {"academic"})
-        self.assertEqual(catalog["themes"][0]["name"], "Maximalism")
+        self.assertEqual(len(themes), 15)
+        self.assertEqual(theme_codes, set(PPTX_THEMES))
+        self.assertEqual(len(theme_names), 15)
+        self.assertNotEqual(theme_names, {"Maximalism"})
         css = (root / "src/static/css/miniapp.css").read_text(encoding="utf-8")
         self.assertIn(".vertical-slides-list", css)
 
-    def test_preview_api_serves_every_slide_for_all_ui_counts(self):
+    def test_preview_api_serves_all_themes_and_sample_slides(self):
         client = app.test_client()
-        for slide_count in range(10, 21):
-            for slide_number in (1, 2, slide_count - 2, slide_count - 1, slide_count):
-                with self.subTest(slide_count=slide_count, slide_number=slide_number):
-                    response = client.get(
-                        f"/api/design-catalog/themes/academic/slides/{slide_number}.svg?count={slide_count}"
-                    )
-                    self.assertEqual(response.status_code, 200)
-                    self.assertIn("<svg", response.get_data(as_text=True))
+        for theme_code in PPTX_THEMES:
+            for slide_count in (10, 15, 20):
+                for slide_number in (1, 2, slide_count - 2, slide_count - 1, slide_count):
+                    with self.subTest(theme=theme_code, slide_count=slide_count, slide_number=slide_number):
+                        response = client.get(
+                            f"/api/design-catalog/themes/{theme_code}/slides/{slide_number}.svg?count={slide_count}"
+                        )
+                        self.assertEqual(response.status_code, 200)
+                        self.assertIn("<svg", response.get_data(as_text=True))
 
     def test_mini_app_route_serves_design_gallery(self):
         client = app.test_client()
