@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - sync/server-code-20261122
   push:
     branches:
       - main
