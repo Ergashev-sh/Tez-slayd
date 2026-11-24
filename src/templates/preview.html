@@ -11,7 +11,7 @@
 .app-header{gap:12px}
 .header-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0}
 .admin-panel-entry{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 14px;border:1px solid #477fd2;border-radius:12px;background:#172c4d;color:#fff;text-decoration:none;font-size:13px;font-weight:750;white-space:nowrap;transition:background .18s ease,border-color .18s ease}
-.admin-panel-entry:hover{background:#214477;border-color:#75a7f4}
+.admin-panel-entry:hover{background:#214477;border-color:#75a7f4}\n.admin-panel-entry[hidden]{display:none!important}
 @media(max-width:480px){.header-actions{gap:7px}.admin-panel-entry{padding:8px 9px;font-size:11px;border-radius:10px}.secure-label{font-size:10px}}
 </style>
 </head>
@@ -21,7 +21,7 @@
     <a class="brand" href="#" aria-label="Tez Slayd bosh sahifa"><span class="brand-mark">TS</span><span>TEZ <b>SLAYD</b><small>AI TAQDIMOT YARATISH</small></span></a>
     <div class="header-actions">
       <span class="secure-label"><i></i> Telegram orqali</span>
-      <a id="admin-panel-entry" class="admin-panel-entry" href="/miniapp/admin" aria-label="Administrator panelini ochish">🛠 <span>Admin panel</span></a>
+      <a id="admin-panel-entry" class="admin-panel-entry" href="/miniapp/admin" aria-label="Administrator panelini ochish" hidden>🛠 <span>Admin panel</span></a>
     </div>
   </header>
 
@@ -109,7 +109,26 @@
   <div class="modal-foot"><span id="modal-slide-label">Pastga aylantirib ko‘ring</span><button id="choose-template">Shu dizaynni tanlash <span>✓</span></button></div>
  </section>
 </div>
-<script>if(window.Telegram&&window.Telegram.WebApp){Telegram.WebApp.ready();Telegram.WebApp.expand();}</script>
+<script>
+(function(){
+ const tg=window.Telegram&&window.Telegram.WebApp;
+ if(tg){tg.ready();tg.expand();}
+ const adminEntry=document.getElementById("admin-panel-entry");
+ if(!adminEntry||!tg||!tg.initData)return;
+ fetch("/api/admin/me",{
+  method:"GET",
+  cache:"no-store",
+  headers:{"X-Telegram-Init-Data":tg.initData}
+ }).then(function(response){
+  if(!response.ok)throw new Error("Not an admin");
+  return response.json();
+ }).then(function(data){
+  if(data&&data.ok===true&&data.admin===true)adminEntry.hidden=false;
+ }).catch(function(){
+  adminEntry.hidden=true;
+ });
+})();
+</script>
 
 <script src="{{ url_for('static', filename='js/slide-preview.js') }}?v=20261123-cssfix1"></script>
 </body></html>
