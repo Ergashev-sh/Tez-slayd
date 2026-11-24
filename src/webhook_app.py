@@ -36,7 +36,7 @@ from bot import (
     retry_failed_webhook_updates,
 )
 from src.config import settings
-from src.billing_web import billing_bp, configure_billing_oauth, initialize_billing
+from src.billing_web import billing_bp, initialize_billing
 
 logger = logging.getLogger("tez_slayd.webhook")
 
@@ -54,7 +54,6 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     PERMANENT_SESSION_LIFETIME=1209600,
 )
-configure_billing_oauth(app)
 app.register_blueprint(billing_bp)
 
 
