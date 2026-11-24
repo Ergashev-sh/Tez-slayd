@@ -13,6 +13,7 @@ from src.config import settings
 from src.gemini_retry import call_with_retry, _is_retryable, generate_content_with_retry
 from content_quality import validate_slide_content
 from design_system import build_design_system
+from src.templates.pptx_themes import apply_topic_visuals
 
 logger = logging.getLogger("tez-slayd.presentation")
 MODEL_NAME = "gemini-3.5-flash-lite"  # Yengil, tez va tejamkor model; bitta modeldan foydalanamiz.
@@ -748,6 +749,7 @@ def build_presentation(
     slide_count: int,
     shape_replacements: dict | None = None,
     slide_order: list[int] | None = None,
+    theme_code: str | None = None,
 ) -> bytes:
     presentation = Presentation(BytesIO(template_bytes))
     source_count = len(presentation.slides)
@@ -806,6 +808,10 @@ def build_presentation(
     for slide in presentation.slides:
         for shape in slide.shapes:
             _replace_in_shape(shape, replacements)
+
+    if theme_code:
+        visual_report = apply_topic_visuals(presentation, replacements, theme_code, slide_count)
+        logger.info("Mavzuga mos vizual elementlar: %s", visual_report)
 
     remaining = sorted(set(re.findall(r"\{\{[^{}]+\}\}", _all_text(presentation))))
     if remaining:
