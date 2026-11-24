@@ -255,7 +255,8 @@ def create_website_order_api():
     try:
         slide_count = int(payload.get("slide_count", 0))
         design_type = str(payload.get("design_type", ""))
-        theme_code = str(payload.get("theme_code", "")) or None
+        raw_theme_code = payload.get("theme_code")
+        theme_code = str(raw_theme_code) if raw_theme_code else None
         template_id = payload.get("template_id")
         if template_id in ("", None):
             template_id = None
