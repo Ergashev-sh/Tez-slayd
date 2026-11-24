@@ -443,7 +443,7 @@ def cancel_button() -> list[InlineKeyboardButton]:
 
 
 def slide_keyboard() -> InlineKeyboardMarkup:
-    buttons = [InlineKeyboardButton(text=f"📄 {count} ta", callback_data=f"slides:{count}") for count in range(10, 21)]
+    buttons = [InlineKeyboardButton(text=f"📄 {count} ta", callback_data=f"slides:{count}") for count in (10, 15, 20)]
     rows = [buttons[index:index + 3] for index in range(0, len(buttons), 3)]
     rows.append(cancel_button())
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -676,7 +676,7 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
     await message.answer(
         "✨ <b>TEZ SLAYD</b>\n"
         "<i>Sun’iy intellekt yordamida PowerPoint taqdimotlari</i>\n\n"
-        "10 dan 20 tagacha slaydli taqdimot yarating. Shablon maketlari AI tomonidan tahlil qilinadi va mavzuga mos joylashtiriladi.\n\n"
+        "10, 15 yoki 20 slaydli taqdimot yarating. Shablon maketlari AI tomonidan tahlil qilinadi va mavzuga mos joylashtiriladi.\n\n"
         "Boshlash uchun «➕ Yangi taqdimot» tugmasini bosing:",
         reply_markup=main_menu(message.from_user.id),
     )
@@ -716,8 +716,8 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
     if group_name is not None and len(group_name) > 60:
         await message.answer("Guruh nomi 60 belgidan oshmasin.")
         return
-    if not 10 <= slide_count <= 20:
-        await message.answer("Slayd soni 10 dan 20 tagacha bo‘lishi kerak.")
+    if slide_count not in (10, 15, 20):
+        await message.answer("Hozircha 10, 15 yoki 20 slaydli formatlardan birini tanlang.")
         return
     if not isinstance(topic, str):
         await message.answer("Taqdimot mavzusini matn ko‘rinishida kiriting.")
@@ -968,7 +968,7 @@ async def help_handler(callback: CallbackQuery) -> None:
     await callback.message.answer(
         "ℹ️ <b>TEZ SLAYD — QO‘LLANMA</b>\n\n"
         "1. «➕ Yangi taqdimot» tugmasini bosing.\n"
-        "2. 10 dan 20 tagacha slaydli formatni tanlang.\n"
+        "2. 10, 15 yoki 20 slaydli formatdan birini tanlang.\n"
         "3. Mavjud shablonlardan birini tanlang.\n"
         "4. Taqdimot mavzusini yuboring.\n"
 
@@ -1107,7 +1107,7 @@ async def choose_template(callback: CallbackQuery, state: FSMContext) -> None:
         await state.set_state(PresentationForm.theme)
         await callback.message.answer(
             "🎨 <b>PowerPoint dizaynini tanlang</b>\\n\\n"
-            "15 ta professional ko‘rinishdan birini tanlang. Tanlangan dizayn 10 dan 20 tagacha slaydga qo‘llanadi:",
+            "15 ta professional ko‘rinishdan birini tanlang. Tanlangan dizayn 10, 15 yoki 20 slaydli formatda ishlaydi:",
             reply_markup=theme_keyboard(),
         )
         return
