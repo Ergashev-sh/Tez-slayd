@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f6f8fc">
+<meta name="theme-color" content="#080d18">
 <title>Tez Slayd Mini App — Taqdimot yaratish</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/slide-themes.css') }}?v=20261124-maximalism1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/slide-themes.css') }}?v=20261124-bigui1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/miniapp.css') }}?v=20261124-bigui1">
 <style>
 .app-header{gap:12px}
 .header-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0}
@@ -20,8 +21,8 @@
   <header class="app-header">
     <a class="brand" href="#" aria-label="Tez Slayd bosh sahifa"><span class="brand-mark">TS</span><span>TEZ <b>SLAYD</b><small>AI TAQDIMOT YARATISH</small></span></a>
     <div class="header-actions">
-      <span class="secure-label"><i></i> Telegram orqali</span>
-      <a id="admin-panel-entry" class="admin-panel-entry" href="/miniapp/admin" aria-label="Administrator panelini ochish" hidden>🛠 <span>Admin panel</span></a>
+      <span class="secure-label" title="Telegram orqali himoyalangan"><i></i><span class="sr-only">Telegram orqali himoyalangan</span></span>
+      <a id="admin-panel-entry" class="admin-panel-entry" href="/miniapp/admin" aria-label="Administrator panelini ochish" title="Admin panel" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.2c0 4.6 3.1 8.8 7.5 9.8 4.4-1 7.5-5.2 7.5-9.8V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg></a>
     </div>
   </header>
 
@@ -35,14 +36,14 @@
     <section class="wizard-progress" aria-label="Buyurtma bosqichlari">
       <div class="progress-top"><span id="progress-label">1-qadam · Mavzu</span><b id="progress-count">01 / 04</b></div>
       <div class="progress-track"><span id="progress-fill"></span></div>
-      <div class="progress-steps" id="progress-steps">
-        <span class="active">Mavzu</span><span>Dizayn</span><span>Slaydlar</span><span>Buyurtma</span>
+      <div class="progress-steps" id="progress-steps" aria-label="Buyurtma bosqichlari">
+        <span class="active" title="Mavzu" aria-label="Mavzu"><i>01</i><b>Mavzu</b></span><span title="Dizayn" aria-label="Dizayn"><i>02</i><b>Dizayn</b></span><span title="Slaydlar" aria-label="Slaydlar"><i>03</i><b>Slaydlar</b></span><span title="Buyurtma" aria-label="Buyurtma"><i>04</i><b>Buyurtma</b></span>
       </div>
     </section>
 
     <section class="wizard-card">
       <section class="wizard-step active" data-step="0" aria-labelledby="step-title-1">
-        <div class="step-kicker"><span>01</span> BIRINCHI QADAM</div>
+        <div class="step-kicker"><span>01</span><b>MAVZU</b></div>
         <h2 id="step-title-1">Taqdimot mavzusini kiriting</h2>
         <p class="step-description">Qaysi mavzu bo‘yicha slayd tayyorlaymiz?</p>
         <div class="field-block topic-field">
@@ -51,16 +52,16 @@
           <div class="topic-help-row"><small id="topic-help">Mavzuni aniq yozing. Kamida 3 ta belgi.</small><small id="topic-counter" aria-live="polite">0 / 900</small></div>
           <div class="topic-examples" aria-label="Mavzu namunalari"><span>Namuna:</span><button type="button" data-topic-example="Sun’iy intellektning ta’limdagi o‘rni">Sun’iy intellekt</button><button type="button" data-topic-example="Quyosh energiyasi va uning afzalliklari">Quyosh energiyasi</button><button type="button" data-topic-example="O‘zbekistonning buyuk allomalari">Buyuk allomalar</button></div>
         </div>
-        <div class="tip-card"><span class="tip-icon">✦</span><span><b>Yaxshi natija uchun</b><small>Mavzu nomini qisqa va tushunarli kiriting. Masalan, “Quyosh energiyasi va uning afzalliklari”.</small></span></div>
+        <div class="tip-card"><span class="tip-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/></svg></span><span><b>Yaxshi natija uchun</b><small>Mavzu nomini qisqa va tushunarli kiriting. Masalan, “Quyosh energiyasi va uning afzalliklari”.</small></span></div>
       </section>
 
       <section class="wizard-step" data-step="1" aria-labelledby="step-title-2" hidden>
-        <div class="step-kicker"><span>02</span> O‘ZINGIZGA YOQQANINI TANLANG</div>
+        <div class="step-kicker"><span>02</span><b>DIZAYN</b></div>
         <h2 id="step-title-2">Taqdimot dizayni</h2>
         <p class="step-description">Shablon ustiga bosing — barcha slaydlarini ko‘rib, keyin tanlaysiz.</p>
         <div class="design-tabs" role="tablist" aria-label="Dizayn turi">
-          <button class="design-tab active" data-kind="simple" role="tab" aria-selected="true"><span class="tab-icon">✦</span><span>Oddiy dizayn<small>15 ta tayyor dizayn</small></span></button>
-          <button class="design-tab" data-kind="pptx" role="tab" aria-selected="false"><span class="tab-icon">▧</span><span>PowerPoint<small>Maxsus shablonlar</small></span></button>
+          <button class="design-tab active" data-kind="simple" role="tab" aria-selected="true"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="m19 16 .9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16Z"/></svg></span><span class="tab-copy">Tayyor dizaynlar<small>15 ta uslub</small></span></button>
+          <button class="design-tab" data-kind="pptx" role="tab" aria-selected="false"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></svg></span><span class="tab-copy">PowerPoint<small>Maxsus shablonlar</small></span></button>
         </div>
         <div class="catalog-heading"><span id="catalog-status" class="catalog-status" role="status">Dizaynlar yuklanmoqda…</span><span id="catalog-count" class="catalog-count">—</span></div>
         <div id="template-grid" class="template-grid" aria-live="polite"></div>
@@ -68,7 +69,7 @@
       </section>
 
       <section class="wizard-step" data-step="2" aria-labelledby="step-title-3" hidden>
-        <div class="step-kicker"><span>03</span> TAQDIMOT HAJMI</div>
+        <div class="step-kicker"><span>03</span><b>HAJM</b></div>
         <h2 id="step-title-3">Nechta slayd kerak?</h2>
         <p class="step-description">Slaydlar sonini tanlang. Narx avtomatik hisoblanadi.</p>
         <div class="slide-count-grid" id="slide-count-grid" aria-label="Slaydlar soni">
@@ -81,7 +82,7 @@
       </section>
 
       <section class="wizard-step" data-step="3" aria-labelledby="step-title-4" hidden>
-        <div class="step-kicker"><span>04</span> YAKUNIY TEKSHIRUV</div>
+        <div class="step-kicker"><span>04</span><b>TASDIQLASH</b></div>
         <h2 id="step-title-4">Hammasi to‘g‘rimi?</h2>
         <p class="step-description">Buyurtmani botga yuborishdan oldin tanlovlaringizni tekshiring.</p>
         <div class="review-list">
@@ -130,5 +131,5 @@
 })();
 </script>
 
-<script src="{{ url_for('static', filename='js/slide-preview.js') }}?v=20261123-cssfix1"></script>
+<script src="{{ url_for('static', filename='js/slide-preview.js') }}?v=20261124-15themes1"></script>
 </body></html>
