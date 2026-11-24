@@ -10,7 +10,7 @@
 <style>
 .app-header{gap:12px}
 .header-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0}
-.admin-panel-entry{display:none;align-items:center;justify-content:center;gap:7px;padding:10px 14px;border:1px solid #477fd2;border-radius:12px;background:#172c4d;color:#fff;text-decoration:none;font-size:13px;font-weight:750;white-space:nowrap;transition:background .18s ease,border-color .18s ease}
+.admin-panel-entry{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 14px;border:1px solid #477fd2;border-radius:12px;background:#172c4d;color:#fff;text-decoration:none;font-size:13px;font-weight:750;white-space:nowrap;transition:background .18s ease,border-color .18s ease}
 .admin-panel-entry:hover{background:#214477;border-color:#75a7f4}
 @media(max-width:480px){.header-actions{gap:7px}.admin-panel-entry{padding:8px 9px;font-size:11px;border-radius:10px}.secure-label{font-size:10px}}
 </style>
@@ -20,8 +20,8 @@
   <header class="app-header">
     <a class="brand" href="#" aria-label="Tez Slayd bosh sahifa"><span class="brand-mark">TS</span><span>TEZ <b>SLAYD</b><small>AI TAQDIMOT YARATISH</small></span></a>
     <div class="header-actions">
-      <a id="admin-panel-entry" class="admin-panel-entry" href="/miniapp/admin" hidden aria-label="Administrator panelini ochish">🛠 <span>Admin panel</span></a>
       <span class="secure-label"><i></i> Telegram orqali</span>
+      <a id="admin-panel-entry" class="admin-panel-entry" href="/miniapp/admin" aria-label="Administrator panelini ochish">🛠 <span>Admin panel</span></a>
     </div>
   </header>
 
@@ -110,19 +110,6 @@
  </section>
 </div>
 <script>if(window.Telegram&&window.Telegram.WebApp){Telegram.WebApp.ready();Telegram.WebApp.expand();}</script>
-<script>
-(async function(){
-  const tg=window.Telegram&&window.Telegram.WebApp;
-  if(!tg||!tg.initData)return;
-  try{
-    const response=await fetch("/api/admin/me",{headers:{"X-Telegram-Init-Data":tg.initData}});
-    if(!response.ok)return;
-    const entry=document.getElementById("admin-panel-entry");
-    if(!entry)return;
-    entry.hidden=false;
-    entry.style.display="inline-flex";
-  }catch(error){console.warn("Admin link tekshiruvi bajarilmadi",error);}
-})();
-</script>
+
 <script src="{{ url_for('static', filename='js/slide-preview.js') }}?v=20261123-cssfix1"></script>
 </body></html>
