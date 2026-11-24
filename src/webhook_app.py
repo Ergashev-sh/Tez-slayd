@@ -370,16 +370,13 @@ def design_theme_cover_preview(theme_code: str):
         f'<rect width="1280" height="720" fill="#{bg}"/>',
     ]
     # Keep decoration coordinates aligned with _decorate() in pptx_themes.py.
-    if theme_code in {"corporate", "tech"}:
-        parts.append(f'<rect x="0" y="0" width="15.36" height="720" fill="#{accent}"/>')
-    elif theme_code in {"professional", "editorial", "swiss"}:
-        parts.append(f'<rect x="62.4" y="52.8" width="1152" height="4.32" fill="#{accent}"/>')
-    elif theme_code in {"gradient", "glass", "creative"}:
-        parts.append(f'<circle cx="1200" cy="-115" r="201.6" fill="#{panel}"/>')
-    elif theme_code in {"luxury", "academic", "nature", "warm", "minimal"}:
-        parts.append(f'<rect x="69.12" y="664.32" width="1137.6" height="3.36" fill="#{accent}"/>')
-    elif theme_code == "dark":
-        parts.append(f'<rect x="1046.4" y="52.8" width="158.4" height="40.32" rx="12" fill="#{panel}"/>')
+    parts.extend([
+        '<polygon points="980,0 1280,0 1280,290 1100,220" fill="#4B3BE5" stroke="#171717" stroke-width="8"/>',
+        '<circle cx="1120" cy="590" r="170" fill="#F42F68" stroke="#171717" stroke-width="8"/>',
+        '<polygon points="0,620 360,680 330,720 0,720" fill="#FFE84A" stroke="#171717" stroke-width="7"/>',
+        '<rect x="62" y="42" width="350" height="42" fill="#171717"/>',
+        '<text x="78" y="70" fill="#FFF0D6" font-family="Arial,sans-serif" font-size="20" font-weight="900">TEZ SLAYD / MAXIMALISM</text>',
+    ])
     safe_font = escape(font, {'"': '&quot;', "'": '&apos;'})
     parts.extend([
         f'<text x="94.4" y="259.2" fill="#{fg}" font-family="{safe_font},Arial,sans-serif" font-size="45.33" font-weight="700" dominant-baseline="middle">TAQDIMOT MAVZUSI</text>',
