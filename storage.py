@@ -76,6 +76,18 @@ def init_storage_schema(conn: sqlite3.Connection) -> None:
     for name, sql_type in migrations.items():
         if name not in columns:
             conn.execute(f"ALTER TABLE presentation_templates ADD COLUMN {name} {sql_type}")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS template_upload_jobs (
+            file_unique_id TEXT PRIMARY KEY,
+            telegram_id INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'processing',
+            template_id INTEGER,
+            error_message TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_template_upload_jobs_status ON template_upload_jobs(status, updated_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_archived_user_type ON archived_files(telegram_id, file_type, id DESC)")
 
 
