@@ -10,11 +10,21 @@ from typing import Any
 
 MAX_SLIDES = 20
 THEMES = {
-    "minimal": "Minimal", "professional": "Professional", "modern": "Modern",
-    "corporate": "Corporate", "gradient": "Gradient", "dark": "Dark",
-    "academic": "Academic", "creative": "Creative", "editorial": "Editorial",
-    "swiss": "Swiss Grid", "glass": "Glass", "nature": "Nature",
-    "luxury": "Luxury", "tech": "Tech", "warm": "Warm",
+    "minimal": "Maximalism",
+    "professional": "Maximalism",
+    "modern": "Maximalism",
+    "corporate": "Maximalism",
+    "gradient": "Maximalism",
+    "dark": "Maximalism",
+    "academic": "Maximalism",
+    "creative": "Maximalism",
+    "editorial": "Maximalism",
+    "swiss": "Maximalism",
+    "glass": "Maximalism",
+    "nature": "Maximalism",
+    "luxury": "Maximalism",
+    "tech": "Maximalism",
+    "warm": "Maximalism",
 }
 ROLES = {"title", "agenda", "introduction", "content", "image", "table",
          "chart", "conclusion", "references", "thanks"}
