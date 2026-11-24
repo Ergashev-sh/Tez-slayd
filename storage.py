@@ -84,6 +84,7 @@ def init_storage_schema(conn: sqlite3.Connection) -> None:
             template_id INTEGER,
             error_message TEXT,
             stage TEXT,
+            progress INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )
@@ -91,6 +92,8 @@ def init_storage_schema(conn: sqlite3.Connection) -> None:
     upload_columns = {row[1] for row in conn.execute("PRAGMA table_info(template_upload_jobs)")}
     if "stage" not in upload_columns:
         conn.execute("ALTER TABLE template_upload_jobs ADD COLUMN stage TEXT")
+    if "progress" not in upload_columns:
+        conn.execute("ALTER TABLE template_upload_jobs ADD COLUMN progress INTEGER NOT NULL DEFAULT 0")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_template_upload_jobs_status ON template_upload_jobs(status, updated_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_archived_user_type ON archived_files(telegram_id, file_type, id DESC)")
 
