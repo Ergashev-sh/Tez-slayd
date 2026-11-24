@@ -2,7 +2,7 @@
 
 15 ta tema va 20 slaydli namuna taqdimot uchun mustaqil, brauzerda ishlaydigan prototip.
 
-## 15 ta dizayn
+## yagona Maximalism dizayni
 1. Arctic Academic
 2. Swiss Minimal
 3. Corporate Blue
