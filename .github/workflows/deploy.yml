@@ -66,16 +66,22 @@ jobs:
       - name: Prepare and validate SSH private key
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY_B64: ${{ secrets.SSH_PRIVATE_KEY_B64 }}
         run: |
           set -eu
-          test -n "$SSH_PRIVATE_KEY" || { echo "::error::GitHub Secret SSH_PRIVATE_KEY is missing"; exit 1; }
-          printf '%s' "$SSH_PRIVATE_KEY" | sed 's/\\n/\n/g' | tr -d '\r' > "$GITHUB_WORKSPACE/.tez-slayd-deploy-key"
-          chmod 600 "$GITHUB_WORKSPACE/.tez-slayd-deploy-key"
-          ssh-keygen -y -f "$GITHUB_WORKSPACE/.tez-slayd-deploy-key" >/dev/null || {
-            rm -f "$GITHUB_WORKSPACE/.tez-slayd-deploy-key"
-            echo "::error::SSH_PRIVATE_KEY exists but is not a readable OpenSSH private key. Re-save the full private key in the GitHub secret."
+          KEY_FILE="$GITHUB_WORKSPACE/.tez-slayd-deploy-key"
+          if [ -n "$SSH_PRIVATE_KEY_B64" ]; then
+            printf '%s' "$SSH_PRIVATE_KEY_B64" | tr -d '[:space:]' | base64 --decode > "$KEY_FILE"
+          else
+            test -n "$SSH_PRIVATE_KEY" || { echo "::error::GitHub Secret SSH_PRIVATE_KEY is missing"; exit 1; }
+            printf '%s' "$SSH_PRIVATE_KEY" | sed 's/\\r\\n/\n/g; s/\\n/\n/g' | tr -d '\r' > "$KEY_FILE"
+          fi
+          chmod 600 "$KEY_FILE"
+          if ! ssh-keygen -y -f "$KEY_FILE" >/dev/null 2>&1; then
+            rm -f "$KEY_FILE"
+            echo "::error::GitHub SSH key could not be decoded. Save the complete OpenSSH private key in SSH_PRIVATE_KEY, or its Base64-encoded full file in SSH_PRIVATE_KEY_B64. Do not include quotes, ellipses, or the public key."
             exit 1
-          }
+          fi
 
       - name: Deploy source safely over SSH
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17
