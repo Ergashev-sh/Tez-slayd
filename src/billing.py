@@ -83,6 +83,26 @@ def init_billing_schema() -> None:
                 ON click_payment_orders(telegram_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_click_orders_status
                 ON click_payment_orders(status, created_at);
+
+            CREATE TABLE IF NOT EXISTS website_presentation_orders (
+                id TEXT PRIMARY KEY,
+                telegram_id INTEGER NOT NULL,
+                topic TEXT NOT NULL,
+                slide_count INTEGER NOT NULL,
+                design_type TEXT NOT NULL CHECK(design_type IN ('simple','pptx')),
+                theme_code TEXT,
+                template_id INTEGER,
+                template_name TEXT NOT NULL,
+                price_uzs INTEGER NOT NULL CHECK(price_uzs > 0),
+                status TEXT NOT NULL DEFAULT 'awaiting_confirmation'
+                    CHECK(status IN ('awaiting_confirmation','processing','completed','failed','cancelled')),
+                presentation_request_id INTEGER,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_website_orders_user
+                ON website_presentation_orders(telegram_id, created_at DESC);
             """
         )
     finally:
@@ -357,6 +377,210 @@ def click_complete(data: dict[str, Any]) -> dict[str, Any]:
     except Exception:
         conn.rollback()
         raise
+    finally:
+        conn.close()
+
+
+def create_presentation_order(
+    telegram_id: int,
+    topic: str,
+    slide_count: int,
+    design_type: str,
+    theme_code: str | None = None,
+    template_id: int | None = None,
+) -> dict[str, Any]:
+    """Debit a user's wallet and create a website order atomically."""
+    topic = str(topic).strip()
+    if len(topic) < 3 or len(topic) > 900:
+        raise ValueError("Mavzu 3–900 belgi oralig'ida bo'lishi kerak.")
+    if slide_count not in (10, 15, 20):
+        raise ValueError("Slaydlar soni 10, 15 yoki 20 bo'lishi kerak.")
+
+    prices = {
+        "simple": {10: 5_000, 15: 6_500, 20: 8_000},
+        "pptx": {10: 6_000, 15: 8_000, 20: 10_000},
+    }
+    if design_type not in prices:
+        raise ValueError("Dizayn turi noto'g'ri.")
+
+    conn = _connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        if design_type == "simple":
+            if theme_code != "academic" or template_id is not None:
+                raise ValueError("Tanlangan HTML/CSS dizayni mavjud emas.")
+            template_name = "Maximalism"
+        else:
+            if template_id is None or template_id <= 0:
+                raise ValueError("PowerPoint shablonini tanlang.")
+            template = conn.execute(
+                "SELECT name FROM presentation_templates WHERE id=? AND is_active=1",
+                (template_id,),
+            ).fetchone()
+            if not template:
+                raise ValueError("Tanlangan PowerPoint shabloni mavjud emas yoki faol emas.")
+            template_name = str(template["name"])
+
+        price = prices[design_type][slide_count]
+        conn.execute(
+            "INSERT OR IGNORE INTO wallets(telegram_id,balance_uzs) VALUES(?,0)",
+            (telegram_id,),
+        )
+        wallet = conn.execute(
+            "SELECT balance_uzs FROM wallets WHERE telegram_id=?",
+            (telegram_id,),
+        ).fetchone()
+        balance = int(wallet["balance_uzs"])
+        if balance < price:
+            raise ValueError(f"Balansingiz yetarli emas. Kerak: {price:,} so'm; mavjud: {balance:,} so'm.")
+        order_id = uuid.uuid4().hex
+        new_balance = balance - price
+        conn.execute(
+            "UPDATE wallets SET balance_uzs=?, updated_at=CURRENT_TIMESTAMP WHERE telegram_id=?",
+            (new_balance, telegram_id),
+        )
+        conn.execute(
+            """
+            INSERT INTO wallet_transactions(
+                telegram_id, amount_uzs, balance_after_uzs, transaction_type,
+                external_ref, description
+            ) VALUES(?,?,?,?,?,?)
+            """,
+            (
+                telegram_id, -price, new_balance, "debit",
+                f"web-order:{order_id}", f"Taqdimot buyurtmasi · {order_id}",
+            ),
+        )
+        conn.execute(
+            """
+            INSERT INTO website_presentation_orders(
+                id, telegram_id, topic, slide_count, design_type, theme_code,
+                template_id, template_name, price_uzs
+            ) VALUES(?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                order_id, telegram_id, topic, slide_count, design_type,
+                theme_code, template_id, template_name, price,
+            ),
+        )
+        conn.commit()
+        return {
+            "id": order_id,
+            "telegram_id": telegram_id,
+            "topic": topic,
+            "slide_count": slide_count,
+            "design_type": design_type,
+            "theme_code": theme_code,
+            "template_id": template_id,
+            "template_name": template_name,
+            "price_uzs": price,
+            "balance_uzs": new_balance,
+        }
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def set_website_order_status(
+    order_id: str,
+    status: str,
+    presentation_request_id: int | None = None,
+) -> None:
+    if status not in {"awaiting_confirmation", "processing", "completed", "failed", "cancelled"}:
+        raise ValueError("Website order status is invalid.")
+    conn = _connect()
+    try:
+        conn.execute(
+            """
+            UPDATE website_presentation_orders
+            SET status=?, presentation_request_id=COALESCE(?,presentation_request_id),
+                updated_at=CURRENT_TIMESTAMP
+            WHERE id=?
+            """,
+            (status, presentation_request_id, order_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def refund_website_order(order_id: str, reason: str) -> bool:
+    """Refund a failed website order once; return whether a refund was posted."""
+    conn = _connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        order = conn.execute(
+            "SELECT telegram_id, price_uzs, status FROM website_presentation_orders WHERE id=?",
+            (order_id,),
+        ).fetchone()
+        if not order or order["status"] == "completed":
+            return False
+        external_ref = f"web-order-refund:{order_id}"
+        existing = conn.execute(
+            "SELECT 1 FROM wallet_transactions WHERE external_ref=?",
+            (external_ref,),
+        ).fetchone()
+        if existing:
+            conn.execute(
+                "UPDATE website_presentation_orders SET status='failed', updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                (order_id,),
+            )
+            conn.commit()
+            return False
+        user_id = int(order["telegram_id"])
+        conn.execute(
+            "INSERT OR IGNORE INTO wallets(telegram_id,balance_uzs) VALUES(?,0)",
+            (user_id,),
+        )
+        wallet = conn.execute(
+            "SELECT balance_uzs FROM wallets WHERE telegram_id=?",
+            (user_id,),
+        ).fetchone()
+        new_balance = int(wallet["balance_uzs"]) + int(order["price_uzs"])
+        conn.execute(
+            "UPDATE wallets SET balance_uzs=?, updated_at=CURRENT_TIMESTAMP WHERE telegram_id=?",
+            (new_balance, user_id),
+        )
+        conn.execute(
+            """
+            INSERT INTO wallet_transactions(
+                telegram_id, amount_uzs, balance_after_uzs, transaction_type,
+                external_ref, description
+            ) VALUES(?,?,?,?,?,?)
+            """,
+            (
+                user_id, int(order["price_uzs"]), new_balance, "refund",
+                external_ref, f"Buyurtma bekor qilindi · {reason[:200]}",
+            ),
+        )
+        conn.execute(
+            "UPDATE website_presentation_orders SET status='failed', updated_at=CURRENT_TIMESTAMP WHERE id=?",
+            (order_id,),
+        )
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def get_website_orders(telegram_id: int) -> list[dict[str, Any]]:
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, topic, slide_count, template_name, price_uzs, status,
+                   presentation_request_id, created_at
+            FROM website_presentation_orders
+            WHERE telegram_id=? ORDER BY created_at DESC LIMIT 30
+            """,
+            (telegram_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
     finally:
         conn.close()
 
