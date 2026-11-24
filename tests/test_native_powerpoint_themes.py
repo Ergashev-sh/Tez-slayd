@@ -21,7 +21,7 @@ def iter_text(presentation):
                         yield child.text
 
 class NativePowerPointThemeTests(unittest.TestCase):
-    def test_all_fifteen_themes_generate_editable_ten_slide_templates(self):
+    def test_all_legacy_theme_codes_generate_editable_ten_slide_templates(self):
         self.assertEqual(len(THEMES), 15)  # Legacy identifiers remain accepted internally.
         for theme in THEMES:
             with self.subTest(theme=theme):
@@ -120,7 +120,7 @@ class NativePowerPointThemeTests(unittest.TestCase):
                             self.assertLessEqual(shape.left + shape.width, width)
                             self.assertLessEqual(shape.top + shape.height, height)
 
-    def test_bot_theme_picker_exposes_all_fifteen_themes(self):
+    def test_bot_theme_picker_exposes_one_maximalism_theme(self):
         import bot
         keyboard = bot.theme_keyboard()
         theme_buttons = [
@@ -157,8 +157,9 @@ class NativePowerPointThemeTests(unittest.TestCase):
 
         asyncio.run(run())
 
-    def test_each_theme_has_its_own_palette(self):
-        self.assertEqual(len({details[1:5] for details in THEMES.values()}), 15)
+    def test_all_legacy_theme_codes_use_the_same_maximalism_palette(self):
+        self.assertEqual(len({details[1:5] for details in THEMES.values()}), 1)
+        self.assertTrue(all(details[0] == "Maximalism" for details in THEMES.values()))
 
     def test_unknown_theme_and_invalid_slide_count_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "Noma’lum dizayn"):
