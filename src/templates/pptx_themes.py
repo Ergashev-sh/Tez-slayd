@@ -55,22 +55,46 @@ def _text(slide,text,x,y,w,h,size,color,font,bold=False,align=PP_ALIGN.LEFT):
 def _marker(slide,key,x,y,w,h,size,color,font,bold=False):
  return _text(slide,"{{"+key+"}}",x,y,w,h,size,color,font,bold)
 
-def _decorate(slide,theme,accent,panel):
- if theme in {"corporate","tech"}:
-  shape=slide.shapes.add_shape(MSO_SHAPE.RECTANGLE,0,0, Inches(.16), Inches(7.5))
- elif theme in {"professional","editorial","swiss"}:
-  shape=slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(.65), Inches(.55), Inches(12), Inches(.045))
- elif theme in {"gradient","glass","creative"}:
-  shape=slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(10.5), Inches(-1.2), Inches(4.2), Inches(4.2))
- elif theme in {"luxury","academic","nature","warm","minimal"}:
-  shape=slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(.72), Inches(6.92), Inches(11.85), Inches(.035))
- elif theme=="dark":
-  shape=slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(10.9), Inches(.55), Inches(1.65), Inches(.42))
- else:
-  return
- shape.fill.solid()
- shape.fill.fore_color.rgb=_rgb(accent if theme not in {"gradient","glass","creative","dark"} else panel)
- shape.line.fill.background()
+def _slide_palette(number):
+ return MAXIMALISM_PALETTES[(max(1, int(number)) - 1) % len(MAXIMALISM_PALETTES)]
+
+
+def _decorate(slide, number, bg, fg, accent, panel):
+ # Maximalist editorial collage: bold blocks, overlapping geometry and high contrast.
+ slide.background.fill.solid()
+ slide.background.fill.fore_color.rgb = _rgb(bg)
+ shapes = [
+  (MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), Inches(.22), Inches(7.5), accent, 0),
+  (MSO_SHAPE.PARALLELOGRAM, Inches(9.85), Inches(-.52), Inches(3.9), Inches(2.35), panel, -12),
+  (MSO_SHAPE.OVAL, Inches(10.75), Inches(4.85), Inches(2.7), Inches(2.7), accent, 0),
+  (MSO_SHAPE.RECTANGLE, Inches(.25), Inches(6.72), Inches(3.2), Inches(.48), panel, -7),
+  (MSO_SHAPE.OVAL, Inches(8.85), Inches(5.2), Inches(1.05), Inches(1.05), fg, 0),
+ ]
+ for kind, x, y, w, h, color, rotation in shapes:
+  shape = slide.shapes.add_shape(kind, x, y, w, h)
+  shape.fill.solid()
+  shape.fill.fore_color.rgb = _rgb(color)
+  shape.line.color.rgb = _rgb(fg)
+  shape.line.width = Pt(1.5)
+  shape.rotation = rotation
+ # Small editorial label in a contrasting sticker block.
+ sticker = slide.shapes.add_shape(
+  MSO_SHAPE.RECTANGLE, Inches(.72), Inches(.48), Inches(2.25), Inches(.34)
+ )
+ sticker.fill.solid()
+ sticker.fill.fore_color.rgb = _rgb(fg)
+ sticker.line.fill.background()
+ tf = sticker.text_frame
+ tf.text = "TEZ SLAYD  /  MAXIMALISM"
+ tf.margin_left = Inches(.08)
+ tf.margin_right = Inches(.04)
+ tf.margin_top = 0
+ tf.margin_bottom = 0
+ run = tf.paragraphs[0].runs[0]
+ run.font.name = MAXIMALISM_FONT
+ run.font.size = Pt(7)
+ run.font.bold = True
+ run.font.color.rgb = _rgb(bg)
 
 def _content(slide,n,count,fg,accent,font):
  if n==1:
@@ -266,7 +290,7 @@ def apply_topic_visuals(presentation, replacements, theme, slide_count):
  """Add editable, topic-aware visuals to built-in themes after text replacement."""
  if theme not in THEMES:
   return {"added": 0, "charts": 0, "diagrams": 0}
- _, _bg, fg, accent, panel, font = THEMES[theme]
+ _bg, _fg, _accent, _panel, font = THEMES[theme]
  if slide_count == 10:
   mapping = [(1, ""), (2, ""), (3, ""), (3, "_2")]
  elif slide_count == 15:
