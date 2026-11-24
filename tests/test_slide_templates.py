@@ -18,11 +18,12 @@ class SlideTemplatePrototypeTests(unittest.TestCase):
         self.assertIn('href="styles.css"', self.html)
         self.assertIn('src="app.js"', self.html)
 
-    def test_fifteen_distinct_theme_definitions(self):
+    def test_single_maximalism_theme_definition(self):
         match = re.search(r"const themes=\[(.*?)\];", self.js, re.S)
         self.assertIsNotNone(match)
         theme_entries = re.findall(r'\["[a-z]+","[^"]+"', match.group(1))
-        self.assertEqual(len(theme_entries), 15)
+        self.assertEqual(len(theme_entries), 1)
+        self.assertIn('["academic","Maximalism"', match.group(1))
         for theme_id in re.findall(r'\["([a-z]+)","', match.group(1)):
             self.assertIn(f".theme-{theme_id}", self.css)
 
