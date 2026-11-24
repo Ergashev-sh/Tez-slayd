@@ -495,9 +495,9 @@ def group_skip_keyboard() -> InlineKeyboardMarkup:
 
 
 def main_menu(user_id: int | None = None) -> ReplyKeyboardMarkup:
+    # Taqdimot yaratish Mini App ichida; bot menyusida takroriy tugma bo‘lmaydi.
     rows = [
         [KeyboardButton(text="📱 Mini App", web_app=WebAppInfo(url=settings.mini_app_url))],
-        [KeyboardButton(text="➕ Yangi taqdimot")],
     ]
     # Admin kirish tugmasi faqat tasdiqlangan administratorga ko‘rsatiladi.
     if user_id is not None and is_admin(user_id):
@@ -1981,67 +1981,92 @@ async def preview_photo_not_photo(message: Message) -> None:
     await message.answer("Iltimos, rasmni Telegram foto sifatida yuboring. Bekor qilish uchun /cancel.")
 
 
-@dp.message(F.document)
-async def receive_template_file(message: Message, bot: Bot, state: FSMContext) -> None:
-    if not is_admin(message.from_user.id):
-        await state.clear()
-        return
+TEMPLATE_UPLOAD_TASKS: set[asyncio.Task] = set()
 
-    current_state = await state.get_state()
-    if current_state != TemplateAdminForm.upload_file.state:
-        if current_state == TemplateAdminForm.preview_photo.state:
-            await message.answer("Iltimos, shablon uchun rasmni foto sifatida yuboring. Bekor qilish uchun /cancel.")
+
+def _claim_template_upload(file_unique_id: str, telegram_id: int) -> str:
+    """Atomically claim a template file across all WSGI worker processes."""
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            "DELETE FROM template_upload_jobs WHERE status='processing' "
+            "AND updated_at < datetime('now','-45 minutes')"
+        )
+        row = conn.execute(
+            "SELECT status FROM template_upload_jobs WHERE file_unique_id=?",
+            (file_unique_id,),
+        ).fetchone()
+        if row and row["status"] in ("processing", "completed"):
+            return str(row["status"])
+        if row:
+            conn.execute(
+                "UPDATE template_upload_jobs SET telegram_id=?, status='processing', "
+                "template_id=NULL, error_message=NULL, updated_at=CURRENT_TIMESTAMP "
+                "WHERE file_unique_id=?",
+                (telegram_id, file_unique_id),
+            )
         else:
-            await message.answer("Shablon faylini yuklash uchun avval Admin panel → Shablonlar → Yangi shablon yuklash bo‘limini tanlang.")
-        return
+            conn.execute(
+                "INSERT INTO template_upload_jobs(file_unique_id, telegram_id, status) "
+                "VALUES (?, ?, 'processing')",
+                (file_unique_id, telegram_id),
+            )
+        return "claimed"
 
-    document = message.document
-    if not document:
-        return
-    filename = document.file_name or "template"
-    suffix = Path(filename).suffix.lower()
-    if suffix not in (".pptx", ".potx"):
-        await message.answer("⛔ Faqat .pptx yoki .potx formatidagi PowerPoint shablonlarini yuboring.")
-        return
-    if document.file_size and document.file_size > 20 * 1024 * 1024:
-        await state.clear()
-        await message.answer("⛔ Fayl hajmi 20 MB dan oshmasligi kerak.")
-        return
 
-    # Keep one persistent status message and update it as each stage completes.
-    status_message = await message.answer(
-        "⏳ <b>Fayl qabul qilindi.</b>\n"
-        "1/4 — Fayl serverga yuklanmoqda..."
-    )
-    caption = (message.caption or "").strip()
-    name = caption[:100] if caption else Path(filename).stem[:100]
+def _finish_template_upload(
+    file_unique_id: str, status: str, *, template_id: int | None = None,
+    error_message: str | None = None,
+) -> None:
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE template_upload_jobs SET status=?, template_id=?, error_message=?, "
+            "updated_at=CURRENT_TIMESTAMP WHERE file_unique_id=?",
+            (status, template_id, error_message[:1000] if error_message else None, file_unique_id),
+        )
 
+
+async def _process_template_upload(
+    message: Message, bot: Bot, status_message: Message, document: Document,
+    filename: str, name: str, caption: str, file_unique_id: str,
+) -> None:
+    """Run PowerPoint analysis and archiving in the background; edit one status message."""
     try:
         with get_db() as conn:
             group_id = get_setting(conn, "storage_chat_id")
             thread_id = get_topic(conn, "templates")
-
         if not group_id:
-            await state.clear()
-            await status_message.edit_text(
-                "⛔ <b>Omborxona guruhi ulanmagan.</b>\n"
-                "Avval omborxona guruhida /ombor buyrug‘i bilan ulang."
+            raise RuntimeError(
+                "Omborxona guruhi ulanmagan. Avval omborxona guruhida /ombor buyrug‘i bilan ulang."
             )
-            return
 
         downloaded = await bot.download(document)
         template_bytes = downloaded.getvalue() if hasattr(downloaded, "getvalue") else downloaded.read()
+        if not template_bytes:
+            raise RuntimeError("Yuklangan PowerPoint fayli bo‘sh.")
+
         await status_message.edit_text(
             "⏳ <b>Fayl yuklandi.</b>\n"
             "2/4 — PowerPoint slaydlari va maketlari tahlil qilinmoqda..."
         )
-
         template_info = await asyncio.to_thread(inspect_template, template_bytes)
         if template_info["slide_count"] < 10:
-            await state.clear()
+            raise ValueError("Shablonda kamida 10 ta slayd bo‘lishi kerak.")
+
+        digest = hashlib.sha256(template_bytes).hexdigest()
+        with get_db() as conn:
+            existing = conn.execute(
+                "SELECT id, name FROM presentation_templates WHERE sha256=? LIMIT 1",
+                (digest,),
+            ).fetchone()
+        if existing:
+            _finish_template_upload(file_unique_id, "completed", template_id=int(existing["id"]))
             await status_message.edit_text(
-                "⛔ <b>Shablonda slaydlar yetarli emas.</b>\n"
-                "Kamida 10 ta slaydli PowerPoint fayl yuboring."
+                "ℹ️ <b>Bu shablon avval saqlangan.</b>\n\n"
+                f"🆔 Mavjud ID: <code>#{existing['id']}</code>\n"
+                f"🎨 Nomi: <b>{html.escape(existing['name'])}</b>\n"
+                "Takroriy nusxa omborga qayta yuborilmadi.",
+                reply_markup=template_admin_keyboard(),
             )
             return
 
@@ -2049,7 +2074,6 @@ async def receive_template_file(message: Message, bot: Bot, state: FSMContext) -
             "⏳ <b>PowerPoint tahlil qilindi.</b>\n"
             "3/4 — Shablon omborxonaga yuborilmoqda..."
         )
-        digest = hashlib.sha256(template_bytes).hexdigest()
         sent = await bot.send_document(
             chat_id=int(group_id),
             message_thread_id=thread_id,
@@ -2073,31 +2097,101 @@ async def receive_template_file(message: Message, bot: Bot, state: FSMContext) -
                  template_bytes, digest, template_info["slide_count"],
                  json.dumps(template_info, ensure_ascii=False)),
             )
-            template_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            template_id = int(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
 
-        await state.clear()
+        _finish_template_upload(file_unique_id, "completed", template_id=template_id)
         await status_message.edit_text(
-            f"✅ <b>Shablon muvaffaqiyatli saqlandi!</b>\n\n"
+            "✅ <b>Shablon muvaffaqiyatli saqlandi!</b>\n\n"
             f"🆔 ID: <code>#{template_id}</code>\n"
             f"🎨 Nomi: <b>{html.escape(name)}</b>\n"
             f"📁 Fayl: <code>{html.escape(filename)}</code>\n"
-            f"🧩 Tahlil qilingan slaydlar: <b>{template_info['slide_count']} ta</b>\n\n"
-            "Shablon admin ro‘yxatiga qo‘shildi.",
+            f"🧩 Tahlil qilingan slaydlar: <b>{template_info['slide_count']} ta</b>\n"
+            "📦 Asl PowerPoint omborga yuborildi va ma’lumotlar bazasiga yozildi.",
             reply_markup=template_admin_keyboard(),
         )
+    except asyncio.CancelledError:
+        _finish_template_upload(file_unique_id, "failed", error_message="Fon vazifasi to‘xtatildi.")
+        raise
     except Exception as exc:
-        logger.exception("Shablonni yuklash, tahlil qilish yoki saqlashda xato")
-        await state.clear()
+        logger.exception(
+            "Shablon fon vazifasida xato: admin=%s file_unique_id=%s",
+            message.from_user.id if message.from_user else 0, file_unique_id,
+        )
+        _finish_template_upload(file_unique_id, "failed", error_message=str(exc))
         error_text = (
-            "❌ <b>Shablonni saqlashda xatolik yuz berdi.</b>\n"
+            "❌ <b>Shablonni tahlil qilish yoki saqlashda xatolik.</b>\n"
             f"<code>{html.escape(str(exc)[:500])}</code>\n\n"
-            "Xatolik jurnalda ham qayd etildi."
+            "Faylni tuzatib yoki ombor sozlamasini tekshirib, qayta yuborishingiz mumkin."
         )
         try:
-            await status_message.edit_text(error_text)
+            await status_message.edit_text(error_text, reply_markup=template_admin_keyboard())
         except Exception:
-            await message.answer(error_text)
+            logger.exception("Shablon xatosi haqidagi status xabarini yangilab bo‘lmadi.")
+
+
+@dp.message(F.document)
+async def receive_template_file(message: Message, bot: Bot, state: FSMContext) -> None:
+    if not message.from_user or not is_admin(message.from_user.id):
+        await state.clear()
         return
+
+    current_state = await state.get_state()
+    if current_state != TemplateAdminForm.upload_file.state:
+        if current_state == TemplateAdminForm.preview_photo.state:
+            await message.answer("Iltimos, shablon uchun rasmni foto sifatida yuboring. Bekor qilish uchun /cancel.")
+        else:
+            await message.answer(
+                "Shablon faylini yuklash uchun avval Admin panel → Shablonlar → "
+                "Yangi shablon yuklash bo‘limini tanlang."
+            )
+        return
+
+    document = message.document
+    if not document:
+        return
+    filename = document.file_name or "template.pptx"
+    suffix = Path(filename).suffix.lower()
+    if suffix not in (".pptx", ".potx"):
+        await message.answer("⛔ Faqat .pptx yoki .potx formatidagi PowerPoint shablonlarini yuboring.")
+        return
+    if document.file_size and document.file_size > 20 * 1024 * 1024:
+        await state.clear()
+        await message.answer("⛔ Fayl hajmi 20 MB dan oshmasligi kerak.")
+        return
+
+    # Telegram file_unique_id + SQLite UNIQUE primary key prevents repeated processing
+    # even when Alwaysdata runs more than one WSGI worker.
+    file_unique_id = document.file_unique_id or document.file_id
+    claim = _claim_template_upload(file_unique_id, message.from_user.id)
+    if claim == "completed":
+        await state.clear()
+        await message.answer("ℹ️ Bu PowerPoint fayli avval tahlil qilinib, shablonlar omboriga saqlangan.")
+        return
+    if claim == "processing":
+        await state.clear()
+        await message.answer("⏳ Bu fayl allaqachon tahlil qilinmoqda. Takroriy vazifa ochilmadi.")
+        return
+
+    caption = (message.caption or "").strip()
+    name = caption[:100] if caption else Path(filename).stem[:100]
+    try:
+        status_message = await message.answer(
+            "⏳ <b>Fayl qabul qilindi.</b>\n"
+            "1/4 — Fayl serverga yuklanmoqda..."
+        )
+    except Exception as exc:
+        _finish_template_upload(file_unique_id, "failed", error_message=str(exc))
+        raise
+
+    await state.clear()
+    task = asyncio.create_task(
+        _process_template_upload(
+            message, bot, status_message, document, filename, name, caption, file_unique_id
+        ),
+        name=f"template-upload-{message.from_user.id}",
+    )
+    TEMPLATE_UPLOAD_TASKS.add(task)
+    task.add_done_callback(TEMPLATE_UPLOAD_TASKS.discard)
 
 
 @dp.message(TemplateAdminForm.upload_file)
