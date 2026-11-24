@@ -286,7 +286,7 @@ def create_website_order_api():
 @billing_bp.get("/api/wallet/orders/<order_id>")
 @login_required
 def wallet_order_status_api(order_id: str):
-    with _connect() as conn:
+    with _db_session() as conn:
         row = conn.execute(
             "SELECT id, amount_uzs, status, created_at, paid_at "
             "FROM click_payment_orders WHERE id=? AND telegram_id=?",
@@ -363,7 +363,7 @@ def billing_admin_audit():
 @billing_bp.get("/api/billing/admin/payments")
 @website_admin_required
 def billing_admin_payments():
-    with _connect() as conn:
+    with _db_session() as conn:
         rows = conn.execute(
             """
             SELECT p.id, p.telegram_id, p.amount_uzs, p.status, p.created_at, p.paid_at,
