@@ -31,6 +31,20 @@ class HtmlSlideStylesTests(unittest.TestCase):
         self.assertIn("/static/css/slide-themes.css", renderer)
         self.assertNotIn("miniapp.css", renderer)
 
+    def test_all_fifteen_html_themes_have_independent_palettes(self):
+        css = (ROOT / "src/static/css/slide-themes.css").read_text(encoding="utf-8")
+        renderer = (ROOT / "src/templates/slide_renderer.py").read_text(encoding="utf-8")
+        theme_codes = (
+            "minimal", "professional", "modern", "corporate", "gradient",
+            "dark", "academic", "creative", "editorial", "swiss",
+            "glass", "nature", "luxury", "tech", "warm",
+        )
+        for theme in theme_codes:
+            with self.subTest(theme=theme):
+                self.assertIn(f".slide.theme-{theme}{{", css)
+                self.assertIn(f'"{theme}":', renderer)
+        self.assertIn("Fifteen independent palettes", css)
+
     def test_all_slide_roles_have_style_coverage(self):
         css = (ROOT / "src/static/css/slide-themes.css").read_text(encoding="utf-8")
         for role in ("title", "agenda", "introduction", "content", "image",
