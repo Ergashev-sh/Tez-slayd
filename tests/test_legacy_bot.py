@@ -28,12 +28,37 @@ class LegacyBotCompatibilityTests(unittest.TestCase):
             labels,
             [
                 "📱 Mini App",
-                "➕ Yangi taqdimot",
                 "📁 Mening taqdimotlarim",
                 "👤 Profilim",
                 "ℹ️ Yordam",
             ],
         )
+
+    def test_template_upload_claim_is_idempotent(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(bot, "DB_PATH", Path(directory) / "template-jobs.sqlite3"):
+                bot.init_db()
+                first = bot._claim_template_upload("telegram-file-unique", 12345)
+                second = bot._claim_template_upload("telegram-file-unique", 12345)
+                self.assertEqual(first, "claimed")
+                self.assertEqual(second, "processing")
+                bot._finish_template_upload("telegram-file-unique", "completed", template_id=7)
+                third = bot._claim_template_upload("telegram-file-unique", 12345)
+                self.assertEqual(third, "completed")
+
+    def test_template_upload_failed_job_can_be_retried(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(bot, "DB_PATH", Path(directory) / "template-retry.sqlite3"):
+                bot.init_db()
+                self.assertEqual(bot._claim_template_upload("retry-file", 12345), "claimed")
+                bot._finish_template_upload("retry-file", "failed", error_message="temporary error")
+                self.assertEqual(bot._claim_template_upload("retry-file", 12345), "claimed")
 
     def test_admin_button_is_only_added_for_admin(self):
         with patch.object(bot, "ADMIN_ID", "12345"):
