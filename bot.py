@@ -1295,7 +1295,8 @@ async def save_request(
     
             pptx_bytes = await asyncio.to_thread(
                 build_presentation, template_bytes, replacements, int(data["slide_count"]),
-                shape_replacements, template_mapping["slide_order"]
+                shape_replacements, template_mapping["slide_order"],
+                theme_code=data.get("theme_code", "academic") if is_builtin_theme else None,
             )
             validation_report = await asyncio.to_thread(
                 validate_pptx_bytes, pptx_bytes, expected_slide_count=int(data["slide_count"])
