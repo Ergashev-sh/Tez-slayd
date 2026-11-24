@@ -1985,6 +1985,7 @@ async def preview_photo_not_photo(message: Message) -> None:
 
 
 TEMPLATE_UPLOAD_TASKS: set[asyncio.Task] = set()
+TEMPLATE_UPLOAD_TASKS_BY_FILE: dict[str, asyncio.Task] = {}
 
 
 def _claim_template_upload(file_unique_id: str, telegram_id: int) -> str:
@@ -2006,14 +2007,14 @@ def _claim_template_upload(file_unique_id: str, telegram_id: int) -> str:
         if row:
             conn.execute(
                 "UPDATE template_upload_jobs SET telegram_id=?, status='processing', "
-                "template_id=NULL, error_message=NULL, stage='1/4 · Fayl qabul qilindi', updated_at=CURRENT_TIMESTAMP "
+                "template_id=NULL, error_message=NULL, stage='1/4 · Fayl qabul qilindi', progress=2, updated_at=CURRENT_TIMESTAMP "
                 "WHERE file_unique_id=?",
                 (telegram_id, file_unique_id),
             )
         else:
             conn.execute(
-                "INSERT INTO template_upload_jobs(file_unique_id, telegram_id, status, stage) "
-                "VALUES (?, ?, 'processing', '1/4 · Fayl qabul qilindi')",
+                "INSERT INTO template_upload_jobs(file_unique_id, telegram_id, status, stage, progress) "
+                "VALUES (?, ?, 'processing', '1/4 · Fayl qabul qilindi', 2)",
                 (file_unique_id, telegram_id),
             )
         return "claimed"
@@ -2026,19 +2027,45 @@ def _finish_template_upload(
     with get_db() as conn:
         conn.execute(
             "UPDATE template_upload_jobs SET status=?, template_id=?, error_message=?, "
+            "progress=CASE WHEN ?='completed' THEN 100 ELSE progress END, "
             "updated_at=CURRENT_TIMESTAMP WHERE file_unique_id=?",
-            (status, template_id, error_message[:1000] if error_message else None, file_unique_id),
+            (status, template_id, error_message[:1000] if error_message else None, status, file_unique_id),
         )
 
 
-def _set_template_upload_stage(file_unique_id: str, stage: str) -> None:
-    """Persist the visible stage for the Mini App upload monitor."""
+def _set_template_upload_stage(file_unique_id: str, stage: str, progress: int) -> None:
+    """Persist a bounded progress estimate and visible stage for the Mini App."""
     with get_db() as conn:
         conn.execute(
-            "UPDATE template_upload_jobs SET stage=?, updated_at=CURRENT_TIMESTAMP "
-            "WHERE file_unique_id=? AND status='processing'",
-            (stage[:120], file_unique_id),
+            "UPDATE template_upload_jobs SET stage=?, progress=MAX(progress, ?), "
+            "updated_at=CURRENT_TIMESTAMP WHERE file_unique_id=? AND status='processing'",
+            (stage[:120], max(0, min(99, int(progress))), file_unique_id),
         )
+
+
+def _template_upload_cancelled(file_unique_id: str) -> bool:
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT status FROM template_upload_jobs WHERE file_unique_id=?", (file_unique_id,)
+        ).fetchone()
+    return not row or row["status"] != "processing"
+
+
+class _ProgressBuffer(__import__("io").BytesIO):
+    def __init__(self, file_unique_id: str, total_bytes: int | None):
+        super().__init__()
+        self.file_unique_id = file_unique_id
+        self.total_bytes = max(1, int(total_bytes or 0))
+        self.last_written = 0
+
+    def write(self, data):
+        written = super().write(data)
+        current = self.tell()
+        if current - self.last_written >= 256 * 1024 or current >= self.total_bytes:
+            pct = min(25, 5 + int(current * 20 / self.total_bytes))
+            _set_template_upload_stage(self.file_unique_id, f"1/4 · Fayl yuklanmoqda ({min(100, int(current * 100 / self.total_bytes))}%)", pct)
+            self.last_written = current
+        return written
 
 
 def _touch_template_upload(file_unique_id: str) -> None:
@@ -2065,7 +2092,7 @@ async def _process_template_upload(
     """Run PowerPoint analysis and archiving in the background; edit one status message."""
     heartbeat_task = asyncio.create_task(_template_upload_heartbeat(file_unique_id))
     try:
-        _set_template_upload_stage(file_unique_id, "1/4 · Fayl yuklab olinmoqda")
+        _set_template_upload_stage(file_unique_id, "1/4 · Fayl yuklab olinmoqda", 5)
         with get_db() as conn:
             group_id = get_setting(conn, "storage_chat_id")
             thread_id = get_topic(conn, "templates")
@@ -2074,8 +2101,11 @@ async def _process_template_upload(
                 "Omborxona guruhi ulanmagan. Avval omborxona guruhida /ombor buyrug‘i bilan ulang."
             )
 
-        downloaded = await bot.download(document)
-        template_bytes = downloaded.getvalue() if hasattr(downloaded, "getvalue") else downloaded.read()
+        download_buffer = _ProgressBuffer(file_unique_id, document.file_size)
+        await bot.download(document, destination=download_buffer)
+        if _template_upload_cancelled(file_unique_id):
+            raise asyncio.CancelledError
+        template_bytes = download_buffer.getvalue()
         if not template_bytes:
             raise RuntimeError("Yuklangan PowerPoint fayli bo‘sh.")
 
@@ -2096,7 +2126,7 @@ async def _process_template_upload(
             )
             return
 
-        _set_template_upload_stage(file_unique_id, "2/4 · Slaydlar tahlili va o‘zbekchalashtirish")
+        _set_template_upload_stage(file_unique_id, "2/4 · Slaydlar tahlili va o‘zbekchalashtirish", 30)
         await status_message.edit_text(
             "⏳ <b>Fayl yuklandi.</b>\n"
             "2/4 — Slaydlar tahlil qilinib, o‘zbekcha versiyasi tayyorlanmoqda..."
@@ -2104,17 +2134,24 @@ async def _process_template_upload(
         localized_bytes = await asyncio.to_thread(
             translate_template_to_uzbek, os.getenv("GEMINI_API_KEY", ""), template_bytes
         )
+        if _template_upload_cancelled(file_unique_id):
+            raise asyncio.CancelledError
+        _set_template_upload_stage(file_unique_id, "2/4 · Slaydlar tekshirilmoqda", 68)
         template_info = await asyncio.to_thread(inspect_template, localized_bytes)
         if template_info["slide_count"] < 10:
             raise ValueError("Shablonda kamida 10 ta slayd bo‘lishi kerak.")
 
         localized_filename = f"{Path(filename).stem}_UZ.pptx"
         localized_mime_type = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-        _set_template_upload_stage(file_unique_id, "3/4 · Omborxonaga yuborish")
+        if _template_upload_cancelled(file_unique_id):
+            raise asyncio.CancelledError
+        _set_template_upload_stage(file_unique_id, "3/4 · Omborxonaga yuborish", 82)
         await status_message.edit_text(
             "⏳ <b>O‘zbekcha shablon tayyorlandi.</b>\n"
             "3/4 — Shablon omborxonaga yuborilmoqda..."
         )
+        if _template_upload_cancelled(file_unique_id):
+            raise asyncio.CancelledError
         sent = await bot.send_document(
             chat_id=int(group_id),
             message_thread_id=thread_id,
@@ -2122,7 +2159,9 @@ async def _process_template_upload(
             caption=f"🎨 Shablon: {html.escape(name)}\n🇺🇿 O‘zbekcha fayl: {html.escape(localized_filename)}",
         )
 
-        _set_template_upload_stage(file_unique_id, "4/4 · Ma’lumotlar bazasiga saqlash")
+        if _template_upload_cancelled(file_unique_id):
+            raise asyncio.CancelledError
+        _set_template_upload_stage(file_unique_id, "4/4 · Ma’lumotlar bazasiga saqlash", 95)
         await status_message.edit_text(
             "⏳ <b>Omborxonaga yuborildi.</b>\n"
             "4/4 — Shablon ma’lumotlar bazasiga saqlanmoqda..."
@@ -2152,7 +2191,8 @@ async def _process_template_upload(
             reply_markup=template_admin_keyboard(),
         )
     except asyncio.CancelledError:
-        _finish_template_upload(file_unique_id, "failed", error_message="Fon vazifasi to‘xtatildi.")
+        if not _template_upload_cancelled(file_unique_id):
+            _finish_template_upload(file_unique_id, "cancelled", error_message="Administrator tomonidan bekor qilindi.")
         raise
     except Exception as exc:
         logger.exception(
@@ -2172,6 +2212,9 @@ async def _process_template_upload(
     finally:
         heartbeat_task.cancel()
         await asyncio.gather(heartbeat_task, return_exceptions=True)
+        current_task = asyncio.current_task()
+        if TEMPLATE_UPLOAD_TASKS_BY_FILE.get(file_unique_id) is current_task:
+            TEMPLATE_UPLOAD_TASKS_BY_FILE.pop(file_unique_id, None)
 
 
 @dp.message(F.document)
@@ -2236,6 +2279,7 @@ async def receive_template_file(message: Message, bot: Bot, state: FSMContext) -
         name=f"template-upload-{message.from_user.id}",
     )
     TEMPLATE_UPLOAD_TASKS.add(task)
+    TEMPLATE_UPLOAD_TASKS_BY_FILE[file_unique_id] = task
     task.add_done_callback(TEMPLATE_UPLOAD_TASKS.discard)
 
 
