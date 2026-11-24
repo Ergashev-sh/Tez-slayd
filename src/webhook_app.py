@@ -719,6 +719,22 @@ def admin_templates_api():
     return jsonify(items=[dict(row) for row in rows])
 
 
+@app.get("/api/admin/template-uploads")
+@admin_required
+def admin_template_uploads_api():
+    """Show recent PPTX/POTX processing jobs without exposing Telegram file identifiers."""
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT j.telegram_id, j.status, j.stage, j.template_id, j.error_message, "
+            "j.created_at, j.updated_at, u.username, "
+            "COALESCE(u.full_name, '') AS full_name "
+            "FROM template_upload_jobs j LEFT JOIN users u ON u.telegram_id=j.telegram_id "
+            "ORDER BY CASE WHEN j.status='processing' THEN 0 ELSE 1 END, j.updated_at DESC "
+            "LIMIT 20"
+        ).fetchall()
+    return jsonify(items=[dict(row) for row in rows])
+
+
 @app.post("/api/admin/capacity")
 @admin_required
 def admin_capacity_api():
