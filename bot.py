@@ -473,8 +473,10 @@ def template_keyboard() -> InlineKeyboardMarkup:
 
 
 def theme_keyboard() -> InlineKeyboardMarkup:
-    buttons = [[InlineKeyboardButton(text=f"🎨 {details[0]}", callback_data=f"theme:{code}")]
-               for code, details in PPTX_THEMES.items()]
+    buttons = [[InlineKeyboardButton(
+        text="🎨 Maximalism — yagona standart dizayn",
+        callback_data="theme:academic",
+    )]]
     buttons.append([InlineKeyboardButton(text="⬅️ Orqaga", callback_data="flow:slides"),
                     InlineKeyboardButton(text="✖️ Bekor qilish", callback_data="flow:cancel")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
