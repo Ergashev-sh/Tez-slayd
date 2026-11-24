@@ -35,7 +35,7 @@ h1{font-size:clamp(25px,5vw,36px);line-height:1.1;margin:0 0 8px} .sub{color:var
 <section id="templates" class="view hidden"><div class="panel"><div class="panel-head"><h2>PowerPoint shablonlari</h2><button class="btn secondary" id="templates-refresh">Yangilash</button></div><div id="templates-list" class="loading">Yuklanmoqda…</div><p class="muted">Yangi fayl yuklash va rasm biriktirish Telegram botdagi admin panel orqali bajariladi.</p></div></section>
 <section id="system" class="view hidden">
 <div class="panel"><h2>Parallel taqdimot yaratish limiti</h2><p class="muted">Yuqori limit server xotirasi va Gemini API yuklamasini oshirishi mumkin.</p><div class="actions"><select id="capacity"><option value="1">1 ta</option><option value="2">2 ta</option><option value="3">3 ta</option><option value="5">5 ta</option><option value="10">10 ta</option></select><button class="btn" id="save-capacity">Saqlash</button></div></div>
-<div class="panel"><h2>Navbatlarni boshqarish</h2><p class="muted">Faqat muvaffaqiyatsiz webhook update’lar va kutayotgan fayllar qayta urinishga yuboriladi.</p><div class="actions"><button class="btn secondary" id="retry-webhook">Webhook xatolarini qayta urinish</button><button class="btn secondary" id="retry-delivery">Fayllarni qayta yuborish</button></div></div>
+<div class="panel"><h2>Navbatlarni boshqarish</h2><p class="muted">Faqat muvaffaqiyatsiz webhook update’lar va kutayotgan fayllar qayta urinishga yuboriladi.</p><div class="actions"><button class="btn secondary" id="retry-webhook">Webhook xatolarini qayta urinish</button><button class="btn secondary" id="retry-delivery">Fayllarni qayta yuborish (xatolar bilan)</button></div></div>
 </section>
 </div>
 <div id="gate" class="panel"><div class="loading">Telegram administrator huquqi tekshirilmoqda…</div></div>
@@ -65,7 +65,7 @@ h1{font-size:clamp(25px,5vw,36px);line-height:1.1;margin:0 0 8px} .sub{color:var
  $("orders-prev").onclick=()=>{state.orders=Math.max(0,state.orders-1);loadOrders().catch(e=>toast(e.message))};$("orders-next").onclick=()=>{state.orders++;loadOrders().catch(e=>toast(e.message))};$("users-prev").onclick=()=>{state.users=Math.max(0,state.users-1);loadUsers().catch(e=>toast(e.message))};$("users-next").onclick=()=>{state.users++;loadUsers().catch(e=>toast(e.message))};
  $("save-capacity").onclick=async()=>{try{await api("/api/admin/capacity",{method:"POST",body:JSON.stringify({limit:Number($("capacity").value)})});toast("Parallel limit saqlandi");await loadOverview()}catch(e){toast(e.message)}};
  $("retry-webhook").onclick=async()=>{try{const d=await api("/api/admin/webhook/retry",{method:"POST"});toast(d.retried+" ta update qayta navbatga qo‘yildi");await loadOverview()}catch(e){toast(e.message)}};
- $("retry-delivery").onclick=async()=>{try{const d=await api("/api/admin/delivery/retry",{method:"POST"});toast(d.delivered+" ta fayl qayta yuborildi");await loadOverview()}catch(e){toast(e.message)}};
+ $("retry-delivery").onclick=async()=>{try{const d=await api("/api/admin/delivery/retry",{method:"POST"});toast(d.requeued+" ta xato qayta navbatga olindi, "+d.delivered+" ta fayl yuborildi");await loadOverview()}catch(e){toast(e.message)}};
  (async()=>{try{if(!initData)throw new Error("Admin panelni Telegram bot ichidagi Mini App orqali oching.");await api("/api/admin/me");gate.classList.add("hidden");app.classList.remove("hidden");await loadOverview();}catch(e){gate.innerHTML='<div class="error">'+esc(e.message)+'</div>';}})();
 })();
 </script>
