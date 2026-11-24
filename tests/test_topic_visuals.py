@@ -25,6 +25,7 @@ class TopicVisualTests(unittest.TestCase):
         self.assertEqual(report["added"], 4)
         self.assertGreaterEqual(report["charts"], 1)
         self.assertGreaterEqual(report["diagrams"], 1)
+        self.assertTrue(any(getattr(shape, "has_table", False) for shape in presentation.slides[5].shapes))
         self.assertTrue(all(new > old for old, new in zip(before, after)))
 
         output = BytesIO()
