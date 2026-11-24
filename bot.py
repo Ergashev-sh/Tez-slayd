@@ -32,6 +32,7 @@ from presentation import build_presentation, generate_slide_content, inspect_tem
 from src.templates.pptx_themes import THEMES as PPTX_THEMES, build_theme_template
 from pptx_validator import validate_pptx_bytes
 from src.user_errors import user_facing_generation_error
+from src.billing import refund_website_order, set_website_order_status
 
 from storage import (
     get_setting, get_topic, init_storage_schema, register_user,
@@ -1169,7 +1170,7 @@ async def topic_not_text(message: Message) -> None:
 async def save_request(
     message: Message, state: FSMContext, author: str | None,
     user_id: int, username: str | None, bot: Bot, group: str | None = None,
-) -> None:
+) -> int | None:
     data = await state.get_data()
     if data.get("submission_source") != "mini_app":
         await state.clear()
@@ -1191,6 +1192,13 @@ async def save_request(
             author=author,
             group_name=group,
         )
+        if request_id is not None and data.get("website_order_id"):
+            conn.execute(
+                "UPDATE website_presentation_orders SET presentation_request_id=?, "
+                "status='processing', updated_at=CURRENT_TIMESTAMP "
+                "WHERE id=? AND telegram_id=? AND status='processing'",
+                (request_id, data["website_order_id"], user_id),
+            )
     if request_id is None:
         await state.clear()
         await message.answer(
@@ -1428,6 +1436,89 @@ async def save_request(
         except Exception:
             logger.exception("Buyurtma holati xabarini yangilab bo‘lmadi: #%s", request_id)
     await message.answer("Bosh menyu:", reply_markup=main_menu(user_id))
+    return request_id
+
+
+@dp.callback_query(F.data.startswith("weborder:"))
+async def start_website_order(
+    callback: CallbackQuery,
+    state: FSMContext,
+    bot: Bot,
+) -> None:
+    """Start a prepaid website order after its owner confirms in the Telegram bot."""
+    await callback.answer()
+    order_id = (callback.data or "").split(":", 1)[-1]
+    if not order_id or len(order_id) != 32:
+        await callback.message.answer("Buyurtma identifikatori noto‘g‘ri.")
+        return
+
+    with get_db() as conn:
+        order = conn.execute(
+            "SELECT * FROM website_presentation_orders WHERE id=?",
+            (order_id,),
+        ).fetchone()
+    if not order:
+        await callback.message.answer("Saytdagi buyurtma topilmadi.")
+        return
+    if int(order["telegram_id"]) != callback.from_user.id:
+        await callback.message.answer("Bu buyurtma boshqa foydalanuvchiga tegishli.")
+        return
+    if order["status"] == "completed":
+        await callback.message.answer("Bu taqdimot allaqachon tayyorlangan.")
+        return
+    if order["status"] == "processing":
+        await callback.message.answer("Bu buyurtma hozir tayyorlanmoqda.")
+        return
+    if order["status"] != "awaiting_confirmation":
+        await callback.message.answer("Bu buyurtmani boshlash mumkin emas. Saytdagi buyurtmalar tarixini tekshiring.")
+        return
+
+    set_website_order_status(order_id, "processing")
+    await state.update_data(
+        submission_source="mini_app",
+        slide_count=int(order["slide_count"]),
+        template_code=f"uploaded_{order['template_id']}" if order["template_id"] else "standard",
+        template_name=order["template_name"],
+        topic=order["topic"],
+        author=None,
+        group_name=None,
+        template_id=int(order["template_id"]) if order["template_id"] else None,
+        theme_code=order["theme_code"] or "academic",
+        website_order_id=order_id,
+    )
+    try:
+        request_id = await save_request(
+            callback.message,
+            state,
+            None,
+            callback.from_user.id,
+            callback.from_user.username,
+            bot,
+            None,
+        )
+        if request_id is None:
+            set_website_order_status(order_id, "awaiting_confirmation")
+            return
+        with get_db() as conn:
+            request_row = conn.execute(
+                "SELECT status FROM presentation_requests WHERE id=? AND telegram_id=?",
+                (request_id, callback.from_user.id),
+            ).fetchone()
+        if request_row and request_row["status"] == "completed":
+            set_website_order_status(order_id, "completed", request_id)
+        else:
+            refund_website_order(order_id, "Taqdimot yaratish muvaffaqiyatsiz tugadi")
+            set_website_order_status(order_id, "failed", request_id)
+            await callback.message.answer(
+                "💳 Taqdimot tayyorlanmadi. Buyurtma summasi avtomatik ravishda hisobingizga qaytarildi."
+            )
+    except Exception:
+        logger.exception("Website presentation order failed: %s", order_id)
+        refund_website_order(order_id, "Buyurtma jarayonida ichki xatolik yuz berdi")
+        set_website_order_status(order_id, "failed")
+        await callback.message.answer(
+            "Xatolik yuz berdi. Buyurtma summasi hisobingizga qaytarildi."
+        )
 
 
 async def ask_group(message: Message, state: FSMContext) -> None:

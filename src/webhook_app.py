@@ -36,6 +36,8 @@ from bot import (
     retry_failed_webhook_updates,
 )
 from src.config import settings
+from src.billing import reconcile_website_orders
+from src.billing_web import billing_bp, initialize_billing
 
 logger = logging.getLogger("tez_slayd.webhook")
 
@@ -46,6 +48,14 @@ WEBHOOK_SECRET = settings.bot_token and hashlib.sha256(
 ).hexdigest()
 
 app = Flask(__name__)
+app.config.update(
+    SECRET_KEY=settings.app_secret_key or None,
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SECURE=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    PERMANENT_SESSION_LIFETIME=1209600,
+)
+app.register_blueprint(billing_bp)
 
 
 def _shutdown_worker_loop(loop: asyncio.AbstractEventLoop, bot: Bot | None) -> None:
@@ -117,7 +127,10 @@ class TelegramWorker:
     async def _startup(self) -> None:
         settings.validate()
         init_legacy_db()
+        initialize_billing()
         recover_interrupted_requests()
+        reconciled = reconcile_website_orders()
+        logger.info("Veb-buyurtmalar tiklandi: %s", reconciled)
         _initialize_update_queue()
         _recover_interrupted_updates()
         await load_presentation_limit()
@@ -325,6 +338,9 @@ try:
 except Exception as exc:
     worker_error = str(exc)
     logger.exception("Telegram worker yaratilmadi.")
+
+# Billing routes use the same persistent Telegram worker; no second bot process is started.
+app.extensions["telegram_worker"] = worker
 
 
 @app.get("/api/design-catalog")
