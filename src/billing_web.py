@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import secrets
 import sqlite3
 import uuid
@@ -264,9 +265,9 @@ def create_website_order_api():
             text=(
                 "✅ <b>Saytdagi buyurtmangiz qabul qilindi.</b>\n"
                 f"🆔 Buyurtma: <code>{order['id'][:12]}</code>\n"
-                f"📝 Mavzu: {order['topic'][:300]}\n"
+                f"📝 Mavzu: {html.escape(order['topic'][:300])}\n"
                 f"📄 Slaydlar: {order['slide_count']} ta\n"
-                f"🎨 Dizayn: {order['template_name']}\n"
+                f"🎨 Dizayn: {html.escape(order['template_name'])}\n"
                 f"💳 Hisobdan yechildi: {order['price_uzs']:,} so‘m\n\n"
                 "Taqdimotni tayyorlashni boshlash uchun quyidagi tugmani bosing."
             ),
