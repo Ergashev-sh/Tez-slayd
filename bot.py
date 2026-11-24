@@ -1107,7 +1107,7 @@ async def choose_template(callback: CallbackQuery, state: FSMContext) -> None:
         await state.set_state(PresentationForm.theme)
         await callback.message.answer(
             "🎨 <b>PowerPoint dizaynini tanlang</b>\\n\\n"
-            "15 ta professional ko‘rinishdan birini tanlang. Tanlangan dizayn 10, 15 yoki 20 slaydli formatda ishlaydi:",
+            "Barcha taqdimotlar yagona Maximalism uslubida tayyorlanadi. 10, 15 yoki 20 slaydni tanlashingiz mumkin:",
             reply_markup=theme_keyboard(),
         )
         return
