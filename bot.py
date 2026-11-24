@@ -85,7 +85,7 @@ class PresentationForm(StatesGroup):
 
 
 TEMPLATES = {
-    "standard": ("🎨 Standart", "15 ta PowerPoint dizayni"),
+    "standard": ("🎨 Standart", "Maximalism PowerPoint dizayni"),
 }
 
 
