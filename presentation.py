@@ -68,6 +68,9 @@ Talablar:
 - KIRISH_MATNI 55-75 so‘z bo‘lsin: dolzarblik, maqsad va vazifani ixcham yorit.
 - Har bir faol reja uchun SARLAVHA 3-7 so‘z bo‘lsin.
 - HAR BIR SLAYD MATNI alohida yoziladi: MATN 45-65 so‘zdan oshmasin. Bir slaydga bir necha paragraf yoki uzun ro‘yxat tiqishtirma.
+- Har bir asosiy slayd matnini 2–3 mazmunan farqli, qisqa gap yoki nuqtali kichik fikrlarga ajrat; vizual infografika shu fikrlardan tuziladi.
+- Foiz, miqdor, statistik raqam yoki taqqoslash qiymatini faqat ishonchli bo‘lsa kirit; hech qachon raqam yoki statistikani to‘qima. Ishonchli raqam bo‘lmasa, jarayon, sabab-oqibat yoki tushuncha diagrammasiga mos mazmun yoz.
+- Har bir slayd bitta asosiy g‘oyani yoritishi, oldingi slaydni takrorlamasligi va mavzuga bevosita xizmat qilishi shart.
 - 20 slaydli formatda 14 ta asosiy mazmun slaydi bor: 1–4-rejalar MATN, MATN_2 va MATN_3 orqali uchtadan, 5-reja esa MATN va MATN_2 orqali ikkita slaydda yoritiladi; barcha 14 matn 45-65 so‘z bo‘lsin.
 - 15 slaydli formatda 9 ta asosiy mazmun slaydi bor: 1–4-rejalar MATN va MATN_2 qismlariga bo‘linadi, 5-reja esa faqat MATN bilan yoritiladi. Birinchi to‘rt rejaning ikkinchi qismi 45-65 so‘z bo‘lsin; REJA_5_MATN_2 bo‘sh qolsin.
 - 10 slaydli formatda 4 ta asosiy mazmun slaydi bor: 1-reja uchun MATN, 2-reja uchun MATN, 3-reja uchun MATN va MATN_2. Faqat REJA_3_MATN_2 ni 45-65 so‘z bilan to‘ldir; REJA_1_MATN_2 va REJA_2_MATN_2 bo‘sh qolsin.
