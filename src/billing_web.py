@@ -107,8 +107,23 @@ def billing_home():
         user_name=session.get("display_name", ""),
         csrf_token=_csrf_token(),
         login_ready=telegram is not None and bool(settings.app_secret_key),
+        is_admin=bool(authenticated and settings.admin_id and int(session.get("telegram_id", 0)) == settings.admin_id),
         min_topup=MIN_TOPUP_UZS,
         max_topup=MAX_TOPUP_UZS,
+        return_order_id="",
+    )
+
+
+@billing_bp.get("/billing/admin")
+def billing_admin_home():
+    if not session.get("telegram_id"):
+        return redirect(url_for("billing.billing_home"))
+    if not settings.admin_id or int(session.get("telegram_id", 0)) != settings.admin_id:
+        abort(403)
+    return render_template(
+        "billing_admin.html",
+        user_name=session.get("display_name", ""),
+        csrf_token=_csrf_token(),
     )
 
 
@@ -234,6 +249,40 @@ def click_return():
         max_topup=MAX_TOPUP_UZS,
         return_order_id=order_id,
     )
+
+
+@billing_bp.get("/api/billing/admin/users")
+@website_admin_required
+def billing_admin_users():
+    query = request.args.get("q", "").strip()[:80]
+    if len(query) < 2:
+        return jsonify(ok=True, items=[])
+    with _db_session() as conn:
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+        name_expr = "full_name" if "full_name" in columns else (
+            "TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,''))"
+            if {"first_name", "last_name"}.issubset(columns) else "''"
+        )
+        rows = conn.execute(
+            f"SELECT u.telegram_id, u.username, {name_expr} AS full_name, "
+            "COALESCE(w.balance_uzs,0) AS balance_uzs "
+            "FROM users u LEFT JOIN wallets w ON w.telegram_id=u.telegram_id "
+            "WHERE CAST(u.telegram_id AS TEXT)=? OR u.username LIKE ? "
+            f"OR {name_expr} LIKE ? ORDER BY u.telegram_id DESC LIMIT 30",
+            (query, f"%{query.lstrip('@')}%", f"%{query}%"),
+        ).fetchall()
+    return jsonify(ok=True, items=[dict(row) for row in rows])
+
+
+@billing_bp.get("/api/billing/admin/audit")
+@website_admin_required
+def billing_admin_audit():
+    with _db_session() as conn:
+        rows = conn.execute(
+            "SELECT admin_telegram_id, user_telegram_id, amount_uzs, reason, created_at "
+            "FROM wallet_admin_audit ORDER BY id DESC LIMIT 50"
+        ).fetchall()
+    return jsonify(ok=True, items=[dict(row) for row in rows])
 
 
 @billing_bp.get("/api/billing/admin/payments")
