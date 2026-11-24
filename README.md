@@ -198,7 +198,7 @@ To‘lov sahifasi Click tomonidan taqdim etiladi. Sayt `merchant_trans_id`, summ
 
 ## 💳 Narxlar
 
-### HTML/CSS dizaynlari
+### Maximalism standart dizayni
 
 | Slaydlar soni | Narxi |
 |---:|---:|
