@@ -345,6 +345,7 @@ def click_return():
         user_name=session.get("display_name", ""),
         csrf_token=_csrf_token(),
         login_ready=telegram_login_ready(),
+        bot_username=settings.telegram_bot_username,
         is_admin=bool(settings.admin_id and int(session.get("telegram_id", 0)) == settings.admin_id),
         min_topup=MIN_TOPUP_UZS,
         max_topup=MAX_TOPUP_UZS,
