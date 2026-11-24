@@ -208,7 +208,7 @@ button:focus-visible{outline:2px solid #9ac4ff;outline-offset:3px}
 .wizard-step .preview-hint{opacity:1;font-size:8px;padding:5px 7px}
 .selection-note{margin-top:13px;padding:10px 12px;border:1px dashed #39475e;border-radius:10px;color:#8d9db4;font-size:11px}
 .selection-note.has-selection{border-style:solid;border-color:#3e6ba1;background:#152b47;color:#b8d5ff}
-.slide-count-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:8px 0 22px}
+.slide-count-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 22px}
 .count-option{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 8px 13px;border:1px solid #34445d;border-radius:13px;background:#0d1727;color:#eaf2ff;cursor:pointer;transition:.18s}
 .count-option b{font-size:25px;line-height:1;color:#f4f8ff}
 .count-option span{font-size:10px;color:#a4b4cb}
