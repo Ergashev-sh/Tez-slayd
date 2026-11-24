@@ -38,7 +38,10 @@ h1{font-size:clamp(25px,5vw,36px);line-height:1.1;margin:0 0 8px} .sub{color:var
 <div class="panel"><h2>Navbatlarni boshqarish</h2><p class="muted">Faqat muvaffaqiyatsiz webhook update’lar va kutayotgan fayllar qayta urinishga yuboriladi.</p><div class="actions"><button class="btn secondary" id="retry-webhook">Webhook xatolarini qayta urinish</button><button class="btn secondary" id="retry-delivery">Fayllarni qayta yuborish (xatolar bilan)</button></div></div>
 </section>
 </div>
-<div id="gate" class="panel"><div class="loading">Telegram administrator huquqi tekshirilmoqda…</div></div>
+<div id="gate" class="panel">
+ <div id="gate-message" class="loading" role="status" aria-live="polite">Telegram administrator huquqi tekshirilmoqda…</div>
+ <button id="gate-retry" class="btn secondary hidden" type="button">Qayta tekshirish</button>
+</div>
 <div id="toast" class="toast hidden" role="status"></div>
 </div>
 <script>
@@ -50,7 +53,20 @@ h1{font-size:clamp(25px,5vw,36px);line-height:1.1;margin:0 0 8px} .sub{color:var
  const $=id=>document.getElementById(id);
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const toast=msg=>{const el=$("toast");el.textContent=msg;el.classList.remove("hidden");setTimeout(()=>el.classList.add("hidden"),2600);};
- async function api(url,options={}){const res=await fetch(url,{...options,headers:{...headers,...options.headers}});let data={};try{data=await res.json()}catch{}if(!res.ok)throw new Error(data.error||"So‘rov bajarilmadi");return data;}
+ async function api(url,options={}){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),10000);
+  let res,data={};
+  try{
+   res=await fetch(url,{...options,cache:"no-store",signal:controller.signal,headers:{...headers,...options.headers}});
+   try{data=await res.json()}catch{}
+  }catch(error){
+   if(error.name==="AbortError")throw new Error("Server 10 soniya ichida javob bermadi. Internet yoki server bandligini tekshirib, qayta urinib ko‘ring.");
+   throw new Error("Server bilan aloqa uzildi. Internetni tekshirib, qayta urinib ko‘ring.");
+  }finally{clearTimeout(timer)}
+  if(!res.ok)throw new Error(data.error||("So‘rov bajarilmadi ("+res.status+")"));
+  return data;
+ }
  const stat=(label,value,note="")=>'<div class="stat"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong><em>'+esc(note)+'</em></div>';
  async function loadOverview(){const d=await api("/api/admin/overview");state.overview=d;$("stats").innerHTML=stat("Foydalanuvchilar",d.users,"Ro‘yxatdan o‘tgan")+stat("Jami buyurtmalar",d.requests,"Bugun: "+d.today)+stat("Tayyor",d.statuses.completed||0,"Muvaffaqiyatli")+stat("Xatolik",d.statuses.failed||0,"Tekshirish kerak")+stat("Arxiv fayllari",d.archived,"Saqlangan")+stat("Faol shablonlar",d.active_templates,"Foydalanish mumkin")+stat("O‘rtacha vaqt",d.average_seconds==null?"—":d.average_seconds+" s","Tayyor buyurtmalar")+stat("Navbat",d.waiting,"Hozir ishlayapti: "+d.running);
  $("health").innerHTML="Parallel limit: <b>"+d.limit+"</b> · Webhook navbati: <b>"+d.webhook.pending+"</b> · Webhook xatosi: <b>"+d.webhook.failed+"</b> · Yetkazish navbati: <b>"+d.delivery.pending+"</b> · Yetkazish xatosi: <b>"+d.delivery.failed+"</b>";$("capacity").value=String(d.limit);
@@ -67,7 +83,27 @@ h1{font-size:clamp(25px,5vw,36px);line-height:1.1;margin:0 0 8px} .sub{color:var
  $("save-capacity").onclick=async()=>{try{await api("/api/admin/capacity",{method:"POST",body:JSON.stringify({limit:Number($("capacity").value)})});toast("Parallel limit saqlandi");await loadOverview()}catch(e){toast(e.message)}};
  $("retry-webhook").onclick=async()=>{try{const d=await api("/api/admin/webhook/retry",{method:"POST"});toast(d.retried+" ta update qayta navbatga qo‘yildi");await loadOverview()}catch(e){toast(e.message)}};
  $("retry-delivery").onclick=async()=>{try{const d=await api("/api/admin/delivery/retry",{method:"POST"});toast(d.requeued+" ta xato qayta navbatga olindi, "+d.delivered+" ta fayl yuborildi");await loadOverview()}catch(e){toast(e.message)}};
- (async()=>{try{if(!initData)throw new Error("Admin panelni Telegram bot ichidagi Mini App orqali oching.");await api("/api/admin/me");gate.classList.add("hidden");app.classList.remove("hidden");await loadOverview();}catch(e){gate.innerHTML='<div class="error">'+esc(e.message)+'</div>';}})();
+ async function verifyAdmin(){
+  const message=$("gate-message"),retry=$("gate-retry");
+  retry.classList.add("hidden");
+  message.className="loading";
+  message.textContent="Telegram administrator huquqi tekshirilmoqda…";
+  if(!initData){
+   message.className="error";
+   message.textContent="Telegram tasdiqlash ma’lumoti olinmadi. Admin panelni bot ichidagi tugma orqali qayta oching.";
+   retry.classList.remove("hidden");return;
+  }
+  try{
+   await api("/api/admin/me");
+   gate.classList.add("hidden");app.classList.remove("hidden");
+   loadOverview().catch(e=>toast(e.message));
+  }catch(e){
+   message.className="error";message.textContent=e.message;
+   retry.classList.remove("hidden");
+  }
+ }
+ $("gate-retry").addEventListener("click",verifyAdmin);
+ verifyAdmin();
 })();
 </script>
 </body></html>
