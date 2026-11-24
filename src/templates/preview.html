@@ -7,7 +7,7 @@
 <title>Tez Slayd Mini App — Taqdimot yaratish</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/slide-themes.css') }}?v=20261124-15themes1">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/miniapp.css') }}?v=20261124-csssplit2-three-screen2">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/miniapp.css') }}?v=20261124-csssplit2-bigui1">
 <style>
 .app-header{gap:12px}
 .header-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0}
@@ -18,7 +18,7 @@
 </style>
 </head>
 <body>
-<div class="app-shell wizard-shell app-redesign">
+<div class="app-shell wizard-shell">
   <header class="app-header">
     <a class="brand" href="#" aria-label="Tez Slayd bosh sahifa"><span class="brand-mark">TS</span><span>TEZ <b>SLAYD</b><small>AI TAQDIMOT YARATISH</small></span></a>
     <div class="header-actions">
@@ -27,14 +27,7 @@
     </div>
   </header>
 
-  <main id="home-screen" class="home-screen">
-<section class="home-welcome"><div class="home-kicker"><span class="live-dot"></span> AI TAQDIMOT PLATFORMASI</div><h1>G‘oyangizni <span>taqdimotga</span> aylantiring.</h1><p>Bir necha daqiqada professional PowerPoint taqdimot yarating.</p>
-<button id="home-create" class="home-primary" type="button"><span class="home-primary-icon">✦</span><span><b>AI bilan yaratish</b><small>Yangi taqdimot boshlash</small></span><strong>→</strong></button></section>
-<section class="home-stats"><article><span class="stat-icon">▤</span><b>10 / 15 / 20</b><small>Slayd formatlari</small></article><article><span class="stat-icon">✧</span><b>15 ta</b><small>HTML/CSS dizayn</small></article><article><span class="stat-icon">P</span><b>PPTX</b><small>PowerPoint eksport</small></article></section>
-<section class="home-section"><div class="home-section-head"><div><small>IMKONIYATLAR</small><h2>Hammasi bir joyda</h2></div><span class="home-pill">TEZ SLAYD AI</span></div><div class="home-feature"><span class="feature-icon">✦</span><span><b>Sun’iy intellekt</b><small>Mavzu asosida matn va tuzilma</small></span><span class="feature-arrow">↗</span></div><div class="home-feature"><span class="feature-icon">▧</span><span><b>Professional dizaynlar</b><small>15 ta uslub va PPTX shablonlari</small></span><span class="feature-arrow">↗</span></div><div class="home-feature"><span class="feature-icon">⇩</span><span><b>Tayyor fayl</b><small>PowerPoint formatida yuklab olish</small></span><span class="feature-arrow">↗</span></div></section>
-</main>
-<nav class="app-bottom-nav" aria-label="Asosiy navigatsiya"><button class="active" type="button" data-home-nav="home"><span>⌂</span><small>Bosh sahifa</small></button><button type="button" data-home-nav="create"><span>＋</span><small>Yaratish</small></button><button type="button" data-home-nav="help"><span>?</span><small>Yordam</small></button></nav>
-<main class="wizard-main" id="create-screen" hidden>
+  <main class="wizard-main">
     <section class="wizard-hero">
       <div class="eyebrow"><span class="eyebrow-dot"></span> G‘OYADAN TAYYOR TAQDIMOTGACHA</div>
       <h1>Slaydingizni <span>yaratishni boshlang.</span></h1>
@@ -139,5 +132,5 @@
 })();
 </script>
 
-<script src="{{ url_for('static', filename='js/slide-preview.js') }}?v=20261124-15themes1-three-screen2"></script>
+<script src="{{ url_for('static', filename='js/slide-preview.js') }}?v=20261123-cssfix1"></script>
 </body></html>
