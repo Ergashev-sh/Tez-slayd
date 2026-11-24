@@ -156,7 +156,7 @@ def telegram_callback():
     if not supplied_hash or telegram_id <= 0 or auth_date > now + 60 or now - auth_date > 86400:
         abort(403)
 
-    check_string = "\\n".join(f"{key}={value}" for key, value in sorted(data.items()))
+    check_string = "\n".join(f"{key}={value}" for key, value in sorted(data.items()))
     secret_key = hashlib.sha256(settings.bot_token.encode("utf-8")).digest()
     expected_hash = hmac.new(secret_key, check_string.encode("utf-8"), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected_hash, supplied_hash.lower()):
