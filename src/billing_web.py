@@ -145,6 +145,7 @@ def telegram_callback():
         abort(403)
 
     data = request.args.to_dict(flat=True)
+    data.pop("state", None)
     supplied_hash = data.pop("hash", "")
     try:
         auth_date = int(data.get("auth_date", "0"))
