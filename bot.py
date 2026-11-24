@@ -28,7 +28,7 @@ from dotenv import load_dotenv
 
 from src.config import settings
 
-from presentation import build_presentation, generate_slide_content, inspect_template, generate_template_mapping, MODEL_NAME
+from presentation import build_presentation, generate_slide_content, inspect_template, generate_template_mapping, MODEL_NAME, translate_template_to_uzbek
 from src.templates.pptx_themes import THEMES as PPTX_THEMES, build_theme_template
 from pptx_validator import validate_pptx_bytes
 from src.user_errors import user_facing_generation_error
@@ -2045,14 +2045,6 @@ async def _process_template_upload(
         if not template_bytes:
             raise RuntimeError("Yuklangan PowerPoint fayli bo‘sh.")
 
-        await status_message.edit_text(
-            "⏳ <b>Fayl yuklandi.</b>\n"
-            "2/4 — PowerPoint slaydlari va maketlari tahlil qilinmoqda..."
-        )
-        template_info = await asyncio.to_thread(inspect_template, template_bytes)
-        if template_info["slide_count"] < 10:
-            raise ValueError("Shablonda kamida 10 ta slayd bo‘lishi kerak.")
-
         digest = hashlib.sha256(template_bytes).hexdigest()
         with get_db() as conn:
             existing = conn.execute(
@@ -2071,13 +2063,26 @@ async def _process_template_upload(
             return
 
         await status_message.edit_text(
-            "⏳ <b>PowerPoint tahlil qilindi.</b>\n"
+            "⏳ <b>Fayl yuklandi.</b>\n"
+            "2/4 — Slaydlar tahlil qilinib, o‘zbekcha versiyasi tayyorlanmoqda..."
+        )
+        localized_bytes = await asyncio.to_thread(
+            translate_template_to_uzbek, os.getenv("GEMINI_API_KEY", ""), template_bytes
+        )
+        template_info = await asyncio.to_thread(inspect_template, localized_bytes)
+        if template_info["slide_count"] < 10:
+            raise ValueError("Shablonda kamida 10 ta slayd bo‘lishi kerak.")
+
+        localized_filename = f"{Path(filename).stem}_UZ.pptx"
+        localized_mime_type = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        await status_message.edit_text(
+            "⏳ <b>O‘zbekcha shablon tayyorlandi.</b>\n"
             "3/4 — Shablon omborxonaga yuborilmoqda..."
         )
         sent = await bot.send_document(
             chat_id=int(group_id),
             message_thread_id=thread_id,
-            document=BufferedInputFile(template_bytes, filename=filename),
+            document=BufferedInputFile(localized_bytes, filename=localized_filename),
             caption=f"🎨 Shablon: {html.escape(name)}\n📁 Fayl: {html.escape(filename)}",
         )
 
@@ -2093,8 +2098,8 @@ async def _process_template_upload(
                  is_active, file_data, sha256, slide_count, analysis_json)
                 VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
                 """,
-                (name, caption or None, sent.document.file_id, filename, document.mime_type,
-                 template_bytes, digest, template_info["slide_count"],
+                (name, caption or "AI tomonidan o‘zbekchalashtirilgan shablon", sent.document.file_id, localized_filename, localized_mime_type,
+                 localized_bytes, digest, template_info["slide_count"],
                  json.dumps(template_info, ensure_ascii=False)),
             )
             template_id = int(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
@@ -2104,9 +2109,9 @@ async def _process_template_upload(
             "✅ <b>Shablon muvaffaqiyatli saqlandi!</b>\n\n"
             f"🆔 ID: <code>#{template_id}</code>\n"
             f"🎨 Nomi: <b>{html.escape(name)}</b>\n"
-            f"📁 Fayl: <code>{html.escape(filename)}</code>\n"
+            f"📁 Fayl: <code>{html.escape(localized_filename)}</code>\n"
             f"🧩 Tahlil qilingan slaydlar: <b>{template_info['slide_count']} ta</b>\n"
-            "📦 Asl PowerPoint omborga yuborildi va ma’lumotlar bazasiga yozildi.",
+            "🇺🇿 O‘zbekcha PowerPoint nusxasi omborga yuborildi va bazaga saqlandi.",
             reply_markup=template_admin_keyboard(),
         )
     except asyncio.CancelledError:
