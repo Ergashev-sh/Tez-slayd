@@ -334,10 +334,10 @@ def design_catalog():
         {
             "code": code,
             "name": details[0],
-            "description": "PowerPoint uchun tayyor dizayn",
+            "description": f"{code.title()} uslubidagi alohida Maximalism dizayni",
             "colors": ["#" + details[1], "#" + details[2], "#" + details[3], "#" + details[4]],
         }
-        for code, details in PPTX_THEMES.items() if code == "academic"
+        for code, details in PPTX_THEMES.items()
     ]
     with get_db() as conn:
         rows = conn.execute(
@@ -371,11 +371,11 @@ def design_theme_cover_preview(theme_code: str):
     ]
     # Keep decoration coordinates aligned with _decorate() in pptx_themes.py.
     parts.extend([
-        '<polygon points="980,0 1280,0 1280,290 1100,220" fill="#4B3BE5" stroke="#171717" stroke-width="8"/>',
-        '<circle cx="1120" cy="590" r="170" fill="#F42F68" stroke="#171717" stroke-width="8"/>',
-        '<polygon points="0,620 360,680 330,720 0,720" fill="#FFE84A" stroke="#171717" stroke-width="7"/>',
-        '<rect x="62" y="42" width="350" height="42" fill="#171717"/>',
-        '<text x="78" y="70" fill="#FFF0D6" font-family="Arial,sans-serif" font-size="20" font-weight="900">TEZ SLAYD / MAXIMALISM</text>',
+        f'<polygon points="980,0 1280,0 1280,290 1100,220" fill="#{panel}" stroke="#{fg}" stroke-width="8"/>',
+        f'<circle cx="1120" cy="590" r="170" fill="#{accent}" stroke="#{fg}" stroke-width="8"/>',
+        f'<polygon points="0,620 360,680 330,720 0,720" fill="#{panel}" stroke="#{fg}" stroke-width="7"/>',
+        f'<rect x="62" y="42" width="350" height="42" fill="#{fg}"/>',
+        f'<text x="78" y="70" fill="#{bg}" font-family="Arial,sans-serif" font-size="20" font-weight="900">TEZ SLAYD / MAXIMALISM</text>',
     ])
     safe_font = escape(font, {'"': '&quot;', "'": '&apos;'})
     parts.extend([
@@ -408,11 +408,11 @@ def design_theme_slide_preview(theme_code: str, slide_number: int):
         f'<rect width="1280" height="720" fill="#{bg}"/>',
     ]
     parts.extend([
-        '<polygon points="980,0 1280,0 1280,290 1100,220" fill="#4B3BE5" stroke="#171717" stroke-width="8"/>',
-        '<circle cx="1120" cy="590" r="170" fill="#F42F68" stroke="#171717" stroke-width="8"/>',
-        '<polygon points="0,620 360,680 330,720 0,720" fill="#FFE84A" stroke="#171717" stroke-width="7"/>',
-        '<rect x="62" y="42" width="350" height="42" fill="#171717"/>',
-        '<text x="78" y="70" fill="#FFF0D6" font-family="Arial,sans-serif" font-size="20" font-weight="900">TEZ SLAYD / MAXIMALISM</text>',
+        f'<polygon points="980,0 1280,0 1280,290 1100,220" fill="#{panel}" stroke="#{fg}" stroke-width="8"/>',
+        f'<circle cx="1120" cy="590" r="170" fill="#{accent}" stroke="#{fg}" stroke-width="8"/>',
+        f'<polygon points="0,620 360,680 330,720 0,720" fill="#{panel}" stroke="#{fg}" stroke-width="7"/>',
+        f'<rect x="62" y="42" width="350" height="42" fill="#{fg}"/>',
+        f'<text x="78" y="70" fill="#{bg}" font-family="Arial,sans-serif" font-size="20" font-weight="900">TEZ SLAYD / MAXIMALISM</text>',
     ])
 
     safe_font = escape(font, {'"': '&quot;', "'": '&apos;'})

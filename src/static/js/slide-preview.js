@@ -51,7 +51,7 @@ function showStep(index){
 }
 function cardVisual(item){
  if(kind==="pptx")return item.preview_url?'<img class="real-template-preview" src="'+esc(item.preview_url)+'" alt="'+esc(item.name)+' shablonining ko‘rinishi" loading="lazy">':'<div class="no-preview">Ko‘rish rasmi hozircha yuklanmagan</div>';
- return '<img class="real-template-preview" src="/api/design-catalog/themes/'+encodeURIComponent(item.code)+'/cover.svg?v=2" alt="'+esc(item.name)+' dizayni" loading="lazy">';
+ return '<img class="real-template-preview" src="/api/design-catalog/themes/'+encodeURIComponent(item.code)+'/cover.svg?v=3" alt="'+esc(item.name)+' dizayni" loading="lazy">';
 }
 function renderCatalog(){
  const items=currentItems();
@@ -80,7 +80,7 @@ function appendPreviewSlides(){
  if(next>total)return;
  const end=Math.min(next+2,total);let markup="";
  for(let number=next;number<=end;number++){
-  markup+='<figure class="vertical-slide-preview"><figcaption>'+number+' / '+total+'-slayd</figcaption><img class="modal-real-preview" src="/api/design-catalog/themes/'+encodeURIComponent(previewItem.code)+'/slides/'+number+'.svg?count='+total+'&v=4" alt="'+esc(previewItem.name)+' — '+number+'-slayd" loading="eager"></figure>';
+  markup+='<figure class="vertical-slide-preview"><figcaption>'+number+' / '+total+'-slayd</figcaption><img class="modal-real-preview" src="/api/design-catalog/themes/'+encodeURIComponent(previewItem.code)+'/slides/'+number+'.svg?count='+total+'&v=5" alt="'+esc(previewItem.name)+' — '+number+'-slayd" loading="eager"></figure>';
  }
  modalPreview.insertAdjacentHTML("beforeend",markup);modalPreview.dataset.nextSlide=String(end+1);
 }
