@@ -105,7 +105,7 @@ def billing_home():
         "billing.html",
         authenticated=authenticated,
         user_name=session.get("display_name", ""),
-        csrf_token=_csrf_token(),
+        csrf_token=_csrf_token() if settings.app_secret_key else "",
         login_ready=telegram is not None and bool(settings.app_secret_key),
         is_admin=bool(authenticated and settings.admin_id and int(session.get("telegram_id", 0)) == settings.admin_id),
         min_topup=MIN_TOPUP_UZS,
