@@ -457,7 +457,18 @@ def design_theme_slide_preview(theme_code: str, slide_number: int):
         content_index = slide_number - 4
         plan = min(3, (content_index * 3 // content_count) + 1)
         txt(f"REJA {plan}. ASOSIY BO‘LIM", 94.4, 110, 36, accent, True)
-        text_lines(["Mavzu bo‘yicha asosiy ma’lumotlar", "Muhim jihatlar va tahliliy fikrlar", "Misollar, dalillar va izohlar"], 99.2, 210, 55, 22)
+        text_lines(["Mavzu bo‘yicha asosiy ma’lumotlar", "Muhim jihatlar va tahliliy fikrlar", "Misollar, dalillar va izohlar"], 99.2, 210, 55, 20)
+        # Catalog preview mirrors the editable infographic panel added to native PPTX.
+        parts.append(f'<rect x="690" y="150" width="510" height="430" rx="26" fill="#{panel}"/>')
+        txt("MAVZUNING VIZUAL TAHLILI", 745, 205, 18, accent, True)
+        for index, label in enumerate(("Asosiy g‘oya", "Tahlil va bog‘liqlik", "Amaliy natija")):
+            y = 270 + index * 112
+            parts.append(f'<circle cx="735" cy="{y}" r="25" fill="#{accent}"/>')
+            txt(str(index + 1), 735, y, 20, "FFFFFF", True, "middle")
+            parts.append(f'<rect x="780" y="{y - 34}" width="365" height="68" rx="15" fill="#{bg}" stroke="#{accent}" stroke-opacity=".55"/>')
+            txt(label, 810, y, 20, fg, True)
+            if index < 2:
+                parts.append(f'<rect x="731" y="{y + 25}" width="8" height="62" rx="4" fill="#{accent}"/>')
 
     if slide_number not in (1, slide_count):
         txt(f"TEZ SLAYD  ·  {slide_number:02d}", 1208, 674, 10.67, accent, True, "end")
