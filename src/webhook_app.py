@@ -36,6 +36,7 @@ from bot import (
     retry_failed_webhook_updates,
 )
 from src.config import settings
+from src.billing import reconcile_website_orders
 from src.billing_web import billing_bp, initialize_billing
 
 logger = logging.getLogger("tez_slayd.webhook")
@@ -128,6 +129,8 @@ class TelegramWorker:
         init_legacy_db()
         initialize_billing()
         recover_interrupted_requests()
+        reconciled = reconcile_website_orders()
+        logger.info("Veb-buyurtmalar tiklandi: %s", reconciled)
         _initialize_update_queue()
         _recover_interrupted_updates()
         await load_presentation_limit()
