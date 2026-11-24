@@ -359,7 +359,9 @@ def translate_template_to_uzbek(api_key: str, template_bytes: bytes) -> bytes:
                     for column_index, cell in enumerate(row.cells):
                         for paragraph_index, paragraph in enumerate(cell.text_frame.paragraphs):
                             value = paragraph.text.strip()
-                            if not value or re.fullmatch(r"[\\W_\\d]+", value, flags=re.UNICODE):
+                            if not value or re.fullmatch(r"[\W_\d]+", value, flags=re.UNICODE):
+                                continue
+                            if re.fullmatch(r"\{\{\s*[^{}]+\s*\}\}", value):
                                 continue
                             paragraphs.append((
                                 f"s{slide_number}_sh{shape.shape_id}_r{row_index}_c{column_index}_p{paragraph_index}",
