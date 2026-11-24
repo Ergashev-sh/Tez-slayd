@@ -332,6 +332,129 @@ def inspect_template(template_bytes: bytes) -> dict:
     }
 
 
+def translate_template_to_uzbek(api_key: str, template_bytes: bytes) -> bytes:
+    """Translate editable PPTX text to Uzbek Latin while preserving the slide design."""
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY topilmadi; shablonni o‘zbekchalashtirish bajarilmadi.")
+
+    presentation = Presentation(BytesIO(template_bytes))
+    paragraphs = []
+
+    def collect(shapes, slide_number: int) -> None:
+        for shape in shapes:
+            if getattr(shape, "has_text_frame", False):
+                for paragraph_index, paragraph in enumerate(shape.text_frame.paragraphs):
+                    value = paragraph.text.strip()
+                    if not value or re.fullmatch(r"[\\W_\\d]+", value, flags=re.UNICODE):
+                        continue
+                    if re.fullmatch(r"\\{\\{\\s*[^{}]+\\s*\\}\\}", value):
+                        continue
+                    paragraphs.append((
+                        f"s{slide_number}_sh{shape.shape_id}_p{paragraph_index}",
+                        paragraph,
+                        value,
+                    ))
+            if getattr(shape, "has_table", False):
+                for row_index, row in enumerate(shape.table.rows):
+                    for column_index, cell in enumerate(row.cells):
+                        for paragraph_index, paragraph in enumerate(cell.text_frame.paragraphs):
+                            value = paragraph.text.strip()
+                            if not value or re.fullmatch(r"[\\W_\\d]+", value, flags=re.UNICODE):
+                                continue
+                            paragraphs.append((
+                                f"s{slide_number}_sh{shape.shape_id}_r{row_index}_c{column_index}_p{paragraph_index}",
+                                paragraph,
+                                value,
+                            ))
+            if getattr(shape, "shape_type", None) == 6:
+                collect(shape.shapes, slide_number)
+
+    for slide_number, slide in enumerate(presentation.slides, 1):
+        collect(slide.shapes, slide_number)
+
+    if not paragraphs:
+        output = BytesIO()
+        presentation.save(output)
+        return output.getvalue()
+    if len(paragraphs) > 300:
+        raise ValueError(
+            f"Shablonda {len(paragraphs)} ta matn bo‘lagi bor. "
+            "Xavfsiz tarjima uchun 300 tadan oshmasligi kerak."
+        )
+
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=60000),
+    )
+    translated = {}
+    batch_size = 30
+    for offset in range(0, len(paragraphs), batch_size):
+        batch = paragraphs[offset:offset + batch_size]
+        source = [{"id": key, "text": value} for key, _paragraph, value in batch]
+        prompt = f"""
+Sen professional o‘zbek tili muharriri va PowerPoint lokalizatsiyasi mutaxassissisan.
+Quyidagi slayd matnlarini ravon, tabiiy, imloviy to‘g‘ri o‘zbek tiliga (lotin yozuvi) tarjima qil.
+
+Qoidalar:
+- Har bir matnning ma’nosi va faktlarini saqla; yangi fakt qo‘shma.
+- {{...}} ko‘rinishidagi barcha shablon markerlarini aynan o‘z holida saqla.
+- Ismlar, tashkilotlar, brendlar, URL manzillar, raqamlar va formulalarni o‘zgartirma.
+- Sarlavhalarni qisqa, slaydga mos va professional qil.
+- Matn uzunligini imkon qadar asl hajmiga yaqin saqla; dizayn maydoniga sig‘ishi kerak.
+- O‘zbekcha matn allaqachon to‘g‘ri bo‘lsa, uni keraksiz qayta yozma.
+- Har bir ID uchun aynan bitta tarjima qaytar. Hech bir ID tushib qolmasin.
+
+Kirish ma’lumotlari:
+{json.dumps(source, ensure_ascii=False)}
+
+Faqat quyidagi JSON formatida javob ber:
+{{"translations":[{{"id":"s1_sh2_p0","text":"Tarjima"}}]}}
+"""
+        response = generate_content_with_retry(
+            client,
+            model=MODEL_NAME,
+            contents=prompt,
+            config={
+                "response_mime_type": "application/json",
+                "temperature": 0.1,
+                "max_output_tokens": 8192,
+            },
+        )
+        payload = _extract_json(response.text or "")
+        rows = payload.get("translations", [])
+        if not isinstance(rows, list):
+            raise ValueError("Shablon tarjimasi noto‘g‘ri JSON formatida qaytdi.")
+        for item in rows:
+            if not isinstance(item, dict):
+                continue
+            key, value = item.get("id"), item.get("text")
+            if isinstance(key, str) and isinstance(value, str) and value.strip():
+                translated[key] = value.strip()
+
+    missing = [key for key, _paragraph, _value in paragraphs if key not in translated]
+    if missing:
+        raise ValueError(
+            "Shablon tarjimasi to‘liq emas. Yetishmayotgan matnlar: "
+            + ", ".join(missing[:8])
+        )
+
+    for key, paragraph, original in paragraphs:
+        value = translated[key]
+        if value == original:
+            continue
+        if paragraph.runs:
+            paragraph.runs[0].text = value
+            for run in paragraph.runs[1:]:
+                run.text = ""
+        else:
+            paragraph.text = value
+
+    output = BytesIO()
+    presentation.save(output)
+    logger.info("PowerPoint shablonining %s ta matn bo‘lagi o‘zbekchalashtirildi.", len(paragraphs))
+    return output.getvalue()
+
+
 
 def _sanitize_template_placements(placements, template_info: dict, slide_order: list[int]) -> dict:
     """Keep AI text only in real text regions and valid table cells."""
