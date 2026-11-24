@@ -441,7 +441,7 @@ def billing_admin_wallet_adjust():
 
 def initialize_billing() -> None:
     init_billing_schema()
-    with _connect() as conn:
+    with _db_session() as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS wallet_admin_audit (
