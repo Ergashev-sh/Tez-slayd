@@ -117,7 +117,7 @@ jobs:
             }
 
             git checkout --detach "$TARGET"
-            if ! "$VENV/bin/python" -m compileall -q src tests wsgi.py; then
+            if ! "$VENV/bin/python" -m compileall -q bot.py presentation.py storage.py src tests wsgi.py; then
               echo "Compile check failed; restoring previous source revision."
               git checkout --detach "$OLD_HEAD"
               exit 1
