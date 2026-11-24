@@ -186,4 +186,17 @@ document.querySelectorAll("[data-topic-example]").forEach(button=>button.addEven
 $("topic-counter").textContent=topic.value.length+" / 900";
 document.addEventListener("keydown",event=>{if(event.key==="Escape")closePreview();});
 showStep(0);loadCatalog();
+
+// Three-screen navigation shell (home → create → preparation handoff).
+(function(){
+ const home=document.getElementById("home-screen"),create=document.getElementById("create-screen");
+ const nav=document.querySelector(".app-bottom-nav");
+ if(!home||!create||!nav)return;
+ function screen(name){const isHome=name==="home";home.hidden=!isHome;create.hidden=isHome;nav.querySelectorAll("button").forEach(b=>b.classList.toggle("active",b.dataset.homeNav===name));window.scrollTo({top:0,behavior:"smooth"});}
+ document.getElementById("home-create")?.addEventListener("click",()=>screen("create"));
+ nav.addEventListener("click",e=>{const b=e.target.closest("[data-home-nav]");if(!b)return;if(b.dataset.homeNav==="help"){alert("Yordam uchun botdagi /help buyrug‘idan foydalaning.");return;}screen(b.dataset.homeNav);});
+ document.querySelector(".brand")?.addEventListener("click",e=>{e.preventDefault();screen("home");});
+ screen("home");
+})();
+
 })();
