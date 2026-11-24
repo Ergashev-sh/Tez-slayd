@@ -1,29 +1,42 @@
 from pathlib import Path
 import unittest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class HtmlSlideStylesTests(unittest.TestCase):
-    def test_standalone_slide_css_does_not_contain_miniapp_layout(self):
-        slide_css = (ROOT / "src/static/css/slide-themes.css").read_text(encoding="utf-8")
-        self.assertIn("Maximalism slide system", slide_css)
-        self.assertIn(".slide{", slide_css)
-        self.assertNotIn(".app-shell", slide_css)
-        self.assertNotIn("color-scheme:dark", slide_css)
+    def test_slide_css_is_scoped_and_maximalist(self):
+        css = (ROOT / "src/static/css/slide-themes.css").read_text(encoding="utf-8")
+        self.assertIn("Maximalism slide design system", css)
+        self.assertIn(".slide{", css)
+        self.assertIn(".slide h1", css)
+        self.assertIn(".slide li", css)
+        self.assertNotIn(".app-shell", css)
+        self.assertNotIn("color-scheme:dark", css)
+        for forbidden in ("\nh1{", "\nli{", "\ntable{", "\ntd{", "\nbody{"):
+            self.assertNotIn(forbidden, css)
 
-    def test_miniapp_layout_is_loaded_separately(self):
-        miniapp_css = (ROOT / "src/static/css/miniapp.css").read_text(encoding="utf-8")
-        preview_html = (ROOT / "src/templates/preview.html").read_text(encoding="utf-8")
-        self.assertIn(".app-shell", miniapp_css)
-        self.assertIn("css/slide-themes.css", preview_html)
-        self.assertIn("css/miniapp.css", preview_html)
+    def test_miniapp_styles_are_separate_and_both_links_are_valid(self):
+        mini = (ROOT / "src/static/css/miniapp.css").read_text(encoding="utf-8")
+        html = (ROOT / "src/templates/preview.html").read_text(encoding="utf-8")
+        self.assertIn(".app-shell", mini)
+        self.assertIn("css/slide-themes.css", html)
+        self.assertIn("css/miniapp.css", html)
+        self.assertEqual(html.count('rel="stylesheet"'), 2)
+        self.assertIn("maximalism2", html)
+        self.assertIn("csssplit2", html)
 
     def test_standalone_renderer_loads_only_slide_styles(self):
         renderer = (ROOT / "src/templates/slide_renderer.py").read_text(encoding="utf-8")
         self.assertIn("/static/css/slide-themes.css", renderer)
         self.assertNotIn("miniapp.css", renderer)
+
+    def test_all_slide_roles_have_style_coverage(self):
+        css = (ROOT / "src/static/css/slide-themes.css").read_text(encoding="utf-8")
+        for role in ("title", "agenda", "introduction", "content", "image",
+                     "table", "chart", "conclusion", "references", "thanks"):
+            with self.subTest(role=role):
+                self.assertIn(f"role-{role}", css)
 
 
 if __name__ == "__main__":
