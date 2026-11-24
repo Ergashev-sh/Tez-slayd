@@ -218,6 +218,20 @@ class MiniAppIntegrationTests(unittest.TestCase):
                         self.assertEqual(response.status_code, 200)
                         self.assertIn("<svg", response.get_data(as_text=True))
 
+    def test_mini_app_static_assets_are_served_with_correct_content_types(self):
+        client = app.test_client()
+        assets = (
+            ("/static/css/miniapp.css", "text/css", b".wizard-shell"),
+            ("/static/css/slide-themes.css", "text/css", b".slide"),
+            ("/static/js/slide-preview.js", "javascript", b"loadCatalog"),
+        )
+        for path, content_type, marker in assets:
+            with self.subTest(path=path):
+                response = client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(content_type, response.content_type)
+                self.assertIn(marker, response.data)
+
     def test_mini_app_route_serves_design_gallery(self):
         client = app.test_client()
         response = client.get("/miniapp")
