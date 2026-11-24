@@ -166,7 +166,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
             state = AsyncMock()
             await handle_mini_app_data(message, state)
             state.update_data.assert_not_awaited()
-            self.assertIn("10 dan 20 tagacha", message.answer.await_args.args[0])
+            self.assertIn("10, 15 yoki 20", message.answer.await_args.args[0])
 
         asyncio.run(scenario())
 
