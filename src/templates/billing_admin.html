@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090d18"><title>Tez Slayd — To‘lovlar admini</title>
+<style>
+:root{color-scheme:dark;--bg:#080c16;--panel:#111a2b;--line:#263653;--text:#eef4ff;--muted:#91a2bd;--blue:#4389f5;--cyan:#5de0e7;--red:#ff8d98;--green:#69ddb2}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 10% 0%,#14284a 0,transparent 42%),var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,sans-serif}.shell{width:min(1080px,100%);margin:auto;padding:24px 16px 48px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:28px}.brand{font-weight:900;letter-spacing:.08em}.brand small{display:block;color:var(--muted);font-size:10px}.back{color:var(--cyan);text-decoration:none;font-size:13px}.hero h1{font-size:clamp(26px,5vw,38px);margin:0 0 6px}.hero p{color:var(--muted);margin:0 0 22px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.card{background:linear-gradient(150deg,#16233a,#0e1727);border:1px solid var(--line);border-radius:18px;padding:18px;min-width:0}.wide{grid-column:1/-1}h2{font-size:17px;margin:0 0 5px}.muted{color:var(--muted);font-size:12px;margin:0 0 14px}.search{display:flex;gap:8px}.input{min-width:0;flex:1;background:#091321;border:1px solid #344765;border-radius:10px;padding:12px;color:var(--text);font:inherit}.btn{border:0;border-radius:10px;background:linear-gradient(100deg,#3478db,#36b9cb);color:#061321;font:inherit;font-weight:850;padding:11px 14px;cursor:pointer}.btn.secondary{background:#1b2a42;border:1px solid #344765;color:var(--text)}.btn:disabled{opacity:.5}.results{display:grid;gap:8px;margin-top:14px}.user{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#0b1423;border:1px solid #273a57;border-radius:12px;padding:12px}.user strong{display:block;overflow-wrap:anywhere}.user small{color:var(--muted)}.money{font-weight:900;color:var(--cyan);white-space:nowrap}.adjust{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}.adjust label{font-size:11px;color:var(--muted)}.adjust input{width:100%;margin-top:5px}.adjust button{grid-column:1/-1}.notice{display:none;margin-top:12px;padding:11px;border-radius:10px;background:#3b2630;color:#ffd8dc}.notice.show{display:block}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:580px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);font-size:12px;vertical-align:top}th{color:var(--muted)}td small{display:block;color:var(--muted)}.positive{color:var(--green)}.negative{color:var(--red)}.empty{color:var(--muted);padding:18px;text-align:center}.footer{text-align:center;color:#64758f;font-size:10px;letter-spacing:.15em;margin-top:28px}@media(max-width:700px){.grid{grid-template-columns:1fr}.wide{grid-column:auto}.card{padding:15px}.search{flex-direction:column}.adjust{grid-template-columns:1fr}.adjust button{grid-column:auto}.user{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header class="top"><div class="brand">TEZ SLAYD<small>TO‘LOV VA BALANS BOSHQARUVI</small></div><a class="back" href="/billing">← Shaxsiy hisob</a></header>
+<section class="hero"><h1>To‘lovlar boshqaruvi</h1><p>Foydalanuvchi balanslari, Click tranzaksiyalari va admin tomonidan kiritilgan tuzatishlar.</p></section>
+<div class="grid">
+<section class="card">
+<h2>Foydalanuvchini qidirish</h2><p class="muted">Telegram ID, username yoki ism orqali qidiring.</p>
+<div class="search"><input class="input" id="query" placeholder="Masalan: 5181532333 yoki @username"><button class="btn" id="search">Qidirish</button></div>
+<div class="results" id="users"><div class="empty">Qidiruv uchun kamida 2 ta belgi kiriting.</div></div>
+<div id="selected" hidden>
+<div class="notice" id="selected-user"></div>
+<div class="adjust">
+<label>O‘zgartirish summasi (so‘m)<input class="input" id="adjust-amount" type="number" step="1000" placeholder="Masalan: 10000"></label>
+<label>Sabab<input class="input" id="adjust-reason" maxlength="300" placeholder="Masalan: To‘lovni qaytarish"></label>
+<button class="btn" id="adjust">Balansni o‘zgartirish</button>
+</div>
+<div class="notice" id="adjust-notice"></div>
+</div>
+</section>
+<section class="card">
+<h2>Admin amallari</h2><p class="muted">Balansni qo‘lda o‘zgartirish barcha holatlarda audit jurnaliga yoziladi.</p>
+<div class="empty">Musbat summa — balansni oshiradi. Manfiy summa — kamaytiradi. Balans manfiy bo‘lishiga yo‘l qo‘yilmaydi.</div>
+</section>
+<section class="card wide">
+<h2>Click to‘lovlari</h2><p class="muted">Oxirgi 100 ta Click to‘lov buyurtmasi.</p>
+<div id="payments" class="table-wrap"><div class="empty">Yuklanmoqda…</div></div>
+</section>
+<section class="card wide">
+<h2>Admin audit jurnali</h2><p class="muted">Kim, qaysi foydalanuvchining balansini, qachon va nima sababdan o‘zgartirgani.</p>
+<div id="audit" class="table-wrap"><div class="empty">Yuklanmoqda…</div></div>
+</section>
+</div>
+<footer class="footer">TEZ SLAYD · ADMINISTRATOR MARKAZI</footer>
+</div>
+<script>
+(()=> {
+const csrf={{ csrf_token|tojson }};
+const $=id=>document.getElementById(id);
+const fmt=n=>new Intl.NumberFormat("uz-UZ").format(Number(n)||0);
+let selectedId=null;
+async function api(url,options={}){const response=await fetch(url,{...options,cache:"no-store",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf,...(options.headers||{})}});let data={};try{data=await response.json()}catch{}if(!response.ok||data.ok===false)throw new Error(data.error||"So‘rov bajarilmadi.");return data}
+function table(headers,rows){if(!rows.length)return '<div class="empty">Hozircha ma’lumot yo‘q.</div>';return '<table><thead><tr>'+headers.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>'}
+async function searchUsers(){const q=$("query").value.trim();if(q.length<2){$("users").innerHTML='<div class="empty">Kamida 2 ta belgi kiriting.</div>';return}try{const d=await api("/api/billing/admin/users?q="+encodeURIComponent(q));$("users").innerHTML=d.items.length?d.items.map(u=>'<button class="user" type="button" data-id="'+u.telegram_id+'" data-name="'+String(u.full_name||"").replace(/"/g,"&quot;")+'"><span><strong>'+String(u.full_name||"Ism kiritilmagan")+'</strong><small>'+u.telegram_id+' · @'+(u.username||"—")+'</small></span><span class="money">'+fmt(u.balance_uzs)+' so‘m</span></button>').join(''):'<div class="empty">Foydalanuvchi topilmadi.</div>';$("users").querySelectorAll("[data-id]").forEach(b=>b.addEventListener("click",()=>{selectedId=Number(b.dataset.id);$("selected").hidden=false;$("selected-user").textContent=b.dataset.name+" · Telegram ID: "+selectedId;$("selected-user").classList.add("show");$("adjust-amount").value="";$("adjust-reason").value="";$("adjust-notice").classList.remove("show")}));}catch(e){$("users").innerHTML='<div class="empty">'+e.message+'</div>'}}
+async function loadPayments(){const d=await api("/api/billing/admin/payments");$("payments").innerHTML=table(["Buyurtma","Foydalanuvchi","Summa","Holat","Click ID","Sana"],d.items.map(p=>'<tr><td><b>'+p.id.slice(0,12)+'</b></td><td>'+p.telegram_id+'</td><td>'+fmt(p.amount_uzs)+' so‘m</td><td>'+p.status+'</td><td>'+(p.click_trans_id||"—")+'</td><td>'+p.created_at+'<small>'+(p.paid_at||"")+'</small></td></tr>'))}
+async function loadAudit(){const d=await api("/api/billing/admin/audit");$("audit").innerHTML=table(["Admin","Foydalanuvchi","Summa","Sabab","Sana"],d.items.map(a=>'<tr><td>'+a.admin_telegram_id+'</td><td>'+a.user_telegram_id+'</td><td class="'+(a.amount_uzs>0?"positive":"negative")+'">'+(a.amount_uzs>0?"+":"")+fmt(a.amount_uzs)+'</td><td>'+a.reason+'</td><td>'+a.created_at+'</td></tr>'))}
+$("search").addEventListener("click",searchUsers);$("query").addEventListener("keydown",e=>{if(e.key==="Enter")searchUsers()});
+$("adjust").addEventListener("click",async()=>{if(!selectedId)return;const amount=Number($("adjust-amount").value),reason=$("adjust-reason").value.trim();if(!Number.isInteger(amount)||amount===0||!reason){$("adjust-notice").textContent="Summa va sababni to‘g‘ri kiriting."; $("adjust-notice").classList.add("show");return}const button=$("adjust");button.disabled=true;try{const d=await api("/api/billing/admin/wallet-adjust",{method:"POST",body:JSON.stringify({telegram_id:selectedId,amount_uzs:amount,reason})});$("adjust-notice").textContent="Balans yangilandi: "+fmt(d.balance_uzs)+" so‘m";$("adjust-notice").classList.add("show");await searchUsers();await loadAudit()}catch(e){$("adjust-notice").textContent=e.message;$("adjust-notice").classList.add("show")}finally{button.disabled=false}});
+Promise.all([loadPayments(),loadAudit()]).catch(e=>{console.error(e)});
+})();
+</script>
+</body></html>
