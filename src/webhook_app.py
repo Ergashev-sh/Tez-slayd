@@ -337,7 +337,7 @@ def design_catalog():
             "description": "PowerPoint uchun tayyor dizayn",
             "colors": ["#" + details[1], "#" + details[2], "#" + details[3], "#" + details[4]],
         }
-        for code, details in PPTX_THEMES.items()
+        for code, details in PPTX_THEMES.items() if code == "academic"
     ]
     with get_db() as conn:
         rows = conn.execute(
