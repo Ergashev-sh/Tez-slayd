@@ -572,6 +572,67 @@ def refund_website_order(order_id: str, reason: str) -> bool:
         conn.close()
 
 
+def reconcile_website_orders() -> dict[str, int]:
+    """Recover prepaid orders interrupted by a process restart without losing funds."""
+    conn = _connect()
+    to_refund: list[str] = []
+    counts = {"completed": 0, "refunded": 0, "reopened": 0}
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        rows = conn.execute(
+            "SELECT id, presentation_request_id FROM website_presentation_orders WHERE status='processing'"
+        ).fetchall()
+        for order in rows:
+            request_id = order["presentation_request_id"]
+            if request_id is None:
+                conn.execute(
+                    "UPDATE website_presentation_orders SET status='awaiting_confirmation', "
+                    "updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                    (order["id"],),
+                )
+                counts["reopened"] += 1
+                continue
+
+            request_row = conn.execute(
+                "SELECT status FROM presentation_requests WHERE id=?",
+                (request_id,),
+            ).fetchone()
+            if request_row and request_row["status"] == "completed":
+                conn.execute(
+                    "UPDATE website_presentation_orders SET status='completed', "
+                    "updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                    (order["id"],),
+                )
+                counts["completed"] += 1
+            else:
+                if request_row and request_row["status"] in ("pending", "processing"):
+                    conn.execute(
+                        "UPDATE presentation_requests SET status='failed', "
+                        "finished_at=CURRENT_TIMESTAMP, error_message=? WHERE id=?",
+                        (
+                            "Server qayta ishga tushgani sababli veb-buyurtma jarayoni uzildi.",
+                            request_id,
+                        ),
+                    )
+                conn.execute(
+                    "UPDATE website_presentation_orders SET status='failed', "
+                    "updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                    (order["id"],),
+                )
+                to_refund.append(str(order["id"]))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+    for order_id in to_refund:
+        if refund_website_order(order_id, "Server qayta ishga tushganda buyurtma uzildi"):
+            counts["refunded"] += 1
+    return counts
+
+
 def get_website_orders(telegram_id: int) -> list[dict[str, Any]]:
     conn = _connect()
     try:
