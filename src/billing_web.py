@@ -4,9 +4,10 @@ from __future__ import annotations
 import secrets
 import sqlite3
 import uuid
+from contextlib import contextmanager
 from functools import wraps
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Iterator
 
 from authlib.integrations.flask_client import OAuth
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, session, url_for
@@ -27,6 +28,19 @@ from storage import register_user
 billing_bp = Blueprint("billing", __name__)
 oauth = OAuth()
 telegram = None
+
+
+@contextmanager
+def _db_session() -> Iterator[sqlite3.Connection]:
+    conn = _connect()
+    try:
+        yield conn
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def configure_billing_oauth(app) -> None:
@@ -92,7 +106,7 @@ def billing_home():
         authenticated=authenticated,
         user_name=session.get("display_name", ""),
         csrf_token=_csrf_token(),
-        login_ready=telegram is not None,
+        login_ready=telegram is not None and bool(settings.app_secret_key),
         min_topup=MIN_TOPUP_UZS,
         max_topup=MAX_TOPUP_UZS,
     )
@@ -100,8 +114,8 @@ def billing_home():
 
 @billing_bp.get("/auth/telegram")
 def telegram_login():
-    if telegram is None:
-        return "Telegram Login hali sozlanmagan. Administrator BotFather OIDC ma'lumotlarini kiritishi kerak.", 503
+    if telegram is None or not settings.app_secret_key:
+        return "Telegram Login yoki APP_SECRET_KEY hali sozlanmagan. Administrator server sozlamalarini to'ldirishi kerak.", 503
     callback_url = url_for("billing.telegram_callback", _external=True, _scheme="https")
     return telegram.authorize_redirect(callback_url)
 
@@ -114,12 +128,12 @@ def telegram_callback():
         token = telegram.authorize_access_token()
         profile = token.get("userinfo") or {}
         telegram_id = int(profile.get("sub", 0))
-        if telegram_id <= 0:
-            raise ValueError("Telegram OIDC subject is missing")
+        if telegram_id <= 0 or not settings.app_secret_key:
+            raise ValueError("Telegram OIDC subject or server session secret is missing")
         first_name = str(profile.get("name") or profile.get("given_name") or "").strip()
         last_name = str(profile.get("family_name") or "").strip()
         username = str(profile.get("preferred_username") or "").strip() or None
-        with _connect() as conn:
+        with _db_session() as conn:
             register_user(
                 conn,
                 SimpleNamespace(
