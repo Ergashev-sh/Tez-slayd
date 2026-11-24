@@ -264,6 +264,32 @@ class WebhookQueueTests(TestCase):
                 webhook_app._enqueue_update(2, {"update_id": 2})
 
 
+
+class AdminDeliveryRetryTests(TestCase):
+    def test_admin_retry_requeues_failed_and_pending_deliveries(self):
+        from types import SimpleNamespace
+
+        client = webhook_app.app.test_client()
+        original_worker = webhook_app.worker
+        loop = Mock()
+        loop.is_running.return_value = True
+        webhook_app.worker = SimpleNamespace(bot=object(), loop=loop)
+        future = Mock()
+        future.result.return_value = 4
+        try:
+            with patch.object(webhook_app, "_telegram_admin_id", return_value=123), \
+                 patch.object(webhook_app, "requeue_failed_deliveries", return_value=3) as requeue, \
+                 patch.object(webhook_app.asyncio, "run_coroutine_threadsafe", return_value=future):
+                response = client.post("/api/admin/delivery/retry")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.get_json(), {
+                "ok": True, "requeued": 3, "delivered": 4,
+            })
+            requeue.assert_called_once_with(limit=100)
+        finally:
+            webhook_app.worker = original_worker
+
+
 class WorkerShutdownTests(TestCase):
     def test_loop_closes_even_when_bot_session_close_fails(self):
         import asyncio
