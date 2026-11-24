@@ -15,7 +15,7 @@ a{color:inherit}.shell{width:min(920px,100%);margin:auto;padding:28px 18px 56px}
 <div class="shell">
 <header class="top">
   <a class="brand" href="/billing"><span class="mark">TS</span><span>TEZ SLAYD<small>SHAXSIY HISOB</small></span></a>
-  {% if authenticated %}<button class="logout" id="logout">Chiqish ↗</button>{% else %}<span class="top-note">XAVFSIZ HISOB · CLICK</span>{% endif %}
+  {% if authenticated %}<div style="display:flex;gap:8px;align-items:center">{% if is_admin %}<a class="logout" style="text-decoration:none" href="/billing/admin">Admin panel</a>{% endif %}<button class="logout" id="logout">Chiqish ↗</button></div>{% else %}<span class="top-note">XAVFSIZ HISOB · CLICK</span>{% endif %}
 </header>
 {% if not authenticated %}
 <section class="hero"><div class="eyebrow">MUSTAQIL VEB-SAYT</div><h1>Hisobingizni boshqaring.</h1><p>Click orqali balansingizni to‘ldiring, to‘lovlar tarixini ko‘ring va taqdimot buyurtmalaringiz uchun mablag‘ saqlang.</p></section>
