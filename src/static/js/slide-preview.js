@@ -112,8 +112,8 @@ function validateStep(){
  if(currentStep===1&&!selected){
   alert("Davom etishdan oldin bitta dizaynni tanlang.");return false;
  }
- if(currentStep===2&&!(count()>=10&&count()<=20)){
-  slideCount.focus();alert("Slaydlar soni 10 dan 20 tagacha bo‘lishi kerak.");return false;
+ if(currentStep===2&&![10,15,20].includes(count())){
+  slideCount.focus();alert("10, 15 yoki 20 slaydli formatlardan birini tanlang.");return false;
  }
  return true;
 }
