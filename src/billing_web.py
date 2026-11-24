@@ -1,6 +1,7 @@
 """Standalone website login, prepaid wallet and Click Shop API routes."""
 from __future__ import annotations
 
+import asyncio
 import secrets
 import sqlite3
 import uuid
@@ -10,6 +11,7 @@ from types import SimpleNamespace
 from typing import Any, Iterator
 
 from authlib.integrations.flask_client import OAuth
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, session, url_for
 
 from src.billing import (
@@ -19,6 +21,10 @@ from src.billing import (
     click_complete,
     click_prepare,
     create_topup_order,
+    create_presentation_order,
+    get_website_orders,
+    refund_website_order,
+    set_website_order_status,
     get_wallet_summary,
     init_billing_schema,
 )
@@ -207,6 +213,74 @@ def wallet_topup_api():
     except (ValueError, RuntimeError) as exc:
         return jsonify(ok=False, error=str(exc)), 400
     return jsonify(ok=True, order_id=order_id, checkout_url=checkout_url)
+
+
+@billing_bp.get("/api/orders")
+@login_required
+def website_orders_api():
+    return jsonify(ok=True, items=get_website_orders(_current_user_id()))
+
+
+@billing_bp.post("/api/orders")
+@login_required
+def create_website_order_api():
+    if not _csrf_valid():
+        return jsonify(ok=False, error="CSRF tekshiruvi bajarilmadi."), 403
+    payload = request.get_json(silent=True) or {}
+    try:
+        slide_count = int(payload.get("slide_count", 0))
+        design_type = str(payload.get("design_type", ""))
+        theme_code = str(payload.get("theme_code", "")) or None
+        template_id = payload.get("template_id")
+        if template_id in ("", None):
+            template_id = None
+        else:
+            template_id = int(template_id)
+        order = create_presentation_order(
+            _current_user_id(),
+            str(payload.get("topic", "")),
+            slide_count,
+            design_type,
+            theme_code,
+            template_id,
+        )
+    except (TypeError, ValueError) as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+
+    worker = current_app.extensions.get("telegram_worker")
+    if worker is None or worker.bot is None or worker.loop is None or not worker.loop.is_running():
+        refund_website_order(order["id"], "Telegram bot worker tayyor emas")
+        return jsonify(ok=False, error="Bot xizmati vaqtincha ishlamayapti. Mablag‘ balansga qaytarildi."), 503
+
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(
+            text="▶️ Taqdimotni yaratishni boshlash",
+            callback_data=f"weborder:{order['id']}",
+        )
+    ]])
+    async def notify_user():
+        await worker.bot.send_message(
+            chat_id=order["telegram_id"],
+            text=(
+                "✅ <b>Saytdagi buyurtmangiz qabul qilindi.</b>\n"
+                f"🆔 Buyurtma: <code>{order['id'][:12]}</code>\n"
+                f"📝 Mavzu: {order['topic'][:300]}\n"
+                f"📄 Slaydlar: {order['slide_count']} ta\n"
+                f"🎨 Dizayn: {order['template_name']}\n"
+                f"💳 Hisobdan yechildi: {order['price_uzs']:,} so‘m\n\n"
+                "Taqdimotni tayyorlashni boshlash uchun quyidagi tugmani bosing."
+            ),
+            reply_markup=keyboard,
+        )
+    try:
+        future = asyncio.run_coroutine_threadsafe(notify_user(), worker.loop)
+        future.result(timeout=15)
+    except Exception:
+        current_app.logger.exception("Website order Telegram notification failed: %s", order["id"])
+        refund_website_order(order["id"], "Telegram botga buyurtma xabari yuborilmadi")
+        return jsonify(ok=False, error="Buyurtma xabari yuborilmadi. Mablag‘ balansga qaytarildi."), 503
+
+    return jsonify(ok=True, order=order, message="Buyurtma botga yuborildi.")
 
 
 @billing_bp.get("/api/wallet/orders/<order_id>")
