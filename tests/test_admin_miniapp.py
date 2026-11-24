@@ -23,6 +23,18 @@ def signed_init_data(bot_token: str, user_id: int) -> str:
     return urlencode(values)
 
 
+def test_builtin_theme_slide_preview_contains_infographic_panel():
+    response = app.test_client().get(
+        "/api/design-catalog/themes/professional/slides/4.svg?count=10"
+    )
+    assert response.status_code == 200
+    assert response.mimetype == "image/svg+xml"
+    svg = response.get_data(as_text=True)
+    assert "MAVZUNING VIZUAL TAHLILI" in svg
+    assert "Asosiy g‘oya" in svg
+    assert "Amaliy natija" in svg
+
+
 def test_admin_page_loads_but_api_requires_telegram_auth():
     client = app.test_client()
     page = client.get("/miniapp/admin")
