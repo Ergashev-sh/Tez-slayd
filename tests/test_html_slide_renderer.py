@@ -5,12 +5,12 @@ from src.templates.slide_renderer import MAX_SLIDES, THEMES, render_deck_html
 
 class HtmlSlideRendererTests(unittest.TestCase):
     def test_exposes_fifteen_themes(self):
-        self.assertEqual(len(THEMES), 15)
+        self.assertEqual(len(THEMES), 15)  # Legacy theme codes remain valid aliases.
 
     def test_renders_twenty_slides_and_escapes_user_text(self):
         slides = [{"role": "content", "title": "<script>alert(1)</script>"} for _ in range(MAX_SLIDES)]
         html = render_deck_html(slides, "academic")
-        self.assertIn("20 / 20", html)
+        self.assertIn("20 / 20", html)\n        self.assertIn("slide-themes.css", html)
         self.assertNotIn("<script>alert(1)</script>", html)
         self.assertIn("&lt;script&gt;", html)
 
