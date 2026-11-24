@@ -126,14 +126,14 @@ def build_theme_template(theme,slide_count):
 
 def _visual_phrases(text):
  """Extract three short, topic-grounded phrases without inventing facts."""
- text = re.sub(r"\\s+", " ", str(text or "")).strip()
- parts = [item.strip(" •–—:;,.") for item in re.split(r"(?<=[.!?])\\s+|[;•]", text) if item.strip()]
+ text = re.sub(r"\s+", " ", str(text or "")).strip()
+ parts = [item.strip(" •–—:;,.") for item in re.split(r"(?<=[.!?])\s+|[;•]", text) if item.strip()]
  if len(parts) < 3:
   words = text.split()
   if words:
    chunk = max(3, (len(words) + 2) // 3)
    parts = [" ".join(words[index:index + chunk]) for index in range(0, len(words), chunk)]
- return [re.sub(r"\\s+", " ", item)[:76] for item in parts[:3] if item]
+ return [re.sub(r"\s+", " ", item)[:76] for item in parts[:3] if item]
 
 
 def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
@@ -160,7 +160,7 @@ def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
  # A chart is created only when the text itself supplies multiple values in
  # the same unit. Dates, years and unrelated numbers are deliberately ignored.
  pattern = re.compile(
-  r"(?<![\\w])(?P<value>\\d{1,4}(?:[.,]\\d+)?)\\s*(?P<unit>%|foiz|ta|mln|million|milliard|km|kg|tonna|soat)(?=$|[^\\w])",
+  r"(?<![\w])(?P<value>\d{1,4}(?:[.,]\d+)?)\s*(?P<unit>%|foiz|ta|mln|million|milliard|km|kg|tonna|soat)(?=$|[^\w])",
   re.IGNORECASE,
  )
  metrics = []
@@ -170,7 +170,7 @@ def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
   if value <= 0:
    continue
   before = str(text)[:match.start()]
-  label = re.split(r"[.!?;,:]\\s*", before)[-1].strip()
+  label = re.split(r"[.!?;,:]\s*", before)[-1].strip()
   label = " ".join(label.split()[-4:]) or f"Ko‘rsatkich {len(metrics) + 1}"
   metrics.append((label[:28], value, unit))
   if len(metrics) >= 4:
