@@ -2029,11 +2029,29 @@ def _finish_template_upload(
         )
 
 
+def _touch_template_upload(file_unique_id: str) -> None:
+    """Refresh the lease while a live background task is still processing a file."""
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE template_upload_jobs SET updated_at=CURRENT_TIMESTAMP "
+            "WHERE file_unique_id=? AND status='processing'",
+            (file_unique_id,),
+        )
+
+
+async def _template_upload_heartbeat(file_unique_id: str, interval_seconds: int = 60) -> None:
+    """Keep long but active Gemini/template jobs from being mistaken for abandoned work."""
+    while True:
+        await asyncio.sleep(max(15, interval_seconds))
+        await asyncio.to_thread(_touch_template_upload, file_unique_id)
+
+
 async def _process_template_upload(
     message: Message, bot: Bot, status_message: Message, document: Document,
     filename: str, name: str, caption: str, file_unique_id: str,
 ) -> None:
     """Run PowerPoint analysis and archiving in the background; edit one status message."""
+    heartbeat_task = asyncio.create_task(_template_upload_heartbeat(file_unique_id))
     try:
         with get_db() as conn:
             group_id = get_setting(conn, "storage_chat_id")
@@ -2135,6 +2153,9 @@ async def _process_template_upload(
             await status_message.edit_text(error_text, reply_markup=template_admin_keyboard())
         except Exception:
             logger.exception("Shablon xatosi haqidagi status xabarini yangilab bo‘lmadi.")
+    finally:
+        heartbeat_task.cancel()
+        await asyncio.gather(heartbeat_task, return_exceptions=True)
 
 
 @dp.message(F.document)
