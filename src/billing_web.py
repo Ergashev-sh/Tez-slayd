@@ -1,0 +1,318 @@
+"""Standalone website login, prepaid wallet and Click Shop API routes."""
+from __future__ import annotations
+
+import secrets
+import sqlite3
+import uuid
+from functools import wraps
+from types import SimpleNamespace
+from typing import Any
+
+from authlib.integrations.flask_client import OAuth
+from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, session, url_for
+
+from src.billing import (
+    MAX_TOPUP_UZS,
+    MIN_TOPUP_UZS,
+    _connect,
+    click_complete,
+    click_prepare,
+    create_topup_order,
+    get_wallet_summary,
+    init_billing_schema,
+)
+from src.config import settings
+from storage import register_user
+
+billing_bp = Blueprint("billing", __name__)
+oauth = OAuth()
+telegram = None
+
+
+def configure_billing_oauth(app) -> None:
+    """Register Telegram's OIDC client after the Flask app is created."""
+    global telegram
+    oauth.init_app(app)
+    if settings.telegram_login_client_id and settings.telegram_login_client_secret:
+        telegram = oauth.register(
+            name="telegram",
+            client_id=settings.telegram_login_client_id,
+            client_secret=settings.telegram_login_client_secret,
+            server_metadata_url="https://oauth.telegram.org/.well-known/openid-configuration",
+            client_kwargs={"scope": "openid profile"},
+        )
+
+
+def _csrf_token() -> str:
+    token = session.get("billing_csrf")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session["billing_csrf"] = token
+    return token
+
+
+def _csrf_valid() -> bool:
+    supplied = request.headers.get("X-CSRF-Token", "")
+    expected = session.get("billing_csrf", "")
+    return bool(supplied and expected and secrets.compare_digest(supplied, expected))
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        try:
+            user_id = int(session.get("telegram_id", 0))
+        except (TypeError, ValueError):
+            user_id = 0
+        if user_id <= 0:
+            return jsonify(ok=False, error="Avval Telegram orqali tizimga kiring."), 401
+        return view(*args, **kwargs)
+    return wrapped
+
+
+def website_admin_required(view):
+    @wraps(view)
+    @login_required
+    def wrapped(*args, **kwargs):
+        if not settings.admin_id or int(session.get("telegram_id", 0)) != settings.admin_id:
+            return jsonify(ok=False, error="Administrator ruxsati talab qilinadi."), 403
+        return view(*args, **kwargs)
+    return wrapped
+
+
+def _current_user_id() -> int:
+    return int(session["telegram_id"])
+
+
+@billing_bp.get("/billing")
+def billing_home():
+    authenticated = bool(session.get("telegram_id"))
+    return render_template(
+        "billing.html",
+        authenticated=authenticated,
+        user_name=session.get("display_name", ""),
+        csrf_token=_csrf_token(),
+        login_ready=telegram is not None,
+        min_topup=MIN_TOPUP_UZS,
+        max_topup=MAX_TOPUP_UZS,
+    )
+
+
+@billing_bp.get("/auth/telegram")
+def telegram_login():
+    if telegram is None:
+        return "Telegram Login hali sozlanmagan. Administrator BotFather OIDC ma'lumotlarini kiritishi kerak.", 503
+    callback_url = url_for("billing.telegram_callback", _external=True, _scheme="https")
+    return telegram.authorize_redirect(callback_url)
+
+
+@billing_bp.get("/auth/telegram/callback")
+def telegram_callback():
+    if telegram is None:
+        abort(503)
+    try:
+        token = telegram.authorize_access_token()
+        profile = token.get("userinfo") or {}
+        telegram_id = int(profile.get("sub", 0))
+        if telegram_id <= 0:
+            raise ValueError("Telegram OIDC subject is missing")
+        first_name = str(profile.get("name") or profile.get("given_name") or "").strip()
+        last_name = str(profile.get("family_name") or "").strip()
+        username = str(profile.get("preferred_username") or "").strip() or None
+        with _connect() as conn:
+            register_user(
+                conn,
+                SimpleNamespace(
+                    id=telegram_id,
+                    username=username,
+                    first_name=first_name,
+                    last_name=last_name,
+                ),
+            )
+            conn.execute(
+                "INSERT OR IGNORE INTO wallets(telegram_id, balance_uzs) VALUES(?,0)",
+                (telegram_id,),
+            )
+        session.clear()
+        session.permanent = True
+        session["telegram_id"] = telegram_id
+        session["display_name"] = first_name or username or f"Foydalanuvchi {telegram_id}"
+        _csrf_token()
+        return redirect(url_for("billing.billing_home"))
+    except Exception:
+        current_app.logger.exception("Telegram OIDC login failed")
+        return "Telegram orqali kirish amalga oshmadi. Qaytadan urinib ko'ring.", 400
+
+
+@billing_bp.post("/auth/logout")
+@login_required
+def website_logout():
+    if not _csrf_valid():
+        return jsonify(ok=False, error="CSRF tekshiruvi bajarilmadi."), 403
+    session.clear()
+    return jsonify(ok=True)
+
+
+@billing_bp.get("/api/wallet")
+@login_required
+def wallet_api():
+    summary = get_wallet_summary(_current_user_id())
+    return jsonify(ok=True, **summary)
+
+
+@billing_bp.post("/api/wallet/topup")
+@login_required
+def wallet_topup_api():
+    if not _csrf_valid():
+        return jsonify(ok=False, error="CSRF tekshiruvi bajarilmadi."), 403
+    payload = request.get_json(silent=True) or {}
+    raw_amount = payload.get("amount_uzs")
+    if isinstance(raw_amount, bool):
+        return jsonify(ok=False, error="To'lov summasi noto'g'ri."), 400
+    try:
+        amount = int(raw_amount)
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="To'lov summasi noto'g'ri."), 400
+    try:
+        order_id, checkout_url = create_topup_order(_current_user_id(), amount)
+    except (ValueError, RuntimeError) as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    return jsonify(ok=True, order_id=order_id, checkout_url=checkout_url)
+
+
+@billing_bp.get("/api/wallet/orders/<order_id>")
+@login_required
+def wallet_order_status_api(order_id: str):
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT id, amount_uzs, status, created_at, paid_at "
+            "FROM click_payment_orders WHERE id=? AND telegram_id=?",
+            (order_id, _current_user_id()),
+        ).fetchone()
+    if not row:
+        return jsonify(ok=False, error="To'lov buyurtmasi topilmadi."), 404
+    return jsonify(ok=True, order=dict(row))
+
+
+@billing_bp.post("/api/payments/click/prepare")
+def click_prepare_api():
+    return jsonify(click_prepare(request.form.to_dict()))
+
+
+@billing_bp.post("/api/payments/click/complete")
+def click_complete_api():
+    return jsonify(click_complete(request.form.to_dict()))
+
+
+@billing_bp.get("/billing/return")
+def click_return():
+    # Returning from Click is not proof of payment. The page polls server-side status.
+    order_id = request.args.get("order", "")
+    if not session.get("telegram_id"):
+        return redirect(url_for("billing.billing_home"))
+    return render_template(
+        "billing.html",
+        authenticated=True,
+        user_name=session.get("display_name", ""),
+        csrf_token=_csrf_token(),
+        login_ready=telegram is not None,
+        min_topup=MIN_TOPUP_UZS,
+        max_topup=MAX_TOPUP_UZS,
+        return_order_id=order_id,
+    )
+
+
+@billing_bp.get("/api/billing/admin/payments")
+@website_admin_required
+def billing_admin_payments():
+    with _connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT p.id, p.telegram_id, p.amount_uzs, p.status, p.created_at, p.paid_at,
+                   t.click_trans_id
+            FROM click_payment_orders p
+            LEFT JOIN click_transactions t ON t.payment_order_id=p.id
+            ORDER BY p.created_at DESC LIMIT 100
+            """
+        ).fetchall()
+    return jsonify(ok=True, items=[dict(row) for row in rows])
+
+
+@billing_bp.post("/api/billing/admin/wallet-adjust")
+@website_admin_required
+def billing_admin_wallet_adjust():
+    if not _csrf_valid():
+        return jsonify(ok=False, error="CSRF tekshiruvi bajarilmadi."), 403
+    payload = request.get_json(silent=True) or {}
+    try:
+        user_id = int(payload.get("telegram_id", 0))
+        amount = int(payload.get("amount_uzs", 0))
+        reason = str(payload.get("reason", "")).strip()[:300]
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="Ma'lumotlar noto'g'ri."), 400
+    if user_id <= 0 or amount == 0 or not reason:
+        return jsonify(ok=False, error="Foydalanuvchi, summa va sabab kiritilishi shart."), 400
+
+    conn = _connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            "INSERT OR IGNORE INTO wallets(telegram_id, balance_uzs) VALUES(?,0)",
+            (user_id,),
+        )
+        wallet = conn.execute(
+            "SELECT balance_uzs FROM wallets WHERE telegram_id=?",
+            (user_id,),
+        ).fetchone()
+        new_balance = int(wallet["balance_uzs"]) + amount
+        if new_balance < 0:
+            conn.rollback()
+            return jsonify(ok=False, error="Balans manfiy bo'lishi mumkin emas."), 409
+        conn.execute(
+            "UPDATE wallets SET balance_uzs=?, updated_at=CURRENT_TIMESTAMP WHERE telegram_id=?",
+            (new_balance, user_id),
+        )
+        conn.execute(
+            """
+            INSERT INTO wallet_transactions(
+                telegram_id, amount_uzs, balance_after_uzs, transaction_type,
+                external_ref, description
+            ) VALUES(?,?,?,?,?,?)
+            """,
+            (
+                user_id, amount, new_balance, "admin_adjustment",
+                f"admin:{uuid.uuid4().hex}", reason,
+            ),
+        )
+        conn.execute(
+            """
+            INSERT INTO wallet_admin_audit(admin_telegram_id, user_telegram_id, amount_uzs, reason)
+            VALUES(?,?,?,?)
+            """,
+            (_current_user_id(), user_id, amount, reason),
+        )
+        conn.commit()
+        return jsonify(ok=True, balance_uzs=new_balance)
+    except Exception:
+        conn.rollback()
+        current_app.logger.exception("Admin wallet adjustment failed")
+        return jsonify(ok=False, error="Balansni o'zgartirishda xato."), 500
+    finally:
+        conn.close()
+
+
+def initialize_billing() -> None:
+    init_billing_schema()
+    with _connect() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS wallet_admin_audit (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                admin_telegram_id INTEGER NOT NULL,
+                user_telegram_id INTEGER NOT NULL,
+                amount_uzs INTEGER NOT NULL,
+                reason TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
