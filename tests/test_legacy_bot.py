@@ -60,6 +60,10 @@ class LegacyBotCompatibilityTests(unittest.TestCase):
                 bot._finish_template_upload("retry-file", "failed", error_message="temporary error")
                 self.assertEqual(bot._claim_template_upload("retry-file", 12345), "claimed")
 
+    def test_slide_count_keyboard_offers_only_supported_formats(self):
+        labels = _button_texts(bot.slide_keyboard())
+        self.assertEqual(labels, ["📄 10 ta", "📄 15 ta", "📄 20 ta", "✖️ Bekor qilish"])
+
     def test_admin_button_is_only_added_for_admin(self):
         with patch.object(bot, "ADMIN_ID", "12345"):
             self.assertNotIn("🛠 Admin panel", _button_texts(bot.main_menu(7)))
