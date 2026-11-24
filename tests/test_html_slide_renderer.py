@@ -4,8 +4,9 @@ from src.templates.slide_renderer import MAX_SLIDES, THEMES, render_deck_html
 
 
 class HtmlSlideRendererTests(unittest.TestCase):
-    def test_exposes_fifteen_themes(self):
-        self.assertEqual(len(THEMES), 15)  # Legacy theme codes remain valid aliases.
+    def test_keeps_legacy_codes_but_uses_one_maximalism_style(self):
+        self.assertEqual(len(THEMES), 15)  # Legacy identifiers remain compatible.
+        self.assertEqual(set(THEMES.values()), {"Maximalism"})
 
     def test_renders_twenty_slides_and_escapes_user_text(self):
         slides = [{"role": "content", "title": "<script>alert(1)</script>"} for _ in range(MAX_SLIDES)]
