@@ -106,7 +106,9 @@ class ClickWalletTests(unittest.TestCase):
                 CREATE TABLE presentation_requests(
                     id INTEGER PRIMARY KEY,
                     telegram_id INTEGER NOT NULL,
-                    status TEXT NOT NULL
+                    status TEXT NOT NULL,
+                    finished_at TEXT,
+                    error_message TEXT
                 )
                 """
             )
