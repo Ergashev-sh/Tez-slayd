@@ -2004,14 +2004,14 @@ def _claim_template_upload(file_unique_id: str, telegram_id: int) -> str:
         if row:
             conn.execute(
                 "UPDATE template_upload_jobs SET telegram_id=?, status='processing', "
-                "template_id=NULL, error_message=NULL, updated_at=CURRENT_TIMESTAMP "
+                "template_id=NULL, error_message=NULL, stage='1/4 · Fayl qabul qilindi', updated_at=CURRENT_TIMESTAMP "
                 "WHERE file_unique_id=?",
                 (telegram_id, file_unique_id),
             )
         else:
             conn.execute(
-                "INSERT INTO template_upload_jobs(file_unique_id, telegram_id, status) "
-                "VALUES (?, ?, 'processing')",
+                "INSERT INTO template_upload_jobs(file_unique_id, telegram_id, status, stage) "
+                "VALUES (?, ?, 'processing', '1/4 · Fayl qabul qilindi')",
                 (file_unique_id, telegram_id),
             )
         return "claimed"
@@ -2026,6 +2026,16 @@ def _finish_template_upload(
             "UPDATE template_upload_jobs SET status=?, template_id=?, error_message=?, "
             "updated_at=CURRENT_TIMESTAMP WHERE file_unique_id=?",
             (status, template_id, error_message[:1000] if error_message else None, file_unique_id),
+        )
+
+
+def _set_template_upload_stage(file_unique_id: str, stage: str) -> None:
+    """Persist the visible stage for the Mini App upload monitor."""
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE template_upload_jobs SET stage=?, updated_at=CURRENT_TIMESTAMP "
+            "WHERE file_unique_id=? AND status='processing'",
+            (stage[:120], file_unique_id),
         )
 
 
@@ -2053,6 +2063,7 @@ async def _process_template_upload(
     """Run PowerPoint analysis and archiving in the background; edit one status message."""
     heartbeat_task = asyncio.create_task(_template_upload_heartbeat(file_unique_id))
     try:
+        _set_template_upload_stage(file_unique_id, "1/4 · Fayl yuklab olinmoqda")
         with get_db() as conn:
             group_id = get_setting(conn, "storage_chat_id")
             thread_id = get_topic(conn, "templates")
@@ -2083,6 +2094,7 @@ async def _process_template_upload(
             )
             return
 
+        _set_template_upload_stage(file_unique_id, "2/4 · Slaydlar tahlili va o‘zbekchalashtirish")
         await status_message.edit_text(
             "⏳ <b>Fayl yuklandi.</b>\n"
             "2/4 — Slaydlar tahlil qilinib, o‘zbekcha versiyasi tayyorlanmoqda..."
@@ -2096,6 +2108,7 @@ async def _process_template_upload(
 
         localized_filename = f"{Path(filename).stem}_UZ.pptx"
         localized_mime_type = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        _set_template_upload_stage(file_unique_id, "3/4 · Omborxonaga yuborish")
         await status_message.edit_text(
             "⏳ <b>O‘zbekcha shablon tayyorlandi.</b>\n"
             "3/4 — Shablon omborxonaga yuborilmoqda..."
@@ -2107,6 +2120,7 @@ async def _process_template_upload(
             caption=f"🎨 Shablon: {html.escape(name)}\n🇺🇿 O‘zbekcha fayl: {html.escape(localized_filename)}",
         )
 
+        _set_template_upload_stage(file_unique_id, "4/4 · Ma’lumotlar bazasiga saqlash")
         await status_message.edit_text(
             "⏳ <b>Omborxonaga yuborildi.</b>\n"
             "4/4 — Shablon ma’lumotlar bazasiga saqlanmoqda..."
