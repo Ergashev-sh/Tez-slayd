@@ -1,5 +1,6 @@
 """Native editable PowerPoint themes for Tez Slayd."""
 from __future__ import annotations
+import re
 from io import BytesIO
 from pptx import Presentation
 from pptx.dml.color import RGBColor
@@ -98,7 +99,7 @@ def _content(slide,n,count,fg,accent,font):
   else: mapping=[(p,s) for p in range(1,5) for s in ("","_2","_3")]+[(5,""),(5,"_2")]
   plan,part=mapping[body_index-1]
   _marker(slide,f"REJA_{plan}_SARLAVHA", Inches(.9), Inches(.85), Inches(11), Inches(.9),27,accent,font,True)
-  _marker(slide,f"REJA_{plan}_MATN{part}", Inches(.95), Inches(2), Inches(11.1), Inches(3.8),21,fg,font)
+  _marker(slide,f"REJA_{plan}_MATN{part}", Inches(.95), Inches(2), Inches(6.05), Inches(3.95),19,fg,font)
 
 def build_theme_template(theme,slide_count):
  if theme not in THEMES:
@@ -121,3 +122,150 @@ def build_theme_template(theme,slide_count):
  out=BytesIO()
  prs.save(out)
  return out.getvalue()
+
+
+def _visual_phrases(text):
+ """Extract three short, topic-grounded phrases without inventing facts."""
+ text = re.sub(r"\\s+", " ", str(text or "")).strip()
+ parts = [item.strip(" •–—:;,.") for item in re.split(r"(?<=[.!?])\\s+|[;•]", text) if item.strip()]
+ if len(parts) < 3:
+  words = text.split()
+  if words:
+   chunk = max(3, (len(words) + 2) // 3)
+   parts = [" ".join(words[index:index + chunk]) for index in range(0, len(words), chunk)]
+ return [re.sub(r"\\s+", " ", item)[:76] for item in parts[:3] if item]
+
+
+def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
+ """Add editable vector infographic or a chart only when real numeric data exists."""
+ from pptx.enum.text import PP_ALIGN
+
+ x, y, width, height = Inches(7.25), Inches(1.85), Inches(5.25), Inches(4.65)
+ background = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, width, height)
+ background.fill.solid()
+ background.fill.fore_color.rgb = _rgb(panel)
+ background.line.color.rgb = _rgb(panel)
+
+ title = slide.shapes.add_textbox(Inches(7.62), Inches(2.08), Inches(4.55), Inches(.38))
+ title.text_frame.word_wrap = True
+ p = title.text_frame.paragraphs[0]
+ p.alignment = PP_ALIGN.LEFT
+ run = p.add_run()
+ run.text = "MAVZUNING VIZUAL TAHLILI"
+ run.font.name = font
+ run.font.size = Pt(10)
+ run.font.bold = True
+ run.font.color.rgb = _rgb(accent)
+
+ # A chart is created only when the text itself supplies multiple values in
+ # the same unit. Dates, years and unrelated numbers are deliberately ignored.
+ pattern = re.compile(
+  r"(?<![\\w])(?P<value>\\d{1,4}(?:[.,]\\d+)?)\\s*(?P<unit>%|foiz|ta|mln|million|milliard|km|kg|tonna|soat)(?=$|[^\\w])",
+  re.IGNORECASE,
+ )
+ metrics = []
+ for match in pattern.finditer(str(text or "")):
+  unit = match.group("unit").casefold()
+  value = float(match.group("value").replace(",", "."))
+  if value <= 0:
+   continue
+  before = str(text)[:match.start()]
+  label = re.split(r"[.!?;,:]\\s*", before)[-1].strip()
+  label = " ".join(label.split()[-4:]) or f"Ko‘rsatkich {len(metrics) + 1}"
+  metrics.append((label[:28], value, unit))
+  if len(metrics) >= 4:
+   break
+
+ same_unit = len(metrics) >= 2 and len({item[2] for item in metrics}) == 1
+ if same_unit:
+  maximum = max(item[1] for item in metrics)
+  for index, (label, value, unit) in enumerate(metrics):
+   row_y = Inches(2.85 + index * .78)
+   _text(slide, label, Inches(7.62), row_y, Inches(1.65), Inches(.34), 9, fg, font, True)
+   track = slide.shapes.add_shape(
+    MSO_SHAPE.ROUNDED_RECTANGLE, Inches(9.34), row_y + Inches(.07),
+    Inches(2.2), Inches(.18)
+   )
+   track.fill.solid()
+   track.fill.fore_color.rgb = _rgb("DCE3EC" if theme not in {"dark", "gradient", "luxury", "tech"} else "354356")
+   track.line.fill.background()
+   bar = slide.shapes.add_shape(
+    MSO_SHAPE.ROUNDED_RECTANGLE, Inches(9.34), row_y + Inches(.07),
+    Inches(max(.12, 2.2 * value / maximum)), Inches(.18)
+   )
+   bar.fill.solid()
+   bar.fill.fore_color.rgb = _rgb(accent)
+   bar.line.fill.background()
+   _text(slide, f"{value:g} {unit}", Inches(11.62), row_y, Inches(.72), Inches(.34), 8, fg, font, True)
+  _text(slide, "Faqat matnda keltirilgan bir xil birlikdagi qiymatlar", Inches(7.62), Inches(5.95), Inches(4.5), Inches(.25), 7, fg, font)
+  return "chart"
+
+ phrases = _visual_phrases(text)
+ if not phrases:
+  return "empty"
+ # Topic-specific diagrams use only the generated slide's own phrases.
+ topic = str(text or "").casefold()
+ if any(word in topic for word in ("taqqos", "farq", "afzallik", "kamchilik")):
+  labels = phrases[:2]
+  for index, label in enumerate(labels):
+   card_x = Inches(7.62 + index * 2.25)
+   card = slide.shapes.add_shape(
+    MSO_SHAPE.ROUNDED_RECTANGLE, card_x, Inches(3.05), Inches(2.02), Inches(2.05)
+   )
+   card.fill.solid()
+   card.fill.fore_color.rgb = _rgb("FFFFFF" if theme not in {"dark", "gradient", "luxury", "tech"} else "263445")
+   card.line.color.rgb = _rgb(accent)
+   _text(slide, "A" if index == 0 else "B", card_x + Inches(.16), Inches(3.25), Inches(.4), Inches(.35), 17, accent, font, True)
+   _text(slide, label, card_x + Inches(.16), Inches(3.72), Inches(1.7), Inches(1.05), 10, fg, font, True)
+  _text(slide, "Taqqoslash", Inches(7.62), Inches(5.45), Inches(4.4), Inches(.35), 13, accent, font, True)
+  return "comparison"
+
+ # Default: three connected steps, rendered as editable PowerPoint shapes.
+ for index, label in enumerate(phrases):
+  card_y = Inches(2.78 + index * 1.05)
+  node = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(7.66), card_y, Inches(.48), Inches(.48))
+  node.fill.solid()
+  node.fill.fore_color.rgb = _rgb(accent)
+  node.line.fill.background()
+  _text(slide, str(index + 1), Inches(7.66), card_y + Inches(.02), Inches(.48), Inches(.38), 11, "FFFFFF", font, True, PP_ALIGN.CENTER)
+  card = slide.shapes.add_shape(
+   MSO_SHAPE.ROUNDED_RECTANGLE, Inches(8.35), card_y - Inches(.03), Inches(3.78), Inches(.62)
+  )
+  card.fill.solid()
+  card.fill.fore_color.rgb = _rgb("FFFFFF" if theme not in {"dark", "gradient", "luxury", "tech"} else "263445")
+  card.line.color.rgb = _rgb(accent)
+  _text(slide, label, Inches(8.52), card_y + Inches(.02), Inches(3.42), Inches(.48), 10, fg, font, True)
+  if index < len(phrases) - 1:
+   connector = slide.shapes.add_shape(
+    MSO_SHAPE.RECTANGLE, Inches(7.87), card_y + Inches(.48), Inches(.05), Inches(.55)
+   )
+   connector.fill.solid()
+   connector.fill.fore_color.rgb = _rgb(accent)
+   connector.line.fill.background()
+ return "process"
+
+
+def apply_topic_visuals(presentation, replacements, theme, slide_count):
+ """Add editable, topic-aware visuals to built-in themes after text replacement."""
+ if theme not in THEMES:
+  return {"added": 0, "charts": 0, "diagrams": 0}
+ _, _bg, fg, accent, panel, font = THEMES[theme]
+ if slide_count == 10:
+  mapping = [(1, ""), (2, ""), (3, ""), (3, "_2")]
+ elif slide_count == 15:
+  mapping = [(plan, part) for plan in range(1, 5) for part in ("", "_2")] + [(5, "")]
+ else:
+  mapping = [(plan, part) for plan in range(1, 5) for part in ("", "_2", "_3")] + [(5, ""), (5, "_2")]
+ stats = {"added": 0, "charts": 0, "diagrams": 0}
+ for slide_number, (plan, part) in enumerate(mapping, 4):
+  if slide_number > len(presentation.slides) - 3:
+   break
+  key = f"REJA_{plan}_MATN{part}"
+  visual_type = _draw_visual_panel(
+   presentation.slides[slide_number - 1], replacements.get(key, ""),
+   theme, fg, accent, panel, font,
+  )
+  if visual_type != "empty":
+   stats["added"] += 1
+   stats["charts" if visual_type == "chart" else "diagrams"] += 1
+ return stats
