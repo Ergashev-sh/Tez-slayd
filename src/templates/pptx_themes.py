@@ -207,17 +207,34 @@ def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
  topic = str(text or "").casefold()
  if any(word in topic for word in ("taqqos", "farq", "afzallik", "kamchilik")):
   labels = phrases[:2]
-  for index, label in enumerate(labels):
-   card_x = Inches(7.62 + index * 2.25)
-   card = slide.shapes.add_shape(
-    MSO_SHAPE.ROUNDED_RECTANGLE, card_x, Inches(3.05), Inches(2.02), Inches(2.05)
-   )
-   card.fill.solid()
-   card.fill.fore_color.rgb = _rgb("FFFFFF" if theme not in {"dark", "gradient", "luxury", "tech"} else "263445")
-   card.line.color.rgb = _rgb(accent)
-   _text(slide, "A" if index == 0 else "B", card_x + Inches(.16), Inches(3.25), Inches(.4), Inches(.35), 17, accent, font, True)
-   _text(slide, label, card_x + Inches(.16), Inches(3.72), Inches(1.7), Inches(1.05), 10, fg, font, True)
-  _text(slide, "Taqqoslash", Inches(7.62), Inches(5.45), Inches(4.4), Inches(.35), 13, accent, font, True)
+  table_shape = slide.shapes.add_table(
+   2, 2, Inches(7.62), Inches(3.0), Inches(4.55), Inches(2.2)
+  )
+  table = table_shape.table
+  table.columns[0].width = Inches(2.275)
+  table.columns[1].width = Inches(2.275)
+  values = (("1-YONDASHUV", "2-YONDASHUV"), (labels[0], labels[1]))
+  for row_index, row in enumerate(table.rows):
+   for col_index, cell in enumerate(row.cells):
+    cell.text = values[row_index][col_index]
+    cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+    cell.margin_left = Inches(.12)
+    cell.margin_right = Inches(.12)
+    cell.margin_top = Inches(.08)
+    cell.margin_bottom = Inches(.08)
+    cell.fill.solid()
+    cell.fill.fore_color.rgb = _rgb(
+     accent if row_index == 0 else
+     ("FFFFFF" if theme not in {"dark", "gradient", "luxury", "tech"} else "263445")
+    )
+    for paragraph in cell.text_frame.paragraphs:
+     paragraph.alignment = PP_ALIGN.CENTER if row_index == 0 else PP_ALIGN.LEFT
+     for run in paragraph.runs:
+      run.font.name = font
+      run.font.size = Pt(10 if row_index == 0 else 9)
+      run.font.bold = row_index == 0
+      run.font.color.rgb = _rgb("FFFFFF" if row_index == 0 else fg)
+  _text(slide, "Mavzu bo‘yicha taqqoslash jadvali", Inches(7.62), Inches(5.45), Inches(4.4), Inches(.35), 11, accent, font, True)
   return "comparison"
 
  # Default: three connected steps, rendered as editable PowerPoint shapes.
