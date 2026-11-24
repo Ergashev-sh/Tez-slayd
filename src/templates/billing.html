@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090d18">
+<title>Tez Slayd — Shaxsiy hisob</title>
+<style>
+:root{color-scheme:dark;--bg:#080c16;--panel:#111a2b;--panel2:#16233a;--line:#263653;--text:#eef4ff;--muted:#91a2bd;--blue:#4389f5;--cyan:#5de0e7;--danger:#ff7b86}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 10% 0%,#14284a 0,transparent 42%),var(--bg);color:var(--text);font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+a{color:inherit}.shell{width:min(920px,100%);margin:auto;padding:28px 18px 56px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:44px}.brand{display:flex;align-items:center;gap:11px;text-decoration:none;font-weight:900;letter-spacing:.08em}.mark{width:42px;height:42px;display:grid;place-items:center;background:linear-gradient(135deg,#3478db,#5de0e7);border-radius:13px;color:#06111e;font-weight:950}.brand small{display:block;color:var(--muted);font-size:9px;letter-spacing:.18em}.top-note{color:var(--muted);font-size:12px}.hero{margin-bottom:26px}.eyebrow{color:var(--cyan);font-size:11px;letter-spacing:.18em;font-weight:800}.hero h1{font-size:clamp(30px,6vw,48px);line-height:1.08;letter-spacing:-.04em;margin:12px 0}.hero p{color:var(--muted);max-width:620px;margin:0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card{background:linear-gradient(150deg,rgba(22,35,58,.96),rgba(13,21,36,.96));border:1px solid var(--line);border-radius:22px;padding:22px;box-shadow:0 18px 50px #0003}.balance-card{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:18px;background:linear-gradient(120deg,#172f56,#112038 70%);border-color:#315a91}.balance-label,.muted{color:var(--muted);font-size:12px}.balance{font-size:clamp(30px,7vw,46px);font-weight:900;letter-spacing:-.04em;margin-top:4px}.balance small{font-size:15px;color:#c3d5f2;font-weight:650}.balance-icon{font-size:42px;opacity:.8}.card h2{font-size:18px;margin:0 0 6px}.card p{color:var(--muted);font-size:13px;margin:0 0 18px}.amount-input{width:100%;background:#091321;border:1px solid #344765;border-radius:12px;padding:14px;color:var(--text);font:inherit;outline:none}.amount-input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #4389f526}.presets{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:12px 0 16px}.preset{background:#1a2a43;border:1px solid #334966;color:#dce9fc;border-radius:10px;padding:9px 4px;font-size:12px;font-weight:750;cursor:pointer}.preset:hover,.preset.active{border-color:var(--cyan);background:#1a3b4a}.primary{width:100%;border:0;border-radius:12px;background:linear-gradient(100deg,#3478db,#36b9cb);color:#061321;font:inherit;font-weight:900;padding:14px;cursor:pointer}.primary:disabled{opacity:.5;cursor:wait}.history{grid-column:1/-1}.history-list{display:grid;gap:9px}.history-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #25334b}.history-item:last-child{border:0}.history-title{font-size:13px;font-weight:700}.history-date{color:var(--muted);font-size:11px}.history-amount{font-weight:850;white-space:nowrap}.positive{color:#69ddb2}.negative{color:#ff9ca3}.empty{padding:20px;text-align:center;color:var(--muted);font-size:13px;background:#0b1423;border:1px dashed #30415d;border-radius:12px}.login-card{max-width:520px;margin:30px auto}.login-btn{display:flex;justify-content:center;align-items:center;gap:10px;text-decoration:none;border-radius:12px;padding:14px;background:#fff;color:#111;font-weight:850}.notice{display:none;padding:12px 14px;margin:12px 0;border-radius:12px;background:#3b2630;color:#ffd8dc;font-size:13px}.notice.show{display:block}.logout{border:1px solid #3b4d69;background:transparent;color:var(--muted);padding:8px 12px;border-radius:10px;cursor:pointer}.footer{margin-top:30px;color:#64758f;text-align:center;font-size:10px;letter-spacing:.16em}@media(max-width:680px){.shell{padding:20px 14px 40px}.top{margin-bottom:32px}.grid{grid-template-columns:1fr}.balance-card,.history{grid-column:auto}.balance-card{padding:19px}.card{padding:18px}.top-note{display:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header class="top">
+  <a class="brand" href="/billing"><span class="mark">TS</span><span>TEZ SLAYD<small>SHAXSIY HISOB</small></span></a>
+  {% if authenticated %}<button class="logout" id="logout">Chiqish ↗</button>{% else %}<span class="top-note">XAVFSIZ HISOB · CLICK</span>{% endif %}
+</header>
+{% if not authenticated %}
+<section class="hero"><div class="eyebrow">MUSTAQIL VEB-SAYT</div><h1>Hisobingizni boshqaring.</h1><p>Click orqali balansingizni to‘ldiring, to‘lovlar tarixini ko‘ring va taqdimot buyurtmalaringiz uchun mablag‘ saqlang.</p></section>
+<section class="card login-card">
+  <h2>Telegram orqali kirish</h2>
+  <p>Botdagi hisobingiz bilan xavfsiz bog‘lanish uchun Telegram akkauntingizdan foydalaning.</p>
+  {% if login_ready %}<a class="login-btn" href="/auth/telegram">✈️ Telegram orqali davom etish</a>{% else %}<div class="notice show">Telegram Login hali sozlanmagan. Administrator BotFather’dan OIDC Client ID va Secret olishi kerak.</div>{% endif %}
+</section>
+{% else %}
+<section class="hero"><div class="eyebrow">SHAXSIY KABINET</div><h1>Salom, {{ user_name|e }}.</h1><p>Balansingizni kuzating va Click orqali hisobingizni xavfsiz to‘ldiring.</p></section>
+<div class="grid">
+  <section class="card balance-card">
+    <div><div class="balance-label">MAVJUD BALANS</div><div class="balance" id="balance">— <small>so‘m</small></div><div class="balance-label">To‘lov tasdiqlangach avtomatik yangilanadi</div></div>
+    <div class="balance-icon">◈</div>
+  </section>
+  <section class="card">
+    <h2>Hisobni to‘ldirish</h2><p>To‘ldirish miqdorini tanlang. Minimal {{ "{:,}".format(min_topup).replace(",", " ") }} so‘m.</p>
+    <label class="muted" for="amount">To‘lov miqdori (so‘m)</label>
+    <input class="amount-input" id="amount" type="number" inputmode="numeric" min="{{ min_topup }}" max="{{ max_topup }}" step="1000" value="10000">
+    <div class="presets">
+      <button class="preset" data-amount="10000">10 000</button><button class="preset" data-amount="20000">20 000</button><button class="preset" data-amount="50000">50 000</button><button class="preset" data-amount="100000">100 000</button>
+    </div>
+    <button class="primary" id="topup">Click orqali to‘ldirish →</button>
+    <div class="notice" id="notice" role="status"></div>
+    <p style="margin:12px 0 0;font-size:11px">To‘lov Click sahifasida amalga oshadi. Balans faqat server Click’ning tasdiqlangan Complete xabarini tekshirgandan keyin o‘zgaradi.</p>
+  </section>
+  <section class="card">
+    <h2>To‘lov qanday ishlaydi?</h2><p>Hisobingizni to‘ldirish jarayoni avtomatik nazorat qilinadi.</p>
+    <div class="history-list">
+      <div class="history-item"><span class="history-title">01 · To‘lov yaratish</span><span class="muted">Saytda</span></div>
+      <div class="history-item"><span class="history-title">02 · Click’da to‘lash</span><span class="muted">Click sahifasi</span></div>
+      <div class="history-item"><span class="history-title">03 · Server tasdig‘i</span><span class="muted">Avtomatik</span></div>
+      <div class="history-item"><span class="history-title">04 · Balans yangilanishi</span><span class="muted">Bir marta</span></div>
+    </div>
+  </section>
+  <section class="card history">
+    <h2>Hisob harakati</h2><p>Oxirgi 20 ta kirim va chiqim.</p>
+    <div class="history-list" id="history"><div class="empty">Ma’lumot yuklanmoqda…</div></div>
+  </section>
+</div>
+{% endif %}
+<footer class="footer">TEZ SLAYD · MUSTAQIL TO‘LOV PORTALI</footer>
+</div>
+<script>
+(function(){
+ const csrf={{ csrf_token|tojson }};
+ const returnOrder={{ (return_order_id or "")|tojson }};
+ const fmt=n=>new Intl.NumberFormat("uz-UZ").format(Number(n)||0);
+ const notice=document.getElementById("notice");
+ function showNotice(text){if(!notice)return;notice.textContent=text;notice.classList.add("show")}
+ async function loadWallet(){
+   const response=await fetch("/api/wallet",{cache:"no-store"});
+   if(!response.ok)throw new Error("Hisob ma'lumotlarini olish imkoni bo'lmadi.");
+   const data=await response.json();
+   document.getElementById("balance").innerHTML=fmt(data.balance_uzs)+' <small>so‘m</small>';
+   const history=document.getElementById("history");
+   if(!data.transactions.length){history.innerHTML='<div class="empty">Hozircha hisob harakati yo‘q.</div>';return}
+   history.innerHTML=data.transactions.map(item=>{
+     const plus=Number(item.amount_uzs)>0;
+     const label=item.transaction_type==="topup"?"Hisob to‘ldirish":item.transaction_type==="debit"?"Buyurtma uchun to‘lov":item.transaction_type==="refund"?"Qaytarilgan mablag‘":"Admin tuzatishi";
+     return '<div class="history-item"><div><div class="history-title">'+label+'</div><div class="history-date">'+item.created_at+'</div></div><div class="history-amount '+(plus?"positive":"negative")+'">'+(plus?"+":"")+fmt(item.amount_uzs)+' so‘m</div></div>';
+   }).join("");
+ }
+ document.querySelectorAll(".preset").forEach(button=>button.addEventListener("click",()=>{
+   document.getElementById("amount").value=button.dataset.amount;
+   document.querySelectorAll(".preset").forEach(x=>x.classList.toggle("active",x===button));
+ }));
+ const topup=document.getElementById("topup");
+ if(topup)topup.addEventListener("click",async()=>{
+   const amount=Number(document.getElementById("amount").value);
+   if(!Number.isInteger(amount)||amount<{{ min_topup }}||amount>{{ max_topup }}){showNotice("Summani {{ min_topup }} va {{ max_topup }} so‘m oralig‘ida kiriting.");return}
+   topup.disabled=true;topup.textContent="To‘lov tayyorlanmoqda…";
+   try{
+     const response=await fetch("/api/wallet/topup",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},body:JSON.stringify({amount_uzs:amount})});
+     const data=await response.json();
+     if(!response.ok||!data.ok)throw new Error(data.error||"To‘lov yaratilmadi.");
+     window.location.assign(data.checkout_url);
+   }catch(error){showNotice(error.message);topup.disabled=false;topup.textContent="Click orqali to‘ldirish →"}
+ });
+ const logout=document.getElementById("logout");
+ if(logout)logout.addEventListener("click",async()=>{
+   await fetch("/auth/logout",{method:"POST",headers:{"X-CSRF-Token":csrf}});
+   window.location.assign("/billing");
+ });
+ if(document.getElementById("balance")){
+   loadWallet().catch(error=>showNotice(error.message));
+   if(returnOrder){
+     const check=async()=>{
+       try{
+         const response=await fetch("/api/wallet/orders/"+encodeURIComponent(returnOrder),{cache:"no-store"});
+         const data=await response.json();
+         if(data.ok&&data.order.status==="paid"){showNotice("To‘lov tasdiqlandi. Balansingiz yangilandi.");await loadWallet();return true}
+         if(data.ok&&["cancelled","expired"].includes(data.order.status)){showNotice("To‘lov yakunlanmadi. Balansingiz o‘zgartirilmadi.");return true}
+       }catch(_){}
+       return false;
+     };
+     let tries=0;const poll=async()=>{if(await check())return;if(++tries<12)setTimeout(poll,5000)};
+     poll();
+   }
+ }
+})();
+</script>
+</body></html>
