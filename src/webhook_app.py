@@ -27,6 +27,7 @@ from bot import (
     load_presentation_limit,
     recover_interrupted_requests,
     retry_pending_deliveries,
+    requeue_failed_deliveries,
     PPTX_THEMES,
     DEFAULT_PRESENTATION_CONCURRENCY,
     PRESENTATION_LIMITER,
@@ -751,13 +752,18 @@ def admin_webhook_retry_api():
 def admin_delivery_retry_api():
     if worker is None or worker.bot is None or worker.loop is None or not worker.loop.is_running():
         return jsonify(ok=False, error="Telegram worker tayyor emas"), 503
-    future = asyncio.run_coroutine_threadsafe(retry_pending_deliveries(worker.bot, limit=100), worker.loop)
+    # Include terminal delivery failures; previously this endpoint retried only
+    # pending rows, leaving failed deliveries permanently stuck until manual DB work.
+    requeued = requeue_failed_deliveries(limit=100)
+    future = asyncio.run_coroutine_threadsafe(
+        retry_pending_deliveries(worker.bot, limit=100), worker.loop
+    )
     try:
         delivered = future.result(timeout=30)
     except Exception:
         logger.exception("Mini App orqali fayllarni qayta yuborishda xato")
-        return jsonify(ok=False, error="Qayta yuborish bajarilmadi"), 503
-    return jsonify(ok=True, delivered=delivered)
+        return jsonify(ok=False, error="Qayta yuborish bajarilmadi", requeued=requeued), 503
+    return jsonify(ok=True, requeued=requeued, delivered=delivered)
 
 
 @app.post("/api/admin/templates/<int:template_id>/toggle")
