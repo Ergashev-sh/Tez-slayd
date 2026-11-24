@@ -94,6 +94,47 @@ class ClickWalletTests(unittest.TestCase):
         self.assertEqual(result["error"], -1)
         self.assertEqual(billing.get_wallet_summary(700002)["balance_uzs"], 0)
 
+    def test_interrupted_website_order_is_refunded_on_recovery(self) -> None:
+        conn = billing._connect()
+        try:
+            conn.execute(
+                "INSERT INTO wallets(telegram_id,balance_uzs) VALUES(?,?)",
+                (700005, 10_000),
+            )
+            conn.execute(
+                """
+                CREATE TABLE presentation_requests(
+                    id INTEGER PRIMARY KEY,
+                    telegram_id INTEGER NOT NULL,
+                    status TEXT NOT NULL
+                )
+                """
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        order = billing.create_presentation_order(
+            700005, "Tarixiy obidalar", 10, "simple", "academic"
+        )
+        conn = billing._connect()
+        try:
+            conn.execute(
+                "INSERT INTO presentation_requests(id,telegram_id,status) VALUES(?,?,?)",
+                (901, 700005, "processing"),
+            )
+            conn.execute(
+                "UPDATE website_presentation_orders SET status='processing', presentation_request_id=? WHERE id=?",
+                (901, order["id"]),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        recovered = billing.reconcile_website_orders()
+        self.assertEqual(recovered["refunded"], 1)
+        self.assertEqual(billing.get_wallet_summary(700005)["balance_uzs"], 10_000)
+
     def test_cancelled_click_transaction_cannot_be_credited_later(self) -> None:
         order_id, _ = billing.create_topup_order(700004, 5_000)
         prepare = self.signed_payload(
