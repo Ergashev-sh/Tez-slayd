@@ -113,18 +113,20 @@ Talablar:
             max_output_tokens=4096,
             thinking_config=types.ThinkingConfig(thinking_level="LOW"),
         )
-        # Faqat bitta tanlangan model: boshqa modelga ortiqcha fallback so'rovi yuborilmaydi.
+        # Asosiy model band bo‘lsa, ikkinchi barqaror modelga avtomatik o'tamiz.
+        # Har modelda 3 urinish: 3 va 6 soniya backoff; jami kutish cheklangan.
         response = None
         last_api_error = None
-        for model_name in (MODEL_NAME,):
+        fallback_models = tuple(dict.fromkeys((MODEL_NAME, "gemini-3.8-flash")))
+        for model_name in fallback_models:
             try:
                 response = generate_content_with_retry(
                     client,
                     model=model_name,
                     contents=prompt,
                     config=request_config,
-                    attempts=5,
-                    base_delay=5.0,
+                    attempts=3,
+                    base_delay=3.0,
                 )
                 logger.info("Gemini matni %s modeli orqali olindi.", model_name)
                 break
