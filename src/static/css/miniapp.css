@@ -411,3 +411,22 @@ body{color:var(--ink)!important}
 
 /* Design tabs already contain inline SVGs; avoid duplicate pseudo-icons. */
 .design-tab .tab-copy:before{display:none}
+
+
+/* Emerald accent for all money and payment amounts; blue remains the brand color. */
+.price-card{
+ border-color:#ccebdc;
+ background:linear-gradient(110deg,#f2fbf6,#e9f7ef);
+}
+.price-card strong,
+.review-total strong{
+ color:#168653;
+ font-variant-numeric:tabular-nums;
+}
+.price-card>div>small:first-child:before,
+.review-total span:before{
+ background-color:#168653;
+}
+.price-card .price-breakdown{
+ color:#438365;
+}
