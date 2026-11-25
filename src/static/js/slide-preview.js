@@ -44,7 +44,7 @@ function showStep(index){
   section.classList.toggle("active",active);
  });
  $("back-step").disabled=currentStep===0;
- $("next-step").innerHTML=currentStep===3?'Botga yuborish <span>✓</span>':'Davom etish <span>→</span>';
+ $("next-step").textContent=currentStep===3?"Botga yuborish":"Davom etish";
  $("next-step").classList.toggle("submit-order",currentStep===3);
  renderProgress();updatePrice();
  window.scrollTo({top:0,behavior:"smooth"});
@@ -67,11 +67,11 @@ function renderCatalog(){
    const card=document.createElement("button");card.type="button";
    card.className="template-card"+(selected&&selected.key===item.key?" selected":"");
    card.setAttribute("aria-label",item.name+" dizaynini to‘liq ko‘rish");
-   card.innerHTML='<span class="template-thumb">'+cardVisual(item)+'</span><span class="template-info"><span class="template-meta"><b>'+esc(item.name)+'</b><i>'+(selected&&selected.key===item.key?"✓":"↗")+'</i></span><span class="template-description">'+esc(item.description||"Barcha slaydlarni ko‘rish uchun bosing")+'</span><span class="template-open">Barcha slaydlarni ko‘rish <span>→</span></span></span>';
+   card.innerHTML='<span class="template-thumb">'+cardVisual(item)+'</span><span class="template-info"><span class="template-meta"><b>'+esc(item.name)+'</b><i>'+""+'</i></span><span class="template-description">'+esc(item.description||"Barcha slaydlarni ko‘rish uchun bosing")+'</span><span class="template-open">Barcha slaydlarni ko‘rish <span>→</span></span></span>';
    card.addEventListener("click",()=>openPreview(item));grid.append(card);
   });
  }
- $("selection-note").textContent=selected?"✓ Tanlangan dizayn: "+selected.name:"Dizaynni tanlash uchun kartani bosing";
+ $("selection-note").textContent=selected?"Tanlangan dizayn: "+selected.name:"Dizaynni tanlash uchun kartani bosing";
  $("selection-note").classList.toggle("has-selection",!!selected);
 }
 function appendPreviewSlides(){
@@ -131,7 +131,7 @@ function submitOrder(){
  const button=$("next-step");button.disabled=true;button.textContent="Yuborilmoqda…";
  try{app.sendData(encoded);}
  catch(error){
-  button.disabled=false;button.innerHTML='Botga yuborish <span>✓</span>';
+  button.disabled=false;button.textContent="Botga yuborish";
   alert("Yuborishda xatolik. Qaytadan urinib ko‘ring.");
  }
 }
