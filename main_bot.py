@@ -1,0 +1,921 @@
+"""
+Tez Slayd Bot — bitta faylda to'liq amalga oshirish.
+
+Ishga tushirish:
+    pip install aiogram python-dotenv google-genai python-pptx Pillow --break-system-packages
+    python main_bot.py
+
+.env fayli (loyiha papkasida):
+    BOT_TOKEN=...
+    GEMINI_API_KEY=...
+    ADMIN_ID=...          # ixtiyoriy
+    DATABASE_PATH=data/tez_slayd.sqlite3   # ixtiyoriy
+    LOG_LEVEL=INFO        # ixtiyoriy
+"""
+
+from __future__ import annotations
+
+# ============================================================
+# Standart kutubxonalar
+# ============================================================
+import asyncio
+import json
+import logging
+import math
+import os
+import re
+import sqlite3
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from html import escape
+from io import BytesIO
+from pathlib import Path
+from typing import Iterator
+
+# ============================================================
+# Uchinchi tomon kutubxonalar
+# ============================================================
+from dotenv import load_dotenv
+
+from aiogram import Bot, Dispatcher, F, Router
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.filters import Command, CommandStart
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import (
+    BufferedInputFile,
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
+
+from google import genai
+from google.genai import types as genai_types
+
+from pptx import Presentation
+from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_SHAPE_TYPE
+from pptx.enum.text import MSO_AUTO_SIZE, PP_ALIGN
+from pptx.util import Inches, Pt
+
+# ============================================================
+# SOZLAMALAR
+# ============================================================
+
+ROOT_DIR = Path(__file__).resolve().parent
+load_dotenv(ROOT_DIR / ".env")
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.getenv(name, default).strip()
+
+
+@dataclass(frozen=True, slots=True)
+class Settings:
+    bot_token: str = _env("BOT_TOKEN")
+    admin_id: int | None = int(_env("ADMIN_ID")) if _env("ADMIN_ID").isdigit() else None
+    gemini_api_key: str = _env("GEMINI_API_KEY")
+    app_env: str = _env("APP_ENV", "production")
+    database_path: Path = Path(_env("DATABASE_PATH", "data/tez_slayd.sqlite3"))
+    log_level: str = _env("LOG_LEVEL", "INFO").upper()
+
+    def resolved_database_path(self) -> Path:
+        path = self.database_path
+        return path if path.is_absolute() else ROOT_DIR / path
+
+    def validate(self) -> None:
+        if not self.bot_token:
+            raise RuntimeError("BOT_TOKEN .env faylida sozlanmagan.")
+        if not self.gemini_api_key:
+            raise RuntimeError("GEMINI_API_KEY .env faylida sozlanmagan.")
+        if self.log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+            raise RuntimeError("LOG_LEVEL noto'g'ri qiymat.")
+
+
+settings = Settings()
+
+
+# ============================================================
+# LOGGING
+# ============================================================
+
+def configure_logging() -> None:
+    level = getattr(logging, settings.log_level, logging.INFO)
+    logging.basicConfig(
+        level=level,
+        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+    )
+    logging.getLogger("aiogram").setLevel(level)
+
+
+# ============================================================
+# MA'LUMOTLAR BAZASI
+# ============================================================
+
+@contextmanager
+def _db_connection() -> Iterator[sqlite3.Connection]:
+    database_path = settings.resolved_database_path()
+    database_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(database_path, timeout=15)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA foreign_keys=ON")
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
+def init_db() -> None:
+    with _db_connection() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                telegram_id INTEGER PRIMARY KEY,
+                username    TEXT,
+                first_name  TEXT NOT NULL DEFAULT '',
+                last_name   TEXT NOT NULL DEFAULT '',
+                created_at  TEXT NOT NULL,
+                last_seen_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_users_created_at ON users(created_at)"
+        )
+
+
+def upsert_user(
+    telegram_id: int,
+    username: str | None,
+    first_name: str | None,
+    last_name: str | None,
+) -> None:
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with _db_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO users (telegram_id, username, first_name, last_name, created_at, last_seen_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(telegram_id) DO UPDATE SET
+                username     = excluded.username,
+                first_name   = excluded.first_name,
+                last_name    = excluded.last_name,
+                last_seen_at = excluded.last_seen_at
+            """,
+            (telegram_id, username, first_name or "", last_name or "", now, now),
+        )
+
+
+def count_users() -> int:
+    with _db_connection() as conn:
+        row = conn.execute("SELECT COUNT(*) AS total FROM users").fetchone()
+        return int(row["total"])
+
+
+# ============================================================
+# GEMINI — TAQDIMOT TARKIBINI YARATISH
+# ============================================================
+
+_MAX_RETRIES = 3
+_RETRY_DELAYS = [5, 15, 30]
+_RETRYABLE_CODES = {429, 500, 502, 503, 504}
+
+_OUTLINE_PROMPT = """\
+Sen professional taqdimot yozuvchisisan. Quyidagi mavzu bo'yicha {slide_count} ta slaydli \
+PowerPoint taqdimot uchun tarkib yaratib ber.
+
+Mavzu: {topic}
+
+Qoidalar:
+- Birinchi slayd — muqova (sarlavha + qisqa tavsif).
+- Oxirgi slayd — "E'tiboringiz uchun rahmat" (hech qanday matn yo'q, faqat shu sarlavha).
+- Oxiridan oldingi slayd — xulosa.
+- Qolgan slaydlar — asosiy kontent, mantiqiy ketma-ketlikda.
+- Har bir slaydda 3–5 ta qisqa bullet nuqta bo'lsin (muqova va yakuniy slayddan tashqari).
+- Bullet nuqtalar lo'nda, aniq va ma'lumotli bo'lsin.
+- Barcha matn o'zbek tilida bo'lsin.
+
+Faqat JSON qaytarasan, boshqa hech narsa yozma. Format:
+{{
+  "slides": [
+    {{
+      "title": "Slayd sarlavhasi",
+      "bullets": ["birinchi nuqta", "ikkinchi nuqta"],
+      "speaker_note": "Slayd bo'yicha qisqa izoh"
+    }}
+  ]
+}}
+"""
+
+
+@dataclass
+class SlideContent:
+    title: str
+    bullets: list[str] = field(default_factory=list)
+    speaker_note: str = ""
+
+
+@dataclass
+class PresentationOutline:
+    topic: str
+    slide_count: int
+    slides: list[SlideContent] = field(default_factory=list)
+
+
+def _gemini_client() -> genai.Client:
+    return genai.Client(api_key=settings.gemini_api_key)
+
+
+def _is_retryable(exc: Exception) -> bool:
+    err = str(exc)
+    for code in _RETRYABLE_CODES:
+        if str(code) in err:
+            return True
+    for kw in ("DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED", "UNAVAILABLE", "timeout"):
+        if kw.lower() in err.lower():
+            return True
+    return False
+
+
+def _parse_outline(raw: str, topic: str) -> PresentationOutline:
+    raw = raw.strip()
+    raw = re.sub(r"^```(?:json)?\s*", "", raw)
+    raw = re.sub(r"\s*```$", "", raw)
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        logging.getLogger("tez-slayd.gemini").error("Noto'g'ri JSON: %s", raw[:300])
+        raise ValueError("Gemini javobini parse qilib bo'lmadi.") from exc
+
+    slides = [
+        SlideContent(
+            title=s.get("title", ""),
+            bullets=s.get("bullets", []),
+            speaker_note=s.get("speaker_note", ""),
+        )
+        for s in data.get("slides", [])
+    ]
+    if not slides:
+        raise ValueError("Gemini bo'sh slayd ro'yxati qaytardi.")
+    return PresentationOutline(topic=topic, slide_count=len(slides), slides=slides)
+
+
+async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
+    """Gemini orqali taqdimot tarkibini yaratadi (avtomatik retry bilan)."""
+    log = logging.getLogger("tez-slayd.gemini")
+    client = _gemini_client()
+    prompt = _OUTLINE_PROMPT.format(topic=topic, slide_count=slide_count)
+    last_exc: Exception | None = None
+
+    for attempt in range(_MAX_RETRIES):
+        try:
+            log.info("Gemini so'rovi (urinish %d/%d): mavzu=%r", attempt + 1, _MAX_RETRIES, topic)
+            response = await asyncio.get_event_loop().run_in_executor(
+                None,
+                lambda: client.models.generate_content(
+                    model="gemini-2.0-flash",
+                    contents=prompt,
+                    config=genai_types.GenerateContentConfig(
+                        temperature=0.7,
+                        max_output_tokens=4096,
+                    ),
+                ),
+            )
+            if not response.text:
+                raise ValueError("Gemini javob bermadi. Mavzuni o'zgartirib qayta urining.")
+            outline = _parse_outline(response.text, topic)
+            log.info("Outline tayyor: %d ta slayd.", len(outline.slides))
+            return outline
+
+        except ValueError:
+            raise
+        except Exception as exc:
+            last_exc = exc
+            if _is_retryable(exc) and attempt < _MAX_RETRIES - 1:
+                delay = _RETRY_DELAYS[attempt]
+                log.warning("Gemini xato (urinish %d/%d): %s. %ds dan so'ng qayta...",
+                            attempt + 1, _MAX_RETRIES, exc, delay)
+                await asyncio.sleep(delay)
+            else:
+                break
+
+    raise RuntimeError(
+        f"Gemini API {_MAX_RETRIES} ta urinishdan so'ng javob bermadi. Keyinroq urining."
+    ) from last_exc
+
+
+# ============================================================
+# QUALITY ENGINE — MATN CHIQIB KETISHINI TEKSHIRISH
+# ============================================================
+
+EMU_PER_POINT = 12700
+DEFAULT_FONT_PT = 18.0
+MIN_FONT_PT = 8.5
+CHAR_WIDTH_FACTOR = 0.53
+LINE_HEIGHT_FACTOR = 1.2
+
+
+@dataclass
+class QualityReport:
+    text_shapes_checked: int = 0
+    text_shapes_adjusted: int = 0
+    text_shapes_at_minimum: int = 0
+    out_of_bounds_shapes: int = 0
+    warnings: list[str] | None = None
+
+    def to_dict(self) -> dict:
+        result = asdict(self)
+        result["warnings"] = result["warnings"] or []
+        return result
+
+
+def _shape_children(shape):
+    if getattr(shape, "shape_type", None) == MSO_SHAPE_TYPE.GROUP:
+        yield from shape.shapes
+
+
+def _iter_shapes(shapes):
+    for shape in shapes:
+        yield shape
+        yield from _iter_shapes(_shape_children(shape))
+
+
+def _frame_text(frame) -> str:
+    return "\n".join(p.text for p in frame.paragraphs).strip()
+
+
+def _font_size_pt(frame) -> float:
+    sizes = [
+        run.font.size.pt
+        for p in frame.paragraphs
+        for run in p.runs
+        if run.font.size is not None
+    ]
+    return max(sizes, default=DEFAULT_FONT_PT)
+
+
+def _wrapped_line_count(text: str, chars_per_line: int) -> int:
+    if not text:
+        return 0
+    total = 0
+    for paragraph in text.splitlines() or [text]:
+        words = paragraph.split()
+        if not words:
+            total += 1
+            continue
+        lines, used = 1, 0
+        for word in words:
+            length = len(word)
+            if used == 0:
+                used = length
+            elif used + 1 + length <= chars_per_line:
+                used += 1 + length
+            else:
+                lines += max(1, math.ceil(length / chars_per_line))
+                used = length % chars_per_line or chars_per_line
+        total += lines
+    return max(1, total)
+
+
+def _estimate_required_height_pt(frame, font_size: float, width_emu: int) -> float:
+    left = int(frame.margin_left or 0)
+    right = int(frame.margin_right or 0)
+    width_pt = max(12.0, (width_emu - left - right) / EMU_PER_POINT)
+    chars_per_line = max(4, int(width_pt / max(1.0, font_size * CHAR_WIDTH_FACTOR)))
+    lines = _wrapped_line_count(_frame_text(frame), chars_per_line)
+    spacing_pt = sum(
+        s.pt
+        for p in frame.paragraphs
+        for s in (p.space_before, p.space_after)
+        if s is not None
+    )
+    return lines * font_size * LINE_HEIGHT_FACTOR + spacing_pt
+
+
+def _scale_frame_font(frame, factor: float) -> None:
+    for p in frame.paragraphs:
+        for run in p.runs:
+            if run.font.size is not None:
+                run.font.size = Pt(max(MIN_FONT_PT, run.font.size.pt * factor))
+
+
+def _fit_frame(shape, frame, report: QualityReport) -> None:
+    text = _frame_text(frame)
+    if not text or shape.width <= 0 or shape.height <= 0:
+        return
+    report.text_shapes_checked += 1
+    explicit_sizes = [
+        run.font.size.pt
+        for p in frame.paragraphs
+        for run in p.runs
+        if run.font.size is not None
+    ]
+    original_size = max(explicit_sizes, default=DEFAULT_FONT_PT)
+    top = int(frame.margin_top or 0)
+    bottom = int(frame.margin_bottom or 0)
+    height_pt = max(8.0, (shape.height - top - bottom) / EMU_PER_POINT)
+    required = _estimate_required_height_pt(frame, original_size, shape.width)
+
+    if explicit_sizes and required > height_pt * 0.94:
+        factor = max(MIN_FONT_PT / original_size, height_pt * 0.94 / required)
+        if factor < 0.99:
+            _scale_frame_font(frame, factor)
+            report.text_shapes_adjusted += 1
+            min_size = min(
+                run.font.size.pt
+                for p in frame.paragraphs
+                for run in p.runs
+                if run.font.size is not None
+            )
+            if min_size <= MIN_FONT_PT + 0.05:
+                report.text_shapes_at_minimum += 1
+
+    try:
+        frame.word_wrap = True
+        frame.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
+    except (AttributeError, ValueError):
+        pass
+
+    final_size = min(original_size, _font_size_pt(frame))
+    final_required = _estimate_required_height_pt(frame, final_size, shape.width)
+    if final_required > height_pt:
+        report.warnings = report.warnings or []
+        report.warnings.append(
+            f"{shape.name}: matn sig'imdan katta ({final_required:.0f}pt / {height_pt:.0f}pt)."
+        )
+
+
+def _check_bounds(shape, slide_width: int, slide_height: int, report: QualityReport, slide_no: int) -> None:
+    if shape.width <= 0 or shape.height <= 0:
+        return
+    if (
+        shape.left < 0 or shape.top < 0
+        or shape.left + shape.width > slide_width
+        or shape.top + shape.height > slide_height
+    ):
+        report.out_of_bounds_shapes += 1
+        report.warnings = report.warnings or []
+        report.warnings.append(f"{slide_no}-slayd, {shape.name}: slayd chegarasidan chiqib ketgan.")
+
+
+def apply_quality_pass(presentation: Presentation, *, strict: bool = False) -> dict:
+    """Matn sig'imi va chegara tekshiruvi."""
+    log = logging.getLogger("tez-slayd.quality")
+    report = QualityReport(warnings=[])
+    slide_width = presentation.slide_width
+    slide_height = presentation.slide_height
+
+    for slide_no, slide in enumerate(presentation.slides, start=1):
+        for shape in slide.shapes:
+            _check_bounds(shape, slide_width, slide_height, report, slide_no)
+        for shape in _iter_shapes(slide.shapes):
+            if getattr(shape, "has_text_frame", False):
+                _fit_frame(shape, shape.text_frame, report)
+            if getattr(shape, "has_table", False):
+                for row in shape.table.rows:
+                    for cell in row.cells:
+                        class _CellGeo:
+                            name = f"{shape.name} cell"
+                            width = max(1, int(shape.width / max(1, len(row.cells))))
+                            height = max(1, int(shape.height / max(1, len(shape.table.rows))))
+                        _fit_frame(_CellGeo(), cell.text_frame, report)
+
+    result = report.to_dict()
+    if strict and (report.out_of_bounds_shapes or report.warnings):
+        raise ValueError("Sifat tekshiruvi ogohlantirish berdi: " + " | ".join(report.warnings or []))
+    log.info(
+        "Quality pass: checked=%s adjusted=%s bounds=%s warnings=%s",
+        report.text_shapes_checked, report.text_shapes_adjusted,
+        report.out_of_bounds_shapes, len(report.warnings or []),
+    )
+    return result
+
+
+# ============================================================
+# PPTX BUILDER — TAQDIMOT QURISH
+# ============================================================
+
+# Rang palitrasi
+C_BG_DARK      = RGBColor(0x1A, 0x1A, 0x2E)
+C_ACCENT       = RGBColor(0xE9, 0x4F, 0x37)
+C_TITLE        = RGBColor(0xFF, 0xFF, 0xFF)
+C_BODY         = RGBColor(0xD0, 0xD0, 0xD0)
+
+# Slayd o'lchami (16:9)
+SLIDE_W = Inches(13.333)
+SLIDE_H = Inches(7.5)
+
+
+def _set_slide_bg(slide, color: RGBColor) -> None:
+    fill = slide.background.fill
+    fill.solid()
+    fill.fore_color.rgb = color
+
+
+def _add_textbox(
+    slide, text: str,
+    left, top, width, height,
+    font_size: int = 18,
+    bold: bool = False,
+    color: RGBColor = C_BODY,
+    align: PP_ALIGN = PP_ALIGN.LEFT,
+    italic: bool = False,
+) -> None:
+    txb = slide.shapes.add_textbox(left, top, width, height)
+    tf = txb.text_frame
+    tf.word_wrap = True
+    p = tf.paragraphs[0]
+    p.alignment = align
+    run = p.add_run()
+    run.text = text
+    run.font.size = Pt(font_size)
+    run.font.bold = bold
+    run.font.italic = italic
+    run.font.color.rgb = color
+
+
+def _add_accent_line(slide, top, width_ratio: float = 0.12) -> None:
+    line_w = int(SLIDE_W * width_ratio)
+    line = slide.shapes.add_shape(1, Inches(0.6), top, line_w, Pt(4))
+    line.fill.solid()
+    line.fill.fore_color.rgb = C_ACCENT
+    line.line.fill.background()
+
+
+def _build_cover_slide(prs: Presentation, title: str, topic: str) -> None:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _set_slide_bg(slide, C_BG_DARK)
+
+    _add_textbox(
+        slide, title,
+        left=Inches(0.6), top=Inches(2.4),
+        width=Inches(12.0), height=Inches(1.6),
+        font_size=40, bold=True, color=C_TITLE, align=PP_ALIGN.CENTER,
+    )
+    line_w = Inches(2.0)
+    line = slide.shapes.add_shape(1, (SLIDE_W - line_w) // 2, Inches(4.1), line_w, Pt(4))
+    line.fill.solid()
+    line.fill.fore_color.rgb = C_ACCENT
+    line.line.fill.background()
+
+    _add_textbox(
+        slide, topic,
+        left=Inches(0.6), top=Inches(4.3),
+        width=Inches(12.0), height=Inches(0.8),
+        font_size=18, color=C_BODY, align=PP_ALIGN.CENTER, italic=True,
+    )
+
+
+def _build_content_slide(prs: Presentation, title: str, bullets: list[str]) -> None:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _set_slide_bg(slide, C_BG_DARK)
+
+    _add_textbox(
+        slide, title,
+        left=Inches(0.6), top=Inches(0.35),
+        width=Inches(12.0), height=Inches(0.9),
+        font_size=28, bold=True, color=C_TITLE,
+    )
+    _add_accent_line(slide, top=Inches(1.3))
+
+    bullet_top = Inches(1.55)
+    bullet_h = Inches(0.55)
+    for i, bullet in enumerate(bullets[:6]):
+        top = bullet_top + i * bullet_h
+        dot = slide.shapes.add_shape(1, Inches(0.6), top + Inches(0.14), Pt(8), Pt(8))
+        dot.fill.solid()
+        dot.fill.fore_color.rgb = C_ACCENT
+        dot.line.fill.background()
+        _add_textbox(
+            slide, bullet,
+            left=Inches(0.95), top=top,
+            width=Inches(11.6), height=bullet_h,
+            font_size=18, color=C_BODY,
+        )
+
+
+def _build_summary_slide(prs: Presentation, title: str, bullets: list[str]) -> None:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _set_slide_bg(slide, C_BG_DARK)
+
+    _add_textbox(
+        slide, title,
+        left=Inches(0.6), top=Inches(0.35),
+        width=Inches(12.0), height=Inches(0.9),
+        font_size=28, bold=True, color=C_ACCENT,
+    )
+    _add_accent_line(slide, top=Inches(1.3), width_ratio=0.18)
+
+    bullet_top = Inches(1.55)
+    bullet_h = Inches(0.55)
+    for i, bullet in enumerate(bullets[:6]):
+        top = bullet_top + i * bullet_h
+        dot = slide.shapes.add_shape(1, Inches(0.6), top + Inches(0.14), Pt(8), Pt(8))
+        dot.fill.solid()
+        dot.fill.fore_color.rgb = C_ACCENT
+        dot.line.fill.background()
+        _add_textbox(
+            slide, bullet,
+            left=Inches(0.95), top=top,
+            width=Inches(11.6), height=bullet_h,
+            font_size=18, color=C_BODY,
+        )
+
+
+def _build_thankyou_slide(prs: Presentation) -> None:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _set_slide_bg(slide, C_BG_DARK)
+
+    _add_textbox(
+        slide, "E'tiboringiz uchun rahmat!",
+        left=Inches(0.6), top=Inches(2.8),
+        width=Inches(12.0), height=Inches(1.2),
+        font_size=36, bold=True, color=C_TITLE, align=PP_ALIGN.CENTER,
+    )
+    line_w = Inches(3.0)
+    line = slide.shapes.add_shape(1, (SLIDE_W - line_w) // 2, Inches(4.1), line_w, Pt(4))
+    line.fill.solid()
+    line.fill.fore_color.rgb = C_ACCENT
+    line.line.fill.background()
+
+
+def build_presentation(outline: PresentationOutline) -> BytesIO:
+    """PresentationOutline dan .pptx yasaydi va BytesIO qaytaradi."""
+    log = logging.getLogger("tez-slayd.builder")
+    prs = Presentation()
+    prs.slide_width = SLIDE_W
+    prs.slide_height = SLIDE_H
+
+    slides = outline.slides
+    total = len(slides)
+
+    for idx, slide_data in enumerate(slides):
+        is_first   = idx == 0
+        is_last    = idx == total - 1
+        is_summary = (not is_last) and (idx == total - 2)
+
+        if is_first:
+            _build_cover_slide(prs, slide_data.title, outline.topic)
+        elif is_last:
+            _build_thankyou_slide(prs)
+        elif is_summary:
+            _build_summary_slide(prs, slide_data.title, slide_data.bullets)
+        else:
+            _build_content_slide(prs, slide_data.title, slide_data.bullets)
+
+    try:
+        apply_quality_pass(prs)
+    except Exception as exc:
+        log.warning("Quality pass xatosi (o'tkazib yuborildi): %s", exc)
+
+    buf = BytesIO()
+    prs.save(buf)
+    buf.seek(0)
+    log.info("PPTX tayyor: mavzu=%r slaydlar=%d", outline.topic, total)
+    return buf
+
+
+# ============================================================
+# BOT HANDLERLARI
+# ============================================================
+
+SLIDE_OPTIONS = [8, 10, 12, 15, 20]
+
+
+def _slide_count_keyboard() -> InlineKeyboardMarkup:
+    buttons = [
+        InlineKeyboardButton(text=f"{n} ta slayd", callback_data=f"slides:{n}")
+        for n in SLIDE_OPTIONS
+    ]
+    rows = [buttons[i:i + 3] for i in range(0, len(buttons), 3)]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def _confirm_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✅ Ha, yaratish", callback_data="confirm:yes"),
+        InlineKeyboardButton(text="❌ Bekor qilish", callback_data="confirm:no"),
+    ]])
+
+
+class OrderStates(StatesGroup):
+    waiting_topic       = State()
+    waiting_slide_count = State()
+    confirming          = State()
+
+
+# --- Asosiy buyruqlar routeri ---
+basic_router = Router(name="basic_commands")
+
+
+@basic_router.message(CommandStart())
+async def start_handler(message: Message) -> None:
+    user = message.from_user
+    if user is None:
+        await message.answer("Foydalanuvchi ma'lumotini aniqlab bo'lmadi.")
+        return
+    upsert_user(
+        telegram_id=user.id,
+        username=user.username,
+        first_name=user.first_name,
+        last_name=user.last_name,
+    )
+    first_name = escape(user.first_name or "foydalanuvchi")
+    await message.answer(
+        f"Assalomu alaykum, <b>{first_name}!</b>\n\n"
+        "🎓 <b>Tez Slayd Bot</b>ga xush kelibsiz!\n\n"
+        "Bu bot sun'iy intellekt yordamida professional PowerPoint "
+        "taqdimotlar tayyorlaydi.\n\n"
+        "📌 Mavzuni kiriting, slayd sonini tanlang — tayyor <b>.pptx</b> faylingiz yuboriladi.\n\n"
+        "▶️ Boshlash uchun: /create\n"
+        "❓ Yordam: /help"
+    )
+
+
+@basic_router.message(Command("help"))
+async def help_handler(message: Message) -> None:
+    await message.answer(
+        "<b>Tez Slayd Bot — yordam</b>\n\n"
+        "/start  — botni boshlash\n"
+        "/create — yangi taqdimot yaratish\n"
+        "/help   — yordam ma'lumoti\n\n"
+        "<b>Qanday ishlaydi?</b>\n"
+        "1. /create buyrug'ini yuboring\n"
+        "2. Taqdimot mavzusini yozing\n"
+        "3. Slaydlar sonini tanlang\n"
+        "4. Tasdiqlang — bot .pptx faylni yuboradi ✅"
+    )
+
+
+# --- Taqdimot yaratish routeri ---
+presentation_router = Router(name="presentation")
+
+
+@presentation_router.message(Command("create"))
+async def cmd_create(message: Message, state: FSMContext) -> None:
+    await state.set_state(OrderStates.waiting_topic)
+    await message.answer(
+        "🎓 <b>Taqdimot yaratish</b>\n\n"
+        "Taqdimot mavzusini yozing:\n"
+        "<i>Masalan: Sun'iy intellekt va uning kelajagi</i>",
+    )
+
+
+@presentation_router.message(OrderStates.waiting_topic)
+async def got_topic(message: Message, state: FSMContext) -> None:
+    topic = (message.text or "").strip()
+    if len(topic) < 3:
+        await message.answer("⚠️ Mavzu juda qisqa. Iltimos, to'liqroq yozing.")
+        return
+    if len(topic) > 200:
+        await message.answer("⚠️ Mavzu juda uzun (200 belgidan oshmasin).")
+        return
+    await state.update_data(topic=topic)
+    await state.set_state(OrderStates.waiting_slide_count)
+    await message.answer(
+        f"📋 Mavzu: <b>{escape(topic)}</b>\n\n"
+        "Nechta slayd bo'lsin?",
+        reply_markup=_slide_count_keyboard(),
+    )
+
+
+@presentation_router.callback_query(OrderStates.waiting_slide_count, F.data.startswith("slides:"))
+async def got_slide_count(callback: CallbackQuery, state: FSMContext) -> None:
+    if not callback.data or callback.message is None:
+        await callback.answer("Noto'g'ri so'rov.")
+        return
+    slide_count = int(callback.data.split(":")[1])
+    data = await state.get_data()
+    topic = data["topic"]
+    await state.update_data(slide_count=slide_count)
+    await state.set_state(OrderStates.confirming)
+    await callback.message.edit_text(
+        f"📋 <b>Buyurtma tafsilotlari</b>\n\n"
+        f"Mavzu: <b>{escape(topic)}</b>\n"
+        f"Slaydlar soni: <b>{slide_count} ta</b>\n\n"
+        "Tasdiqlansinmi?",
+        reply_markup=_confirm_keyboard(),
+    )
+    await callback.answer()
+
+
+@presentation_router.callback_query(OrderStates.confirming, F.data == "confirm:no")
+async def confirm_no(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    if callback.message:
+        await callback.message.edit_text(
+            "❌ Bekor qilindi. Qaytadan boshlash uchun /create yozing."
+        )
+    await callback.answer()
+
+
+@presentation_router.callback_query(OrderStates.confirming, F.data == "confirm:yes")
+async def confirm_yes(callback: CallbackQuery, state: FSMContext) -> None:
+    if callback.message is None:
+        await callback.answer()
+        return
+
+    data = await state.get_data()
+    topic: str = data["topic"]
+    slide_count: int = data["slide_count"]
+    await state.clear()
+
+    await callback.message.edit_text(
+        f"⏳ <b>{escape(topic)}</b> mavzusida {slide_count} ta slaydli "
+        "taqdimot tayyorlanmoqda...\n\n"
+        "Bu 15–30 soniya olishi mumkin."
+    )
+    await callback.answer()
+
+    log = logging.getLogger("tez-slayd.handlers.presentation")
+    user_id = callback.from_user.id if callback.from_user else 0
+    log.info("Taqdimot yaratish: user=%d mavzu=%r slayd=%d", user_id, topic, slide_count)
+
+    try:
+        outline = await generate_outline(topic, slide_count)
+        loop = asyncio.get_event_loop()
+        pptx_buf: BytesIO = await loop.run_in_executor(None, build_presentation, outline)
+
+    except RuntimeError as exc:
+        log.exception("Taqdimot yaratishda xato (RuntimeError): user=%d", user_id)
+        await callback.message.answer(
+            "⚠️ <b>Vaqtinchalik texnik nosozlik.</b>\n\n"
+            "AI serveri hozir band yoki sekin ishlayapti. "
+            "Iltimos, 1–2 daqiqadan so'ng qayta urining.\n\n"
+            f"<i>{escape(str(exc)[:200])}</i>"
+        )
+        return
+
+    except ValueError as exc:
+        log.exception("Taqdimot yaratishda xato (ValueError): user=%d", user_id)
+        await callback.message.answer(
+            "⚠️ <b>Mavzu bilan bog'liq muammo.</b>\n\n"
+            f"{escape(str(exc)[:200])}\n\n"
+            "Mavzuni boshqacha yozib qayta urining."
+        )
+        return
+
+    except Exception:
+        log.exception("Taqdimot yaratishda kutilmagan xato: user=%d", user_id)
+        await callback.message.answer(
+            "⚠️ <b>Kutilmagan xatolik yuz berdi.</b>\n\n"
+            "Iltimos, keyinroq qayta urining."
+        )
+        return
+
+    safe_name = "".join(c if c.isalnum() or c in " _-" else "_" for c in topic)[:60]
+    filename = f"{safe_name}.pptx"
+
+    await callback.message.answer_document(
+        document=BufferedInputFile(pptx_buf.read(), filename=filename),
+        caption=(
+            f"✅ <b>{escape(topic)}</b>\n"
+            f"📊 {len(outline.slides)} ta slayd tayyor!\n\n"
+            "Faylni Microsoft PowerPoint yoki Google Slides da ochishingiz mumkin."
+        ),
+    )
+    log.info("Taqdimot yuborildi: user=%d fayl=%s", user_id, filename)
+
+
+# ============================================================
+# ISHGA TUSHIRISH
+# ============================================================
+
+async def run_bot() -> None:
+    settings.validate()
+    init_db()
+
+    bot = Bot(
+        token=settings.bot_token,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+    )
+    dp = Dispatcher(storage=MemoryStorage())
+    dp.include_router(basic_router)
+    dp.include_router(presentation_router)
+
+    log = logging.getLogger(__name__)
+    try:
+        bot_info = await bot.get_me()
+        log.info("Bot ishga tushdi: @%s (id=%s)", bot_info.username, bot_info.id)
+        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+    finally:
+        await bot.session.close()
+        log.info("Bot sessiyasi yopildi.")
+
+
+def main() -> None:
+    configure_logging()
+    try:
+        asyncio.run(run_bot())
+    except KeyboardInterrupt:
+        logging.getLogger(__name__).info("Bot to'xtatildi.")
+
+
+if __name__ == "__main__":
+    main()
