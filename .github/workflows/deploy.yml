@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: tez-slayd-alwaysdata-deploy
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   validate:
@@ -57,7 +57,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends libreoffice-impress poppler-utils
 
       - name: Render 10/15/20-slide themes
-        run: python tests/pptx_render_smoke.py
+        timeout-minutes: 8
+        run: python -u tests/pptx_render_smoke.py
 
   deploy:
     needs: validate
