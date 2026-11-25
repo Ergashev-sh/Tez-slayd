@@ -336,3 +336,45 @@ body{color:var(--ink)!important}
  .topic-field textarea#topic{min-height:145px;padding:16px;font-size:16px}
  .topic-field textarea#topic::placeholder{font-size:14px}
 }
+
+
+/* Helpful visual icons across the four-step flow */
+.step-kicker{display:flex;align-items:center;gap:9px;color:#1769e8}
+.step-kicker>span{display:grid;place-items:center;width:29px;height:29px;border-radius:10px;background:#eaf2ff;color:#1769e8;font-size:11px;font-weight:850}
+.step-kicker>span:before{font-size:15px}
+.wizard-step[data-step="0"] .step-kicker>span:before{content:"✍️"}
+.wizard-step[data-step="1"] .step-kicker>span:before{content:"🎨"}
+.wizard-step[data-step="2"] .step-kicker>span:before{content:"📑"}
+.wizard-step[data-step="3"] .step-kicker>span:before{content:"✅"}
+.step-kicker>span{font-size:0}
+.step-kicker>span:before{font-size:15px}
+.wizard-step h2{gap:12px}
+.wizard-step[data-step="0"] h2:before{background-color:#eaf2ff}
+.wizard-step[data-step="1"] h2:before{background-color:#eaf2ff}
+.wizard-step[data-step="2"] h2:before{background-color:#eaf2ff}
+.wizard-step[data-step="3"] h2:before{background-color:#eaf2ff}
+.progress-steps span b:before{display:inline-block;margin-right:5px;font-size:12px}
+.progress-steps span:nth-child(1) b:before{content:"✍️"}
+.progress-steps span:nth-child(2) b:before{content:"🎨"}
+.progress-steps span:nth-child(3) b:before{content:"📑"}
+.progress-steps span:nth-child(4) b:before{content:"✅"}
+.count-option span:before{content:"▤";display:inline-grid;place-items:center;margin-right:5px;width:18px;height:18px;border-radius:6px;background:#eaf2ff;color:#1769e8;font-size:12px;font-weight:900}
+.price-card>div>small:first-child:before{content:"💳";margin-right:7px}
+.review-row>span:before{display:inline-block;margin-right:6px}
+.review-row:nth-child(1)>span:before{content:"✍️"}
+.review-row:nth-child(2)>span:before{content:"🎨"}
+.review-row:nth-child(3)>span:before{content:"📑"}
+.review-total span:before{content:"💰";margin-right:7px}
+.back-button:before{content:"↩️";margin-right:7px}
+.next-button:after{content:" ✨";margin-left:5px}
+.topic-help-row #topic-help:before{content:"ℹ️";margin-right:6px}
+.topic-help-row #topic-counter:before{content:"🔢";margin-right:5px}
+.topic-examples>button:before{content:"💡";margin-right:6px}
+.design-tab[data-kind="simple"] .tab-copy:before{content:"✨";margin-right:7px}
+.design-tab[data-kind="pptx"] .tab-copy:before{content:"📊";margin-right:7px}
+.selection-note:before{content:"📌";margin-right:8px}
+@media(max-width:680px){
+ .progress-steps span b:before{margin-right:3px;font-size:10px}
+ .step-kicker>span{width:27px;height:27px}
+ .review-row>span:before{margin-right:4px}
+}
