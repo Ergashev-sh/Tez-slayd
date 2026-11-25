@@ -67,7 +67,7 @@ function renderCatalog(){
    const card=document.createElement("button");card.type="button";
    card.className="template-card"+(selected&&selected.key===item.key?" selected":"");
    card.setAttribute("aria-label",item.name+" dizaynini to‘liq ko‘rish");
-   card.innerHTML='<span class="template-thumb">'+cardVisual(item)+'</span><span class="template-info"><span class="template-meta"><b>'+esc(item.name)+'</b><i>'+""+'</i></span><span class="template-description">'+esc(item.description||"Barcha slaydlarni ko‘rish uchun bosing")+'</span><span class="template-open">Barcha slaydlarni ko‘rish <span>→</span></span></span>';
+   card.innerHTML='<span class="template-thumb">'+cardVisual(item)+'</span><span class="template-info"><span class="template-meta"><b>'+esc(item.name)+'</b><i>'+""+'</i></span><span class="template-description">'+esc(item.description||"Barcha slaydlarni ko‘rish uchun bosing")+'</span><span class="template-open">Barcha slaydlarni ko‘rish</span></span>';
    card.addEventListener("click",()=>openPreview(item));grid.append(card);
   });
  }
