@@ -66,23 +66,36 @@ def main() -> None:
                 presentation.save(target)
                 expected[f"{theme}-{count}.pdf"] = count
 
+        print(f"Prepared {len(expected)} PowerPoint files; starting isolated LibreOffice render.", flush=True)
+        profile = root / "libreoffice-profile"
         command = [
             "soffice",
             "--headless",
+            "--nologo",
+            "--nodefault",
+            "--nolockcheck",
+            "--norestore",
+            f"-env:UserInstallation={profile.as_uri()}",
             "--convert-to",
             "pdf",
             "--outdir",
             str(output),
             *[str(path) for path in sorted(source.glob("*.pptx"))],
         ]
-        completed = subprocess.run(
-            command, check=False, capture_output=True, text=True, timeout=240
-        )
+        try:
+            completed = subprocess.run(
+                command, check=False, capture_output=True, text=True, timeout=360
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise TimeoutError(
+                "LibreOffice did not finish rendering all 9 PowerPoint themes within 6 minutes."
+            ) from exc
         if completed.returncode:
             raise RuntimeError(
                 "LibreOffice PPTX render failed: "
                 + (completed.stderr or completed.stdout)[-4000:]
             )
+        print("LibreOffice conversion finished; validating PDF files.", flush=True)
 
         missing = sorted(set(expected) - {path.name for path in output.glob("*.pdf")})
         if missing:
