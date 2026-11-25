@@ -408,3 +408,6 @@ body{color:var(--ink)!important}
 #choose-template span{display:none}
 #choose-template:after{content:"";display:inline-block;width:15px;height:15px;margin-left:8px;vertical-align:middle;background:currentColor;-webkit-mask:var(--ico-check) center/contain no-repeat;mask:var(--ico-check) center/contain no-repeat}
 .next-button.submit-order:after{-webkit-mask-image:var(--ico-send);mask-image:var(--ico-send)}
+
+/* Design tabs already contain inline SVGs; avoid duplicate pseudo-icons. */
+.design-tab .tab-copy:before{display:none}
