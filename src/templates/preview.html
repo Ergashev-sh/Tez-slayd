@@ -7,7 +7,7 @@
 <title>Tez Slayd Mini App — Taqdimot yaratish</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/slide-themes.css') }}?v=20261124-15themes1">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/miniapp.css') }}?v=20261125-bluebrand2">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/miniapp.css') }}?v=20261125-bluebrand3">
 <style>
 .app-header{gap:12px}
 .header-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0}
@@ -48,8 +48,8 @@
         <h2 id="step-title-1">Taqdimot mavzusini kiriting</h2>
         
         <div class="field-block topic-field">
-          <label for="topic">Taqdimot mavzusi</label>
-          <textarea id="topic" maxlength="900" rows="3" autocomplete="off" aria-describedby="topic-help" placeholder="Masalan: Sun’iy intellektning ta’limdagi o‘rni"></textarea>
+          <label for="topic">Mavzuni shu yerga yozing</label>
+          <textarea id="topic" maxlength="900" rows="3" autocomplete="off" aria-describedby="topic-help" placeholder="✍️  Shu oq maydonni bosing va taqdimot mavzusini yozing...\n\nMasalan: Sun’iy intellektning ta’limdagi o‘rni"></textarea>
           <div class="topic-help-row"><small id="topic-help">Kamida 3 ta belgi</small><small id="topic-counter" aria-live="polite">0 / 900</small></div>
           <div class="topic-examples" aria-label="Mavzu namunalari"><span>Namuna:</span><button type="button" data-topic-example="Sun’iy intellektning ta’limdagi o‘rni">Sun’iy intellekt</button><button type="button" data-topic-example="Quyosh energiyasi va uning afzalliklari">Quyosh energiyasi</button><button type="button" data-topic-example="O‘zbekistonning buyuk allomalari">Buyuk allomalar</button></div>
         </div>
