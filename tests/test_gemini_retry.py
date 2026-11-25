@@ -77,6 +77,39 @@ class GeminiRetryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             call_with_retry(lambda: None, attempts=0)
 
+    def test_generate_content_with_retry_keeps_retry_options_out_of_sdk_kwargs(self):
+        from src.gemini_retry import generate_content_with_retry
+
+        class Models:
+            def __init__(self):
+                self.calls = []
+
+            def generate_content(self, **kwargs):
+                self.calls.append(kwargs)
+                if len(self.calls) == 1:
+                    raise TemporaryAPIError("503 temporarily unavailable")
+                return "ok"
+
+        class Client:
+            def __init__(self):
+                self.models = Models()
+
+        client = Client()
+        delays = []
+        from unittest.mock import patch
+        with patch("src.gemini_retry.call_with_retry") as retry_call:
+            retry_call.side_effect = lambda operation, **opts: operation()
+            result = generate_content_with_retry(
+                client, attempts=5, base_delay=5.0, model="gemini-test", contents="hello"
+            )
+
+        self.assertEqual(result, "ok")
+        self.assertEqual(client.models.calls, [
+            {"model": "gemini-test", "contents": "hello"}
+        ])
+        self.assertEqual(retry_call.call_args.kwargs["attempts"], 5)
+        self.assertEqual(retry_call.call_args.kwargs["base_delay"], 5.0)
+
 
 if __name__ == "__main__":
     unittest.main()
