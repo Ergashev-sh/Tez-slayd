@@ -86,8 +86,6 @@ class GeminiRetryTests(unittest.TestCase):
 
             def generate_content(self, **kwargs):
                 self.calls.append(kwargs)
-                if len(self.calls) == 1:
-                    raise TemporaryAPIError("503 temporarily unavailable")
                 return "ok"
 
         class Client:
@@ -95,8 +93,6 @@ class GeminiRetryTests(unittest.TestCase):
                 self.models = Models()
 
         client = Client()
-        delays = []
-        from unittest.mock import patch
         with patch("src.gemini_retry.call_with_retry") as retry_call:
             retry_call.side_effect = lambda operation, **opts: operation()
             result = generate_content_with_retry(

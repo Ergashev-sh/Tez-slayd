@@ -16,7 +16,7 @@ from design_system import build_design_system
 from src.templates.pptx_themes import apply_topic_visuals
 
 logger = logging.getLogger("tez-slayd.presentation")
-MODEL_NAME = settings.gemini_model  # Model faqat .env/config sozlamasidan olinadi.
+MODEL_NAME = "gemini-3.5-flash-lite"  # Yengil, tez va tejamkor model; bitta modeldan foydalanamiz.
 
 
 def _extract_json(text: str) -> dict:
@@ -123,8 +123,6 @@ Talablar:
                     model=model_name,
                     contents=prompt,
                     config=request_config,
-                    attempts=5,
-                    base_delay=5.0,
                 )
                 logger.info("Gemini matni %s modeli orqali olindi.", model_name)
                 break

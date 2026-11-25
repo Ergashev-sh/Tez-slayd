@@ -148,20 +148,6 @@ def call_with_retry(
     raise RuntimeError("Gemini so‘rovi kutilmagan tarzda yakunlandi.")
 
 
-def generate_content_with_retry(
-    client: Any,
-    *,
-    attempts: int = 3,
-    base_delay: float = 2.0,
-    **kwargs: Any,
-) -> Any:
-    """Call google-genai generate_content with bounded transient retries.
-
-    Retry settings are kept separate from SDK request kwargs so they are never
-    accidentally sent to the Gemini API.
-    """
-    return call_with_retry(
-        lambda: client.models.generate_content(**kwargs),
-        attempts=attempts,
-        base_delay=base_delay,
-    )
+def generate_content_with_retry(client: Any, **kwargs: Any) -> Any:
+    """Call google-genai generate_content with bounded transient retries."""
+    return call_with_retry(lambda: client.models.generate_content(**kwargs))
