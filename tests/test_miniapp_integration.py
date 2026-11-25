@@ -238,7 +238,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
         self.assertIn("Tez Slayd Mini App", body)
-        self.assertIn("20261124-cssrepair1", body)
+        self.assertIn("20261125-lightcompact1", body)
         self.assertIn("js/slide-preview.js", body)
         self.assertIn("telegram-web-app.js", body)
 
