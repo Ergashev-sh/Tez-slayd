@@ -719,3 +719,25 @@ button:focus-visible{outline:2px solid #a8ceff;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* Mobile Telegram WebView readability and layout guard */
+@media(max-width:680px){
+ .wizard-hero h1{color:#f5f8ff!important}
+ .wizard-hero h1 span{color:#78adff!important}
+ .wizard-card{overflow:visible}
+ .wizard-step{min-height:0;padding-bottom:22px}
+ .topic-field textarea{
+  display:block;width:100%;min-height:150px;height:auto;
+  overflow-y:auto;line-height:1.55;font-size:15px;
+  overflow-wrap:anywhere;white-space:pre-wrap;
+ }
+ .wizard-actions{
+  position:sticky;bottom:0;z-index:10;
+  padding:12px 14px calc(12px + env(safe-area-inset-bottom));
+  border-radius:0 0 18px 18px;
+  background:rgba(13,23,37,.97);
+  backdrop-filter:blur(12px);
+ }
+ .back-button,.next-button{min-height:46px}
+}
