@@ -8,9 +8,18 @@ Ishga tushirish:
 .env fayli (loyiha papkasida):
     BOT_TOKEN=...
     GEMINI_API_KEY=...
-    ADMIN_ID=...          # ixtiyoriy
+    ADMIN_ID=...                           # admin Telegram ID (majburiy — to'lov tasdiqlash uchun)
+    CARD_NUMBER=8600123412341234           # to'lov qabul qilinadigan karta raqami
+    CARD_HOLDER=Shoxrux E.                # karta egasining ismi
     DATABASE_PATH=data/tez_slayd.sqlite3   # ixtiyoriy
-    LOG_LEVEL=INFO        # ixtiyoriy
+    LOG_LEVEL=INFO                         # ixtiyoriy
+
+To'lov oqimi:
+    1. Foydalanuvchi /create → mavzu → slayd soni → tasdiqlash
+    2. Bot to'lov ma'lumotlarini yuboradi (karta raqam, summa)
+    3. Foydalanuvchi chek (screenshot) yuboradi
+    4. Admin chekni ko'rib ✅ yoki ❌ bosmdi
+    5. Tasdiqlansa — taqdimot yaratiladi va yuboriladi
 """
 
 from __future__ import annotations
@@ -79,6 +88,8 @@ class Settings:
     bot_token: str = _env("BOT_TOKEN")
     admin_id: int | None = int(_env("ADMIN_ID")) if _env("ADMIN_ID").isdigit() else None
     gemini_api_key: str = _env("GEMINI_API_KEY")
+    card_number: str = _env("CARD_NUMBER", "0000 0000 0000 0000")
+    card_holder: str = _env("CARD_HOLDER", "Karta egasi")
     app_env: str = _env("APP_ENV", "production")
     database_path: Path = Path(_env("DATABASE_PATH", "data/tez_slayd.sqlite3"))
     log_level: str = _env("LOG_LEVEL", "INFO").upper()
@@ -92,6 +103,8 @@ class Settings:
             raise RuntimeError("BOT_TOKEN .env faylida sozlanmagan.")
         if not self.gemini_api_key:
             raise RuntimeError("GEMINI_API_KEY .env faylida sozlanmagan.")
+        if not self.admin_id:
+            raise RuntimeError("ADMIN_ID .env faylida sozlanmagan (to'lov tasdiqlash uchun kerak).")
         if self.log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
             raise RuntimeError("LOG_LEVEL noto'g'ri qiymat.")
 
@@ -136,17 +149,84 @@ def init_db() -> None:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS users (
-                telegram_id INTEGER PRIMARY KEY,
-                username    TEXT,
-                first_name  TEXT NOT NULL DEFAULT '',
-                last_name   TEXT NOT NULL DEFAULT '',
-                created_at  TEXT NOT NULL,
+                telegram_id  INTEGER PRIMARY KEY,
+                username     TEXT,
+                first_name   TEXT NOT NULL DEFAULT '',
+                last_name    TEXT NOT NULL DEFAULT '',
+                created_at   TEXT NOT NULL,
                 last_seen_at TEXT NOT NULL
             )
             """
         )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_users_created_at ON users(created_at)"
+        )
+        # To'lovlar jadvali
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS payments (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                telegram_id  INTEGER NOT NULL,
+                topic        TEXT NOT NULL,
+                slide_count  INTEGER NOT NULL,
+                amount       INTEGER NOT NULL,
+                status       TEXT NOT NULL DEFAULT 'pending',
+                receipt_file_id TEXT,
+                created_at   TEXT NOT NULL,
+                updated_at   TEXT NOT NULL,
+                FOREIGN KEY(telegram_id) REFERENCES users(telegram_id)
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(status)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_payments_telegram_id ON payments(telegram_id)"
+        )
+
+
+# --- To'lov narxlari (so'mda) ---
+PRICES: dict[int, int] = {
+    8: 4000,
+    10: 5000,
+    12: 5500,
+    15: 6500,
+    20: 8000,
+}
+
+
+def create_payment(telegram_id: int, topic: str, slide_count: int, amount: int) -> int:
+    """Yangi to'lov yaratadi va ID qaytaradi."""
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with _db_connection() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO payments (telegram_id, topic, slide_count, amount, status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 'pending', ?, ?)
+            """,
+            (telegram_id, topic, slide_count, amount, now, now),
+        )
+        return cur.lastrowid
+
+
+def get_payment(payment_id: int) -> sqlite3.Row | None:
+    with _db_connection() as conn:
+        return conn.execute(
+            "SELECT * FROM payments WHERE id = ?", (payment_id,)
+        ).fetchone()
+
+
+def update_payment_status(payment_id: int, status: str, receipt_file_id: str | None = None) -> None:
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with _db_connection() as conn:
+        conn.execute(
+            """
+            UPDATE payments
+            SET status = ?, receipt_file_id = COALESCE(?, receipt_file_id), updated_at = ?
+            WHERE id = ?
+            """,
+            (status, receipt_file_id, now, payment_id),
         )
 
 
@@ -690,24 +770,35 @@ SLIDE_OPTIONS = [8, 10, 12, 15, 20]
 
 def _slide_count_keyboard() -> InlineKeyboardMarkup:
     buttons = [
-        InlineKeyboardButton(text=f"{n} ta slayd", callback_data=f"slides:{n}")
+        InlineKeyboardButton(
+            text=f"{n} ta slayd ({PRICES[n]:,} so'm)",
+            callback_data=f"slides:{n}",
+        )
         for n in SLIDE_OPTIONS
     ]
-    rows = [buttons[i:i + 3] for i in range(0, len(buttons), 3)]
+    rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def _confirm_keyboard() -> InlineKeyboardMarkup:
+def _payment_confirm_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="✅ Ha, yaratish", callback_data="confirm:yes"),
-        InlineKeyboardButton(text="❌ Bekor qilish", callback_data="confirm:no"),
+        InlineKeyboardButton(text="💳 To'lovga o'tish", callback_data="payment:go"),
+        InlineKeyboardButton(text="❌ Bekor qilish",   callback_data="payment:cancel"),
+    ]])
+
+
+def _admin_confirm_keyboard(payment_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✅ Tasdiqlash",    callback_data=f"admin:approve:{payment_id}"),
+        InlineKeyboardButton(text="❌ Rad etish",     callback_data=f"admin:reject:{payment_id}"),
     ]])
 
 
 class OrderStates(StatesGroup):
     waiting_topic       = State()
     waiting_slide_count = State()
-    confirming          = State()
+    waiting_payment     = State()   # chek kutilmoqda
+    confirming          = State()   # (eski — hozir ishlatilmaydi, qoldirish xavfsiz)
 
 
 # --- Asosiy buyruqlar routeri ---
@@ -791,96 +882,248 @@ async def got_slide_count(callback: CallbackQuery, state: FSMContext) -> None:
         await callback.answer("Noto'g'ri so'rov.")
         return
     slide_count = int(callback.data.split(":")[1])
+    amount = PRICES.get(slide_count, 5000)
     data = await state.get_data()
     topic = data["topic"]
-    await state.update_data(slide_count=slide_count)
-    await state.set_state(OrderStates.confirming)
+
+    await state.update_data(slide_count=slide_count, amount=amount)
+    await state.set_state(OrderStates.waiting_payment)
+
+    # Karta raqamni chiroyli formatlash (har 4 raqamda bo'sh joy)
+    raw_card = settings.card_number.replace(" ", "")
+    formatted_card = " ".join(raw_card[i:i+4] for i in range(0, len(raw_card), 4))
+
     await callback.message.edit_text(
         f"📋 <b>Buyurtma tafsilotlari</b>\n\n"
-        f"Mavzu: <b>{escape(topic)}</b>\n"
-        f"Slaydlar soni: <b>{slide_count} ta</b>\n\n"
-        "Tasdiqlansinmi?",
-        reply_markup=_confirm_keyboard(),
+        f"📌 Mavzu: <b>{escape(topic)}</b>\n"
+        f"📊 Slaydlar: <b>{slide_count} ta</b>\n"
+        f"💰 Narxi: <b>{amount:,} so'm</b>\n\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "💳 <b>To'lov ma'lumotlari:</b>\n\n"
+        f"🏦 Karta raqami:\n<code>{formatted_card}</code>\n\n"
+        f"👤 Karta egasi: <b>{escape(settings.card_holder)}</b>\n"
+        f"💵 O'tkazma summasi: <b>{amount:,} so'm</b>\n\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "✅ To'lovni amalga oshirgach, <b>to'lov chekini (screenshot)</b> "
+        "shu yerga yuboring.\n\n"
+        "⏱ Admin 5–10 daqiqa ichida tasdiqlaydi.",
+        reply_markup=_payment_confirm_keyboard(),
     )
     await callback.answer()
 
 
-@presentation_router.callback_query(OrderStates.confirming, F.data == "confirm:no")
-async def confirm_no(callback: CallbackQuery, state: FSMContext) -> None:
+@presentation_router.callback_query(OrderStates.waiting_payment, F.data == "payment:cancel")
+async def payment_cancel(callback: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     if callback.message:
         await callback.message.edit_text(
-            "❌ Bekor qilindi. Qaytadan boshlash uchun /create yozing."
+            "❌ Buyurtma bekor qilindi.\n\nQaytadan boshlash uchun /create yozing."
         )
     await callback.answer()
 
 
-@presentation_router.callback_query(OrderStates.confirming, F.data == "confirm:yes")
-async def confirm_yes(callback: CallbackQuery, state: FSMContext) -> None:
-    if callback.message is None:
-        await callback.answer()
+@presentation_router.callback_query(OrderStates.waiting_payment, F.data == "payment:go")
+async def payment_go(callback: CallbackQuery, state: FSMContext) -> None:
+    """Foydalanuvchi "To'lovga o'tish" bosdi — chek kutish rejimiga o'tamiz."""
+    await callback.answer("Chekni yuboring ✅")
+    if callback.message:
+        await callback.message.edit_reply_markup(reply_markup=None)
+
+
+@presentation_router.message(OrderStates.waiting_payment, F.photo)
+async def got_receipt(message: Message, state: FSMContext, bot: Bot) -> None:
+    """Foydalanuvchi chek (screenshot) yubordi."""
+    if not message.photo:
         return
 
     data = await state.get_data()
     topic: str = data["topic"]
     slide_count: int = data["slide_count"]
+    amount: int = data["amount"]
+    user = message.from_user
+
+    if user is None:
+        await message.answer("Foydalanuvchi aniqlanmadi.")
+        return
+
+    # To'lovni DB ga yozamiz
+    receipt_file_id = message.photo[-1].file_id
+    payment_id = create_payment(
+        telegram_id=user.id,
+        topic=topic,
+        slide_count=slide_count,
+        amount=amount,
+    )
+    update_payment_status(payment_id, "receipt_received", receipt_file_id)
+
     await state.clear()
 
-    await callback.message.edit_text(
-        f"⏳ <b>{escape(topic)}</b> mavzusida {slide_count} ta slaydli "
-        "taqdimot tayyorlanmoqda...\n\n"
-        "Bu 15–30 soniya olishi mumkin."
+    # Foydalanuvchiga xabar
+    await message.answer(
+        "📨 <b>Chekingiz qabul qilindi!</b>\n\n"
+        f"📌 Mavzu: <b>{escape(topic)}</b>\n"
+        f"📊 Slaydlar: <b>{slide_count} ta</b>\n"
+        f"💰 Summa: <b>{amount:,} so'm</b>\n\n"
+        "⏳ Admin tasdiqlashi bilanoq taqdimot avtomatik yuboriladi.\n"
+        "Odatda 5–15 daqiqa ichida."
     )
-    await callback.answer()
 
-    log = logging.getLogger("tez-slayd.handlers.presentation")
-    user_id = callback.from_user.id if callback.from_user else 0
-    log.info("Taqdimot yaratish: user=%d mavzu=%r slayd=%d", user_id, topic, slide_count)
+    # Adminga bildirishnoma + chek
+    if settings.admin_id:
+        username_str = f"@{escape(user.username)}" if user.username else "username yo'q"
+        full_name = escape(f"{user.first_name or ''} {user.last_name or ''}".strip())
+        caption = (
+            f"💳 <b>Yangi to'lov tasdiqlash kutilmoqda</b>\n\n"
+            f"👤 Foydalanuvchi: <b>{full_name}</b> ({username_str})\n"
+            f"🆔 ID: <code>{user.id}</code>\n\n"
+            f"📌 Mavzu: <b>{escape(topic)}</b>\n"
+            f"📊 Slaydlar: <b>{slide_count} ta</b>\n"
+            f"💰 Summa: <b>{amount:,} so'm</b>\n\n"
+            f"🔑 To'lov ID: <code>{payment_id}</code>"
+        )
+        await bot.send_photo(
+            chat_id=settings.admin_id,
+            photo=receipt_file_id,
+            caption=caption,
+            reply_markup=_admin_confirm_keyboard(payment_id),
+        )
 
+    log = logging.getLogger("tez-slayd.payment")
+    log.info("Chek qabul qilindi: payment_id=%d user=%d mavzu=%r", payment_id, user.id, topic)
+
+
+# ---------------------------------------------------------------------------
+# Admin handlerlari
+# ---------------------------------------------------------------------------
+
+admin_router = Router(name="admin")
+
+
+@admin_router.callback_query(F.data.startswith("admin:approve:"))
+async def admin_approve(callback: CallbackQuery, bot: Bot) -> None:
+    """Admin to'lovni tasdiqladi — taqdimot yaratiladi."""
+    if callback.from_user is None or callback.from_user.id != settings.admin_id:
+        await callback.answer("Ruxsat yo'q.", show_alert=True)
+        return
+
+    payment_id = int(callback.data.split(":")[2])  # type: ignore[union-attr]
+    payment = get_payment(payment_id)
+
+    if payment is None:
+        await callback.answer("To'lov topilmadi.", show_alert=True)
+        return
+    if payment["status"] == "approved":
+        await callback.answer("Bu to'lov allaqachon tasdiqlangan.", show_alert=True)
+        return
+
+    update_payment_status(payment_id, "approved")
+
+    # Adminga javob
+    if callback.message:
+        await callback.message.edit_caption(
+            caption=(callback.message.caption or "") + "\n\n✅ <b>TASDIQLANDI</b>",
+            reply_markup=None,
+        )
+    await callback.answer("✅ Tasdiqlandi! Taqdimot yaratilmoqda...")
+
+    topic: str = payment["topic"]
+    slide_count: int = payment["slide_count"]
+    user_id: int = payment["telegram_id"]
+    log = logging.getLogger("tez-slayd.admin")
+
+    # Foydalanuvchiga xabar
+    await bot.send_message(
+        chat_id=user_id,
+        text=(
+            "✅ <b>To'lovingiz tasdiqlandi!</b>\n\n"
+            f"📌 Mavzu: <b>{escape(topic)}</b>\n"
+            f"📊 Slaydlar: <b>{slide_count} ta</b>\n\n"
+            "⏳ Taqdimot tayyorlanmoqda... (15–30 soniya)"
+        ),
+    )
+
+    # Taqdimot yaratish
     try:
         outline = await generate_outline(topic, slide_count)
         loop = asyncio.get_event_loop()
         pptx_buf: BytesIO = await loop.run_in_executor(None, build_presentation, outline)
+        update_payment_status(payment_id, "delivered")
 
     except RuntimeError as exc:
-        log.exception("Taqdimot yaratishda xato (RuntimeError): user=%d", user_id)
-        await callback.message.answer(
-            "⚠️ <b>Vaqtinchalik texnik nosozlik.</b>\n\n"
-            "AI serveri hozir band yoki sekin ishlayapti. "
-            "Iltimos, 1–2 daqiqadan so'ng qayta urining.\n\n"
-            f"<i>{escape(str(exc)[:200])}</i>"
+        log.exception("Taqdimot yaratishda xato (RuntimeError): payment=%d", payment_id)
+        await bot.send_message(
+            chat_id=user_id,
+            text=(
+                "⚠️ <b>Vaqtinchalik texnik nosozlik.</b>\n\n"
+                "AI serveri hozir band. Tez orada qayta yuboriladi.\n\n"
+                f"<i>{escape(str(exc)[:200])}</i>"
+            ),
         )
-        return
-
-    except ValueError as exc:
-        log.exception("Taqdimot yaratishda xato (ValueError): user=%d", user_id)
-        await callback.message.answer(
-            "⚠️ <b>Mavzu bilan bog'liq muammo.</b>\n\n"
-            f"{escape(str(exc)[:200])}\n\n"
-            "Mavzuni boshqacha yozib qayta urining."
-        )
+        update_payment_status(payment_id, "error")
         return
 
     except Exception:
-        log.exception("Taqdimot yaratishda kutilmagan xato: user=%d", user_id)
-        await callback.message.answer(
-            "⚠️ <b>Kutilmagan xatolik yuz berdi.</b>\n\n"
-            "Iltimos, keyinroq qayta urining."
+        log.exception("Kutilmagan xato: payment=%d", payment_id)
+        await bot.send_message(
+            chat_id=user_id,
+            text="⚠️ <b>Kutilmagan xatolik.</b> Iltimos, adminga murojaat qiling.",
         )
+        update_payment_status(payment_id, "error")
         return
 
     safe_name = "".join(c if c.isalnum() or c in " _-" else "_" for c in topic)[:60]
     filename = f"{safe_name}.pptx"
 
-    await callback.message.answer_document(
+    await bot.send_document(
+        chat_id=user_id,
         document=BufferedInputFile(pptx_buf.read(), filename=filename),
         caption=(
-            f"✅ <b>{escape(topic)}</b>\n"
+            f"🎉 <b>{escape(topic)}</b>\n"
             f"📊 {len(outline.slides)} ta slayd tayyor!\n\n"
             "Faylni Microsoft PowerPoint yoki Google Slides da ochishingiz mumkin."
         ),
     )
-    log.info("Taqdimot yuborildi: user=%d fayl=%s", user_id, filename)
+    log.info("Taqdimot yuborildi: payment=%d user=%d fayl=%s", payment_id, user_id, filename)
+
+
+@admin_router.callback_query(F.data.startswith("admin:reject:"))
+async def admin_reject(callback: CallbackQuery, bot: Bot) -> None:
+    """Admin to'lovni rad etdi."""
+    if callback.from_user is None or callback.from_user.id != settings.admin_id:
+        await callback.answer("Ruxsat yo'q.", show_alert=True)
+        return
+
+    payment_id = int(callback.data.split(":")[2])  # type: ignore[union-attr]
+    payment = get_payment(payment_id)
+
+    if payment is None:
+        await callback.answer("To'lov topilmadi.", show_alert=True)
+        return
+
+    update_payment_status(payment_id, "rejected")
+
+    if callback.message:
+        await callback.message.edit_caption(
+            caption=(callback.message.caption or "") + "\n\n❌ <b>RAD ETILDI</b>",
+            reply_markup=None,
+        )
+    await callback.answer("❌ Rad etildi.")
+
+    user_id: int = payment["telegram_id"]
+    amount: int = payment["amount"]
+    raw_card = settings.card_number.replace(" ", "")
+    formatted_card = " ".join(raw_card[i:i+4] for i in range(0, len(raw_card), 4))
+
+    await bot.send_message(
+        chat_id=user_id,
+        text=(
+            "❌ <b>To'lovingiz tasdiqlanmadi.</b>\n\n"
+            "Chek aniq o'qilmagan yoki summa noto'g'ri bo'lishi mumkin.\n\n"
+            f"💳 To'g'ri karta: <code>{formatted_card}</code>\n"
+            f"💰 To'g'ri summa: <b>{amount:,} so'm</b>\n\n"
+            "To'g'ri chekni yuborish uchun /create buyrug'ini qayta yuboring."
+        ),
+    )
 
 
 # ============================================================
@@ -898,6 +1141,7 @@ async def run_bot() -> None:
     dp = Dispatcher(storage=MemoryStorage())
     dp.include_router(basic_router)
     dp.include_router(presentation_router)
+    dp.include_router(admin_router)
 
     log = logging.getLogger(__name__)
     try:
