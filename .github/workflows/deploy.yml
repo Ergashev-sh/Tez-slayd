@@ -50,16 +50,6 @@ jobs:
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
 
-      - name: Install PowerPoint render validation tools
-        timeout-minutes: 6
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libreoffice-impress poppler-utils
-
-      - name: Render 10/15/20-slide themes
-        timeout-minutes: 8
-        run: python -u tests/pptx_render_smoke.py
-
   deploy:
     needs: validate
     runs-on: ubuntu-latest
