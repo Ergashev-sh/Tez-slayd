@@ -24,7 +24,7 @@ class HtmlSlideStylesTests(unittest.TestCase):
         self.assertIn("css/miniapp.css", html)
         self.assertEqual(html.count('rel="stylesheet"'), 2)
         self.assertIn("15themes1", html)
-        self.assertIn("lightcompact1", html)
+        self.assertIn("bluebrand2", html)
 
     def test_standalone_renderer_loads_only_slide_styles(self):
         renderer = (ROOT / "src/templates/slide_renderer.py").read_text(encoding="utf-8")
