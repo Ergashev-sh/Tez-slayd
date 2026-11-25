@@ -138,6 +138,7 @@ def init_db() -> None:
             "delivery_attempts": "INTEGER NOT NULL DEFAULT 0",
             "delivery_last_error": "TEXT",
             "delivery_updated_at": "TEXT",
+            "theme_code": "TEXT",
         }.items():
             if name not in columns:
                 conn.execute(f"ALTER TABLE presentation_requests ADD COLUMN {name} {definition}")
@@ -173,6 +174,7 @@ def create_request_if_idle(
     topic: str,
     author: str | None,
     group_name: str | None = None,
+    theme_code: str | None = None,
 ) -> int | None:
     """Atomically prevent duplicate/concurrent active orders for one user."""
     conn.execute("BEGIN IMMEDIATE")
@@ -186,9 +188,9 @@ def create_request_if_idle(
         return None
     cursor = conn.execute(
         """INSERT INTO presentation_requests
-        (telegram_id, username, slide_count, template_code, template_name, topic, author, group_name, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'processing')""",
-        (telegram_id, username, slide_count, template_code, template_name, topic, author, group_name),
+        (telegram_id, username, slide_count, template_code, template_name, topic, author, group_name, theme_code, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'processing')""",
+        (telegram_id, username, slide_count, template_code, template_name, topic, author, group_name, theme_code),
     )
     return int(cursor.lastrowid)
 
@@ -1190,6 +1192,7 @@ async def save_request(
             topic=data["topic"],
             author=author,
             group_name=group,
+            theme_code=data.get("theme_code"),
         )
     if request_id is None:
         await state.clear()
@@ -1414,8 +1417,11 @@ async def save_request(
                 "❌ <b>TAQDIMOT YARATILMADI</b>\n"
                 f"Buyurtma: <code>#{request_id}</code>\n"
                 f"Sabab: {html.escape(safe_message)}\n\n"
-                "Muammo davom etsa, buyurtma raqamini administratorga yuboring."
+                "Quyidagi tugma orqali shu buyurtmani qayta yuborishingiz mumkin."
             )
+            retry_markup = InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="🔄 Qayta urinish", callback_data=f"retry_order:{request_id}")
+            ]])
         else:
             response = (
                 "⚠️ <b>TAQDIMOT ARXIVGA SAQLANDI</b>\n"
@@ -1424,10 +1430,60 @@ async def save_request(
                 "Uni «📁 Mening taqdimotlarim» bo‘limidan qayta olishingiz mumkin."
             )
         try:
-            await status_message.edit_text(response)
+            await status_message.edit_text(
+                response,
+                reply_markup=retry_markup if failure_recorded else None,
+            )
         except Exception:
             logger.exception("Buyurtma holati xabarini yangilab bo‘lmadi: #%s", request_id)
     await message.answer("Bosh menyu:", reply_markup=main_menu(user_id))
+
+
+@dp.callback_query(F.data.startswith("retry_order:"))
+async def retry_failed_order(callback: CallbackQuery, state: FSMContext, bot: Bot) -> None:
+    """Create a fresh attempt from the user's own failed order, preserving its inputs."""
+    try:
+        request_id = int(callback.data.split(":", 1)[1])
+    except (ValueError, IndexError):
+        await callback.answer("Buyurtma raqami noto‘g‘ri.", show_alert=True)
+        return
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, telegram_id, slide_count, template_code, template_name, topic, author, group_name, theme_code, status "
+            "FROM presentation_requests WHERE id=? AND telegram_id=?",
+            (request_id, callback.from_user.id),
+        ).fetchone()
+    if not row:
+        await callback.answer("Buyurtma topilmadi yoki sizga tegishli emas.", show_alert=True)
+        return
+    if row["status"] != "failed":
+        await callback.answer("Faqat xatolik bilan tugagan buyurtmani qayta urinish mumkin.", show_alert=True)
+        return
+    await callback.answer("Qayta urinish boshlandi.")
+    try:
+        await callback.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
+    template_id = None
+    if str(row["template_code"]).startswith("uploaded_"):
+        try:
+            template_id = int(str(row["template_code"]).split("_", 1)[1])
+        except (ValueError, IndexError):
+            template_id = None
+    await state.clear()
+    await state.update_data(
+        submission_source="mini_app",
+        slide_count=int(row["slide_count"]),
+        template_code=row["template_code"],
+        template_name=row["template_name"],
+        theme_code=row["theme_code"],
+        topic=row["topic"],
+        template_id=template_id,
+    )
+    await save_request(
+        callback.message, state, row["author"], callback.from_user.id,
+        callback.from_user.username, bot, row["group_name"],
+    )
 
 
 async def ask_group(message: Message, state: FSMContext) -> None:
