@@ -152,7 +152,7 @@
   clearTimeout(focusTimer);
   focusTimer=setTimeout(function(){
    syncViewport();
-   field.scrollIntoView({behavior:"smooth",block:"center"});
+   /* Keep the first screen fixed; do not push the topic field off-screen. */
   },220);
  });
  field.addEventListener("blur",function(){
