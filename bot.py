@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import sqlite3
+import sys
 import time
 from contextlib import contextmanager
 from collections.abc import Iterator
@@ -23,7 +24,7 @@ from aiogram.enums import ParseMode
 from aiogram.types import (
     BotCommand, BotCommandScopeChat, BotCommandScopeDefault, Document, BufferedInputFile,
     CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, WebAppInfo,
-    Message, ReplyKeyboardMarkup, PreCheckoutQuery, LabeledPrice,
+    Message, ReplyKeyboardMarkup,
 )
 from dotenv import load_dotenv
 
@@ -134,16 +135,27 @@ def init_db() -> None:
             telegram_id INTEGER PRIMARY KEY, added_by INTEGER NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
-        conn.execute("""CREATE TABLE IF NOT EXISTS star_payments (
+        conn.execute("""CREATE TABLE IF NOT EXISTS manual_payments (
             payment_id TEXT PRIMARY KEY, telegram_id INTEGER NOT NULL,
-            amount INTEGER NOT NULL, currency TEXT NOT NULL DEFAULT 'XTR',
-            status TEXT NOT NULL DEFAULT 'pending', invoice_payload TEXT NOT NULL UNIQUE,
-            telegram_charge_id TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            paid_at TEXT, used_at TEXT, order_data TEXT
+            amount INTEGER NOT NULL, currency TEXT NOT NULL DEFAULT 'UZS',
+            status TEXT NOT NULL DEFAULT 'waiting_receipt', order_data TEXT NOT NULL,
+            receipt_file_id TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            reviewed_at TEXT, reviewed_by INTEGER, rejection_reason TEXT, request_id INTEGER
         )""")
-        payment_columns = {row[1] for row in conn.execute("PRAGMA table_info(star_payments)")}
-        if "order_data" not in payment_columns:
-            conn.execute("ALTER TABLE star_payments ADD COLUMN order_data TEXT")
+        conn.execute("""CREATE TABLE IF NOT EXISTS subscription_channels (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL UNIQUE,
+            title TEXT NOT NULL, invite_url TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
+        user_columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
+        for name, definition in {
+            "free_trial_eligible": "INTEGER NOT NULL DEFAULT 0",
+            "free_trial_used": "INTEGER NOT NULL DEFAULT 0",
+            "channel_prompt_skipped": "INTEGER NOT NULL DEFAULT 0",
+        }.items():
+            if name not in user_columns:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {name} {definition}")
         columns = {row[1] for row in conn.execute("PRAGMA table_info(presentation_requests)")}
         if "group_name" not in columns:
             conn.execute("ALTER TABLE presentation_requests ADD COLUMN group_name TEXT")
@@ -567,6 +579,9 @@ def admin_keyboard() -> InlineKeyboardMarkup:
             InlineKeyboardButton(text="📚 Bo‘limlar", callback_data="admin:topics"),
         ],
         [InlineKeyboardButton(text="🎨 Shablonlar", callback_data="admin:templates")],
+        [InlineKeyboardButton(text="💳 To‘lov rekvizitlari", callback_data="paysettings:home")],
+        [InlineKeyboardButton(text="📢 Obuna kanallari", callback_data="channelsadmin:home")],
+        [InlineKeyboardButton(text="📨 Ommaviy xabar", callback_data="broadcast:start")],
         [InlineKeyboardButton(text="➕ Admin qo‘shish", callback_data="admin:add_admin")],
         [InlineKeyboardButton(text="⚙️ Taqdimot tezligi", callback_data="admin:capacity")],
         [InlineKeyboardButton(text="🖥 Monitoring", callback_data="admin:monitor")],
@@ -713,6 +728,8 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
             f"Username: @{message.from_user.username or 'yo‘q'}\n"
             f"Ism: {message.from_user.full_name}",
         )
+    if await show_subscription_prompt(message, bot):
+        return
     await message.answer(
         "✨ <b>TEZ SLAYD</b>\n"
         "<i>Sun’iy intellekt yordamida PowerPoint taqdimotlari</i>\n\n"
@@ -857,119 +874,9 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
         await message.answer("To‘lov hisobini yuborib bo‘lmadi. Iltimos, birozdan keyin qayta urinib ko‘ring.")
 
 
-@dp.pre_checkout_query()
-async def approve_stars_pre_checkout(query: PreCheckoutQuery) -> None:
-    payload = query.invoice_payload or ""
-    if not payload.startswith("tezslayd:") or query.currency != "XTR":
-        await query.answer(ok=False, error_message="To‘lov ma’lumoti noto‘g‘ri.")
-        return
-    payment_id = payload.split(":", 1)[1]
-    with get_db() as conn:
-        row = conn.execute(
-            "SELECT telegram_id, amount, currency, status FROM star_payments WHERE payment_id=?",
-            (payment_id,),
-        ).fetchone()
-    if (
-        not row or int(row["telegram_id"]) != query.from_user.id
-        or int(row["amount"]) != query.total_amount
-        or row["currency"] != "XTR" or row["status"] != "pending"
-    ):
-        await query.answer(ok=False, error_message="To‘lov hisobining muddati o‘tgan yoki ma’lumotlari mos emas.")
-        return
-    await query.answer(ok=True)
-
-
-@dp.message(F.successful_payment)
-async def successful_stars_payment(message: Message, state: FSMContext) -> None:
-    payment = message.successful_payment
-    if not payment or payment.currency != "XTR":
-        await message.answer("To‘lov turi noto‘g‘ri.")
-        return
-    invoice_payload = payment.invoice_payload or ""
-    if not invoice_payload.startswith("tezslayd:"):
-        return
-    payment_id = invoice_payload.split(":", 1)[1]
-    with get_db() as conn:
-        row = conn.execute(
-            "SELECT telegram_id, amount, currency, status, order_data FROM star_payments WHERE payment_id=?",
-            (payment_id,),
-        ).fetchone()
-        if (
-            not row or int(row["telegram_id"]) != message.from_user.id
-            or int(row["amount"]) != payment.total_amount or row["currency"] != "XTR"
-        ):
-            row = None
-        elif row["status"] == "pending" and row["order_data"]:
-            conn.execute(
-                "UPDATE star_payments SET status='processing', telegram_charge_id=?, paid_at=CURRENT_TIMESTAMP "
-                "WHERE payment_id=? AND status='pending'",
-                (payment.telegram_payment_charge_id, payment_id),
-            )
-            conn.execute(
-                "UPDATE star_payments SET status='cancelled' "
-                "WHERE telegram_id=? AND payment_id<>? AND status='pending'",
-                (message.from_user.id, payment_id),
-            )
-        else:
-            row = None
-    if not row:
-        await message.answer(
-            "To‘lov qaydi topilmadi yoki bu hisob avval ishlatilgan. "
-            "Agar Stars yechilgan bo‘lsa, administratorga murojaat qiling."
-        )
-        return
-    try:
-        order_data = json.loads(row["order_data"])
-        if not isinstance(order_data, dict):
-            raise ValueError("Buyurtma ma’lumoti noto‘g‘ri.")
-        await state.clear()
-        await state.update_data(submission_source="mini_app", **order_data)
-        await message.answer(
-            "To‘lov muvaffaqiyatli qabul qilindi. Taqdimotingiz tayyorlanishni boshlaydi."
-        )
-        await save_request(
-            message, state, order_data.get("author"), message.from_user.id,
-            message.from_user.username, message.bot, order_data.get("group"),
-        )
-        with get_db() as conn:
-            conn.execute(
-                "UPDATE star_payments SET status='used', used_at=CURRENT_TIMESTAMP "
-                "WHERE payment_id=? AND status='processing'",
-                (payment_id,),
-            )
-    except Exception:
-        logger.exception("To‘lovdan keyin buyurtma ishga tushmadi: %s", payment_id)
-        await message.answer(
-            "To‘lov qabul qilindi, ammo buyurtmani avtomatik boshlashda xatolik yuz berdi. "
-            "To‘lov ID: <code>" + html.escape(payment_id) + "</code>. Administratorga murojaat qiling."
-        )
-
-
 @dp.message(F.web_app_data)
 async def mini_app_submission(message: Message, state: FSMContext) -> None:
     await handle_mini_app_data(message, state)
-
-
-@dp.pre_checkout_query()
-async def approve_stars_pre_checkout(query: PreCheckoutQuery) -> None:
-    payload = query.invoice_payload or ""
-    if not payload.startswith("tezslayd:") or query.currency != "XTR":
-        await query.answer(ok=False, error_message="To‘lov ma’lumoti noto‘g‘ri.")
-        return
-    payment_id = payload.split(":", 1)[1]
-    with get_db() as conn:
-        row = conn.execute(
-            "SELECT telegram_id, amount, currency, status FROM star_payments WHERE payment_id=?",
-            (payment_id,),
-        ).fetchone()
-    if (
-        not row or int(row["telegram_id"]) != query.from_user.id
-        or int(row["amount"]) != query.total_amount
-        or row["currency"] != "XTR" or row["status"] != "pending"
-    ):
-        await query.answer(ok=False, error_message="To‘lov hisobining muddati o‘tgan yoki ma’lumotlari mos emas.")
-        return
-    await query.answer(ok=True)
 
 
 @dp.message(F.web_app_data)
@@ -2732,6 +2639,11 @@ async def configure_bot_commands(bot: Bot) -> None:
             scope=BotCommandScopeChat(chat_id=int(ADMIN_ID)),
         )
     logger.info("Telegram buyruqlari foydalanuvchi va admin uchun sozlandi.")
+
+
+# Register the UZS payment, channel subscription and broadcast workflows.
+from src.manual_payments import install as install_manual_payment_workflows
+install_manual_payment_workflows(sys.modules[__name__])
 
 
 async def main() -> None:
