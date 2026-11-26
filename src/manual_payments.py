@@ -404,9 +404,6 @@ def install(app):
             f"❌ TO‘LOV RAD ETILDI\nID: {payment_id}\nFoydalanuvchi: {row['telegram_id']}\n"
             f"Summa: {int(row['amount']):,} so‘m\nAdmin: {message.from_user.id}\nSabab: {reason}")
 
-    @dp.callback_query(F.data.startswith("payadmin:")) 
-    async def unused_duplicate_guard(callback):
-        return
 
     @dp.callback_query(F.data.startswith("paysettings:"))
     async def payment_settings(callback, state):
