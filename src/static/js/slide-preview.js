@@ -1,6 +1,13 @@
 (() => {
 "use strict";
 const STEPS=["Mavzu","Dizayn","Slaydlar","Buyurtma"];
+const ICONS={
+ eye:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>',
+ check:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>',
+ arrow:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15"/><path d="m13 5 7 7-7 7"/></svg>',
+ send:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>',
+ back:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/><path d="M9 12h11"/></svg>'
+};
 const grid=document.getElementById("template-grid");
 const topic=document.getElementById("topic");
 const slideCount=document.getElementById("slide-count");
@@ -44,10 +51,14 @@ function showStep(index){
   section.classList.toggle("active",active);
  });
  $("back-step").disabled=currentStep===0;
- $("next-step").innerHTML=currentStep===3?'Botga yuborish <span>✓</span>':'Davom etish <span>→</span>';
+ $("next-step").innerHTML=currentStep===3?'<span>Botga yuborish</span>'+ICONS.send:'<span>Davom etish</span>'+ICONS.arrow;
+ $("back-step").innerHTML=ICONS.back+'<span>Orqaga</span>';
+ document.body.classList.toggle("topic-screen",currentStep===0);
+ document.body.classList.toggle("design-screen",currentStep===1);
  $("next-step").classList.toggle("submit-order",currentStep===3);
  renderProgress();updatePrice();
- window.scrollTo({top:0,behavior:"smooth"});
+ if(currentStep===1){const panel=document.querySelector('.wizard-step[data-step="1"]');if(panel)panel.scrollTop=0;}
+ if(currentStep!==0)window.scrollTo({top:0,behavior:"auto"});
 }
 function cardVisual(item){
  if(kind==="pptx")return item.preview_url?'<img class="real-template-preview" src="'+esc(item.preview_url)+'" alt="'+esc(item.name)+' shablonining ko‘rinishi" loading="lazy">':'<div class="no-preview">Ko‘rish rasmi hozircha yuklanmagan</div>';
@@ -67,7 +78,7 @@ function renderCatalog(){
    const card=document.createElement("button");card.type="button";
    card.className="template-card"+(selected&&selected.key===item.key?" selected":"");
    card.setAttribute("aria-label",item.name+" dizaynini to‘liq ko‘rish");
-   card.innerHTML='<span class="template-thumb">'+cardVisual(item)+'</span><span class="template-info"><span class="template-meta"><b>'+esc(item.name)+'</b><i>'+(selected&&selected.key===item.key?"✓":"↗")+'</i></span><span class="template-description">'+esc(item.description||"Barcha slaydlarni ko‘rish uchun bosing")+'</span><span class="template-open">Barcha slaydlarni ko‘rish <span>→</span></span></span>';
+   card.innerHTML='<span class="template-thumb">'+cardVisual(item)+'</span><span class="template-info"><span class="template-meta"><b>'+esc(item.name)+'</b><i>'+(selected&&selected.key===item.key?ICONS.check:ICONS.eye)+'</i></span><span class="template-description">'+esc(item.description||"Barcha slaydlarni ko‘rish uchun bosing")+'</span><span class="template-open"><span>Ko‘rib chiqish</span>'+ICONS.arrow+'</span></span>';
    card.addEventListener("click",()=>openPreview(item));grid.append(card);
   });
  }
@@ -131,7 +142,7 @@ function submitOrder(){
  const button=$("next-step");button.disabled=true;button.textContent="Yuborilmoqda…";
  try{app.sendData(encoded);}
  catch(error){
-  button.disabled=false;button.innerHTML='Botga yuborish <span>✓</span>';
+  button.disabled=false;button.innerHTML='<span>Botga yuborish</span>'+ICONS.send;
   alert("Yuborishda xatolik. Qaytadan urinib ko‘ring.");
  }
 }
