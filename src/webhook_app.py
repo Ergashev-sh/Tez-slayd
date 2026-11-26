@@ -699,6 +699,23 @@ def create_stars_invoice():
         return jsonify(ok=False, error="Telegram Stars hisobini yaratib bo‘lmadi. Keyinroq urinib ko‘ring."), 503
 
 
+@app.get("/api/payments/status/<payment_id>")
+def stars_payment_status(payment_id: str):
+    user = _telegram_user()
+    if not user:
+        return jsonify(ok=False, error="Telegram tasdiqlash ma’lumoti yaroqsiz."), 403
+    if not payment_id or len(payment_id) > 80:
+        return jsonify(ok=False, error="To‘lov identifikatori noto‘g‘ri."), 400
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT status, telegram_id FROM star_payments WHERE payment_id=?",
+            (payment_id,),
+        ).fetchone()
+    if not row or int(row["telegram_id"]) != user["id"]:
+        return jsonify(ok=False, error="To‘lov topilmadi."), 404
+    return jsonify(ok=True, paid=row["status"] in ("paid", "used"), status=row["status"])
+
+
 @app.get("/api/admin/me")
 @admin_required
 def admin_me():
