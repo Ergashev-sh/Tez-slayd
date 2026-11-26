@@ -516,7 +516,8 @@ def install(app):
             return
         try:
             chat = await bot.get_chat(parts[0])
-            member = await bot.get_chat_member(chat.id, bot.id)
+            bot_user = await bot.get_me()
+            member = await bot.get_chat_member(chat.id, bot_user.id)
             if member.status not in ("administrator", "creator"):
                 raise ValueError("Bot kanal administratori emas.")
         except Exception as exc:
@@ -535,9 +536,6 @@ def install(app):
     async def broadcast(message, state, bot):
         if not is_admin(message.from_user.id):
             await state.clear()
-            return
-        if not message.text and not message.photo:
-            await message.answer("Matn yoki rasm yuboring.")
             return
         with get_db() as conn:
             users = conn.execute("SELECT telegram_id FROM users ORDER BY telegram_id").fetchall()
