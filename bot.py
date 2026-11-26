@@ -734,12 +734,24 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
         if not paid or int(paid["telegram_id"]) != message.from_user.id or paid["status"] != "paid" or paid["currency"] != "XTR":
             paid = None
         else:
-            conn.execute(
-                "UPDATE star_payments SET status='used', used_at=CURRENT_TIMESTAMP WHERE payment_id=? AND status='paid'",
-                (payment_id,),
-            )
+            try:
+                requested_count = int(payload.get("slide_count"))
+                requested_kind = payload.get("design_type")
+                expected_amount = {
+                    ("simple", 10): 15, ("simple", 15): 25, ("simple", 20): 35,
+                    ("pptx", 10): 20, ("pptx", 15): 30, ("pptx", 20): 40,
+                }.get((requested_kind, requested_count))
+            except (TypeError, ValueError):
+                expected_amount = None
+            if expected_amount is None or int(paid["amount"]) != expected_amount:
+                paid = None
+            else:
+                conn.execute(
+                    "UPDATE star_payments SET status='used', used_at=CURRENT_TIMESTAMP WHERE payment_id=? AND status='paid'",
+                    (payment_id,),
+                )
     if not paid:
-        await message.answer("To‘lov tasdiqlanmadi yoki avval ishlatilgan. Qayta urinib ko‘ring.")
+        await message.answer("To‘lov tasdiqlanmadi, summa buyurtmaga mos emas yoki to‘lov avval ishlatilgan. Qayta urinib ko‘ring.")
         return
     slide_count = payload.get("slide_count")
     if isinstance(slide_count, bool) or not isinstance(slide_count, int):
