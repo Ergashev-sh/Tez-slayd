@@ -598,27 +598,43 @@ def _telegram_admin_id() -> int | None:
 
 
 def _telegram_user() -> dict | None:
+    """Authenticate standard Telegram initData or a signed reply-keyboard launch token."""
     raw = request.headers.get("X-Telegram-Init-Data", "")
-    if not raw or not settings.bot_token:
-        return None
-    try:
-        values = dict(parse_qsl(raw, keep_blank_values=True, strict_parsing=True))
-        supplied_hash = values.pop("hash", "")
-        auth_date = int(values.get("auth_date", "0"))
-        now = int(__import__("time").time())
-        if not supplied_hash or auth_date > now + 60 or now - auth_date > 3600:
-            return None
-        check_string = "\n".join(f"{key}={value}" for key, value in sorted(values.items()))
-        secret = hmac.new(b"WebAppData", settings.bot_token.encode("utf-8"), hashlib.sha256).digest()
-        expected = hmac.new(secret, check_string.encode("utf-8"), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(expected, supplied_hash):
-            return None
-        user = json.loads(values.get("user", "{}"))
-        user_id = int(user.get("id", 0))
-        return {"id": user_id, "username": user.get("username")}
-    except (ValueError, TypeError, KeyError, json.JSONDecodeError):
-        return None
+    if raw and settings.bot_token:
+        try:
+            values = dict(parse_qsl(raw, keep_blank_values=True, strict_parsing=True))
+            supplied_hash = values.pop("hash", "")
+            auth_date = int(values.get("auth_date", "0"))
+            now = int(__import__("time").time())
+            if supplied_hash and auth_date <= now + 60 and now - auth_date <= 3600:
+                check_string = "\n".join(f"{key}={value}" for key, value in sorted(values.items()))
+                secret = hmac.new(b"WebAppData", settings.bot_token.encode("utf-8"), hashlib.sha256).digest()
+                expected = hmac.new(secret, check_string.encode("utf-8"), hashlib.sha256).hexdigest()
+                if hmac.compare_digest(expected, supplied_hash):
+                    user = json.loads(values.get("user", "{}"))
+                    user_id = int(user.get("id", 0))
+                    if user_id > 0:
+                        return {"id": user_id, "username": user.get("username")}
+        except (ValueError, TypeError, KeyError, json.JSONDecodeError):
+            pass
 
+    # Telegram intentionally leaves initData empty for reply-keyboard Mini Apps.
+    token = request.headers.get("X-Telegram-Launch-Token", "")
+    try:
+        user_raw, issued_raw, supplied_signature = token.split(".", 2)
+        user_id, issued_at = int(user_raw), int(issued_raw)
+        now = int(__import__("time").time())
+        if user_id <= 0 or issued_at > now + 60 or now - issued_at > 3600:
+            return None
+        message = f"{user_id}:{issued_at}"
+        expected_signature = hmac.new(
+            settings.bot_token.encode("utf-8"), message.encode("utf-8"), hashlib.sha256
+        ).hexdigest()
+        if not hmac.compare_digest(expected_signature, supplied_signature):
+            return None
+        return {"id": user_id, "username": None}
+    except (ValueError, TypeError):
+        return None
 
 def admin_required(view):
     @wraps(view)
