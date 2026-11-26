@@ -191,7 +191,7 @@ def install(app):
             cardholder = get_setting(conn, "payment_cardholder")
             card_number = get_setting(conn, "payment_card_number")
         if not cardholder or not card_number:
-            await message.answer("To‘lov rekvizitlari admin tomonidan hali sozlanmagan. Keyinroq urinib ko‘ring.")
+            await message.answer("⚠️ To‘lov rekvizitlari admin tomonidan hali sozlanmagan. Keyinroq urinib ko‘ring.")
             return
         payment_id = secrets.token_urlsafe(10)
         with get_db() as conn:
@@ -515,19 +515,19 @@ def install(app):
                 "💳 <b>TO‘LOV REKVIZITLARI</b>\n"
                 f"Karta egasi: <b>{html.escape(holder)}</b>\nKarta: <code>{html.escape(card)}</code>",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="Ism-familiyani o‘zgartirish", callback_data="paysettings:holder")],
-                    [InlineKeyboardButton(text="Karta raqamini o‘zgartirish", callback_data="paysettings:card")],
-                    [InlineKeyboardButton(text="Orqaga", callback_data="admin:home")],
+                    [InlineKeyboardButton(text="👤 Ism-familiyani o‘zgartirish", callback_data="paysettings:holder")],
+                    [InlineKeyboardButton(text="💳 Karta raqamini o‘zgartirish", callback_data="paysettings:card")],
+                    [InlineKeyboardButton(text="⬅️ Orqaga", callback_data="admin:home")],
                 ]),
             )
         elif action == "holder":
             await callback.answer()
             await state.set_state(AdminPaymentForm.cardholder)
-            await callback.message.answer("Karta egasining ism-familiyasini yuboring.")
+            await callback.message.answer("👤 Karta egasining ism-familiyasini yuboring.")
         elif action == "card":
             await callback.answer()
             await state.set_state(AdminPaymentForm.card_number)
-            await callback.message.answer("16 yoki 20 raqamli karta raqamini yuboring.")
+            await callback.message.answer("💳 16 yoki 20 raqamli karta raqamini yuboring.")
 
     @dp.callback_query(F.data.startswith("channelsadmin:"))
     async def channels_admin(callback, state):
@@ -554,7 +554,7 @@ def install(app):
         elif action == "add":
             await callback.answer()
             await state.set_state(AdminPaymentForm.channel)
-            await callback.message.answer("Kanal ma’lumotini yuboring: <code>@username | https://t.me/kanal</code>")
+            await callback.message.answer("📢 Kanal ma’lumotini yuboring: <code>@username | https://t.me/kanal</code>")
         elif action.startswith("del:"):
             channel_id = int(action.split(":", 1)[1])
             with get_db() as conn:
@@ -568,7 +568,7 @@ def install(app):
             return
         await callback.answer()
         await state.set_state(AdminPaymentForm.broadcast)
-        await callback.message.answer("Barcha foydalanuvchilarga yuboriladigan matn yoki rasmni izohi bilan yuboring. /cancel — bekor qilish.")
+        await callback.message.answer("📨 Barcha foydalanuvchilarga yuboriladigan matn yoki rasmni izohi bilan yuboring. /cancel — bekor qilish.")
 
     @dp.message(AdminPaymentForm.cardholder, F.text)
     async def set_holder(message, state):
