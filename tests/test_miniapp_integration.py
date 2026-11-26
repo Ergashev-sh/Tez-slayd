@@ -1,12 +1,24 @@
-"""Tests for Tez Slayd's bot-chat order submission after switching to UZS."""
+"""Telegram Mini App launch and route integration tests."""
+
 import asyncio
 import json
+import re
+from urllib.parse import parse_qs, urlsplit
 import unittest
+from contextlib import contextmanager
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
-from bot import handle_mini_app_data, main_menu, PPTX_THEMES
+from bot import main_menu, handle_mini_app_data, PresentationForm, PPTX_THEMES
 from src.config import settings
+from src.webhook_app import app
+
+
+@contextmanager
+def pending_order_db(connection=None):
+    connection = connection or MagicMock()
+    connection.execute.return_value.fetchone.return_value = None
+    yield connection
 
 
 class MiniAppIntegrationTests(unittest.TestCase):
@@ -16,9 +28,29 @@ class MiniAppIntegrationTests(unittest.TestCase):
         mini_app_buttons = [button for button in buttons if button.web_app is not None]
         self.assertEqual(len(mini_app_buttons), 1)
         self.assertEqual(mini_app_buttons[0].text, "📱 Mini App")
-        self.assertTrue(mini_app_buttons[0].web_app.url.startswith(settings.mini_app_url))
+        launch_url = mini_app_buttons[0].web_app.url
+        parsed = urlsplit(launch_url)
+        self.assertEqual(f"{parsed.scheme}://{parsed.netloc}{parsed.path}", settings.mini_app_url)
+        self.assertTrue(launch_url.startswith("https://"))
+        token = parse_qs(parsed.query).get("launch_token", [""])[0]
+        self.assertRegex(token, r"^123456\.\d+\.[0-9a-f]{64}$")
 
-    def test_invalid_slide_count_is_rejected_before_payment(self):
+    def test_mini_app_submission_rejects_unknown_theme(self):
+        async def scenario():
+            message = AsyncMock()
+            message.web_app_data = SimpleNamespace(data=json.dumps({
+                "action": "create_presentation", "slide_count": 10,
+                "theme_code": "unknown", "topic": "Valid topic",
+            }))
+            state = AsyncMock()
+            await handle_mini_app_data(message, state)
+            state.update_data.assert_not_awaited()
+            self.assertIn("dizayn topilmadi", message.answer.await_args.args[0].lower())
+
+        import asyncio
+        asyncio.run(scenario())
+
+    def test_mini_app_submission_rejects_invalid_slide_count(self):
         async def scenario():
             message = AsyncMock()
             message.web_app_data = SimpleNamespace(data=json.dumps({
@@ -29,25 +61,173 @@ class MiniAppIntegrationTests(unittest.TestCase):
             await handle_mini_app_data(message, state)
             state.update_data.assert_not_awaited()
             self.assertIn("10, 15 yoki 20", message.answer.await_args.args[0])
+
+        import asyncio
         asyncio.run(scenario())
 
-    def test_invalid_theme_is_rejected_before_payment(self):
+    def test_mini_app_only_offers_supported_slide_counts(self):
+        body = app.test_client().get("/miniapp").get_data(as_text=True)
+        self.assertIn('<option value="10" selected>10 ta slayd</option>', body)
+        self.assertIn('<option value="15">15 ta slayd</option>', body)
+        self.assertIn('<option value="20">20 ta slayd</option>', body)
+        self.assertNotIn('<option value="12">12 ta slayd</option>', body)
+        self.assertNotIn('data-count="12"', body)
+
+    def test_mini_app_form_is_accessible_and_mobile_ready(self):
+        client = app.test_client()
+        response = client.get("/miniapp")
+        body = response.get_data(as_text=True)
+        self.assertIn('for="slide-count"', body)
+        self.assertIn('data-step="3"', body)
+        self.assertNotIn('data-step="4"', body)
+        self.assertIn("Botga yuborish", body)
+        self.assertNotIn("prev-page", body)
+        self.assertNotIn("next-page", body)
+        self.assertIn("progress-fill", body)
+        self.assertIn("Botga yuborish", body)
+        self.assertIn('for="topic"', body)
+        self.assertIn('id="topic-help"', body)
+        self.assertIn('aria-describedby="topic-help"', body)
+        self.assertIn("viewport-fit=cover", body)
+        from pathlib import Path
+        css = Path("src/static/css/miniapp.css").read_text(encoding="utf-8")
+        self.assertIn("slide-themes.css", body)
+        self.assertIn("miniapp.css", body)
+        self.assertIn("focus-visible", css)
+        self.assertIn("@media(max-width:680px)", css)
+
+    def test_mini_app_javascript_sends_selected_theme_and_slide_count(self):
+        from pathlib import Path
+        script = Path("src/static/js/slide-preview.js").read_text(encoding="utf-8")
+        self.assertIn("app.sendData(encoded)", script)
+        self.assertIn("JSON.stringify(payload)", script)
+        self.assertIn("slide_count:count()", script)
+        self.assertNotIn("PAGE_SIZE", script)
+        self.assertIn("items.forEach(item=>", script)
+        self.assertIn("payload.theme_code=selected.code", script)
+        self.assertIn("payload.template_id=selected.id", script)
+        self.assertIn("create_presentation", script)
+
+    def test_mini_app_preview_renders_the_selected_slide_count(self):
+        from pathlib import Path
+        script = Path("src/static/js/slide-preview.js").read_text(encoding="utf-8")
+        self.assertIn("function appendPreviewSlides()", script)
+        self.assertIn("function renderThemeSlides()", script)
+        self.assertIn("modalPreview.dataset.nextSlide", script)
+        self.assertIn("loading=", script)
+        self.assertIn("/slides/", script)
+        self.assertIn('slideCount.addEventListener("change"', script)
+
+    def test_manual_payment_uses_uzs_and_admin_receipt_review(self):
+        from pathlib import Path
+        module = Path("src/manual_payments.py").read_text(encoding="utf-8")
+        self.assertIn('"manual_payments"', Path("bot.py").read_text(encoding="utf-8"))
+        self.assertIn('currency', module)
+        self.assertIn('payment_cardholder', module)
+        self.assertIn('payment_card_number', module)
+        self.assertIn('payadmin:approve', module)
+        self.assertIn('payadmin:reject', module)
+        self.assertIn('rejection_reason', module)
+        self.assertIn('so‘m', module)
+
+    def test_mini_app_submission_rejects_unsupported_twelve_slide_format(self):
         async def scenario():
             message = AsyncMock()
             message.web_app_data = SimpleNamespace(data=json.dumps({
-                "action": "create_presentation", "slide_count": 10,
-                "theme_code": "unknown-theme", "topic": "Valid topic",
+                "action": "create_presentation", "slide_count": 12,
+                "theme_code": "academic", "topic": "Valid topic",
             }))
             state = AsyncMock()
             await handle_mini_app_data(message, state)
             state.update_data.assert_not_awaited()
-            self.assertIn("dizayn topilmadi", message.answer.await_args.args[0].lower())
+            self.assertIn("10, 15 yoki 20", message.answer.await_args.args[0])
+
         asyncio.run(scenario())
 
-    def test_price_tables_follow_uzs_schedule(self):
-        self.assertEqual({10: 5000, 15: 6500, 20: 8000}[10], 5000)
-        self.assertEqual({10: 6000, 15: 8000, 20: 10000}[10], 6000)
-        self.assertTrue(PPTX_THEMES)
+    def test_mini_app_submission_rejects_non_integer_slide_count(self):
+        async def scenario():
+            message = AsyncMock()
+            message.web_app_data = SimpleNamespace(data=json.dumps({
+                "action": "create_presentation", "slide_count": 10.5,
+                "theme_code": "academic", "topic": "Valid topic",
+            }))
+            state = AsyncMock()
+            await handle_mini_app_data(message, state)
+            state.update_data.assert_not_awaited()
+            self.assertIn("10, 15 yoki 20", message.answer.await_args.args[0])
+
+        asyncio.run(scenario())
+
+    def test_mini_app_submission_rejects_oversized_utf8_payload(self):
+        async def scenario():
+            message = AsyncMock()
+            message.web_app_data = SimpleNamespace(data=("😀" * 1100))
+            state = AsyncMock()
+            await handle_mini_app_data(message, state)
+            state.update_data.assert_not_awaited()
+            self.assertIn("juda uzun", message.answer.await_args.args[0])
+
+        asyncio.run(scenario())
+
+    def test_preview_catalog_exposes_all_fifteen_builtin_themes(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        client = app.test_client()
+        connection = MagicMock()
+        connection.execute.return_value.fetchall.return_value = []
+        database_context = MagicMock()
+        database_context.__enter__.return_value = connection
+        database_context.__exit__.return_value = False
+        with patch("src.webhook_app.get_db", return_value=database_context):
+            response = client.get("/api/design-catalog")
+        self.assertEqual(response.status_code, 200)
+        catalog = response.get_json()
+        themes = catalog["themes"]
+        theme_codes = {item["code"] for item in themes}
+        theme_names = {item["name"] for item in themes}
+        self.assertEqual(len(PPTX_THEMES), 15)
+        self.assertEqual(len(themes), 15)
+        self.assertEqual(theme_codes, set(PPTX_THEMES))
+        self.assertEqual(len(theme_names), 15)
+        self.assertNotEqual(theme_names, {"Maximalism"})
+        css = (root / "src/static/css/miniapp.css").read_text(encoding="utf-8")
+        self.assertIn(".vertical-slides-list", css)
+
+    def test_preview_api_serves_all_themes_and_sample_slides(self):
+        client = app.test_client()
+        for theme_code in PPTX_THEMES:
+            for slide_count in (10, 15, 20):
+                for slide_number in (1, 2, slide_count - 2, slide_count - 1, slide_count):
+                    with self.subTest(theme=theme_code, slide_count=slide_count, slide_number=slide_number):
+                        response = client.get(
+                            f"/api/design-catalog/themes/{theme_code}/slides/{slide_number}.svg?count={slide_count}"
+                        )
+                        self.assertEqual(response.status_code, 200)
+                        self.assertIn("<svg", response.get_data(as_text=True))
+
+    def test_mini_app_static_assets_are_served_with_correct_content_types(self):
+        client = app.test_client()
+        assets = (
+            ("/static/css/miniapp.css", "text/css", b".wizard-shell"),
+            ("/static/css/slide-themes.css", "text/css", b".slide"),
+            ("/static/js/slide-preview.js", "javascript", b"loadCatalog"),
+        )
+        for path, content_type, marker in assets:
+            with self.subTest(path=path):
+                response = client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(content_type, response.content_type)
+                self.assertIn(marker, response.data)
+
+    def test_mini_app_route_serves_design_gallery(self):
+        client = app.test_client()
+        response = client.get("/miniapp")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertIn("Tez Slayd Mini App", body)
+        self.assertIn("20261125-bluebrand2", body)
+        self.assertIn("js/slide-preview.js", body)
+        self.assertIn("telegram-web-app.js", body)
 
 
 if __name__ == "__main__":
