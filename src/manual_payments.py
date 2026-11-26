@@ -1,4 +1,5 @@
 """UZS manual payments, optional channel subscription, one-time free trial and broadcasts."""
+import asyncio
 import html
 import json
 import logging
@@ -161,8 +162,8 @@ def install(app):
             return
 
         amount = {
-            ("simple", 10): 4000, ("simple", 15): 6500, ("simple", 20): 8000,
-            ("pptx", 10): 5000, ("pptx", 15): 8000, ("pptx", 20): 10000,
+            ("simple", 10): 5000, ("simple", 15): 6500, ("simple", 20): 8000,
+            ("pptx", 10): 6000, ("pptx", 15): 8000, ("pptx", 20): 10000,
         }[(kind, count)]
         with get_db() as conn:
             cardholder = get_setting(conn, "payment_cardholder")
@@ -543,12 +544,13 @@ def install(app):
         sent = failed = 0
         for user in users:
             try:
-                if message.photo:
-                    await bot.send_photo(user["telegram_id"], message.photo[-1].file_id,
-                                         caption=message.caption or None)
-                else:
-                    await bot.send_message(user["telegram_id"], message.text)
+                await bot.copy_message(
+                    chat_id=user["telegram_id"],
+                    from_chat_id=message.chat.id,
+                    message_id=message.message_id,
+                )
                 sent += 1
+                await asyncio.sleep(0.05)
             except Exception:
                 failed += 1
         await state.clear()
