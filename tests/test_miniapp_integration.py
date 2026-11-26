@@ -15,8 +15,8 @@ from src.webhook_app import app
 
 
 @contextmanager
-def pending_order_db():
-    connection = MagicMock()
+def pending_order_db(connection=None):
+    connection = connection or MagicMock()
     connection.execute.return_value.fetchone.return_value = None
     yield connection
 
@@ -46,7 +46,8 @@ class MiniAppIntegrationTests(unittest.TestCase):
                 "theme_code": "academic", "topic": "Sun’iy intellekt va ta’lim",
             }))
             state = AsyncMock()
-            with patch("bot.get_db", side_effect=pending_order_db) as database:
+            connection = MagicMock()
+            with patch("bot.get_db", side_effect=lambda: pending_order_db(connection)):
                 await handle_mini_app_data(message, state)
             message.bot.send_invoice.assert_awaited_once()
             invoice = message.bot.send_invoice.await_args.kwargs
@@ -55,8 +56,11 @@ class MiniAppIntegrationTests(unittest.TestCase):
             self.assertEqual(invoice["provider_token"], "")
             self.assertEqual(invoice["prices"][0].amount, 35)
             self.assertTrue(invoice["payload"].startswith("tezslayd:"))
-            insert_calls = [call for call in database.call_args_list]
-            self.assertGreaterEqual(len(insert_calls), 1)
+            insert_args = connection.execute.call_args_list[-1].args
+            self.assertIn("INSERT INTO star_payments", insert_args[0])
+            stored_order = json.loads(insert_args[1][-1])
+            self.assertEqual(stored_order["topic"], "Sun’iy intellekt va ta’lim")
+            self.assertEqual(stored_order["slide_count"], 20)
             self.assertIn("Buyurtmani botga yuboring", message.answer.await_args.args[0])
             state.update_data.assert_not_awaited()
 
@@ -156,11 +160,13 @@ class MiniAppIntegrationTests(unittest.TestCase):
                 "action": "create_presentation", "slide_count": 10, "design_type": "simple",
                 "theme_code": "minimal", "topic": topic,
             }))
-            with patch("bot.get_db", side_effect=pending_order_db):
+            connection = MagicMock()
+            with patch("bot.get_db", side_effect=lambda: pending_order_db(connection)):
                 await handle_mini_app_data(message, AsyncMock())
             message.bot.send_invoice.assert_awaited_once()
             self.assertEqual(message.bot.send_invoice.await_args.kwargs["prices"][0].amount, 15)
-            self.assertIn("Sun’iy", message.answer.await_args.args[0]) if message.answer.await_args else None
+            stored_order = json.loads(connection.execute.call_args_list[-1].args[1][-1])
+            self.assertEqual(stored_order["topic"], topic)
 
         asyncio.run(scenario())
 
