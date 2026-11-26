@@ -14,6 +14,7 @@ log = logging.getLogger("tez-slayd.manual-payments")
 
 class PaymentForm(StatesGroup):
     receipt = State()
+    support_message = State()
 
 
 class AdminPaymentForm(StatesGroup):
@@ -56,11 +57,11 @@ def install(app):
             ).fetchall()
         if not channels or not user or user["free_trial_eligible"] or user["channel_prompt_skipped"]:
             return False
-        rows = [[InlineKeyboardButton(text=f"Obuna: {row['title'][:35]}", url=row["invite_url"])]
+        rows = [[InlineKeyboardButton(text=f"📢 Obuna: {row['title'][:32]}", url=row["invite_url"])]
                 for row in channels]
         rows.extend([
-            [InlineKeyboardButton(text="Obunani tekshirish", callback_data="channel:check")],
-            [InlineKeyboardButton(text="O‘tkazib yuborish", callback_data="channel:skip")],
+            [InlineKeyboardButton(text="🔄 Obunani tekshirish", callback_data="channel:check")],
+            [InlineKeyboardButton(text="⏭ O‘tkazib yuborish", callback_data="channel:skip")],
         ])
         await message.answer(
             "🎁 <b>BEPUL TAQDIMOT IMKONIYATI</b>\n\n"
@@ -251,8 +252,8 @@ def install(app):
             "Holat: Admin tekshiruvi kutilmoqda"
         )
         keyboard = InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="Tasdiqlash", callback_data=f"payadmin:approve:{payment_id}"),
-            InlineKeyboardButton(text="Rad etish", callback_data=f"payadmin:reject:{payment_id}"),
+            InlineKeyboardButton(text="✅ Tasdiqlash", callback_data=f"payadmin:approve:{payment_id}"),
+            InlineKeyboardButton(text="❌ Rad etish", callback_data=f"payadmin:reject:{payment_id}"),
         ]])
         sent = 0
         for admin_id in admin_ids():
@@ -312,8 +313,22 @@ def install(app):
             except Exception:
                 missing.append(channel["title"])
         if missing:
+            with get_db() as conn:
+                invite_rows = conn.execute(
+                    "SELECT title,invite_url FROM subscription_channels WHERE is_active=1 ORDER BY id"
+                ).fetchall()
+            rows = [[InlineKeyboardButton(text=f"📢 {item['title'][:32]}", url=item["invite_url"])]
+                    for item in invite_rows if item["title"] in missing]
+            rows.append([InlineKeyboardButton(text="🔄 Qayta tekshirish", callback_data="channel:check")])
+            try:
+                await callback.message.edit_text(
+                    "⚠️ <b>OBUNA TO‘LIQ EMAS</b>\n\nQuyidagi kanallarga obuna bo‘ling, so‘ng shu xabardagi tugma orqali qayta tekshiring:\n• "
+                    + "\n• ".join(html.escape(name) for name in missing),
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+                )
+            except Exception:
+                pass
             await callback.answer("Hali barcha kanallarga obuna bo‘lmagansiz.", show_alert=True)
-            await callback.message.answer("Obuna yetishmayotgan kanallar:\n• " + "\n• ".join(missing))
             return
         with get_db() as conn:
             conn.execute(
@@ -321,11 +336,15 @@ def install(app):
                 (callback.from_user.id,),
             )
         await callback.answer("Obuna tasdiqlandi!", show_alert=True)
-        await callback.message.answer(
-            "🎉 Obuna tasdiqlandi! Sizga bitta bepul taqdimot berildi. "
-            "Mini App’dan buyurtma yuborganingizda avtomatik ishlatiladi.",
-            reply_markup=main_menu(callback.from_user.id),
-        )
+        try:
+            await callback.message.edit_text(
+                "🎉 <b>OBUNA TASDIQLANDI!</b>\n\nSizga bitta bepul taqdimot imkoniyati ochildi. Mini App’dan buyurtma yuborganingizda avtomatik ishlatiladi."
+            )
+        except Exception:
+            await callback.message.answer(
+                "🎉 Obuna tasdiqlandi! Bepul taqdimot imkoniyati ochildi.",
+                reply_markup=main_menu(callback.from_user.id),
+            )
 
     @dp.callback_query(F.data.startswith("payadmin:"))
     async def review_payment(callback, state, bot):
@@ -424,13 +443,62 @@ def install(app):
         await bot.send_message(
             row["telegram_id"],
             f"❌ <b>TO‘LOV RAD ETILDI</b>\nSumma: {int(row['amount']):,} so‘m\n"
-            f"Sabab: {html.escape(reason)}\n\nChekni tekshirib, to‘g‘ri ma’lumot bilan qayta yuborishingiz mumkin."
+            f"Sabab: {html.escape(reason)}\n\nAgar muammo yoki savolingiz bo‘lsa, supportga yozing.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="🆘 Supportga yozish", callback_data=f"support:payment:{payment_id}")
+            ]]),
         )
         await message.answer("To‘lov rad etildi. Sabab foydalanuvchiga yuborildi.")
         await archive_text(bot, "reports",
             f"❌ TO‘LOV RAD ETILDI\nID: {payment_id}\nFoydalanuvchi: {row['telegram_id']}\n"
             f"Summa: {int(row['amount']):,} so‘m\nAdmin: {message.from_user.id}\nSabab: {reason}")
 
+
+
+    @dp.callback_query(F.data.startswith("support:payment:"))
+    async def start_payment_support(callback, state):
+        payment_id = callback.data.rsplit(":", 1)[-1]
+        with get_db() as conn:
+            payment = conn.execute(
+                "SELECT payment_id FROM manual_payments WHERE payment_id=? AND telegram_id=?",
+                (payment_id, callback.from_user.id),
+            ).fetchone()
+        if not payment:
+            await callback.answer("To‘lov ma’lumoti topilmadi.", show_alert=True)
+            return
+        await state.clear()
+        await state.set_state(PaymentForm.support_message)
+        await state.update_data(support_payment_id=payment_id)
+        await callback.answer()
+        await callback.message.answer(
+            "🆘 <b>SUPPORT XIZMATI</b>\n\nMuammoingizni bitta xabar qilib yozing yoki rasm bilan yuboring. "
+            "Xabaringiz administratorlarga yetkaziladi.\n\nBekor qilish: /cancel"
+        )
+
+    @dp.message(PaymentForm.support_message)
+    async def send_payment_support(message, state, bot):
+        data = await state.get_data()
+        payment_id = data.get("support_payment_id", "Noma’lum")
+        user_line = (
+            "🆘 <b>SUPPORT MUROJAATI</b>\n"
+            f"To‘lov ID: <code>{html.escape(str(payment_id))}</code>\n"
+            f"Foydalanuvchi: <code>{message.from_user.id}</code>\n"
+            f"Ism: {html.escape(message.from_user.full_name)}\n"
+            f"Username: @{html.escape(message.from_user.username or 'yo‘q')}"
+        )
+        delivered = 0
+        for admin_id in admin_ids():
+            try:
+                await bot.send_message(admin_id, user_line)
+                await bot.copy_message(admin_id, message.chat.id, message.message_id)
+                delivered += 1
+            except Exception:
+                log.exception("Support murojaati admin %s ga yuborilmadi", admin_id)
+        await state.clear()
+        if delivered:
+            await message.answer("✅ Murojaatingiz supportga yuborildi. Javobni kuting.")
+        else:
+            await message.answer("⚠️ Hozircha supportga yetkazib bo‘lmadi. Keyinroq qayta urinib ko‘ring.")
 
     @dp.callback_query(F.data.startswith("paysettings:"))
     async def payment_settings(callback, state):
