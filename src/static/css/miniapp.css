@@ -454,3 +454,10 @@ footer{color:#a18e82}footer span{color:#bd674e}
  body.topic-screen .wizard-actions{background:transparent}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+
+/* Deep green currency accent */
+.price-card>strong,.review-total strong{color:#166534!important}
+.price-card>strong small{color:#166534!important}
+.price-card{border-color:#c9ddc8;background:#f0f6ed}
+.review-total{border:1px solid #c9ddc8;background:#f0f6ed}
