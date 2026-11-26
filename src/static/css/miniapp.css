@@ -250,3 +250,48 @@ footer span{color:#80b4ff;margin:0 5px}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* Topic-first mobile layout and consistent SVG controls */
+.eyebrow>svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.back-button svg,.next-button svg{width:17px;height:17px;flex:0 0 17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.template-meta i svg,.template-open svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.template-meta i{display:grid;place-items:center}
+@media(max-width:680px){
+ body.topic-screen{overflow:hidden!important;height:100dvh;min-height:100dvh;padding:0!important}
+ body.topic-screen .wizard-shell{height:100dvh;min-height:0;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+ body.topic-screen .app-header{min-height:52px;flex:0 0 52px}
+ body.topic-screen .wizard-main{flex:1;min-height:0;gap:0;padding:0}
+ body.topic-screen .wizard-hero,body.topic-screen .wizard-progress{display:none!important}
+ body.topic-screen .wizard-card{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:0;border-radius:0;background:transparent;box-shadow:none}
+ body.topic-screen .wizard-step[data-step="0"]{flex:1;min-height:0;overflow:hidden;padding:12px 2px 8px;animation:none}
+ body.topic-screen .step-kicker{font-size:9px}
+ body.topic-screen .wizard-step h2{margin:8px 0 4px;font-size:20px}
+ body.topic-screen .step-description{margin:0 0 10px;font-size:11px}
+ body.topic-screen .topic-field{gap:6px}
+ body.topic-screen .topic-field textarea{min-height:92px;height:92px;max-height:92px;resize:none;padding:11px;font-size:14px;line-height:1.45}
+ body.topic-screen .topic-help-row small{font-size:9px}
+ body.topic-screen .topic-examples{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;margin-top:2px;padding-bottom:3px;scrollbar-width:none}
+ body.topic-screen .topic-examples::-webkit-scrollbar{display:none}
+ body.topic-screen .topic-examples>span{flex:0 0 auto;font-size:9px}
+ body.topic-screen .topic-examples button{flex:0 0 auto;min-height:29px;padding:5px 8px;font-size:9px}
+ body.topic-screen .tip-card{display:none}
+ body.topic-screen .wizard-actions{position:relative;bottom:auto;flex:0 0 auto;margin-top:auto;padding:9px 0 calc(9px + env(safe-area-inset-bottom));border-radius:0;background:transparent;backdrop-filter:none}
+ body.topic-screen footer{display:none}
+ body.design-screen{overflow:hidden!important;height:100dvh;min-height:100dvh;padding:0!important}
+ body.design-screen .wizard-shell{height:100dvh;min-height:0;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+ body.design-screen .wizard-main{flex:1;min-height:0;gap:8px;padding:8px 0}
+ body.design-screen .wizard-hero{display:none}
+ body.design-screen .wizard-progress{padding:8px 11px}
+ body.design-screen .progress-track{margin:7px 0}
+ body.design-screen .wizard-card{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+ body.design-screen .wizard-step[data-step="1"]{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:13px 13px 15px;scrollbar-width:thin}
+ body.design-screen .wizard-step h2{margin:8px 0 4px;font-size:20px}
+ body.design-screen .step-description{margin-bottom:12px;font-size:11px}
+ body.design-screen .wizard-actions{position:relative;bottom:auto;flex:0 0 auto}
+ body.design-screen footer{display:none}
+}
+@media(max-width:380px){
+ body.topic-screen .wizard-step h2{font-size:18px}
+ body.topic-screen .topic-field textarea{height:84px;min-height:84px;max-height:84px}
+}
