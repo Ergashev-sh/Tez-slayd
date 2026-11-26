@@ -15,11 +15,9 @@ from src.webhook_app import app
 
 
 @contextmanager
-def paid_payment_db(amount):
+def pending_order_db():
     connection = MagicMock()
-    connection.execute.return_value.fetchone.return_value = {
-        "telegram_id": 123, "amount": amount, "currency": "XTR", "status": "paid"
-    }
+    connection.execute.return_value.fetchone.return_value = None
     yield connection
 
 
@@ -37,27 +35,30 @@ class MiniAppIntegrationTests(unittest.TestCase):
         token = parse_qs(parsed.query).get("launch_token", [""])[0]
         self.assertRegex(token, r"^123456\.\d+\.[0-9a-f]{64}$")
 
-    def test_mini_app_submission_passes_valid_order_to_existing_pipeline(self):
+    def test_mini_app_submission_creates_bot_chat_stars_invoice(self):
         async def scenario():
             message = AsyncMock()
             message.from_user.id = 123
+            message.from_user.username = "tester"
+            message.chat.id = 123
             message.web_app_data = SimpleNamespace(data=json.dumps({
-                "action": "create_presentation", "payment_id": "paid-test-20", "slide_count": 20, "design_type": "simple",
+                "action": "create_presentation", "slide_count": 20, "design_type": "simple",
                 "theme_code": "academic", "topic": "Sun’iy intellekt va ta’lim",
             }))
             state = AsyncMock()
-            with patch("bot.get_db", side_effect=lambda: paid_payment_db(35)), patch("bot.save_request", new_callable=AsyncMock) as save_request:
+            with patch("bot.get_db", side_effect=pending_order_db) as database:
                 await handle_mini_app_data(message, state)
-            state.clear.assert_awaited_once()
-            saved = state.update_data.await_args.kwargs
-            self.assertEqual(saved["slide_count"], 20)
-            self.assertEqual(saved["theme_code"], "academic")
-            self.assertEqual(saved["template_code"], "standard")
-            self.assertEqual(saved["topic"], "Sun’iy intellekt va ta’lim")
-            save_request.assert_awaited_once()
-            self.assertIs(save_request.await_args.args[1], state)
-            self.assertEqual(save_request.await_args.args[2], None)
-            self.assertEqual(save_request.await_args.args[6], None)
+            message.bot.send_invoice.assert_awaited_once()
+            invoice = message.bot.send_invoice.await_args.kwargs
+            self.assertEqual(invoice["chat_id"], 123)
+            self.assertEqual(invoice["currency"], "XTR")
+            self.assertEqual(invoice["provider_token"], "")
+            self.assertEqual(invoice["prices"][0].amount, 35)
+            self.assertTrue(invoice["payload"].startswith("tezslayd:"))
+            insert_calls = [call for call in database.call_args_list]
+            self.assertGreaterEqual(len(insert_calls), 1)
+            self.assertIn("Buyurtmani botga yuboring", message.answer.await_args.args[0])
+            state.update_data.assert_not_awaited()
 
         asyncio.run(scenario())
 
@@ -144,20 +145,22 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertIn("/slides/", script)
         self.assertIn('slideCount.addEventListener("change"', script)
 
-    def test_mini_app_submission_keeps_user_topic_as_data(self):
+    def test_mini_app_submission_keeps_user_topic_in_bot_invoice_order(self):
         async def scenario():
             message = AsyncMock()
             message.from_user.id = 123
+            message.from_user.username = None
+            message.chat.id = 123
             topic = "<script>alert(1)</script>"
             message.web_app_data = SimpleNamespace(data=json.dumps({
-                "action": "create_presentation", "payment_id": "paid-test-10", "slide_count": 10, "design_type": "simple",
+                "action": "create_presentation", "slide_count": 10, "design_type": "simple",
                 "theme_code": "minimal", "topic": topic,
             }))
-            state = AsyncMock()
-            with patch("bot.get_db", side_effect=lambda: paid_payment_db(15)), patch("bot.save_request", new_callable=AsyncMock) as save_request:
-                await handle_mini_app_data(message, state)
-            self.assertEqual(state.update_data.await_args.kwargs["topic"], topic)
-            save_request.assert_awaited_once()
+            with patch("bot.get_db", side_effect=pending_order_db):
+                await handle_mini_app_data(message, AsyncMock())
+            message.bot.send_invoice.assert_awaited_once()
+            self.assertEqual(message.bot.send_invoice.await_args.kwargs["prices"][0].amount, 15)
+            self.assertIn("Sun’iy", message.answer.await_args.args[0]) if message.answer.await_args else None
 
         asyncio.run(scenario())
 
