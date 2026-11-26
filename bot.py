@@ -523,7 +523,7 @@ def group_skip_keyboard() -> InlineKeyboardMarkup:
 def main_menu(user_id: int | None = None) -> ReplyKeyboardMarkup:
     # Taqdimot yaratish Mini App ichida; bot menyusida takroriy tugma bo‘lmaydi.
     rows = [
-        [KeyboardButton(text="📱 Mini App")],
+        [KeyboardButton(text="📱 Mini App", web_app=WebAppInfo(url=mini_app_launch_url(user_id) if user_id is not None else settings.mini_app_url))],
     ]
     # Admin kirish tugmasi faqat tasdiqlangan administratorga ko‘rsatiladi.
     if user_id is not None and is_admin(user_id):
@@ -716,20 +716,6 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
         "10, 15 yoki 20 slaydli taqdimot yarating. Shablon maketlari AI tomonidan tahlil qilinadi va mavzuga mos joylashtiriladi.\n\n"
         "Boshlash uchun «➕ Yangi taqdimot» tugmasini bosing:",
         reply_markup=main_menu(message.from_user.id),
-    )
-
-
-@dp.message(F.text == "📱 Mini App")
-async def open_mini_app(message: Message) -> None:
-    """Open the app through an inline Web App button with a signed user token."""
-    await message.answer(
-        "Taqdimot yaratish uchun Mini App’ni oching:",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(
-                text="Mini App’ni ochish",
-                web_app=WebAppInfo(url=mini_app_launch_url(message.from_user.id)),
-            )
-        ]]),
     )
 
 
