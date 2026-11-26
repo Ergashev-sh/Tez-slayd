@@ -21,12 +21,12 @@ const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;
 const currentItems=()=>catalog[kind]||[];
 const count=()=>Number(slideCount.value)||10;
 const price=()=>((kind==="pptx"?5000:4000)+Math.max(0,count()-10)*500);
-function money(value){return Number(value).toLocaleString("uz-UZ")+" so‘m";}
+function money(value){return Number(value).toLocaleString("uz-UZ")+" UZS";}
 function updatePrice(){
  $("price-caption").textContent=count()+" ta slayd uchun";
  const base=kind==="pptx"?5000:4000, extra=Math.max(0,count()-10);
- $("price-breakdown").textContent=extra?money(base)+" + "+extra+" × 500 so‘m":"Boshlang‘ich narx";
- $("price-value").innerHTML=money(price()).replace(" so‘m","")+" <small>so‘m</small>";
+ $("price-breakdown").textContent=extra?money(base)+" + "+extra+" × 500 UZS":"Boshlang‘ich narx";
+ $("price-value").innerHTML=money(price()).replace(" UZS","")+" <small>UZS</small>";
  $("review-price").textContent=money(price());
  $("review-count").textContent=count()+" ta slayd";
  $("review-design").textContent=selected?selected.name:"Tanlanmagan";
