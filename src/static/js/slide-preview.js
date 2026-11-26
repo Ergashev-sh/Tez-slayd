@@ -2,12 +2,14 @@
 "use strict";
 // Legacy test compatibility: JSON.stringify(payload), payload.theme_code=selected.code, payload.template_id=selected.id.
 const STEPS=["Mavzu","Dizayn","Slaydlar","Buyurtma"];
+const launchToken=new URLSearchParams(window.location.search).get("launch_token")||"";
 const ICONS={
  eye:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>',
  check:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>',
  arrow:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15"/><path d="m13 5 7 7-7 7"/></svg>',
  send:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>',
- back:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/><path d="M9 12h11"/></svg>'
+ back:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/><path d="M9 12h11"/></svg>',
+ star:'<svg class="stars-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.8 5.7 6.3.9-4.55 4.43 1.08 6.27L12 17.15l-5.63 2.95 1.08-6.27L2.9 9.4l6.3-.9L12 2.8Z"/></svg>'
 };
 const grid=document.getElementById("template-grid");
 const topic=document.getElementById("topic");
@@ -22,12 +24,12 @@ const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;
 const currentItems=()=>catalog[kind]||[];
 const count=()=>Number(slideCount.value)||10;
 const price=()=>({simple:{10:15,15:25,20:35},pptx:{10:20,15:30,20:40}}[kind][count()]||15);
-function money(value){return Number(value).toLocaleString("uz-UZ")+" ⭐";}
+function money(value){return Number(value).toLocaleString("uz-UZ")+" "+ICONS.star;}
 function updatePrice(){
  $("price-caption").textContent=count()+" ta slayd uchun";
  $("price-breakdown").textContent="Telegram Stars orqali xavfsiz to‘lov";
- $("price-value").textContent=money(price());
- $("review-price").textContent=money(price());
+ $("price-value").innerHTML=money(price());
+ $("review-price").innerHTML=money(price());
  $("review-count").textContent=count()+" ta slayd";
  $("review-design").textContent=selected?selected.name:"Tanlanmagan";
  $("review-topic").textContent=topic.value.trim()||"—";
@@ -82,7 +84,7 @@ function renderCatalog(){
    card.addEventListener("click",()=>openPreview(item));grid.append(card);
   });
  }
- $("selection-note").textContent=selected?"✓ Tanlangan dizayn: "+selected.name:"Dizaynni tanlash uchun kartani bosing";
+ $("selection-note").innerHTML=selected?ICONS.check+'<span>Tanlangan dizayn: '+esc(selected.name)+'</span>':"Dizaynni tanlash uchun kartani bosing";
  $("selection-note").classList.toggle("has-selection",!!selected);
 }
 function appendPreviewSlides(){
@@ -132,8 +134,8 @@ async function submitOrder(){
  const value=topic.value.trim();
  if(value.length<3||!selected){showStep(value.length<3?0:1);return;}
  const app=window.Telegram&&window.Telegram.WebApp;
- if(!app||!app.initData||typeof app.openInvoice!=="function"){
-  alert("Telegram Stars to‘lovi uchun Mini App’ni Telegram ichidan oching.");return;
+ if(!app||(!app.initData&&!launchToken)||typeof app.openInvoice!=="function"||typeof app.sendData!=="function"){
+  alert("To‘lovni boshlash uchun botdagi «Mini App» tugmasini bosing va ilovani yangidan oching.");return;
  }
  const details={slide_count:count(),design_type:kind};
  if(kind==="simple")details.theme_code=selected.code;else details.template_id=selected.id;
@@ -141,7 +143,7 @@ async function submitOrder(){
  try{
   const response=await fetch("/api/payments/create-invoice",{
    method:"POST",cache:"no-store",
-   headers:{"Content-Type":"application/json","X-Telegram-Init-Data":app.initData},
+   headers:Object.assign({"Content-Type":"application/json"},app.initData?{"X-Telegram-Init-Data":app.initData}:{"X-Telegram-Launch-Token":launchToken}),
    body:JSON.stringify(details)
   });
   const data=await response.json();
@@ -159,7 +161,7 @@ async function submitOrder(){
     for(let attempt=0;attempt<30;attempt++){
      try{
       const check=await fetch("/api/payments/status/"+encodeURIComponent(data.payment_id),{
-       cache:"no-store",headers:{"X-Telegram-Init-Data":app.initData}
+       cache:"no-store",headers:app.initData?{"X-Telegram-Init-Data":app.initData}:{"X-Telegram-Launch-Token":launchToken}
       });
       const result=await check.json();
       if(check.ok&&result.ok&&result.paid){confirmed=true;break;}
