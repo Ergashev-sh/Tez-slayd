@@ -85,3 +85,32 @@ body:has(.deck){margin:0;padding:28px;background:#171717;color:#171717;min-heigh
  .slide{width:100%;max-width:none;box-shadow:none;break-after:page;page-break-after:always}
  .slide:last-child{break-after:auto;page-break-after:auto}
 }
+
+
+/* Presentation canvas motion and refined slide rhythm */
+.slide{animation:deckSlideIn .65s cubic-bezier(.2,.75,.25,1) both}
+.slide:before{transform-origin:center;animation:shapeDrift 9s ease-in-out infinite alternate}
+.slide:after{animation:shapeDriftReverse 11s ease-in-out infinite alternate}
+.slide-copy{animation:copyRise .75s .08s cubic-bezier(.2,.75,.25,1) both}
+.slide-top span,.slide-footer{animation:fadeSlideText .55s .16s ease both}
+.slide.role-title .slide-copy{box-shadow:10px 10px 0 var(--accent),0 18px 36px #0002}
+.slide.role-content .slide-copy,.slide.role-introduction .slide-copy{
+ background:color-mix(in srgb,var(--bg) 92%,var(--accent) 8%);
+}
+.slide .slide-subtitle{box-shadow:4px 4px 0 var(--fg)}
+.slide ul{display:grid;gap:5px}
+.slide li{padding-left:4px}
+.slide li::marker{font-size:1.15em}
+.slide.theme-professional .slide-copy,.slide.theme-academic .slide-copy,
+.slide.theme-corporate .slide-copy{border-radius:14px}
+.slide.theme-modern .slide-copy,.slide.theme-glass .slide-copy{border-radius:20px}
+.slide.theme-tech .slide-copy{border-radius:12px;background:linear-gradient(135deg,#172b48,#101c31)}
+.slide.theme-minimal .slide-copy,.slide.theme-swiss .slide-copy{background:#fff}
+@keyframes deckSlideIn{from{opacity:0;transform:translateY(20px) scale(.992)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes copyRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fadeSlideText{from{opacity:0}to{opacity:1}}
+@keyframes shapeDrift{from{transform:rotate(14deg) translateY(-4px)}to{transform:rotate(19deg) translateY(5px)}}
+@keyframes shapeDriftReverse{from{transform:rotate(-10deg) translateX(-3px)}to{transform:rotate(-15deg) translateX(5px)}}
+@media(prefers-reduced-motion:reduce){
+ .slide,.slide:before,.slide:after,.slide-copy,.slide-top span,.slide-footer{animation:none!important}
+}
