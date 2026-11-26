@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import re
+from urllib.parse import parse_qs, urlsplit
 import unittest
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -28,8 +30,12 @@ class MiniAppIntegrationTests(unittest.TestCase):
         mini_app_buttons = [button for button in buttons if button.web_app is not None]
         self.assertEqual(len(mini_app_buttons), 1)
         self.assertEqual(mini_app_buttons[0].text, "📱 Mini App")
-        self.assertEqual(mini_app_buttons[0].web_app.url, settings.mini_app_url)
-        self.assertTrue(mini_app_buttons[0].web_app.url.startswith("https://"))
+        launch_url = mini_app_buttons[0].web_app.url
+        parsed = urlsplit(launch_url)
+        self.assertEqual(f"{parsed.scheme}://{parsed.netloc}{parsed.path}", settings.mini_app_url)
+        self.assertTrue(launch_url.startswith("https://"))
+        token = parse_qs(parsed.query).get("launch_token", [""])[0]
+        self.assertRegex(token, r"^123456\\.\\d+\\.[0-9a-f]{64}$")
 
     def test_mini_app_submission_passes_valid_order_to_existing_pipeline(self):
         async def scenario():
