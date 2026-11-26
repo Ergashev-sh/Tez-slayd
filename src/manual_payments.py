@@ -134,8 +134,29 @@ def install(app):
                 "SELECT free_trial_eligible,free_trial_used FROM users WHERE telegram_id=?",
                 (message.from_user.id,),
             ).fetchone()
+            pending_payment = conn.execute(
+                "SELECT payment_id,amount,status FROM manual_payments WHERE telegram_id=? "
+                "AND status IN ('waiting_receipt','pending_review') ORDER BY created_at DESC LIMIT 1",
+                (message.from_user.id,),
+            ).fetchone()
         if active:
             await message.answer(f"Avvalgi buyurtmangiz #{active['id']} hali yakunlanmagan.")
+            return
+        if pending_payment:
+            if pending_payment["status"] == "pending_review":
+                await message.answer(
+                    f"To‘lovingiz <code>{pending_payment['payment_id']}</code> admin tekshiruvida. "
+                    "Natijani kuting, yangi buyurtma ochilmadi."
+                )
+            else:
+                await state.clear()
+                await state.set_state(PaymentForm.receipt)
+                await state.update_data(payment_id=pending_payment["payment_id"])
+                await message.answer(
+                    f"Sizda <code>{pending_payment['payment_id']}</code> raqamli to‘lov cheki kutilmoqda. "
+                    f"Summa: <b>{int(pending_payment['amount']):,} so‘m</b>. "
+                    "Avval shu to‘lov chekini foto sifatida yuboring."
+                )
             return
 
         order = {
@@ -249,6 +270,11 @@ def install(app):
                            .replace("<code>", "").replace("</code>", ""))
         if not sent:
             log.error("To‘lov %s admin ko‘rigiga yuborilmadi", payment_id)
+            await message.answer(
+                "⚠️ Chek qabul qilindi, ammo adminlarga yetkazilmadi. "
+                "Iltimos, bot administratoriga bevosita murojaat qiling va to‘lov ID raqamini ko‘rsating: "
+                f"<code>{payment_id}</code>."
+            )
 
     @dp.message(PaymentForm.receipt)
     async def receipt_must_be_photo(message):
