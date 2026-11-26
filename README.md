@@ -164,7 +164,16 @@ Ulash va uzish buyruqlari faqat administrator tomonidan bajariladi. Botda guruhd
 
 ## 💳 To‘lov tizimi
 
-To‘lovlar bo‘yicha talabalar uchun so‘mda to‘lash imkoniyatini yaratish rejalashtirilgan. Telegram Stars foydalanuvchilar uchun qulay bo‘lmasligi mumkinligi sababli, tashqi veb-saytda mustaqil to‘lov sahifasi variantini ko‘rib chiqamiz.
+To‘lovlar Telegram Stars orqali emas, so‘mda karta o‘tkazmasi va chekni admin tasdiqlashi orqali amalga oshiriladi.
+
+1. Foydalanuvchi Mini App’da taqdimot turini, slaydlar sonini va mavzuni tanlaydi.
+2. Bot admin sozlagan karta egasi ism-familiyasi, karta raqami va aniq summani yuboradi.
+3. Foydalanuvchi pul o‘tkazib, chek rasmini botga yuboradi.
+4. Bot chek, foydalanuvchi ID, buyurtma ID, mavzu, dizayn, slaydlar soni va summani adminlarga yuboradi.
+5. Admin to‘lovni tasdiqlaydi yoki rad etish sababini yozadi.
+6. Tasdiqlangandan keyingina taqdimot yaratish boshlanadi. Rad etilsa, sabab foydalanuvchiga yuboriladi.
+
+Admin panelda karta egasi va karta raqamini yangilash, cheklar bo‘yicha qaror berish, obuna kanallarini boshqarish va ommaviy xabar yuborish mumkin.
 
 ### Rejalashtirilgan to‘lov oqimi
 
