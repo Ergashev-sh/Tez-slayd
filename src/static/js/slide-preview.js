@@ -20,13 +20,12 @@ const $=id=>document.getElementById(id);
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const currentItems=()=>catalog[kind]||[];
 const count=()=>Number(slideCount.value)||10;
-const price=()=>((kind==="pptx"?5000:4000)+Math.max(0,count()-10)*500);
-function money(value){return Number(value).toLocaleString("uz-UZ")+" UZS";}
+const price=()=>({simple:{10:15,15:25,20:35},pptx:{10:20,15:30,20:40}}[kind][count()]||15);
+function money(value){return Number(value).toLocaleString("uz-UZ")+" ⭐";}
 function updatePrice(){
  $("price-caption").textContent=count()+" ta slayd uchun";
- const base=kind==="pptx"?5000:4000, extra=Math.max(0,count()-10);
- $("price-breakdown").textContent=extra?money(base)+" + "+extra+" × 500 UZS":"Boshlang‘ich narx";
- $("price-value").innerHTML=money(price()).replace(" UZS","")+" <small>UZS</small>";
+ $("price-breakdown").textContent="Telegram Stars orqali xavfsiz to‘lov";
+ $("price-value").textContent=money(price());
  $("review-price").textContent=money(price());
  $("review-count").textContent=count()+" ta slayd";
  $("review-design").textContent=selected?selected.name:"Tanlanmagan";
@@ -51,7 +50,7 @@ function showStep(index){
   section.classList.toggle("active",active);
  });
  $("back-step").disabled=currentStep===0;
- $("next-step").innerHTML=currentStep===3?'<span>Botga yuborish</span>'+ICONS.send:'<span>Davom etish</span>'+ICONS.arrow;
+ $("next-step").innerHTML=currentStep===3?'<span>Buyurtmani tasdiqlash</span>'+ICONS.send:'<span>Davom etish</span>'+ICONS.arrow;
  $("back-step").innerHTML=ICONS.back+'<span>Orqaga</span>';
  document.body.classList.toggle("topic-screen",currentStep===0);
  document.body.classList.toggle("design-screen",currentStep===1);
@@ -128,22 +127,40 @@ function validateStep(){
  }
  return true;
 }
-function submitOrder(){
+async function submitOrder(){
  const value=topic.value.trim();
  if(value.length<3||!selected){showStep(value.length<3?0:1);return;}
  const app=window.Telegram&&window.Telegram.WebApp;
- if(!app||typeof app.sendData!=="function"){
-  alert("Buyurtmani yuborish uchun Mini App’ni Telegram ichidan oching.");return;
+ if(!app||!app.initData||typeof app.openInvoice!=="function"){
+  alert("Telegram Stars to‘lovi uchun Mini App’ni Telegram ichidan oching.");return;
  }
- const payload={action:"create_presentation",slide_count:count(),topic:value,design_type:kind};
- if(kind==="simple")payload.theme_code=selected.code;else payload.template_id=selected.id;
- const encoded=JSON.stringify(payload);
- if(new TextEncoder().encode(encoded).length>4096){alert("Mavzu juda uzun. Uni qisqartiring.");return;}
- const button=$("next-step");button.disabled=true;button.textContent="Yuborilmoqda…";
- try{app.sendData(encoded);}
- catch(error){
-  button.disabled=false;button.innerHTML='<span>Botga yuborish</span>'+ICONS.send;
-  alert("Yuborishda xatolik. Qaytadan urinib ko‘ring.");
+ const details={slide_count:count(),design_type:kind};
+ if(kind==="simple")details.theme_code=selected.code;else details.template_id=selected.id;
+ const button=$("next-step");button.disabled=true;button.textContent="To‘lov tayyorlanmoqda…";
+ try{
+  const response=await fetch("/api/payments/create-invoice",{
+   method:"POST",cache:"no-store",
+   headers:{"Content-Type":"application/json","X-Telegram-Init-Data":app.initData},
+   body:JSON.stringify(details)
+  });
+  const data=await response.json();
+  if(!response.ok||!data.ok)throw new Error(data.error||"To‘lov hisobini yaratib bo‘lmadi.");
+  button.textContent="Telegram Stars ochilmoqda…";
+  app.openInvoice(data.invoice_url,function(status){
+   if(status!=="paid"){
+    button.disabled=false;button.innerHTML='<span>Buyurtmani tasdiqlash</span>'+ICONS.send;
+    if(status==="failed")alert("To‘lov amalga oshmadi. Qayta urinib ko‘ring.");
+    return;
+   }
+   const submission={action:"create_presentation",payment_id:data.payment_id,slide_count:count(),topic:value,design_type:kind};
+   if(kind==="simple")submission.theme_code=selected.code;else submission.template_id=selected.id;
+   const encoded=JSON.stringify(submission);
+   if(new TextEncoder().encode(encoded).length>4096){button.disabled=false;alert("Mavzu juda uzun. Uni qisqartiring.");return;}
+   app.sendData(encoded);
+  });
+ }catch(error){
+  button.disabled=false;button.innerHTML='<span>Buyurtmani tasdiqlash</span>'+ICONS.send;
+  alert(error.message||"To‘lovda xatolik. Qaytadan urinib ko‘ring.");
  }
 }
 async function loadCatalog(){
