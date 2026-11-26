@@ -1,6 +1,7 @@
 import asyncio
 import html
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -522,7 +523,7 @@ def group_skip_keyboard() -> InlineKeyboardMarkup:
 def main_menu(user_id: int | None = None) -> ReplyKeyboardMarkup:
     # Taqdimot yaratish Mini App ichida; bot menyusida takroriy tugma bo‘lmaydi.
     rows = [
-        [KeyboardButton(text="📱 Mini App", web_app=WebAppInfo(url=settings.mini_app_url))],
+        [KeyboardButton(text="📱 Mini App")],
     ]
     # Admin kirish tugmasi faqat tasdiqlangan administratorga ko‘rsatiladi.
     if user_id is not None and is_admin(user_id):
@@ -540,6 +541,16 @@ def main_menu(user_id: int | None = None) -> ReplyKeyboardMarkup:
         is_persistent=True,
         input_field_placeholder="Bo‘limni tanlang...",
     )
+
+
+def mini_app_launch_url(user_id: int) -> str:
+    """Create a short-lived signed identity token for keyboard-launched Mini Apps."""
+    issued_at = int(time.time())
+    message = f"{int(user_id)}:{issued_at}"
+    signature = hmac.new(BOT_TOKEN.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()
+    token = f"{int(user_id)}.{issued_at}.{signature}"
+    separator = "&" if "?" in settings.mini_app_url else "?"
+    return f"{settings.mini_app_url}{separator}launch_token={token}"
 
 
 def admin_keyboard() -> InlineKeyboardMarkup:
@@ -705,6 +716,20 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
         "10, 15 yoki 20 slaydli taqdimot yarating. Shablon maketlari AI tomonidan tahlil qilinadi va mavzuga mos joylashtiriladi.\n\n"
         "Boshlash uchun «➕ Yangi taqdimot» tugmasini bosing:",
         reply_markup=main_menu(message.from_user.id),
+    )
+
+
+@dp.message(F.text == "📱 Mini App")
+async def open_mini_app(message: Message) -> None:
+    """Open the app through an inline Web App button with a signed user token."""
+    await message.answer(
+        "Taqdimot yaratish uchun Mini App’ni oching:",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(
+                text="Mini App’ni ochish",
+                web_app=WebAppInfo(url=mini_app_launch_url(message.from_user.id)),
+            )
+        ]]),
     )
 
 
