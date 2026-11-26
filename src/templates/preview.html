@@ -7,7 +7,7 @@
 <title>Tez Slayd Mini App — Taqdimot yaratish</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/slide-themes.css') }}?v=20261124-15themes1-20261126-motion2">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/miniapp.css') }}?v=20261125-bluebrand2-20261126-redesign1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/miniapp.css') }}?v=20261126-topic-first-icons2">
 <style>
 .app-header{gap:12px}
 .header-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0}
@@ -96,8 +96,8 @@
       </section>
 
       <div class="wizard-actions">
-        <button type="button" id="back-step" class="back-button" disabled><span>←</span> Orqaga</button>
-        <button type="button" id="next-step" class="next-button">Davom etish <span>→</span></button>
+        <button type="button" id="back-step" class="back-button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/><path d="M9 12h11"/></svg><span>Orqaga</span></button>
+        <button type="button" id="next-step" class="next-button"><span>Davom etish</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15"/><path d="m13 5 7 7-7 7"/></svg></button>
       </div>
     </section>
   </main>
@@ -168,5 +168,5 @@
 })();
 </script>
 
-<script src="{{ url_for('static', filename='js/slide-preview.js') }}?v=20261126-mobilefix2"></script>
+<script src="{{ url_for('static', filename='js/slide-preview.js') }}?v=20261126-topic-first-icons2"></script>
 </body></html>
