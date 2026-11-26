@@ -70,6 +70,10 @@ async def load_presentation_limit() -> int:
     return limit
 
 
+class AdminAddForm(StatesGroup):
+    telegram_id = State()
+
+
 class TemplateAdminForm(StatesGroup):
     upload_file = State()
     preview_photo = State()
@@ -125,6 +129,17 @@ def init_db() -> None:
             """
         )
         init_storage_schema(conn)
+        conn.execute("""CREATE TABLE IF NOT EXISTS admins (
+            telegram_id INTEGER PRIMARY KEY, added_by INTEGER NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS star_payments (
+            payment_id TEXT PRIMARY KEY, telegram_id INTEGER NOT NULL,
+            amount INTEGER NOT NULL, currency TEXT NOT NULL DEFAULT 'XTR',
+            status TEXT NOT NULL DEFAULT 'pending', invoice_payload TEXT NOT NULL UNIQUE,
+            telegram_charge_id TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            paid_at TEXT, used_at TEXT
+        )""")
         columns = {row[1] for row in conn.execute("PRAGMA table_info(presentation_requests)")}
         if "group_name" not in columns:
             conn.execute("ALTER TABLE presentation_requests ADD COLUMN group_name TEXT")
@@ -437,7 +452,13 @@ async def delivery_retry_loop(bot: Bot, interval_seconds: int = 60) -> None:
 
 
 def is_admin(user_id: int) -> bool:
-    return bool(ADMIN_ID) and str(user_id) == ADMIN_ID
+    if bool(ADMIN_ID) and str(user_id) == ADMIN_ID:
+        return True
+    try:
+        with get_db() as conn:
+            return conn.execute("SELECT 1 FROM admins WHERE telegram_id=?", (int(user_id),)).fetchone() is not None
+    except Exception:
+        return False
 
 
 def cancel_button() -> list[InlineKeyboardButton]:
@@ -532,6 +553,7 @@ def admin_keyboard() -> InlineKeyboardMarkup:
             InlineKeyboardButton(text="📚 Bo‘limlar", callback_data="admin:topics"),
         ],
         [InlineKeyboardButton(text="🎨 Shablonlar", callback_data="admin:templates")],
+        [InlineKeyboardButton(text="➕ Admin qo‘shish", callback_data="admin:add_admin")],
         [InlineKeyboardButton(text="⚙️ Taqdimot tezligi", callback_data="admin:capacity")],
         [InlineKeyboardButton(text="🖥 Monitoring", callback_data="admin:monitor")],
         [InlineKeyboardButton(text="🔄 Yangilash", callback_data="admin:home")],
@@ -700,6 +722,25 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
     if not isinstance(payload, dict) or payload.get("action") != "create_presentation":
         await message.answer("Mini App so‘rovi tanilmadi. Bosh menyudan qayta oching.")
         return
+    payment_id = payload.get("payment_id")
+    if not isinstance(payment_id, str) or not payment_id or len(payment_id) > 80:
+        await message.answer("To‘lov identifikatori topilmadi. Mini App’dan qayta urinib ko‘ring.")
+        return
+    with get_db() as conn:
+        paid = conn.execute(
+            "SELECT telegram_id, amount, currency, status FROM star_payments WHERE payment_id=?",
+            (payment_id,),
+        ).fetchone()
+        if not paid or int(paid["telegram_id"]) != message.from_user.id or paid["status"] != "paid" or paid["currency"] != "XTR":
+            paid = None
+        else:
+            conn.execute(
+                "UPDATE star_payments SET status='used', used_at=CURRENT_TIMESTAMP WHERE payment_id=? AND status='paid'",
+                (payment_id,),
+            )
+    if not paid:
+        await message.answer("To‘lov tasdiqlanmadi yoki avval ishlatilgan. Qayta urinib ko‘ring.")
+        return
     slide_count = payload.get("slide_count")
     if isinstance(slide_count, bool) or not isinstance(slide_count, int):
         slide_count = 0
@@ -775,6 +816,29 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
         message, state, author, message.from_user.id,
         message.from_user.username, message.bot, group_name,
     )
+
+
+@dp.message(F.successful_payment)
+async def successful_stars_payment(message: Message) -> None:
+    payment = message.successful_payment
+    if not payment or payment.currency != "XTR":
+        await message.answer("To‘lov turi noto‘g‘ri.")
+        return
+    invoice_payload = payment.invoice_payload or ""
+    if not invoice_payload.startswith("tezslayd:"):
+        return
+    payment_id = invoice_payload.split(":", 1)[1]
+    with get_db() as conn:
+        cursor = conn.execute(
+            "UPDATE star_payments SET status='paid', telegram_charge_id=?, paid_at=CURRENT_TIMESTAMP "
+            "WHERE payment_id=? AND telegram_id=? AND amount=? AND currency='XTR' AND status='pending'",
+            (payment.telegram_payment_charge_id, payment_id, message.from_user.id, payment.total_amount),
+        )
+        saved = cursor.rowcount == 1
+    if saved:
+        await message.answer("✅ <b>Telegram Stars to‘lovi qabul qilindi!</b>\nMini App’ga qayting va buyurtmani tasdiqlang.")
+    else:
+        await message.answer("⚠️ To‘lov qaydi topilmadi yoki avval qayta ishlangan. Admin bilan bog‘laning.")
 
 
 @dp.message(F.web_app_data)
@@ -1546,6 +1610,38 @@ async def group_not_text(message: Message) -> None:
     await message.answer("Guruh raqamini matn ko‘rinishida yuboring yoki o‘tkazib yuboring.")
 
 
+@dp.message(AdminAddForm.telegram_id, F.text)
+async def add_admin_by_id(message: Message, state: FSMContext) -> None:
+    if not is_admin(message.from_user.id):
+        await state.clear()
+        await message.answer("⛔ Ruxsat yo‘q.")
+        return
+    raw_id = message.text.strip()
+    if not raw_id.isdigit() or not (5 <= len(raw_id) <= 20):
+        await message.answer("Telegram ID faqat raqamlardan iborat bo‘lishi kerak. Qayta yuboring.")
+        return
+    new_id = int(raw_id)
+    if ADMIN_ID and str(new_id) == ADMIN_ID:
+        await state.clear()
+        await message.answer("Bu foydalanuvchi allaqachon asosiy administrator.")
+        return
+    with get_db() as conn:
+        exists = conn.execute("SELECT 1 FROM users WHERE telegram_id=?", (new_id,)).fetchone()
+        if not exists:
+            await message.answer("Bu ID bot foydalanuvchilari orasida topilmadi. Avval u botga /start yuborsin.")
+            return
+        cursor = conn.execute("INSERT OR IGNORE INTO admins(telegram_id, added_by) VALUES (?,?)", (new_id, message.from_user.id))
+    await state.clear()
+    if cursor.rowcount:
+        try:
+            await message.bot.send_message(new_id, "🎉 Sizga Tez Slayd administrator huquqi berildi. /admin orqali panelni oching.")
+        except Exception:
+            pass
+        await message.answer(f"✅ <code>{new_id}</code> administrator sifatida qo‘shildi.", reply_markup=admin_keyboard())
+    else:
+        await message.answer("ℹ️ Bu foydalanuvchi allaqachon administrator.", reply_markup=admin_keyboard())
+
+
 @dp.message(Command("cancel"))
 async def cancel_handler(message: Message, state: FSMContext) -> None:
     await state.clear()
@@ -1572,6 +1668,15 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
         return
     await callback.answer()
     action = callback.data
+
+    if action == "admin:add_admin":
+        await state.set_state(AdminAddForm.telegram_id)
+        await callback.message.answer(
+            "➕ <b>YANGI ADMIN QO‘SHISH</b>\n\n"
+            "Yangi administratorning Telegram ID raqamini yuboring. "
+            "U botga avval /start yuborgan bo‘lishi kerak. Bekor qilish: /cancel"
+        )
+        return
 
     if action == "admin:home":
         await callback.message.answer(
