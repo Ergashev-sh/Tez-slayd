@@ -61,7 +61,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
             stored_order = json.loads(insert_args[1][-1])
             self.assertEqual(stored_order["topic"], "Sun’iy intellekt va ta’lim")
             self.assertEqual(stored_order["slide_count"], 20)
-            self.assertIn("Buyurtmani botga yuboring", message.answer.await_args.args[0])
+            self.assertIn("Telegram Stars hisobini to‘lang", message.answer.await_args.args[0])
             state.update_data.assert_not_awaited()
 
         asyncio.run(scenario())
