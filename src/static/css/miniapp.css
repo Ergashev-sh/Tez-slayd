@@ -365,3 +365,92 @@ footer{color:#91a0b4}
 .modal-foot button{border:0;background:#3478db;color:#fff}
 .admin-panel-entry:hover{background:#2868c5}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+
+/* TEZ SLAYD — warm editorial brand refresh */
+:root{
+ color-scheme:light;
+ --app-bg:#f5efe5;--surface:#fffaf2;--surface-2:#f0e8dc;--surface-3:#e9ddce;
+ --line:#e2d5c5;--line-soft:#eadfd2;--text:#493d42;--muted:#8b7a76;
+ --blue:#c86f52;--blue-light:#d88968;--blue-soft:#f7e3d8;
+ --radius:18px;--shadow:0 9px 30px rgba(91,65,51,.08);
+}
+html,body{background:var(--app-bg)!important;color:var(--text)!important;color-scheme:light}
+body{background:radial-gradient(ellipse at 50% -20%,#ead9c7 0,transparent 52%),var(--app-bg)!important;color:var(--text)!important}
+.app-header{border-color:#e6d9ca}
+.brand{color:#493d42}.brand b,.wizard-hero h1 span,.eyebrow,.step-kicker{color:#bd674e}
+.brand small{color:#99857c}
+.brand-mark{background:#bd674e;color:#fff;box-shadow:0 7px 18px #bd674e30;border-radius:14px}
+.secure-label{border-color:#e5d8c9;background:#fffaf2;color:#89766d}
+.secure-label i{background:#82977a;box-shadow:0 0 9px #82977a55}
+.admin-panel-entry{border-color:#bd674e;background:#bd674e;color:#fff}
+.admin-panel-entry:hover{background:#a95843;border-color:#a95843}
+.wizard-hero h1{color:#493d42}.wizard-hero p,.step-description{color:#887873}
+.eyebrow-dot{background:#d88968;box-shadow:0 0 10px #d8896844}
+.wizard-progress{border-color:#e6d9ca;background:#fffaf2}
+.progress-top{color:#59484a}.progress-top b{color:#bd674e}
+.progress-track{background:#eee3d7}.progress-track span{background:linear-gradient(90deg,#bd674e,#e3a56f)}
+.progress-steps span{color:#a6958a}
+.progress-steps span i{border-color:#e3d5c6}
+.progress-steps span.active,.progress-steps span.done{color:#bd674e}
+.progress-steps span.active i,.progress-steps span.done i{border-color:#bd674e;background:#f8e8df;color:#a95843}
+.wizard-card{border-color:#e5d8ca;background:#fffaf3;box-shadow:0 9px 28px rgba(91,65,51,.07)}
+.wizard-step h2{color:#493d42}
+.step-kicker span{border-color:#ead2c5;background:#f8e9df;color:#bd674e}
+.field-block label{color:#5b4848}.field-block small{color:#96857c}
+.topic-field textarea{border-color:#e2d4c5;background:#fffdf9;color:#493d42}
+.topic-field textarea::placeholder{color:#b0a097}
+.topic-field textarea:focus{border-color:#c9795d;box-shadow:0 0 0 3px #c9795d20}
+.topic-help-row small:last-child{color:#bd674e}
+.topic-examples>span{color:#96857c}
+.topic-examples button{border-color:#e5d7c8;background:#f6eee4;color:#715c55}
+.topic-examples button:hover{border-color:#c9795d;background:#f9e9df;color:#a95843}
+.tip-card{border-color:#d9e0d0;background:#f0f2e9}
+.tip-icon{background:#e0e8d8;color:#637e60}
+.tip-card b{color:#52684f}.tip-card small{color:#7b8974}
+.design-tabs{border-color:#e5d8ca;background:#f3ece2}
+.design-tab{color:#796963}
+.design-tab.active,.design-tab[aria-selected="true"]{border-color:#c9795d;background:#fff7ef;color:#a95843}
+.design-tab .tab-icon{background:#f1dfd2;color:#bd674e}
+.tab-copy small{color:#99877c}
+.catalog-heading .catalog-status{border-color:#e1d2c3;color:#8d7b72}
+.catalog-heading .catalog-count{border-color:#e3d4c4;color:#a95843}
+.template-card{border-color:#e5d8ca;background:#fffdf8;color:#59494a}
+.template-card:hover,.template-card.selected{border-color:#c9795d;box-shadow:0 0 0 2px #c9795d20}
+.template-thumb{background:#eee4d8}
+.no-preview{background:#f1e8dd;color:#8c7970}
+.template-meta b{color:#59494a}.template-description{color:#96857c}
+.template-meta i,.template-open{color:#bd674e}
+.template-open{border-color:#eee3d8}
+.selection-note{border-color:#e4d5c6;background:#f8f1e8;color:#806d64}
+.selection-note.has-selection{border-color:#d8b39e;background:#f9e8dd;color:#a95843}
+.count-option{border-color:#e5d8ca;background:#fffdf8;color:#715e56}
+.count-option b{color:#59494a}.count-option span{color:#806d64}.count-option small{color:#a08e82}
+.count-option.active,.count-option[aria-pressed="true"]{border-color:#bd765d;background:#f8e9df;box-shadow:0 0 0 1px #bd765d20}
+.count-option.active b{color:#a95843}
+.count-custom select,.field-block input,.field-block select{border-color:#e2d4c5;background:#fffdf9;color:#59494a}
+.count-custom select:focus,.field-block input:focus,.field-block select:focus{border-color:#c9795d;box-shadow:0 0 0 3px #c9795d20}
+.price-card{border-color:#d9e0d0;background:#eff1e8}
+.price-card>div small{color:#75866d}.price-card>div span{color:#776b61}.price-card>strong{color:#bd674e}
+.review-list{border-color:#e5d8ca;background:#fffdf8}
+.review-row{border-color:#eee4da}.review-row>span,.payment-note{color:#8d7b72}
+.review-row>strong{color:#59494a}
+.review-row>button{border-color:#e6d4c7;background:#f8eee6;color:#ad624b}
+.review-total{background:#f0e8dc}.review-total span{color:#79675f}.review-total strong{color:#a95843}
+.wizard-actions{border-color:#eadfd3;background:rgba(255,250,243,.96)}
+.back-button{border-color:#e2d4c5;background:#f7f0e7;color:#79675f}
+.next-button,.next-button.submit-order{background:linear-gradient(135deg,#cf805e,#b85f49);color:#fff;box-shadow:0 7px 18px #bd674e25}
+.next-button:hover{background:#a95843}
+footer{color:#a18e82}footer span{color:#bd674e}
+.modal-backdrop{background:rgba(74,55,48,.36)}
+.preview-dialog{border-color:#e5d8ca;background:#fffaf3;color:#493d42;box-shadow:0 20px 60px rgba(91,65,51,.2)}
+.modal-head h2{color:#493d42}.modal-head small,.modal-foot{color:#958278}
+.close-modal{border-color:#e5d8ca;background:#f5eee5;color:#715e56}
+.modal-foot{border-color:#eadfd3;background:#fffaf3}
+.modal-foot>button{background:#bd674e;color:#fff}
+.pagination button,.slide-nav{border-color:#e3d5c6;background:#f7efe6;color:#715e56}
+@media(max-width:680px){
+ body.topic-screen .wizard-card{background:transparent}
+ body.topic-screen .wizard-actions{background:transparent}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
