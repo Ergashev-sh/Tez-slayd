@@ -162,4 +162,4 @@ jobs:
             echo "Runtime .env, .venv, data/, logs/, backups/ were preserved."
             echo "Source deployment completed. Alwaysdata WSGI restart is managed by the site control plane; no API token is configured."
 
-
+# Manual deployment trigger refresh (no runtime behavior change).
