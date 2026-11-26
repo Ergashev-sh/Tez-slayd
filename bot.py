@@ -972,29 +972,6 @@ async def approve_stars_pre_checkout(query: PreCheckoutQuery) -> None:
     await query.answer(ok=True)
 
 
-@dp.message(F.successful_payment)
-async def successful_stars_payment(message: Message) -> None:
-    payment = message.successful_payment
-    if not payment or payment.currency != "XTR":
-        await message.answer("To‘lov turi noto‘g‘ri.")
-        return
-    invoice_payload = payment.invoice_payload or ""
-    if not invoice_payload.startswith("tezslayd:"):
-        return
-    payment_id = invoice_payload.split(":", 1)[1]
-    with get_db() as conn:
-        cursor = conn.execute(
-            "UPDATE star_payments SET status='paid', telegram_charge_id=?, paid_at=CURRENT_TIMESTAMP "
-            "WHERE payment_id=? AND telegram_id=? AND amount=? AND currency='XTR' AND status='pending'",
-            (payment.telegram_payment_charge_id, payment_id, message.from_user.id, payment.total_amount),
-        )
-        saved = cursor.rowcount == 1
-    if saved:
-        await message.answer("✅ <b>Telegram Stars to‘lovi qabul qilindi!</b>\nMini App’ga qayting va buyurtmani tasdiqlang.")
-    else:
-        await message.answer("⚠️ To‘lov qaydi topilmadi yoki avval qayta ishlangan. Admin bilan bog‘laning.")
-
-
 @dp.message(F.web_app_data)
 async def mini_app_submission(message: Message, state: FSMContext) -> None:
     await handle_mini_app_data(message, state)
