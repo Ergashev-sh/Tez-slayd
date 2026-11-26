@@ -722,37 +722,6 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
     if not isinstance(payload, dict) or payload.get("action") != "create_presentation":
         await message.answer("Mini App so‘rovi tanilmadi. Bosh menyudan qayta oching.")
         return
-    payment_id = payload.get("payment_id")
-    if not isinstance(payment_id, str) or not payment_id or len(payment_id) > 80:
-        await message.answer("To‘lov identifikatori topilmadi. Mini App’dan qayta urinib ko‘ring.")
-        return
-    with get_db() as conn:
-        paid = conn.execute(
-            "SELECT telegram_id, amount, currency, status FROM star_payments WHERE payment_id=?",
-            (payment_id,),
-        ).fetchone()
-        if not paid or int(paid["telegram_id"]) != message.from_user.id or paid["status"] != "paid" or paid["currency"] != "XTR":
-            paid = None
-        else:
-            try:
-                requested_count = int(payload.get("slide_count"))
-                requested_kind = payload.get("design_type")
-                expected_amount = {
-                    ("simple", 10): 15, ("simple", 15): 25, ("simple", 20): 35,
-                    ("pptx", 10): 20, ("pptx", 15): 30, ("pptx", 20): 40,
-                }.get((requested_kind, requested_count))
-            except (TypeError, ValueError):
-                expected_amount = None
-            if expected_amount is None or int(paid["amount"]) != expected_amount:
-                paid = None
-            else:
-                conn.execute(
-                    "UPDATE star_payments SET status='used', used_at=CURRENT_TIMESTAMP WHERE payment_id=? AND status='paid'",
-                    (payment_id,),
-                )
-    if not paid:
-        await message.answer("To‘lov tasdiqlanmadi, summa buyurtmaga mos emas yoki to‘lov avval ishlatilgan. Qayta urinib ko‘ring.")
-        return
     slide_count = payload.get("slide_count")
     if isinstance(slide_count, bool) or not isinstance(slide_count, int):
         slide_count = 0
@@ -814,6 +783,37 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
         await message.answer("Dizayn turi noto‘g‘ri. Mini App’ni yangilab qayta urinib ko‘ring.")
         return
 
+    payment_id = payload.get("payment_id")
+    if not isinstance(payment_id, str) or not payment_id or len(payment_id) > 80:
+        await message.answer("To‘lov identifikatori topilmadi. Mini App’dan qayta urinib ko‘ring.")
+        return
+    with get_db() as conn:
+        paid = conn.execute(
+            "SELECT telegram_id, amount, currency, status FROM star_payments WHERE payment_id=?",
+            (payment_id,),
+        ).fetchone()
+        if not paid or int(paid["telegram_id"]) != message.from_user.id or paid["status"] != "paid" or paid["currency"] != "XTR":
+            paid = None
+        else:
+            try:
+                requested_count = int(payload.get("slide_count"))
+                requested_kind = payload.get("design_type")
+                expected_amount = {
+                    ("simple", 10): 15, ("simple", 15): 25, ("simple", 20): 35,
+                    ("pptx", 10): 20, ("pptx", 15): 30, ("pptx", 20): 40,
+                }.get((requested_kind, requested_count))
+            except (TypeError, ValueError):
+                expected_amount = None
+            if expected_amount is None or int(paid["amount"]) != expected_amount:
+                paid = None
+            else:
+                conn.execute(
+                    "UPDATE star_payments SET status='used', used_at=CURRENT_TIMESTAMP WHERE payment_id=? AND status='paid'",
+                    (payment_id,),
+                )
+    if not paid:
+        await message.answer("To‘lov tasdiqlanmadi, summa buyurtmaga mos emas yoki to‘lov avval ishlatilgan. Qayta urinib ko‘ring.")
+        return
     await state.clear()
     await state.update_data(
         submission_source="mini_app",
