@@ -1629,6 +1629,10 @@ async def add_admin_by_id(message: Message, state: FSMContext) -> None:
         await message.answer("⛔ Ruxsat yo‘q.")
         return
     raw_id = message.text.strip()
+    if raw_id.lower() == "/cancel":
+        await state.clear()
+        await message.answer("❎ Admin qo‘shish bekor qilindi.", reply_markup=admin_keyboard())
+        return
     if not raw_id.isdigit() or not (5 <= len(raw_id) <= 20):
         await message.answer("Telegram ID faqat raqamlardan iborat bo‘lishi kerak. Qayta yuboring.")
         return
