@@ -121,7 +121,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
     def test_manual_payment_uses_uzs_and_admin_receipt_review(self):
         from pathlib import Path
         module = Path("src/manual_payments.py").read_text(encoding="utf-8")
-        self.assertIn('"manual_payments"', Path("bot.py").read_text(encoding="utf-8"))
+        self.assertIn("CREATE TABLE IF NOT EXISTS manual_payments", Path("bot.py").read_text(encoding="utf-8"))
         self.assertIn('payment_cardholder', module)
         self.assertIn('payment_card_number', module)
         self.assertIn('payadmin:approve', module)
