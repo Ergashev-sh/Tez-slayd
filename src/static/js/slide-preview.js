@@ -22,7 +22,7 @@ const $=id=>document.getElementById(id);
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const currentItems=()=>catalog[kind]||[];
 const count=()=>Number(slideCount.value)||10;
-const price=()=>({simple:{10:4000,15:6500,20:8000},pptx:{10:5000,15:8000,20:10000}}[kind][count()]||4000);
+const price=()=>({simple:{10:5000,15:6500,20:8000},pptx:{10:6000,15:8000,20:10000}}[kind][count()]||4000);
 function money(value){return Number(value).toLocaleString("uz-UZ")+" so‘m";}
 function updatePrice(){
  $("price-caption").textContent=count()+" ta slayd uchun";
