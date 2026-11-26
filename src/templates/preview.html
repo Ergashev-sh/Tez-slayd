@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#080d18">
 <title>Tez Slayd Mini App — Taqdimot yaratish</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/slide-themes.css') }}?v=20261124-15themes1">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/miniapp.css') }}?v=20261125-bluebrand2">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/slide-themes.css') }}?v=20261126-motion2">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/miniapp.css') }}?v=20261126-bluebrand3">
 <style>
 .app-header{gap:12px}
 .header-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0}
@@ -131,6 +131,42 @@
  });
 })();
 </script>
+<script>
+/* Keep the topic editor visible when Telegram's mobile keyboard opens. */
+(function(){
+ const shell=document.querySelector(".wizard-shell");
+ const field=document.getElementById("topic");
+ if(!shell||!field)return;
+ let focusTimer=null;
+ function syncViewport(){
+  const vv=window.visualViewport;
+  if(vv){
+   document.documentElement.style.setProperty("--miniapp-visible-height",vv.height+"px");
+   shell.classList.toggle("keyboard-open",document.activeElement===field && vv.height<window.innerHeight*.82);
+  }else{
+   shell.classList.toggle("keyboard-open",document.activeElement===field);
+  }
+ }
+ field.addEventListener("focus",function(){
+  shell.classList.add("keyboard-open");
+  clearTimeout(focusTimer);
+  focusTimer=setTimeout(function(){
+   syncViewport();
+   field.scrollIntoView({behavior:"smooth",block:"center"});
+  },220);
+ });
+ field.addEventListener("blur",function(){
+  clearTimeout(focusTimer);
+  setTimeout(function(){shell.classList.remove("keyboard-open");syncViewport();},180);
+ });
+ if(window.visualViewport){
+  window.visualViewport.addEventListener("resize",syncViewport,{passive:true});
+  window.visualViewport.addEventListener("scroll",syncViewport,{passive:true});
+ }
+ window.addEventListener("orientationchange",function(){setTimeout(syncViewport,250);});
+ syncViewport();
+})();
+</script>
 
-<script src="{{ url_for('static', filename='js/slide-preview.js') }}?v=20261123-cssfix1"></script>
+<script src="{{ url_for('static', filename='js/slide-preview.js') }}?v=20261126-mobilefix2"></script>
 </body></html>
