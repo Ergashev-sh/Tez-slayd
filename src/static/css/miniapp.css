@@ -926,3 +926,71 @@ body{
  .wizard-step.active{padding:13px 12px}
  .topic-field textarea{height:36svh;min-height:190px;font-size:16px}
 }
+
+
+/* 2026-11-26 layout stability: prevent overlapping content and misplaced actions. */
+@media(max-width:680px){
+ .wizard-main{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  grid-template-rows:minmax(125px,3fr) minmax(360px,6fr) minmax(58px,1fr)!important;
+  grid-template-areas:"hero" "workspace" "progress"!important;
+  align-items:stretch;
+  gap:10px;
+  min-height:max(590px,calc(100svh - 62px - 34px - env(safe-area-inset-bottom)));
+ }
+ .wizard-hero{grid-area:hero;min-width:0;min-height:0;overflow:visible;padding:14px 2px 6px}
+ .wizard-hero h1{overflow-wrap:anywhere}
+ .wizard-card{
+  grid-area:workspace;display:flex!important;flex-direction:column;
+  min-width:0;min-height:360px;height:100%;overflow:hidden!important;
+ }
+ .wizard-step{box-sizing:border-box;min-width:0}
+ .wizard-step.active{
+  display:block;flex:1 1 auto;min-height:0;max-height:none;
+  overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
+  padding:15px 15px 18px;
+  -webkit-overflow-scrolling:touch;
+ }
+ .wizard-actions{
+  position:relative!important;inset:auto!important;z-index:2;
+  display:flex;flex:0 0 auto;align-items:center;
+  width:100%;box-sizing:border-box;gap:10px;
+  padding:11px 12px calc(11px + env(safe-area-inset-bottom));
+  margin:0;border-radius:0 0 18px 18px;
+  background:#0d1725;backdrop-filter:none;
+ }
+ .wizard-actions button,.back-button,.next-button{
+  box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
+  flex:1 1 0;min-width:0;min-height:48px;height:auto;
+  padding:10px 8px;white-space:normal;line-height:1.25;
+  font-size:13px;
+ }
+ .wizard-progress{
+  grid-area:progress;min-width:0;min-height:58px;margin:0;
+  display:flex;flex-direction:column;justify-content:center;
+  box-sizing:border-box;padding:7px 11px;overflow:hidden;
+ }
+ .progress-steps{min-width:0;gap:4px}
+ .progress-steps span{min-width:0;white-space:nowrap}
+ .topic-field,.topic-field textarea,.design-tabs,.template-grid,
+ .catalog-heading,.slide-count-grid,.review-list,.price-card{min-width:0;max-width:100%;box-sizing:border-box}
+ .topic-field textarea{width:100%;height:clamp(190px,34svh,300px);min-height:170px;max-height:none}
+ .wizard-shell.keyboard-open .wizard-main{
+  min-height:max(420px,calc(var(--miniapp-visible-height,60svh) - 62px - env(safe-area-inset-bottom)));
+  grid-template-rows:minmax(0,1fr)!important;
+  grid-template-areas:"workspace"!important;
+ }
+ .wizard-shell.keyboard-open .wizard-hero,
+ .wizard-shell.keyboard-open .wizard-progress{display:none!important}
+ .wizard-shell.keyboard-open .wizard-card{min-height:0;height:100%}
+ .wizard-shell.keyboard-open .wizard-step.active{padding-top:10px}
+ .wizard-shell.keyboard-open .topic-field textarea{height:clamp(150px,30svh,250px);min-height:140px}
+}
+@media(max-width:380px){
+ .wizard-main{grid-template-rows:minmax(118px,3fr) minmax(340px,6fr) minmax(56px,1fr)!important}
+ .wizard-card{min-height:340px}
+ .wizard-actions{gap:7px;padding-left:9px;padding-right:9px}
+ .wizard-actions button,.back-button,.next-button{font-size:12px;padding:9px 6px}
+ .wizard-step.active{padding-left:12px;padding-right:12px}
+}
