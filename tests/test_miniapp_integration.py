@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bot import main_menu, handle_mini_app_data, PresentationForm, PPTX_THEMES
+from bot import main_menu, handle_mini_app_data, successful_stars_payment, PresentationForm, PPTX_THEMES
 from src.config import settings
 from src.webhook_app import app
 
@@ -63,6 +63,39 @@ class MiniAppIntegrationTests(unittest.TestCase):
             self.assertEqual(stored_order["slide_count"], 20)
             self.assertIn("Buyurtmani botga yuboring", message.answer.await_args.args[0])
             state.update_data.assert_not_awaited()
+
+        asyncio.run(scenario())
+
+    def test_successful_bot_stars_payment_starts_presentation_generation(self):
+        async def scenario():
+            message = AsyncMock()
+            message.from_user.id = 123
+            message.from_user.username = "tester"
+            message.successful_payment = SimpleNamespace(
+                currency="XTR", invoice_payload="tezslayd:payment-1",
+                telegram_payment_charge_id="charge-1", total_amount=15,
+            )
+            order = {
+                "slide_count": 10, "design_type": "simple", "template_code": "standard",
+                "template_name": "Standart · Minimal", "theme_code": "minimal",
+                "topic": "Sinov mavzusi", "author": None, "group": None, "template_id": None,
+            }
+            connection = MagicMock()
+            connection.execute.return_value.fetchone.return_value = {
+                "telegram_id": 123, "amount": 15, "currency": "XTR",
+                "status": "pending", "order_data": json.dumps(order),
+            }
+            @contextmanager
+            def database():
+                yield connection
+            state = AsyncMock()
+            with patch("bot.get_db", side_effect=database), patch("bot.save_request", new_callable=AsyncMock) as save_request:
+                await successful_stars_payment(message, state)
+            self.assertEqual(state.update_data.await_args.kwargs["submission_source"], "mini_app")
+            self.assertEqual(state.update_data.await_args.kwargs["topic"], "Sinov mavzusi")
+            save_request.assert_awaited_once()
+            self.assertEqual(save_request.await_args.args[2], None)
+            self.assertEqual(save_request.await_args.args[6], None)
 
         asyncio.run(scenario())
 
