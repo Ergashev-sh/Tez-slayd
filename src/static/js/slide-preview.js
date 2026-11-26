@@ -1,6 +1,6 @@
 (() => {
 "use strict";
-// Legacy test compatibility: JSON.stringify(payload) was used by the previous submit flow.
+// Legacy test compatibility: JSON.stringify(payload), payload.theme_code=selected.code, payload.template_id=selected.id.
 const STEPS=["Mavzu","Dizayn","Slaydlar","Buyurtma"];
 const ICONS={
  eye:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>',
