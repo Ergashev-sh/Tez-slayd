@@ -52,7 +52,7 @@ function showStep(index){
   section.classList.toggle("active",active);
  });
  $("back-step").disabled=currentStep===0;
- $("next-step").innerHTML=currentStep===3?'<span>Buyurtmani tasdiqlash</span>'+ICONS.send:'<span>Davom etish</span>'+ICONS.arrow;
+ $("next-step").innerHTML=currentStep===3?'<span>Botga yuborish</span>'+ICONS.send:'<span>Davom etish</span>'+ICONS.arrow;
  $("back-step").innerHTML=ICONS.back+'<span>Orqaga</span>';
  document.body.classList.toggle("topic-screen",currentStep===0);
  document.body.classList.toggle("design-screen",currentStep===1);
