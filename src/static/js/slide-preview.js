@@ -2,7 +2,6 @@
 "use strict";
 // Legacy test compatibility: JSON.stringify(payload), payload.theme_code=selected.code, payload.template_id=selected.id.
 const STEPS=["Mavzu","Dizayn","Slaydlar","Buyurtma"];
-const launchToken=new URLSearchParams(window.location.search).get("launch_token")||"";
 const ICONS={
  eye:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>',
  check:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>',
@@ -27,7 +26,7 @@ const price=()=>({simple:{10:15,15:25,20:35},pptx:{10:20,15:30,20:40}}[kind][cou
 function money(value){return Number(value).toLocaleString("uz-UZ")+" "+ICONS.star;}
 function updatePrice(){
  $("price-caption").textContent=count()+" ta slayd uchun";
- $("price-breakdown").textContent="Telegram Stars orqali xavfsiz to‘lov";
+ $("price-breakdown").textContent="To‘lov bot chatida amalga oshiriladi";
  $("price-value").innerHTML=money(price());
  $("review-price").innerHTML=money(price());
  $("review-count").textContent=count()+" ta slayd";
@@ -134,55 +133,30 @@ async function submitOrder(){
  const value=topic.value.trim();
  if(value.length<3||!selected){showStep(value.length<3?0:1);return;}
  const app=window.Telegram&&window.Telegram.WebApp;
- if(!app||(!app.initData&&!launchToken)||typeof app.openInvoice!=="function"||typeof app.sendData!=="function"){
-  alert("To‘lovni boshlash uchun botdagi «Mini App» tugmasini bosing va ilovani yangidan oching.");return;
+ if(!app||typeof app.sendData!=="function"){
+  alert("Buyurtmani yuborish uchun Mini App’ni Telegram bot ichidan oching.");return;
  }
- const details={slide_count:count(),design_type:kind};
- if(kind==="simple")details.theme_code=selected.code;else details.template_id=selected.id;
- const button=$("next-step");button.disabled=true;button.textContent="To‘lov tayyorlanmoqda…";
+ const submission={
+  action:"create_presentation",
+  slide_count:count(),
+  topic:value,
+  design_type:kind
+ };
+ if(kind==="simple")submission.theme_code=selected.code;
+ else submission.template_id=selected.id;
+ const encoded=JSON.stringify(submission);
+ if(new TextEncoder().encode(encoded).length>4096){
+  alert("Mavzu juda uzun. Uni qisqartiring.");return;
+ }
+ const button=$("next-step");
+ button.disabled=true;
+ button.innerHTML='<span>Botga yuborilmoqda…</span>'+ICONS.send;
  try{
-  const response=await fetch("/api/payments/create-invoice",{
-   method:"POST",cache:"no-store",
-   headers:Object.assign({"Content-Type":"application/json"},app.initData?{"X-Telegram-Init-Data":app.initData}:{"X-Telegram-Launch-Token":launchToken}),
-   body:JSON.stringify(details)
-  });
-  const data=await response.json();
-  if(!response.ok||!data.ok)throw new Error(data.error||"To‘lov hisobini yaratib bo‘lmadi.");
-  button.textContent="Telegram Stars ochilmoqda…";
-  app.openInvoice(data.invoice_url,function(status){
-   if(status!=="paid"){
-    button.disabled=false;button.innerHTML='<span>Buyurtmani tasdiqlash</span>'+ICONS.send;
-    if(status==="failed")alert("To‘lov amalga oshmadi. Qayta urinib ko‘ring.");
-    return;
-   }
-   (async function(){
-    button.textContent="To‘lov tasdiqlanmoqda…";
-    let confirmed=false;
-    for(let attempt=0;attempt<30;attempt++){
-     try{
-      const check=await fetch("/api/payments/status/"+encodeURIComponent(data.payment_id),{
-       cache:"no-store",headers:app.initData?{"X-Telegram-Init-Data":app.initData}:{"X-Telegram-Launch-Token":launchToken}
-      });
-      const result=await check.json();
-      if(check.ok&&result.ok&&result.paid){confirmed=true;break;}
-     }catch(error){}
-     await new Promise(resolve=>setTimeout(resolve,500));
-    }
-    if(!confirmed){
-     button.disabled=false;button.innerHTML='<span>Buyurtmani tasdiqlash</span>'+ICONS.send;
-     alert("To‘lov Telegram’da qabul qilindi, ammo server tasdig‘i kechikyapti. Mini App’ni yopmay birozdan keyin qayta urinib ko‘ring.");
-     return;
-    }
-    const submission={action:"create_presentation",payment_id:data.payment_id,slide_count:count(),topic:value,design_type:kind};
-    if(kind==="simple")submission.theme_code=selected.code;else submission.template_id=selected.id;
-    const encoded=JSON.stringify(submission);
-    if(new TextEncoder().encode(encoded).length>4096){button.disabled=false;alert("Mavzu juda uzun. Uni qisqartiring.");return;}
-    app.sendData(encoded);
-   })();
-  });
+  app.sendData(encoded);
  }catch(error){
-  button.disabled=false;button.innerHTML='<span>Buyurtmani tasdiqlash</span>'+ICONS.send;
-  alert(error.message||"To‘lovda xatolik. Qaytadan urinib ko‘ring.");
+  button.disabled=false;
+  button.innerHTML='<span>Botga yuborish</span>'+ICONS.send;
+  alert("Buyurtmani botga yuborib bo‘lmadi. Mini App’ni botdan qayta oching.");
  }
 }
 async function loadCatalog(){
