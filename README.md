@@ -175,26 +175,16 @@ To‘lovlar Telegram Stars orqali emas, so‘mda karta o‘tkazmasi va chekni ad
 
 Admin panelda karta egasi va karta raqamini yangilash, cheklar bo‘yicha qaror berish, obuna kanallarini boshqarish va ommaviy xabar yuborish mumkin.
 
-### Rejalashtirilgan to‘lov oqimi
+### Amaldagi to‘lov tartibi
 
-1. Foydalanuvchi Mini App’da taqdimot yoki obunani tanlaydi va narxni ko‘radi.
-2. To‘lovni davom ettirish bosilganda, foydalanuvchi tashqi veb-saytdagi xavfsiz checkout sahifasiga o‘tadi.
-3. Checkout sahifasida integratsiya qilingan to‘lov provayderi orqali so‘mda to‘lov qiladi.
-4. Provayder serverdan-serverga yuboradigan callback/webhook orqali to‘lov holati tekshiriladi.
-5. To‘lov haqiqatan tasdiqlangandan keyingina buyurtma to‘langan deb belgilanadi va taqdimot yaratish navbatiga yuboriladi.
-6. Foydalanuvchi Telegram botga qaytib, buyurtma holati va tayyor faylini oladi.
+1. Foydalanuvchi Mini App’da mavzu, dizayn va slaydlar sonini tanlaydi.
+2. Bot admin sozlagan karta egasining ism-familiyasi, karta raqami va to‘lov summasini ko‘rsatadi.
+3. Foydalanuvchi pul o‘tkazib, chek rasmini botga yuboradi.
+4. Bot chekni buyurtma va foydalanuvchi ma’lumotlari bilan barcha administratorlarga yuboradi.
+5. Admin **Tasdiqlash** yoki **Rad etish** tugmasini bosadi. Rad etishda sabab kiritish majburiy.
+6. Tasdiqlangan to‘lovdan keyingina taqdimot yaratish boshlanadi. Rad etish sababi foydalanuvchiga yuboriladi.
 
-### Texnik va xavfsizlik talablari
-
-- Click va Payme integratsiyalari imkoniyatlari, shartlari va ulanish talablari o‘rganiladi; qaysi provayder(lar) bilan boshlash keyin belgilanadi.
-- To‘lov summasi, valyuta, buyurtma ID, provayder tranzaksiya ID va holati ma’lumotlar bazasida saqlanadi.
-- To‘lovni faqat brauzerdagi qaytish sahifasiga qarab tasdiqlash mumkin emas; provayderning server callback’i va zarur bo‘lsa status so‘rovi orqali tekshiriladi.
-- Takroriy callback kelganda bir buyurtma uchun limit ikki marta berilmasligi kerak (idempotent ishlov).
-- Muvaffaqiyatsiz, bekor qilingan va muddati o‘tgan to‘lovlar alohida holatlarda yuritiladi.
-- Karta ma’lumotlari va maxfiy kalitlar serverda saqlanadi; karta raqami yoki maxfiy kalitlar GitHub’ga yozilmaydi.
-- To‘lov provayderi bilan shartnoma, merchant talablari va qaytarish tartibi oldindan aniqlanadi.
-
-**Muhim platforma qoidasi:** bu tashqi checkout oqimi ishlab chiqilishidan oldin Telegram’ning amaldagi raqamli mahsulotlar bo‘yicha to‘lov qoidalari hamda tanlangan provayder shartlari tekshiriladi. Tashqi sahifaga o‘tish Telegram Stars talabini chetlab o‘tish usuli sifatida ishlatilmaydi. Agar Telegram ichidagi ushbu xaridlar uchun Stars majburiy bo‘lsa, Telegram ichidagi sotuvlar Stars orqali, tashqi savdo esa Telegram’dan mustaqil veb-kanal sifatida tashkil qilinadi.
+Admin paneldagi **To‘lov rekvizitlari** bo‘limidan karta egasi va karta raqami yangilanadi. To‘lov yozuvlari SQLite’da saqlanadi; chek, tasdiq va rad etish natijalari ombor guruhining **Hisobotlar** bo‘limiga yuboriladi.
 
 ## 💳 Narxlar
 
@@ -302,7 +292,7 @@ Maxfiy sozlamalar `.env` faylida saqlanadi. Quyidagi nomlar dastlabki konfigurat
 | `PAYMENT_PROVIDER` | Tanlangan to‘lov provayderi konfiguratsiyasi (agar kerak bo‘lsa) |
 | `PAYMENT_SECRET` | Provayderning maxfiy kaliti (agar kerak bo‘lsa) |
 
-Haqiqiy qiymatlar repozitoriyga yozilmaydi. `.env` fayli Git orqali ommaga yuborilmasligi kerak. To‘lov provayderi tanlangach, uning talab qiladigan konfiguratsiyasi aniqlashtiriladi. Ombor guruhi sozlamalari esa bot orqali ulanadi va ma’lumotlar bazasida saqlanadi.
+Haqiqiy qiymatlar repozitoriyga yozilmaydi. `.env` fayli Git orqali ommaga yuborilmasligi kerak. To‘lov rekvizitlari admin panelda sozlanadi. Ombor guruhi sozlamalari esa bot orqali ulanadi va ma’lumotlar bazasida saqlanadi.
 
 ---
 
