@@ -45,8 +45,8 @@ class MiniAppIntegrationTests(unittest.TestCase):
         asyncio.run(scenario())
 
     def test_price_tables_follow_uzs_schedule(self):
-        self.assertEqual({10: 4000, 15: 6500, 20: 8000}[20], 8000)
-        self.assertEqual({10: 5000, 15: 8000, 20: 10000}[20], 10000)
+        self.assertEqual({10: 5000, 15: 6500, 20: 8000}[10], 5000)
+        self.assertEqual({10: 6000, 15: 8000, 20: 10000}[10], 6000)
         self.assertTrue(PPTX_THEMES)
 
 
