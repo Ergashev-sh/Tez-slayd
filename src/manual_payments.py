@@ -1,0 +1,566 @@
+"""UZS manual payments, optional channel subscription, one-time free trial and broadcasts."""
+import html
+import json
+import logging
+import secrets
+
+from aiogram import F
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+log = logging.getLogger("tez-slayd.manual-payments")
+
+
+class PaymentForm(StatesGroup):
+    receipt = State()
+
+
+class AdminPaymentForm(StatesGroup):
+    cardholder = State()
+    card_number = State()
+    channel = State()
+    reject_reason = State()
+    broadcast = State()
+
+
+def install(app):
+    dp = app.dp
+    get_db = app.get_db
+    is_admin = app.is_admin
+    get_setting = app.get_setting
+    set_setting = app.set_setting
+    main_menu = app.main_menu
+    archive_text = app.archive_text
+    save_request = app.save_request
+    PPTX_THEMES = app.PPTX_THEMES
+
+    def admin_ids():
+        ids = []
+        if app.ADMIN_ID.isdigit():
+            ids.append(int(app.ADMIN_ID))
+        with get_db() as conn:
+            rows = conn.execute("SELECT telegram_id FROM admins").fetchall()
+        ids.extend(int(row["telegram_id"]) for row in rows if int(row["telegram_id"]) not in ids)
+        return ids
+
+    async def show_subscription_prompt(message, bot):
+        with get_db() as conn:
+            user = conn.execute(
+                "SELECT free_trial_eligible, channel_prompt_skipped FROM users WHERE telegram_id=?",
+                (message.from_user.id,),
+            ).fetchone()
+            channels = conn.execute(
+                "SELECT id,chat_id,title,invite_url FROM subscription_channels "
+                "WHERE is_active=1 ORDER BY id"
+            ).fetchall()
+        if not channels or not user or user["free_trial_eligible"] or user["channel_prompt_skipped"]:
+            return False
+        rows = [[InlineKeyboardButton(text=f"Obuna: {row['title'][:35]}", url=row["invite_url"])]
+                for row in channels]
+        rows.extend([
+            [InlineKeyboardButton(text="Obunani tekshirish", callback_data="channel:check")],
+            [InlineKeyboardButton(text="O‘tkazib yuborish", callback_data="channel:skip")],
+        ])
+        await message.answer(
+            "🎁 <b>BEPUL TAQDIMOT IMKONIYATI</b>\n\n"
+            "Barcha ko‘rsatilgan kanallarga obuna bo‘lsangiz, bir martalik bepul taqdimot ochiladi. "
+            "Obuna ixtiyoriy. O‘tkazib yuborsangiz, bepul imkoniyat berilmaydi, ammo pullik buyurtma berishingiz mumkin.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+        )
+        return True
+
+    async def handle_mini_app_data(message, state):
+        raw = message.web_app_data.data if message.web_app_data else ""
+        if not raw or len(raw.encode("utf-8")) > 4096:
+            await message.answer("Mini App ma’lumoti noto‘g‘ri yoki juda uzun. Qayta urinib ko‘ring.")
+            return
+        try:
+            payload = json.loads(raw)
+        except (TypeError, ValueError):
+            await message.answer("Mini App yuborgan ma’lumotni o‘qib bo‘lmadi.")
+            return
+        if not isinstance(payload, dict) or payload.get("action") != "create_presentation":
+            await message.answer("Mini App so‘rovi tanilmadi. Bosh menyudan qayta oching.")
+            return
+        count = payload.get("slide_count")
+        if isinstance(count, bool) or count not in (10, 15, 20):
+            await message.answer("Faqat 10, 15 yoki 20 slaydli formatni tanlang.")
+            return
+        topic = payload.get("topic")
+        author = payload.get("author", "")
+        group = payload.get("group", "")
+        kind = payload.get("design_type", "simple")
+        if not isinstance(topic, str) or len(topic.strip()) < 3 or len(topic.strip()) > 1000:
+            await message.answer("Mavzu 3–1000 belgi oralig‘ida bo‘lishi kerak.")
+            return
+        if not isinstance(author, str) or not isinstance(group, str):
+            await message.answer("Muallif yoki guruh ma’lumoti noto‘g‘ri.")
+            return
+        author, group, topic = author.strip() or None, group.strip() or None, topic.strip()
+        if kind == "simple":
+            theme = payload.get("theme_code")
+            if not isinstance(theme, str) or theme not in PPTX_THEMES:
+                await message.answer("Tanlangan dizayn topilmadi. Katalogni yangilang.")
+                return
+            template_code = "standard"
+            template_name = "Standart · " + PPTX_THEMES[theme][0]
+            template_id = None
+        elif kind == "pptx":
+            template_id = payload.get("template_id")
+            if isinstance(template_id, bool) or not isinstance(template_id, int) or template_id < 1:
+                await message.answer("PowerPoint shabloni tanlanmagan.")
+                return
+            with get_db() as conn:
+                row = conn.execute(
+                    "SELECT id,name FROM presentation_templates WHERE id=? AND is_active=1",
+                    (template_id,),
+                ).fetchone()
+            if not row:
+                await message.answer("Tanlangan PowerPoint shabloni faol emas.")
+                return
+            template_code, template_name, theme = f"uploaded_{template_id}", row["name"], None
+        else:
+            await message.answer("Dizayn turi noto‘g‘ri.")
+            return
+
+        with get_db() as conn:
+            active = conn.execute(
+                "SELECT id FROM presentation_requests WHERE telegram_id=? "
+                "AND status IN ('pending','processing') ORDER BY id DESC LIMIT 1",
+                (message.from_user.id,),
+            ).fetchone()
+            user = conn.execute(
+                "SELECT free_trial_eligible,free_trial_used FROM users WHERE telegram_id=?",
+                (message.from_user.id,),
+            ).fetchone()
+        if active:
+            await message.answer(f"Avvalgi buyurtmangiz #{active['id']} hali yakunlanmagan.")
+            return
+
+        order = {
+            "slide_count": count, "design_type": kind, "template_code": template_code,
+            "template_name": template_name, "theme_code": theme, "topic": topic,
+            "author": author, "group": group, "template_id": template_id,
+        }
+        if user and user["free_trial_eligible"] and not user["free_trial_used"]:
+            with get_db() as conn:
+                cursor = conn.execute(
+                    "UPDATE users SET free_trial_used=1 WHERE telegram_id=? AND free_trial_used=0",
+                    (message.from_user.id,),
+                )
+                if cursor.rowcount != 1:
+                    await message.answer("Bepul imkoniyat avval ishlatilgan. Buyurtma pullik tartibda davom etadi.")
+                    return
+            await state.clear()
+            await state.update_data(submission_source="mini_app", **order)
+            await message.answer("🎁 Obunangiz tasdiqlangan. Bepul taqdimotingiz tayyorlanishni boshlaydi.")
+            await save_request(message, state, author, message.from_user.id,
+                               message.from_user.username, message.bot, group)
+            await archive_text(message.bot, "reports",
+                f"🎁 BEPUL TAQDIMOT\nFoydalanuvchi ID: {message.from_user.id}\nMavzu: {topic}\nSlaydlar: {count}")
+            return
+
+        amount = {
+            ("simple", 10): 4000, ("simple", 15): 6500, ("simple", 20): 8000,
+            ("pptx", 10): 5000, ("pptx", 15): 8000, ("pptx", 20): 10000,
+        }[(kind, count)]
+        with get_db() as conn:
+            cardholder = get_setting(conn, "payment_cardholder")
+            card_number = get_setting(conn, "payment_card_number")
+        if not cardholder or not card_number:
+            await message.answer("To‘lov rekvizitlari admin tomonidan hali sozlanmagan. Keyinroq urinib ko‘ring.")
+            return
+        payment_id = secrets.token_urlsafe(10)
+        with get_db() as conn:
+            conn.execute(
+                "INSERT INTO manual_payments(payment_id,telegram_id,amount,order_data,status) "
+                "VALUES (?,?,?,?,'waiting_receipt')",
+                (payment_id, message.from_user.id, amount, json.dumps(order, ensure_ascii=False)),
+            )
+        await state.clear()
+        await state.set_state(PaymentForm.receipt)
+        await state.update_data(payment_id=payment_id)
+        await message.answer(
+            "💳 <b>SO‘MDA TO‘LOV</b>\n\n"
+            f"Buyurtma ID: <code>{payment_id}</code>\n"
+            f"Summa: <b>{amount:,} so‘m</b>\n"
+            f"Karta egasi: <b>{html.escape(cardholder)}</b>\n"
+            f"Karta raqami: <code>{html.escape(card_number)}</code>\n\n"
+            "1. Kartaga aynan ko‘rsatilgan summani o‘tkazing.\n"
+            "2. To‘lovdan keyin chek rasmini shu chatga foto qilib yuboring.\n"
+            "3. Admin chekni tekshiradi. Tasdiqlangandan keyin taqdimot avtomatik tayyorlanadi.\n\n"
+            "Chekni yuborish uchun pastdagi foto belgisidan foydalaning. Bekor qilish: /cancel"
+        )
+
+    @dp.message(PaymentForm.receipt, F.photo)
+    async def receive_receipt(message, state, bot):
+        data = await state.get_data()
+        payment_id = data.get("payment_id")
+        photo_id = message.photo[-1].file_id
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT amount,order_data,status FROM manual_payments "
+                "WHERE payment_id=? AND telegram_id=?",
+                (payment_id, message.from_user.id),
+            ).fetchone()
+            if not row or row["status"] != "waiting_receipt":
+                row = None
+            else:
+                conn.execute(
+                    "UPDATE manual_payments SET status='pending_review',receipt_file_id=? "
+                    "WHERE payment_id=? AND status='waiting_receipt'",
+                    (photo_id, payment_id),
+                )
+        await state.clear()
+        if not row:
+            await message.answer("To‘lov buyurtmasi topilmadi yoki chek avval yuborilgan.")
+            return
+        order = json.loads(row["order_data"])
+        caption = (
+            "💳 <b>YANGI TO‘LOV CHEKI</b>\n\n"
+            f"To‘lov ID: <code>{payment_id}</code>\n"
+            f"Foydalanuvchi ID: <code>{message.from_user.id}</code>\n"
+            f"Username: @{html.escape(message.from_user.username or 'yo‘q')}\n"
+            f"Ism: {html.escape(message.from_user.full_name)}\n"
+            f"Summa: <b>{int(row['amount']):,} so‘m</b>\n"
+            f"Mavzu: {html.escape(order['topic'])}\n"
+            f"Slaydlar: {order['slide_count']} ta\n"
+            f"Dizayn: {html.escape(order['template_name'])}\n"
+            "Holat: Admin tekshiruvi kutilmoqda"
+        )
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="Tasdiqlash", callback_data=f"payadmin:approve:{payment_id}"),
+            InlineKeyboardButton(text="Rad etish", callback_data=f"payadmin:reject:{payment_id}"),
+        ]])
+        sent = 0
+        for admin_id in admin_ids():
+            try:
+                await bot.send_photo(admin_id, photo_id, caption=caption, reply_markup=keyboard)
+                sent += 1
+            except Exception:
+                log.exception("Chek admin %s ga yuborilmadi", admin_id)
+        await message.answer(
+            "✅ Chek qabul qilindi va administratorga yuborildi.\n"
+            f"Summa: <b>{int(row['amount']):,} so‘m</b>\n"
+            "Tekshiruv natijasi shu bot orqali xabar qilinadi."
+        )
+        await archive_text(bot, "reports", caption.replace("<b>", "").replace("</b>", "")
+                           .replace("<code>", "").replace("</code>", ""))
+        if not sent:
+            log.error("To‘lov %s admin ko‘rigiga yuborilmadi", payment_id)
+
+    @dp.message(PaymentForm.receipt)
+    async def receipt_must_be_photo(message):
+        await message.answer("Chekni rasm sifatida yuboring. PDF yoki matn qabul qilinmaydi. Bekor qilish: /cancel.")
+
+    @dp.callback_query(F.data.in_({"channel:check", "channel:skip"}))
+    async def channel_actions(callback, bot):
+        if callback.data == "channel:skip":
+            with get_db() as conn:
+                conn.execute("UPDATE users SET channel_prompt_skipped=1 WHERE telegram_id=?",
+                             (callback.from_user.id,))
+            await callback.answer("O‘tkazib yuborildi.", show_alert=True)
+            await callback.message.answer(
+                "ℹ️ <b>Nega bepul taqdimot berilmadi?</b>\n"
+                "Bepul imkoniyat faqat barcha kanallarga obuna tasdiqlanganda ochiladi. "
+                "Siz o‘tkazib yubordingiz, shu sababli bepul taqdimot berilmadi. Pullik buyurtma berishingiz mumkin.",
+                reply_markup=main_menu(callback.from_user.id),
+            )
+            return
+        with get_db() as conn:
+            channels = conn.execute(
+                "SELECT chat_id,title FROM subscription_channels WHERE is_active=1 ORDER BY id"
+            ).fetchall()
+        if not channels:
+            await callback.answer("Hozircha obuna kanallari belgilanmagan.")
+            return
+        missing = []
+        for channel in channels:
+            try:
+                member = await bot.get_chat_member(channel["chat_id"], callback.from_user.id)
+                if member.status not in ("creator", "administrator", "member") and not (
+                    member.status == "restricted" and getattr(member, "is_member", False)
+                ):
+                    missing.append(channel["title"])
+            except Exception:
+                missing.append(channel["title"])
+        if missing:
+            await callback.answer("Hali barcha kanallarga obuna bo‘lmagansiz.", show_alert=True)
+            await callback.message.answer("Obuna yetishmayotgan kanallar:\n• " + "\n• ".join(missing))
+            return
+        with get_db() as conn:
+            conn.execute(
+                "UPDATE users SET free_trial_eligible=1,channel_prompt_skipped=0 WHERE telegram_id=?",
+                (callback.from_user.id,),
+            )
+        await callback.answer("Obuna tasdiqlandi!", show_alert=True)
+        await callback.message.answer(
+            "🎉 Obuna tasdiqlandi! Sizga bitta bepul taqdimot berildi. "
+            "Mini App’dan buyurtma yuborganingizda avtomatik ishlatiladi.",
+            reply_markup=main_menu(callback.from_user.id),
+        )
+
+    @dp.callback_query(F.data.startswith("payadmin:"))
+    async def review_payment(callback, state, bot):
+        if not is_admin(callback.from_user.id):
+            await callback.answer("Ruxsat yo‘q.", show_alert=True)
+            return
+        _, action, payment_id = callback.data.split(":", 2)
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT telegram_id,amount,order_data,status FROM manual_payments WHERE payment_id=?",
+                (payment_id,),
+            ).fetchone()
+        if not row or row["status"] != "pending_review":
+            await callback.answer("Chek topilmadi yoki avval ko‘rib chiqilgan.", show_alert=True)
+            return
+        if action == "reject":
+            await state.set_state(AdminPaymentForm.reject_reason)
+            await state.update_data(reject_payment_id=payment_id)
+            await callback.answer()
+            await callback.message.answer(
+                f"<b>{payment_id}</b> to‘lovini rad etish sababini yozing. "
+                "Bu sabab foydalanuvchiga yuboriladi. Bekor qilish: /cancel"
+            )
+            return
+        if action != "approve":
+            await callback.answer("Noma’lum amal.", show_alert=True)
+            return
+        with get_db() as conn:
+            cursor = conn.execute(
+                "UPDATE manual_payments SET status='approved',reviewed_at=CURRENT_TIMESTAMP,reviewed_by=? "
+                "WHERE payment_id=? AND status='pending_review'",
+                (callback.from_user.id, payment_id),
+            )
+            if cursor.rowcount != 1:
+                await callback.answer("Boshqa admin avval tasdiqlagan.", show_alert=True)
+                return
+            user = conn.execute("SELECT username FROM users WHERE telegram_id=?",
+                                (row["telegram_id"],)).fetchone()
+        order = json.loads(row["order_data"])
+        await callback.answer("To‘lov tasdiqlandi.")
+        await bot.send_message(
+            row["telegram_id"],
+            f"✅ <b>TO‘LOV TASDIQLANDI</b>\n{int(row['amount']):,} so‘m qabul qilindi. "
+            "Taqdimotingiz tayyorlanishni boshlaydi."
+        )
+        await archive_text(bot, "reports",
+            f"✅ TO‘LOV TASDIQLANDI\nID: {payment_id}\nFoydalanuvchi: {row['telegram_id']}\n"
+            f"Summa: {int(row['amount']):,} so‘m\nAdmin: {callback.from_user.id}\nMavzu: {order['topic']}")
+        await state.clear()
+        await state.update_data(submission_source="mini_app", **order)
+        class UserMessage:
+            async def answer(self, text, **kwargs):
+                return await bot.send_message(chat_id=int(row["telegram_id"]), text=text, **kwargs)
+        try:
+            await save_request(UserMessage(), state, order.get("author"), int(row["telegram_id"]),
+                               user["username"] if user else None, bot, order.get("group"))
+            with get_db() as conn:
+                request = conn.execute(
+                    "SELECT id FROM presentation_requests WHERE telegram_id=? ORDER BY id DESC LIMIT 1",
+                    (row["telegram_id"],),
+                ).fetchone()
+                if request:
+                    conn.execute("UPDATE manual_payments SET request_id=? WHERE payment_id=?",
+                                 (request["id"], payment_id))
+        except Exception:
+            log.exception("Tasdiqlangan to‘lovdan keyin taqdimot boshlanmadi: %s", payment_id)
+            await bot.send_message(row["telegram_id"],
+                f"To‘lov tasdiqlandi, lekin buyurtmani boshlashda xatolik yuz berdi. ID: <code>{payment_id}</code>.")
+
+    @dp.message(AdminPaymentForm.reject_reason, F.text)
+    async def reject_reason(message, state, bot):
+        if not is_admin(message.from_user.id):
+            await state.clear()
+            return
+        data = await state.get_data()
+        payment_id = data.get("reject_payment_id")
+        reason = message.text.strip()
+        if len(reason) < 4 or len(reason) > 500:
+            await message.answer("Rad etish sababi 4–500 belgi oralig‘ida bo‘lsin.")
+            return
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT telegram_id,amount FROM manual_payments WHERE payment_id=? AND status='pending_review'",
+                (payment_id,),
+            ).fetchone()
+            if row:
+                conn.execute(
+                    "UPDATE manual_payments SET status='rejected',rejection_reason=?,reviewed_at=CURRENT_TIMESTAMP,reviewed_by=? "
+                    "WHERE payment_id=? AND status='pending_review'",
+                    (reason, message.from_user.id, payment_id),
+                )
+        await state.clear()
+        if not row:
+            await message.answer("To‘lov topilmadi yoki allaqachon ko‘rib chiqilgan.")
+            return
+        await bot.send_message(
+            row["telegram_id"],
+            f"❌ <b>TO‘LOV RAD ETILDI</b>\nSumma: {int(row['amount']):,} so‘m\n"
+            f"Sabab: {html.escape(reason)}\n\nChekni tekshirib, to‘g‘ri ma’lumot bilan qayta yuborishingiz mumkin."
+        )
+        await message.answer("To‘lov rad etildi. Sabab foydalanuvchiga yuborildi.")
+        await archive_text(bot, "reports",
+            f"❌ TO‘LOV RAD ETILDI\nID: {payment_id}\nFoydalanuvchi: {row['telegram_id']}\n"
+            f"Summa: {int(row['amount']):,} so‘m\nAdmin: {message.from_user.id}\nSabab: {reason}")
+
+    @dp.callback_query(F.data.startswith("payadmin:")) 
+    async def unused_duplicate_guard(callback):
+        return
+
+    @dp.callback_query(F.data.startswith("paysettings:"))
+    async def payment_settings(callback, state):
+        if not is_admin(callback.from_user.id):
+            await callback.answer("Ruxsat yo‘q.", show_alert=True)
+            return
+        action = callback.data.split(":", 1)[1]
+        if action == "home":
+            with get_db() as conn:
+                holder = get_setting(conn, "payment_cardholder") or "Kiritilmagan"
+                card = get_setting(conn, "payment_card_number") or "Kiritilmagan"
+            await callback.answer()
+            await callback.message.answer(
+                "💳 <b>TO‘LOV REKVIZITLARI</b>\n"
+                f"Karta egasi: <b>{html.escape(holder)}</b>\nKarta: <code>{html.escape(card)}</code>",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="Ism-familiyani o‘zgartirish", callback_data="paysettings:holder")],
+                    [InlineKeyboardButton(text="Karta raqamini o‘zgartirish", callback_data="paysettings:card")],
+                    [InlineKeyboardButton(text="Orqaga", callback_data="admin:home")],
+                ]),
+            )
+        elif action == "holder":
+            await callback.answer()
+            await state.set_state(AdminPaymentForm.cardholder)
+            await callback.message.answer("Karta egasining ism-familiyasini yuboring.")
+        elif action == "card":
+            await callback.answer()
+            await state.set_state(AdminPaymentForm.card_number)
+            await callback.message.answer("16 yoki 20 raqamli karta raqamini yuboring.")
+
+    @dp.callback_query(F.data.startswith("channelsadmin:"))
+    async def channels_admin(callback, state):
+        if not is_admin(callback.from_user.id):
+            await callback.answer("Ruxsat yo‘q.", show_alert=True)
+            return
+        action = callback.data.split(":", 1)[1]
+        if action == "home":
+            with get_db() as conn:
+                rows = conn.execute(
+                    "SELECT id,title,chat_id FROM subscription_channels WHERE is_active=1 ORDER BY id"
+                ).fetchall()
+            buttons = [[InlineKeyboardButton(text=f"🗑 {r['title'][:35]}",
+                                             callback_data=f"channelsadmin:del:{r['id']}")] for r in rows]
+            buttons.append([InlineKeyboardButton(text="➕ Kanal qo‘shish", callback_data="channelsadmin:add")])
+            buttons.append([InlineKeyboardButton(text="⬅️ Admin panel", callback_data="admin:home")])
+            text = "\n".join(f"• {html.escape(r['title'])} — <code>{html.escape(r['chat_id'])}</code>" for r in rows)
+            await callback.answer()
+            await callback.message.answer(
+                "📢 <b>OBUNA KANALLARI</b>\n\n" + (text or "Hozircha kanal yo‘q.") +
+                "\n\nQo‘shish uchun @username | https://t.me/kanal yuboring. Bot kanal administratori bo‘lishi shart.",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
+            )
+        elif action == "add":
+            await callback.answer()
+            await state.set_state(AdminPaymentForm.channel)
+            await callback.message.answer("Kanal ma’lumotini yuboring: <code>@username | https://t.me/kanal</code>")
+        elif action.startswith("del:"):
+            channel_id = int(action.split(":", 1)[1])
+            with get_db() as conn:
+                conn.execute("DELETE FROM subscription_channels WHERE id=?", (channel_id,))
+            await callback.answer("Kanal o‘chirildi.", show_alert=True)
+
+    @dp.callback_query(F.data == "broadcast:start")
+    async def broadcast_start(callback, state):
+        if not is_admin(callback.from_user.id):
+            await callback.answer("Ruxsat yo‘q.", show_alert=True)
+            return
+        await callback.answer()
+        await state.set_state(AdminPaymentForm.broadcast)
+        await callback.message.answer("Barcha foydalanuvchilarga yuboriladigan matn yoki rasmni izohi bilan yuboring. /cancel — bekor qilish.")
+
+    @dp.message(AdminPaymentForm.cardholder, F.text)
+    async def set_holder(message, state):
+        if not is_admin(message.from_user.id):
+            await state.clear()
+            return
+        value = message.text.strip()
+        if len(value) < 3 or len(value) > 100:
+            await message.answer("Ism-familiya 3–100 belgi bo‘lsin.")
+            return
+        with get_db() as conn:
+            set_setting(conn, "payment_cardholder", value)
+        await state.clear()
+        await message.answer("Karta egasining ism-familiyasi saqlandi.")
+
+    @dp.message(AdminPaymentForm.card_number, F.text)
+    async def set_card(message, state):
+        if not is_admin(message.from_user.id):
+            await state.clear()
+            return
+        digits = "".join(ch for ch in message.text if ch.isdigit())
+        if len(digits) not in (16, 20):
+            await message.answer("Karta raqami 16 yoki 20 raqam bo‘lishi kerak.")
+            return
+        value = " ".join(digits[i:i+4] for i in range(0, len(digits), 4))
+        with get_db() as conn:
+            set_setting(conn, "payment_card_number", value)
+        await state.clear()
+        await message.answer("Karta raqami saqlandi.")
+
+    @dp.message(AdminPaymentForm.channel, F.text)
+    async def add_channel(message, state, bot):
+        if not is_admin(message.from_user.id):
+            await state.clear()
+            return
+        parts = [p.strip() for p in message.text.split("|", 1)]
+        if len(parts) != 2 or not parts[1].startswith("https://t.me/"):
+            await message.answer("Format: @username | https://t.me/kanal")
+            return
+        try:
+            chat = await bot.get_chat(parts[0])
+            member = await bot.get_chat_member(chat.id, bot.id)
+            if member.status not in ("administrator", "creator"):
+                raise ValueError("Bot kanal administratori emas.")
+        except Exception as exc:
+            await message.answer("Kanal tekshirilmadi. Botni admin qiling va qayta yuboring. " + html.escape(str(exc)[:150]))
+            return
+        with get_db() as conn:
+            conn.execute(
+                "INSERT INTO subscription_channels(chat_id,title,invite_url) VALUES (?,?,?) "
+                "ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title,invite_url=excluded.invite_url,is_active=1",
+                (str(chat.id), chat.title or chat.username or parts[0], parts[1]),
+            )
+        await state.clear()
+        await message.answer("Kanal muvaffaqiyatli qo‘shildi.")
+
+    @dp.message(AdminPaymentForm.broadcast)
+    async def broadcast(message, state, bot):
+        if not is_admin(message.from_user.id):
+            await state.clear()
+            return
+        if not message.text and not message.photo:
+            await message.answer("Matn yoki rasm yuboring.")
+            return
+        with get_db() as conn:
+            users = conn.execute("SELECT telegram_id FROM users ORDER BY telegram_id").fetchall()
+        sent = failed = 0
+        for user in users:
+            try:
+                if message.photo:
+                    await bot.send_photo(user["telegram_id"], message.photo[-1].file_id,
+                                         caption=message.caption or None)
+                else:
+                    await bot.send_message(user["telegram_id"], message.text)
+                sent += 1
+            except Exception:
+                failed += 1
+        await state.clear()
+        await message.answer(
+            "📨 <b>OMMAVIY XABAR YAKUNLANDI</b>\n"
+            f"Jami: {len(users)}\nYetkazildi: {sent}\nYetkazilmadi: {failed}"
+        )
+        await archive_text(bot, "reports",
+            f"📨 OMMAVIY XABAR\nAdmin: {message.from_user.id}\nJami: {len(users)}\nYetkazildi: {sent}\nYetkazilmadi: {failed}")
+
+    app.handle_mini_app_data = handle_mini_app_data
+    app.show_subscription_prompt = show_subscription_prompt
