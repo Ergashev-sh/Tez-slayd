@@ -23,7 +23,7 @@ from aiogram.enums import ParseMode
 from aiogram.types import (
     BotCommand, BotCommandScopeChat, BotCommandScopeDefault, Document, BufferedInputFile,
     CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, WebAppInfo,
-    Message, ReplyKeyboardMarkup, PreCheckoutQuery,
+    Message, ReplyKeyboardMarkup, PreCheckoutQuery, LabeledPrice,
 )
 from dotenv import load_dotenv
 
@@ -139,8 +139,11 @@ def init_db() -> None:
             amount INTEGER NOT NULL, currency TEXT NOT NULL DEFAULT 'XTR',
             status TEXT NOT NULL DEFAULT 'pending', invoice_payload TEXT NOT NULL UNIQUE,
             telegram_charge_id TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            paid_at TEXT, used_at TEXT
+            paid_at TEXT, used_at TEXT, order_data TEXT
         )""")
+        payment_columns = {row[1] for row in conn.execute("PRAGMA table_info(star_payments)")}
+        if "order_data" not in payment_columns:
+            conn.execute("ALTER TABLE star_payments ADD COLUMN order_data TEXT")
         columns = {row[1] for row in conn.execute("PRAGMA table_info(presentation_requests)")}
         if "group_name" not in columns:
             conn.execute("ALTER TABLE presentation_requests ADD COLUMN group_name TEXT")
@@ -720,7 +723,7 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
 
 
 async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
-    """Validate a Mini App submission and continue through the existing bot FSM."""
+    """Validate a Mini App order, then issue the Stars invoice in the bot chat."""
     raw = message.web_app_data.data if message.web_app_data else ""
     if not raw or len(raw.encode("utf-8")) > 4096:
         await message.answer("Mini App ma’lumoti noto‘g‘ri yoki juda uzun. Qaytadan urinib ko‘ring.")
@@ -733,15 +736,22 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
     if not isinstance(payload, dict) or payload.get("action") != "create_presentation":
         await message.answer("Mini App so‘rovi tanilmadi. Bosh menyudan qayta oching.")
         return
+
     slide_count = payload.get("slide_count")
-    if isinstance(slide_count, bool) or not isinstance(slide_count, int):
-        slide_count = 0
+    if isinstance(slide_count, bool) or not isinstance(slide_count, int) or slide_count not in (10, 15, 20):
+        await message.answer("Faqat 10, 15 yoki 20 slaydli formatlardan birini tanlang.")
+        return
     design_type = payload.get("design_type", "simple")
-    theme_code = payload.get("theme_code")
-    template_id = payload.get("template_id")
     topic = payload.get("topic")
     author = payload.get("author", "")
     group_name = payload.get("group", "")
+    if not isinstance(topic, str):
+        await message.answer("Taqdimot mavzusini matn ko‘rinishida kiriting.")
+        return
+    topic = topic.strip()
+    if len(topic) < 3 or len(topic) > 1000:
+        await message.answer("Mavzu 3–1000 belgi oralig‘ida bo‘lishi kerak.")
+        return
     if not isinstance(author, str) or not isinstance(group_name, str):
         await message.answer("Ism-familiya yoki guruh maydoni noto‘g‘ri.")
         return
@@ -753,20 +763,11 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
     if group_name is not None and len(group_name) > 60:
         await message.answer("Guruh nomi 60 belgidan oshmasin.")
         return
-    if slide_count not in (10, 15, 20):
-        await message.answer("Hozircha 10, 15 yoki 20 slaydli formatlardan birini tanlang.")
-        return
-    if not isinstance(topic, str):
-        await message.answer("Taqdimot mavzusini matn ko‘rinishida kiriting.")
-        return
-    topic = topic.strip()
-    if len(topic) < 3 or len(topic) > 1000:
-        await message.answer("Mavzu 3–1000 belgi oralig‘ida bo‘lishi kerak.")
-        return
 
     selected_template_id = None
     selected_theme_code = None
     if design_type == "simple":
+        theme_code = payload.get("theme_code")
         if not isinstance(theme_code, str) or theme_code not in PPTX_THEMES:
             await message.answer("Tanlangan dizayn topilmadi. Katalogni yangilab, qayta tanlang.")
             return
@@ -775,6 +776,7 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
         template_name = f"Standart · {theme_name}"
         selected_theme_code = theme_code
     elif design_type == "pptx":
+        template_id = payload.get("template_id")
         if isinstance(template_id, bool) or not isinstance(template_id, int) or template_id < 1:
             await message.answer("PowerPoint shabloni tanlanmagan. Katalogdan qayta tanlang.")
             return
@@ -789,56 +791,158 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
         selected_template_id = int(row["id"])
         template_code = f"uploaded_{selected_template_id}"
         template_name = row["name"]
-        theme_name = row["name"]
     else:
         await message.answer("Dizayn turi noto‘g‘ri. Mini App’ni yangilab qayta urinib ko‘ring.")
         return
 
-    payment_id = payload.get("payment_id")
-    if not isinstance(payment_id, str) or not payment_id or len(payment_id) > 80:
-        await message.answer("To‘lov identifikatori topilmadi. Mini App’dan qayta urinib ko‘ring.")
-        return
     with get_db() as conn:
-        paid = conn.execute(
+        active = conn.execute(
+            "SELECT id FROM presentation_requests WHERE telegram_id=? AND status IN ('pending','processing') "
+            "ORDER BY id DESC LIMIT 1",
+            (message.from_user.id,),
+        ).fetchone()
+        if active:
+            await message.answer(
+                f"Avvalgi buyurtmangiz <b>#{active['id']}</b> hali yakunlanmagan. "
+                "Yangi buyurtma berishdan oldin uning tugashini kuting."
+            )
+            return
+
+    amount = {
+        ("simple", 10): 15, ("simple", 15): 25, ("simple", 20): 35,
+        ("pptx", 10): 20, ("pptx", 15): 30, ("pptx", 20): 40,
+    }[(design_type, slide_count)]
+    order_data = {
+        "slide_count": slide_count,
+        "design_type": design_type,
+        "template_code": template_code,
+        "template_name": template_name,
+        "theme_code": selected_theme_code,
+        "topic": topic,
+        "author": author,
+        "group": group_name,
+        "template_id": selected_template_id,
+    }
+    import secrets
+    payment_id = secrets.token_urlsafe(18)
+    invoice_payload = "tezslayd:" + payment_id
+    with get_db() as conn:
+        conn.execute(
+            "INSERT INTO star_payments(payment_id,telegram_id,amount,currency,status,invoice_payload,order_data) "
+            "VALUES (?,?,?,'XTR','pending',?,?)",
+            (payment_id, message.from_user.id, amount, invoice_payload,
+             json.dumps(order_data, ensure_ascii=False)),
+        )
+    try:
+        await message.bot.send_invoice(
+            chat_id=message.chat.id,
+            title=f"Tez Slayd · {slide_count} slayd",
+            description=f"{slide_count} slaydli PowerPoint taqdimotini yaratish xizmati.",
+            payload=invoice_payload,
+            provider_token="",
+            currency="XTR",
+            prices=[LabeledPrice(label=f"{slide_count} ta slayd", amount=amount)],
+        )
+        await message.answer(
+            "Hisob bot chatiga yuborildi. Yuqoridagi Telegram Stars hisobini to‘lang. "
+            "To‘lov tasdiqlanishi bilan taqdimot avtomatik tayyorlanib, shu chatga yuboriladi."
+        )
+    except Exception:
+        logger.exception("Bot chatida Stars invoice yuborilmadi: %s", payment_id)
+        with get_db() as conn:
+            conn.execute(
+                "DELETE FROM star_payments WHERE payment_id=? AND status='pending'",
+                (payment_id,),
+            )
+        await message.answer("To‘lov hisobini yuborib bo‘lmadi. Iltimos, birozdan keyin qayta urinib ko‘ring.")
+
+
+@dp.pre_checkout_query()
+async def approve_stars_pre_checkout(query: PreCheckoutQuery) -> None:
+    payload = query.invoice_payload or ""
+    if not payload.startswith("tezslayd:") or query.currency != "XTR":
+        await query.answer(ok=False, error_message="To‘lov ma’lumoti noto‘g‘ri.")
+        return
+    payment_id = payload.split(":", 1)[1]
+    with get_db() as conn:
+        row = conn.execute(
             "SELECT telegram_id, amount, currency, status FROM star_payments WHERE payment_id=?",
             (payment_id,),
         ).fetchone()
-        if not paid or int(paid["telegram_id"]) != message.from_user.id or paid["status"] != "paid" or paid["currency"] != "XTR":
-            paid = None
-        else:
-            try:
-                requested_count = int(payload.get("slide_count"))
-                requested_kind = payload.get("design_type")
-                expected_amount = {
-                    ("simple", 10): 15, ("simple", 15): 25, ("simple", 20): 35,
-                    ("pptx", 10): 20, ("pptx", 15): 30, ("pptx", 20): 40,
-                }.get((requested_kind, requested_count))
-            except (TypeError, ValueError):
-                expected_amount = None
-            if expected_amount is None or int(paid["amount"]) != expected_amount:
-                paid = None
-            else:
-                conn.execute(
-                    "UPDATE star_payments SET status='used', used_at=CURRENT_TIMESTAMP WHERE payment_id=? AND status='paid'",
-                    (payment_id,),
-                )
-    if not paid:
-        await message.answer("To‘lov tasdiqlanmadi, summa buyurtmaga mos emas yoki to‘lov avval ishlatilgan. Qayta urinib ko‘ring.")
+    if (
+        not row or int(row["telegram_id"]) != query.from_user.id
+        or int(row["amount"]) != query.total_amount
+        or row["currency"] != "XTR" or row["status"] != "pending"
+    ):
+        await query.answer(ok=False, error_message="To‘lov hisobining muddati o‘tgan yoki ma’lumotlari mos emas.")
         return
-    await state.clear()
-    await state.update_data(
-        submission_source="mini_app",
-        slide_count=slide_count,
-        template_code=template_code,
-        template_name=template_name,
-        theme_code=selected_theme_code,
-        topic=topic,
-        template_id=selected_template_id,
-    )
-    await save_request(
-        message, state, author, message.from_user.id,
-        message.from_user.username, message.bot, group_name,
-    )
+    await query.answer(ok=True)
+
+
+@dp.message(F.successful_payment)
+async def successful_stars_payment(message: Message, state: FSMContext) -> None:
+    payment = message.successful_payment
+    if not payment or payment.currency != "XTR":
+        await message.answer("To‘lov turi noto‘g‘ri.")
+        return
+    invoice_payload = payment.invoice_payload or ""
+    if not invoice_payload.startswith("tezslayd:"):
+        return
+    payment_id = invoice_payload.split(":", 1)[1]
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT telegram_id, amount, currency, status, order_data FROM star_payments WHERE payment_id=?",
+            (payment_id,),
+        ).fetchone()
+        if (
+            not row or int(row["telegram_id"]) != message.from_user.id
+            or int(row["amount"]) != payment.total_amount or row["currency"] != "XTR"
+        ):
+            row = None
+        elif row["status"] == "pending" and row["order_data"]:
+            conn.execute(
+                "UPDATE star_payments SET status='processing', telegram_charge_id=?, paid_at=CURRENT_TIMESTAMP "
+                "WHERE payment_id=? AND status='pending'",
+                (payment.telegram_payment_charge_id, payment_id),
+            )
+        else:
+            row = None
+    if not row:
+        await message.answer(
+            "To‘lov qaydi topilmadi yoki bu hisob avval ishlatilgan. "
+            "Agar Stars yechilgan bo‘lsa, administratorga murojaat qiling."
+        )
+        return
+    try:
+        order_data = json.loads(row["order_data"])
+        if not isinstance(order_data, dict):
+            raise ValueError("Buyurtma ma’lumoti noto‘g‘ri.")
+        await state.clear()
+        await state.update_data(submission_source="mini_app", **order_data)
+        await message.answer(
+            "To‘lov muvaffaqiyatli qabul qilindi. Taqdimotingiz tayyorlanishni boshlaydi."
+        )
+        await save_request(
+            message, state, order_data.get("author"), message.from_user.id,
+            message.from_user.username, message.bot, order_data.get("group"),
+        )
+        with get_db() as conn:
+            conn.execute(
+                "UPDATE star_payments SET status='used', used_at=CURRENT_TIMESTAMP "
+                "WHERE payment_id=? AND status='processing'",
+                (payment_id,),
+            )
+    except Exception:
+        logger.exception("To‘lovdan keyin buyurtma ishga tushmadi: %s", payment_id)
+        await message.answer(
+            "To‘lov qabul qilindi, ammo buyurtmani avtomatik boshlashda xatolik yuz berdi. "
+            "To‘lov ID: <code>" + html.escape(payment_id) + "</code>. Administratorga murojaat qiling."
+        )
+
+
+@dp.message(F.web_app_data)
+async def mini_app_submission(message: Message, state: FSMContext) -> None:
+    await handle_mini_app_data(message, state)
 
 
 @dp.pre_checkout_query()
