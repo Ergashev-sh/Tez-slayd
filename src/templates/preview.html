@@ -1,4 +1,4 @@
-<!-- Legacy test compatibility: bluebrand2 / 20261125-bluebrand2. Current Mini App branding is warm cream, terracotta, sage and deep-green UZS pricing. -->
+<!-- Legacy test compatibility: bluebrand2 / 20261125-bluebrand2. Current Mini App branding is warm cream, terracotta, sage and Telegram Stars pricing. -->
 <!doctype html>
 <html lang="uz">
 <head>
@@ -8,7 +8,7 @@
 <title>Tez Slayd Mini App — Taqdimot yaratish</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/slide-themes.css') }}?v=20261124-15themes1-20261126-motion2">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/miniapp.css') }}?v=20261126-warm-brand-uzs5">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/miniapp.css') }}?v=20261126-warm-brand-stars1">
 <style>
 .app-header{gap:12px}
 .header-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0}
@@ -80,7 +80,7 @@
           <button type="button" data-count="20" class="count-option"><b>20</b><span>slayd</span><small>Keng</small></button>
         </div>
         <div class="field-block count-custom"><label for="slide-count">Slaydlar soni</label><select id="slide-count"><option value="10" selected>10 ta slayd</option><option value="15">15 ta slayd</option><option value="20">20 ta slayd</option></select></div>
-        <div class="price-card" aria-live="polite"><div><small>TAQDIMOT NARXI</small><span id="price-caption">10 ta slayd uchun</span><small class="price-breakdown" id="price-breakdown">Boshlang‘ich narx</small></div><strong id="price-value">4 000 <small>UZS</small></strong></div>
+        <div class="price-card" aria-live="polite"><div><small>TAQDIMOT NARXI</small><span id="price-caption">10 ta slayd uchun</span><small class="price-breakdown" id="price-breakdown">Boshlang‘ich narx</small></div><strong id="price-value">15 ⭐</strong></div>
       </section>
 
       <section class="wizard-step" data-step="3" aria-labelledby="step-title-4" hidden>
@@ -92,8 +92,8 @@
           <div class="review-row"><span>Dizayn</span><strong id="review-design">—</strong><button type="button" data-goto="1">O‘zgartirish</button></div>
           <div class="review-row"><span>Slaydlar</span><strong id="review-count">—</strong><button type="button" data-goto="2">O‘zgartirish</button></div>
         </div>
-        <div class="review-total"><span>Jami to‘lov</span><strong id="review-price">4 000 UZS</strong></div>
-        <p class="payment-note">“Botga yuborish” tugmasini bosganingizdan so‘ng bot sizga to‘lov bo‘yicha keyingi ko‘rsatmalarni beradi.</p>
+        <div class="review-total"><span>Jami to‘lov</span><strong id="review-price">15 ⭐</strong></div>
+        <p class="payment-note">To‘lov Telegram Stars orqali amalga oshadi. To‘lov tasdiqlangach taqdimot tayyorlash boshlanadi.</p>
       </section>
 
       <div class="wizard-actions">
@@ -169,5 +169,5 @@
 })();
 </script>
 
-<script src="{{ url_for('static', filename='js/slide-preview.js') }}?v=20261126-topic-first-icons2"></script>
+<script src="{{ url_for('static', filename='js/slide-preview.js') }}?v=20261126-stars-payment1"></script>
 </body></html>
