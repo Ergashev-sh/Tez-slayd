@@ -14,7 +14,7 @@ from typing import Any
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.types import Update
+from aiogram.types import Update, LabeledPrice
 from flask import Flask, abort, jsonify, render_template, request, send_file
 from io import BytesIO
 
@@ -34,6 +34,7 @@ from bot import (
     get_setting,
     set_setting,
     retry_failed_webhook_updates,
+    is_admin,
 )
 from src.config import settings
 
@@ -575,7 +576,7 @@ from urllib.parse import parse_qsl
 
 def _telegram_admin_id() -> int | None:
     raw = request.headers.get("X-Telegram-Init-Data", "")
-    if not raw or not settings.bot_token or not settings.admin_id:
+    if not raw or not settings.bot_token:
         return None
     try:
         values = dict(parse_qsl(raw, keep_blank_values=True, strict_parsing=True))
@@ -591,7 +592,30 @@ def _telegram_admin_id() -> int | None:
             return None
         user = json.loads(values.get("user", "{}"))
         user_id = int(user.get("id", 0))
-        return user_id if user_id == settings.admin_id else None
+        return user_id if is_admin(user_id) else None
+    except (ValueError, TypeError, KeyError, json.JSONDecodeError):
+        return None
+
+
+def _telegram_user() -> dict | None:
+    raw = request.headers.get("X-Telegram-Init-Data", "")
+    if not raw or not settings.bot_token:
+        return None
+    try:
+        values = dict(parse_qsl(raw, keep_blank_values=True, strict_parsing=True))
+        supplied_hash = values.pop("hash", "")
+        auth_date = int(values.get("auth_date", "0"))
+        now = int(__import__("time").time())
+        if not supplied_hash or auth_date > now + 60 or now - auth_date > 3600:
+            return None
+        check_string = "\n".join(f"{key}={value}" for key, value in sorted(values.items()))
+        secret = hmac.new(b"WebAppData", settings.bot_token.encode("utf-8"), hashlib.sha256).digest()
+        expected = hmac.new(secret, check_string.encode("utf-8"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, supplied_hash):
+            return None
+        user = json.loads(values.get("user", "{}"))
+        user_id = int(user.get("id", 0))
+        return {"id": user_id, "username": user.get("username")}
     except (ValueError, TypeError, KeyError, json.JSONDecodeError):
         return None
 
@@ -610,10 +634,97 @@ def mini_app_admin():
     return render_template("admin.html")
 
 
+@app.post("/api/payments/create-invoice")
+def create_stars_invoice():
+    user = _telegram_user()
+    if not user:
+        return jsonify(ok=False, error="Telegram tasdiqlash ma’lumoti yaroqsiz. Mini App’ni bot ichidan oching."), 403
+    payload = request.get_json(silent=True) or {}
+    try:
+        count = int(payload.get("slide_count"))
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="Slaydlar soni noto‘g‘ri."), 400
+    if count not in (10, 15, 20):
+        return jsonify(ok=False, error="Faqat 10, 15 yoki 20 slayd tanlanadi."), 400
+    kind = payload.get("design_type")
+    if kind not in ("simple", "pptx"):
+        return jsonify(ok=False, error="Dizayn turi noto‘g‘ri."), 400
+    if kind == "simple":
+        theme = payload.get("theme_code")
+        if not isinstance(theme, str) or theme not in PPTX_THEMES:
+            return jsonify(ok=False, error="Dizayn topilmadi."), 400
+    else:
+        try:
+            template_id = int(payload.get("template_id"))
+        except (TypeError, ValueError):
+            return jsonify(ok=False, error="PowerPoint shabloni tanlanmagan."), 400
+        with get_db() as conn:
+            active = conn.execute("SELECT 1 FROM presentation_templates WHERE id=? AND is_active=1", (template_id,)).fetchone()
+        if not active:
+            return jsonify(ok=False, error="Tanlangan PowerPoint shabloni faol emas."), 400
+    prices = {
+        ("simple", 10): 15, ("simple", 15): 25, ("simple", 20): 35,
+        ("pptx", 10): 20, ("pptx", 15): 30, ("pptx", 20): 40,
+    }
+    stars = prices[(kind, count)]
+    import secrets
+    payment_id = secrets.token_urlsafe(18)
+    invoice_payload = "tezslayd:" + payment_id
+    with get_db() as conn:
+        conn.execute(
+            "INSERT INTO star_payments(payment_id,telegram_id,amount,currency,status,invoice_payload) "
+            "VALUES (?,?,?,'XTR','pending',?)",
+            (payment_id, user["id"], stars, invoice_payload),
+        )
+    if worker is None or worker.bot is None or worker.loop is None or not worker.loop.is_running():
+        with get_db() as conn:
+            conn.execute("DELETE FROM star_payments WHERE payment_id=? AND status='pending'", (payment_id,))
+        return jsonify(ok=False, error="Telegram to‘lov xizmati hozircha tayyor emas."), 503
+    try:
+        future = asyncio.run_coroutine_threadsafe(
+            worker.bot.create_invoice_link(
+                title=f"Tez Slayd · {count} slayd",
+                description="Taqdimot yaratish xizmati uchun Telegram Stars to‘lovi.",
+                payload=invoice_payload, provider_token="", currency="XTR",
+                prices=[LabeledPrice(label=f"{count} ta slayd", amount=stars)],
+            ),
+            worker.loop,
+        )
+        invoice_url = future.result(timeout=20)
+        return jsonify(ok=True, payment_id=payment_id, stars=stars, invoice_url=invoice_url)
+    except Exception:
+        logger.exception("Telegram Stars invoice yaratilmadi.")
+        with get_db() as conn:
+            conn.execute("DELETE FROM star_payments WHERE payment_id=? AND status='pending'", (payment_id,))
+        return jsonify(ok=False, error="Telegram Stars hisobini yaratib bo‘lmadi. Keyinroq urinib ko‘ring."), 503
+
+
 @app.get("/api/admin/me")
 @admin_required
 def admin_me():
     return jsonify(ok=True, admin=True)
+
+
+@app.post("/api/admin/admins")
+@admin_required
+def admin_add_api():
+    payload = request.get_json(silent=True) or {}
+    raw_id = str(payload.get("telegram_id", "")).strip()
+    if not raw_id.isdigit() or not (5 <= len(raw_id) <= 20):
+        return jsonify(ok=False, error="Telegram ID noto‘g‘ri."), 400
+    new_id = int(raw_id)
+    if settings.admin_id and new_id == settings.admin_id:
+        return jsonify(ok=False, error="Bu foydalanuvchi asosiy administrator."), 400
+    with get_db() as conn:
+        if not conn.execute("SELECT 1 FROM users WHERE telegram_id=?", (new_id,)).fetchone():
+            return jsonify(ok=False, error="Foydalanuvchi avval botga /start yuborishi kerak."), 404
+        cursor = conn.execute("INSERT OR IGNORE INTO admins(telegram_id, added_by) VALUES (?,?)", (new_id, _telegram_admin_id()))
+    if cursor.rowcount and worker and worker.bot and worker.loop and worker.loop.is_running():
+        asyncio.run_coroutine_threadsafe(
+            worker.bot.send_message(new_id, "🎉 Sizga Tez Slayd administrator huquqi berildi. /admin orqali panelni oching."),
+            worker.loop,
+        )
+    return jsonify(ok=True, message="Administrator qo‘shildi." if cursor.rowcount else "Bu foydalanuvchi allaqachon admin.")
 
 
 @app.get("/api/admin/overview")
