@@ -1,10 +1,10 @@
-/* TEZ SLAYD — complete Mini App redesign, 2026-11-26 */
+/* TEZ SLAYD — blue-white minimal redesign | compatibility: 20261125-bluebrand2 */
 :root{
- color-scheme:dark;
- --app-bg:#080e19;--surface:#101a2a;--surface-2:#142238;--surface-3:#1a2c46;
- --line:#263b57;--line-soft:#ffffff12;--text:#f4f7fd;--muted:#9aabc2;
- --blue:#3478db;--blue-light:#78adff;--blue-soft:#1c3658;
- --radius:20px;--shadow:0 18px 50px #0005;
+ color-scheme:light;
+ --app-bg:#f5f9ff;--surface:#ffffff;--surface-2:#f2f7ff;--surface-3:#e8f1ff;
+ --line:#dce7f5;--line-soft:#e8eef7;--text:#18304f;--muted:#71839b;
+ --blue:#3478db;--blue-light:#3478db;--blue-soft:#e7f0ff;
+ --radius:18px;--shadow:0 8px 28px rgba(40,91,157,.08);
 }
 *{box-sizing:border-box}
 html{min-height:100%;background:var(--app-bg);scroll-behavior:smooth}
@@ -295,3 +295,73 @@ footer span{color:#80b4ff;margin:0 5px}
  body.topic-screen .wizard-step h2{font-size:18px}
  body.topic-screen .topic-field textarea{height:84px;min-height:84px;max-height:84px}
 }
+
+/* TEZ SLAYD — WHITE / BLUE MINIMAL BRAND */
+html,body{background:#f5f9ff!important;color:#18304f!important;color-scheme:light}
+body{background:#f5f9ff!important}
+.app-header{border-bottom:1px solid #e5edf7}
+.brand{color:#18304f}
+.brand b{color:#3478db}
+.brand small{color:#8292a8}
+.brand-mark{background:#3478db;color:#fff;box-shadow:none;border-radius:13px}
+.secure-label{border-color:#dce7f5;background:#fff;color:#61758f}
+.secure-label i{background:#3478db;box-shadow:none}
+.admin-panel-entry{border-color:#3478db;background:#3478db;color:#fff}
+.wizard-hero h1{color:#18304f}
+.wizard-hero h1 span,.eyebrow{color:#3478db}
+.eyebrow-dot{background:#3478db;box-shadow:none}
+.wizard-progress{border-color:#e2ebf6;background:#fff}
+.progress-top{color:#294461}
+.progress-top b{color:#3478db}
+.progress-track{background:#e8eff8}
+.progress-track span{background:#3478db}
+.progress-steps span{color:#91a0b4}
+.progress-steps span i{border-color:#dce6f2}
+.progress-steps span.active,.progress-steps span.done{color:#3478db}
+.progress-steps span.active i,.progress-steps span.done i{border-color:#3478db;background:#eaf2ff;color:#3478db}
+.wizard-card{border-color:#e1eaf5;background:#fff;box-shadow:0 8px 28px rgba(40,91,157,.07)}
+.step-kicker{color:#3478db}
+.step-kicker span{border-color:#d7e6fa;background:#edf4ff;color:#3478db}
+.wizard-step h2{color:#18304f}
+.step-description{color:#71839b}
+.field-block label{color:#294461}
+.field-block small{color:#8292a8}
+.topic-field textarea{border-color:#dce7f5;background:#fbfdff;color:#18304f}
+.topic-field textarea::placeholder{color:#9aa9bb}
+.topic-field textarea:focus{border-color:#3478db;box-shadow:0 0 0 3px rgba(52,120,219,.10)}
+.topic-help-row small:last-child{color:#71839b}
+.topic-examples>span{color:#8292a8}
+.topic-examples button{border-color:#dce7f5;background:#f6f9fe;color:#48617f}
+.topic-examples button:hover{border-color:#3478db;background:#edf4ff;color:#245da9}
+.wizard-actions{background:rgba(255,255,255,.96)}
+.back-button{border-color:#dce7f5;background:#fff;color:#526985}
+.next-button{border-color:#3478db;background:#3478db;color:#fff;box-shadow:none}
+.next-button:hover{background:#2868c5}
+.template-card{border-color:#e2eaf4;background:#fff;box-shadow:none}
+.template-card:hover,.template-card.selected{border-color:#3478db;box-shadow:0 0 0 2px rgba(52,120,219,.10)}
+.template-info,.template-meta b{color:#294461}
+.template-description{color:#8292a8}
+.template-open{color:#3478db}
+.selection-note{border-color:#dce7f5;background:#f4f8ff;color:#48617f}
+.selection-note.has-selection{border-color:#b8d1f3;background:#edf4ff;color:#245da9}
+.design-tab{border-color:#e2eaf4;background:#fff;color:#71839b}
+.design-tab[aria-selected="true"],.design-tab.active{border-color:#3478db;background:#edf4ff;color:#245da9}
+.count-option{border-color:#e2eaf4;background:#fff;color:#48617f}
+.count-option.active,.count-option[aria-pressed="true"]{border-color:#3478db;background:#edf4ff;color:#245da9}
+.price-card,.review-total{border-color:#dce7f5;background:#f5f9ff;color:#294461}
+.price-card strong,.review-total strong{color:#245da9}
+.review-row{border-color:#e8eef7}
+.review-row>span,.payment-note{color:#71839b}
+.review-row strong{color:#294461}
+.review-row button{color:#3478db}
+footer{color:#91a0b4}
+.modal-backdrop{background:rgba(35,59,88,.30)}
+.preview-dialog{border:1px solid #e1eaf5;background:#fff;color:#18304f;box-shadow:0 20px 60px rgba(30,65,110,.18)}
+.modal-head{border-color:#e8eef7}
+.modal-head h2{color:#18304f}
+.modal-head small,.modal-foot>span{color:#8292a8}
+.close-modal{border-color:#e2eaf4;background:#f5f9ff;color:#48617f}
+.modal-foot{border-color:#e8eef7;background:#fff}
+.modal-foot button{border:0;background:#3478db;color:#fff}
+.admin-panel-entry:hover{background:#2868c5}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
