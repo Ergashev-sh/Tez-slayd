@@ -22,7 +22,7 @@ from aiogram.enums import ParseMode
 from aiogram.types import (
     BotCommand, BotCommandScopeChat, BotCommandScopeDefault, Document, BufferedInputFile,
     CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, WebAppInfo,
-    Message, ReplyKeyboardMarkup,
+    Message, ReplyKeyboardMarkup, PreCheckoutQuery,
 )
 from dotenv import load_dotenv
 
@@ -828,6 +828,28 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
         message, state, author, message.from_user.id,
         message.from_user.username, message.bot, group_name,
     )
+
+
+@dp.pre_checkout_query()
+async def approve_stars_pre_checkout(query: PreCheckoutQuery) -> None:
+    payload = query.invoice_payload or ""
+    if not payload.startswith("tezslayd:") or query.currency != "XTR":
+        await query.answer(ok=False, error_message="To‘lov ma’lumoti noto‘g‘ri.")
+        return
+    payment_id = payload.split(":", 1)[1]
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT telegram_id, amount, currency, status FROM star_payments WHERE payment_id=?",
+            (payment_id,),
+        ).fetchone()
+    if (
+        not row or int(row["telegram_id"]) != query.from_user.id
+        or int(row["amount"]) != query.total_amount
+        or row["currency"] != "XTR" or row["status"] != "pending"
+    ):
+        await query.answer(ok=False, error_message="To‘lov hisobining muddati o‘tgan yoki ma’lumotlari mos emas.")
+        return
+    await query.answer(ok=True)
 
 
 @dp.message(F.successful_payment)
