@@ -152,11 +152,30 @@ async function submitOrder(){
     if(status==="failed")alert("To‘lov amalga oshmadi. Qayta urinib ko‘ring.");
     return;
    }
-   const submission={action:"create_presentation",payment_id:data.payment_id,slide_count:count(),topic:value,design_type:kind};
-   if(kind==="simple")submission.theme_code=selected.code;else submission.template_id=selected.id;
-   const encoded=JSON.stringify(submission);
-   if(new TextEncoder().encode(encoded).length>4096){button.disabled=false;alert("Mavzu juda uzun. Uni qisqartiring.");return;}
-   app.sendData(encoded);
+   (async function(){
+    button.textContent="To‘lov tasdiqlanmoqda…";
+    let confirmed=false;
+    for(let attempt=0;attempt<30;attempt++){
+     try{
+      const check=await fetch("/api/payments/status/"+encodeURIComponent(data.payment_id),{
+       cache:"no-store",headers:{"X-Telegram-Init-Data":app.initData}
+      });
+      const result=await check.json();
+      if(check.ok&&result.ok&&result.paid){confirmed=true;break;}
+     }catch(error){}
+     await new Promise(resolve=>setTimeout(resolve,500));
+    }
+    if(!confirmed){
+     button.disabled=false;button.innerHTML='<span>Buyurtmani tasdiqlash</span>'+ICONS.send;
+     alert("To‘lov Telegram’da qabul qilindi, ammo server tasdig‘i kechikyapti. Mini App’ni yopmay birozdan keyin qayta urinib ko‘ring.");
+     return;
+    }
+    const submission={action:"create_presentation",payment_id:data.payment_id,slide_count:count(),topic:value,design_type:kind};
+    if(kind==="simple")submission.theme_code=selected.code;else submission.template_id=selected.id;
+    const encoded=JSON.stringify(submission);
+    if(new TextEncoder().encode(encoded).length>4096){button.disabled=false;alert("Mavzu juda uzun. Uni qisqartiring.");return;}
+    app.sendData(encoded);
+   })();
   });
  }catch(error){
   button.disabled=false;button.innerHTML='<span>Buyurtmani tasdiqlash</span>'+ICONS.send;
