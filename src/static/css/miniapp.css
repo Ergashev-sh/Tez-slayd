@@ -868,3 +868,61 @@ body{
 @media(prefers-reduced-motion:reduce){
  .wizard-step.active,.wizard-card,.template-card,.modal-backdrop.open .preview-dialog{animation:none!important}
 }
+
+
+/* Mobile wizard proportions: readable intro, dominant workspace, compact progress. */
+@media(max-width:680px){
+ .wizard-main{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:minmax(118px,3fr) minmax(0,6fr) minmax(48px,1fr);
+  grid-template-areas:"hero" "workspace" "progress";
+  gap:10px;
+  min-height:calc(100svh - 62px - 20px - env(safe-area-inset-bottom));
+ }
+ .wizard-hero{grid-area:hero;min-height:0;padding:16px 2px 4px;overflow:hidden}
+ .wizard-hero h1{font-size:clamp(28px,7.5vw,38px);margin:7px 0 8px}
+ .wizard-hero p{font-size:13px;line-height:1.45}
+ .wizard-card{
+  grid-area:workspace;min-height:0;display:flex;flex-direction:column;
+  overflow:hidden;
+ }
+ .wizard-progress{
+  grid-area:progress;min-height:0;margin:0;padding:7px 11px;
+  display:flex;flex-direction:column;justify-content:center;gap:4px;
+ }
+ .progress-top{font-size:10px}
+ .progress-track{height:4px;margin:4px 0}
+ .progress-steps span{font-size:8px}
+ .wizard-step.active{
+  flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding:15px 15px 16px;
+ }
+ .wizard-step h2{font-size:clamp(22px,6vw,28px);margin:9px 0 6px}
+ .step-description{font-size:12px;line-height:1.45;margin:0 0 12px}
+ .topic-field{display:flex;flex-direction:column;min-height:0;gap:8px}
+ .topic-field textarea{
+  display:block;width:100%;height:clamp(210px,38svh,360px);
+  min-height:210px;max-height:none;flex:0 0 auto;
+  font-size:17px;line-height:1.55;padding:16px;
+ }
+ .tip-card{margin-top:12px;padding:10px 12px}
+ .wizard-actions{flex:0 0 auto;position:relative;bottom:auto}
+ .wizard-shell.keyboard-open .wizard-main{
+  min-height:calc(var(--miniapp-visible-height, 60svh) - 62px);
+  grid-template-rows:minmax(0,1fr) minmax(0,1fr) 0;
+ }
+ .wizard-shell.keyboard-open .wizard-hero,
+ .wizard-shell.keyboard-open .wizard-progress{display:none!important}
+ .wizard-shell.keyboard-open .wizard-main{grid-template-rows:minmax(0,1fr);grid-template-areas:"workspace"}
+ .wizard-shell.keyboard-open .wizard-card{min-height:0}
+ .wizard-shell.keyboard-open .wizard-step.active{padding-top:10px}
+ .wizard-shell.keyboard-open .topic-field textarea{
+  height:clamp(170px,34svh,300px);min-height:170px;max-height:none;
+ }
+}
+@media(max-width:380px){
+ .wizard-main{grid-template-rows:minmax(110px,3fr) minmax(0,6fr) minmax(46px,1fr)}
+ .wizard-step.active{padding:13px 12px}
+ .topic-field textarea{height:36svh;min-height:190px;font-size:16px}
+}
