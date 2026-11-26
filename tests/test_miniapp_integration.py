@@ -36,7 +36,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
             message = AsyncMock()
             message.from_user.id = 123
             message.web_app_data = SimpleNamespace(data=json.dumps({
-                "action": "create_presentation", "payment_id": "paid-test-20", "slide_count": 20,
+                "action": "create_presentation", "payment_id": "paid-test-20", "slide_count": 20, "design_type": "simple",
                 "theme_code": "academic", "topic": "Sun’iy intellekt va ta’lim",
             }))
             state = AsyncMock()
@@ -144,7 +144,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
             message.from_user.id = 123
             topic = "<script>alert(1)</script>"
             message.web_app_data = SimpleNamespace(data=json.dumps({
-                "action": "create_presentation", "payment_id": "paid-test-10", "slide_count": 10,
+                "action": "create_presentation", "payment_id": "paid-test-10", "slide_count": 10, "design_type": "simple",
                 "theme_code": "minimal", "topic": topic,
             }))
             state = AsyncMock()
