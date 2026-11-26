@@ -35,7 +35,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertEqual(f"{parsed.scheme}://{parsed.netloc}{parsed.path}", settings.mini_app_url)
         self.assertTrue(launch_url.startswith("https://"))
         token = parse_qs(parsed.query).get("launch_token", [""])[0]
-        self.assertRegex(token, r"^123456\\.\\d+\\.[0-9a-f]{64}$")
+        self.assertRegex(token, r"^123456\.\d+\.[0-9a-f]{64}$")
 
     def test_mini_app_submission_passes_valid_order_to_existing_pipeline(self):
         async def scenario():
