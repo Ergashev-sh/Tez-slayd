@@ -905,6 +905,11 @@ async def successful_stars_payment(message: Message, state: FSMContext) -> None:
                 "WHERE payment_id=? AND status='pending'",
                 (payment.telegram_payment_charge_id, payment_id),
             )
+            conn.execute(
+                "UPDATE star_payments SET status='cancelled' "
+                "WHERE telegram_id=? AND payment_id<>? AND status='pending'",
+                (message.from_user.id, payment_id),
+            )
         else:
             row = None
     if not row:
