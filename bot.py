@@ -784,9 +784,71 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
     )
 
 
-@dp.message(F.web_app_data)
-async def mini_app_submission(message: Message, state: FSMContext) -> None:
-    await handle_mini_app_data(message, state)
+async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
+    """Validate the original Mini App payload and hand it to the existing generator."""
+    user = message.from_user
+    if user is None or message.web_app_data is None:
+        return
+    try:
+        payload = json.loads(message.web_app_data.data or "{}")
+    except (TypeError, ValueError, json.JSONDecodeError):
+        await message.answer("Mini App yuborgan ma’lumotni o‘qib bo‘lmadi. Qayta urinib ko‘ring.")
+        return
+    if not isinstance(payload, dict) or payload.get("action") != "create_presentation":
+        await message.answer("Noma’lum amal. Taqdimotni Mini App ichidan qayta yuboring.")
+        return
+    topic = str(payload.get("topic") or "").strip()
+    try:
+        slide_count = int(payload.get("slide_count"))
+    except (TypeError, ValueError):
+        slide_count = 0
+    if len(topic) < 3 or len(topic) > 900:
+        await message.answer("Mavzu 3–900 belgi oralig‘ida bo‘lishi kerak.")
+        return
+    if slide_count not in (10, 15, 20):
+        await message.answer("Hozircha 10, 15 yoki 20 slaydli taqdimot yaratish mumkin.")
+        return
+
+    design_type = str(payload.get("design_type") or "simple")
+    template_id = None
+    theme_code = None
+    if design_type == "pptx":
+        try:
+            template_id = int(payload.get("template_id"))
+        except (TypeError, ValueError):
+            template_id = 0
+        with get_db() as conn:
+            template = conn.execute(
+                "SELECT id,name FROM presentation_templates WHERE id=? AND is_active=1",
+                (template_id,),
+            ).fetchone()
+        if not template:
+            await message.answer("Tanlangan PowerPoint shabloni topilmadi. Katalogni yangilang.")
+            return
+        template_code = f"uploaded_{template_id}"
+        template_name = str(template["name"])
+    else:
+        theme_code = str(payload.get("theme_code") or "")
+        if theme_code not in PPTX_THEMES:
+            await message.answer("Tanlangan dizayn topilmadi. Katalogdan boshqa dizayn tanlang.")
+            return
+        template_code = "standard"
+        template_name = f"Standart · {PPTX_THEMES[theme_code][0]}"
+
+    await state.clear()
+    await state.update_data(
+        submission_source="mini_app",
+        slide_count=slide_count,
+        template_code=template_code,
+        template_name=template_name,
+        template_id=template_id,
+        theme_code=theme_code,
+        topic=topic,
+    )
+    await save_request(
+        message, state, author=None, user_id=user.id,
+        username=user.username, bot=message.bot,
+    )
 
 
 @dp.message(F.web_app_data)
