@@ -113,7 +113,7 @@ async def transactions_command(message: Message) -> None:
 @router.callback_query(F.data == "wallet:history")
 async def wallet_history_callback(callback: CallbackQuery) -> None:
     user = callback.from_user
-    if user is None or callback.message is None:
+    if user is None or not isinstance(callback.message, Message):
         await callback.answer("So'rovni bajarib bo'lmadi.", show_alert=True)
         return
     upsert_user(
