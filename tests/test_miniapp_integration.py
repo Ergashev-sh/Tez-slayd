@@ -203,7 +203,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
         client = app.test_client()
         assets = (
             ("/static/css/miniapp.css", "text/css", b".app-shell"),
-            ("/static/css/slide-themes.css", "text/css", b".theme-academic-blue"),
+            ("/static/css/slide-themes.css", "text/css", b".slide.theme-academic{"),
             ("/static/js/slide-preview.js", "javascript", b"loadCatalog"),
         )
         for path, content_type, marker in assets:
