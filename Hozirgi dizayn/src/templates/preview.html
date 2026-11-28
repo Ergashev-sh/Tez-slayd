@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="uz" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>TEZ SLAYD — AI Taqdimot Platformasi</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="../static/css/miniapp.css" />
+  <link rel="stylesheet" href="../static/css/slide-themes.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Global Header -->
+    <header class="app-header">
+      <div class="header-left">
+        <div class="brand-logo" aria-hidden="true">
+          <img src="../rasm/logo.jpg" alt="TEZ SLAYD logo" />
+        </div>
+        <div class="brand-info">
+          <span class="brand-name">TEZ SLAYD</span>
+          <span class="brand-sub">AI Taqdimot</span>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <button type="button" id="themeToggleBtn" class="icon-pill-btn" title="Mavzuni almashtirish" aria-label="Dark/Light rejim">
+          <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="2"/>
+            <path d="M12 2V4M12 20V22M4.93 4.93L6.34 6.34M17.66 17.66L19.07 19.07M2 12H4M20 12H22M4.93 19.07L6.34 17.66M17.66 6.34L19.07 4.93" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <button type="button" id="headerBalanceBtn" class="balance-pill" data-nav="balance">
+          <span class="balance-dot"></span>
+          <span id="headerBalanceAmount">0 so‘m</span>
+        </button>
+
+        <button type="button" id="adminHeaderBtn" class="admin-badge-btn hidden" data-nav="admin">
+          Admin
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="app-main">
+      <!-- PAGE 1: BOSH SAHIFA & WIZARD -->
+      <section id="page-home" class="page active">
+        <!-- Stepper -->
+        <div class="wizard-stepper" id="wizardStepper">
+          <div class="step-item active" data-step="1">
+            <span class="step-num">1</span>
+            <span class="step-label">Mavzu</span>
+          </div>
+          <div class="step-line"></div>
+          <div class="step-item" data-step="2">
+            <span class="step-num">2</span>
+            <span class="step-label">Shablon</span>
+          </div>
+          <div class="step-line"></div>
+          <div class="step-item" data-step="3">
+            <span class="step-num">3</span>
+            <span class="step-label">Jarayon</span>
+          </div>
+        </div>
+
+        <!-- STEP 1: Mavzu kiritish -->
+        <div id="wizard-step-1" class="wizard-panel active">
+          <div class="hero-card">
+            <div class="hero-badge">
+              <span class="status-dot"></span>
+              <span>Telegram orqali himoyalangan</span>
+            </div>
+            <h1 class="hero-title">AI yordamida professional taqdimotlar yarating</h1>
+            <p class="hero-desc">Mavzuni kiriting, zamonaviy shablon va slayd sonini tanlang — tayyor taqdimot bir necha soniyada chatga yuboriladi.</p>
+          </div>
+
+          <div class="card form-card">
+            <div class="card-header-row">
+              <h2 class="card-title">Taqdimot mavzusini kiriting</h2>
+              <span id="charCounter" class="char-counter">0 / 900</span>
+            </div>
+
+            <textarea
+              id="topicInput"
+              class="topic-textarea"
+              rows="4"
+              maxlength="900"
+              placeholder="Masalan: Quyosh energiyasi va uning afzalliklari..."
+            ></textarea>
+            <p id="topicError" class="field-error hidden">Iltimos, kamida 3 ta belgi kiriting.</p>
+
+            <div class="sample-chips-wrap">
+              <span class="sample-label">Namuna:</span>
+              <div class="sample-chips" id="sampleChips">
+                <button type="button" class="chip-btn" data-topic="Quyosh energiyasi va uning afzalliklari">Quyosh energiyasi</button>
+                <button type="button" class="chip-btn" data-topic="Sun’iy intellektning zamonaviy ta’limdagi o‘rni">Sun’iy intellekt</button>
+                <button type="button" class="chip-btn" data-topic="Ekologiya va yashil iqtisodiyot istiqbollari">Ekologiya</button>
+                <button type="button" class="chip-btn" data-topic="O‘zbekistonning buyuk allomalari va ilmiy merosi">Buyuk allomalar</button>
+              </div>
+            </div>
+
+            <div class="tip-banner">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/>
+                <path d="M12 11V16M12 8H12.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              <span><strong>Tavsiya:</strong> Mavzuni qancha aniq va batafsil yozsangiz, slaydlar mazmuni shuncha boy chiqadi.</span>
+            </div>
+
+            <button type="button" id="toStep2Btn" class="btn btn-primary btn-block">
+              <span>Davom etish</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <path d="M5 12H19M19 12L13 6M19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- STEP 2: Shablon, slayd soni va narx -->
+        <div id="wizard-step-2" class="wizard-panel">
+          <div class="selected-topic-bar">
+            <div class="topic-bar-text">
+              <span class="topic-bar-label">Tanlangan mavzu:</span>
+              <p id="summaryTopicPreview" class="topic-bar-value">—</p>
+            </div>
+            <button type="button" id="editTopicBtn" class="link-btn">O‘zgartirish</button>
+          </div>
+
+          <div class="section-head">
+            <h2 class="section-title">Shablonni tanlang</h2>
+          </div>
+
+          <!-- Template Grid in Wizard -->
+          <div id="wizardTemplateGrid" class="template-grid"></div>
+
+          <!-- Slide Count & Price Selection -->
+          <div class="card slide-count-card">
+            <h2 class="card-title">Slaydlar soni va narxini tanlang</h2>
+            <div id="slideCountOptions" class="slide-count-list">
+              <div class="slide-slider-header">
+                <strong id="slideRangeValue">10 ta slayd</strong>
+                <strong id="slideRangePrice">4 000 so‘m</strong>
+              </div>
+              <input
+                type="range"
+                id="slideCountSlider"
+                class="slide-count-slider"
+                min="10"
+                max="25"
+                step="1"
+                value="10"
+                aria-label="Slaydlar soni"
+              />
+              <div class="slide-range-labels" aria-hidden="true">
+                <span>10</span>
+                <span>25</span>
+              </div>
+            </div>
+
+            <!-- Order Summary Box -->
+            <div class="order-summary-box">
+              <div class="summary-row">
+                <span>Tanlangan shablon:</span>
+                <strong id="summaryDesignName">Akademik Ko‘k</strong>
+              </div>
+              <div class="summary-row">
+                <span>Slaydlar soni:</span>
+                <strong id="summarySlideCount">10 ta slayd</strong>
+              </div>
+              <div class="summary-row total">
+                <span>Jami to‘lov:</span>
+                <strong id="summaryTotalPrice">4 000 so‘m</strong>
+              </div>
+            </div>
+
+            <div class="wizard-actions">
+              <button type="button" id="backToStep1Btn" class="btn btn-secondary">Orqaga</button>
+              <button type="button" id="startGenerateBtn" class="btn btn-primary">
+                <span id="generateBtnLabel">Taqdimot yaratish (4 000 so‘m)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 3: Generatsiya jarayoni (%) -->
+        <div id="wizard-step-3" class="wizard-panel">
+          <div class="card generation-card">
+            <div class="progress-ring-wrap">
+              <svg class="progress-ring" width="148" height="148" viewBox="0 0 148 148">
+                <circle class="progress-ring-bg" cx="74" cy="74" r="62" stroke-width="10" fill="none"/>
+                <circle id="progressRingCircle" class="progress-ring-fill" cx="74" cy="74" r="62" stroke-width="10" fill="none" stroke-dasharray="389.56" stroke-dashoffset="389.56" stroke-linecap="round"/>
+              </svg>
+              <div class="progress-percent-text">
+                <span id="genPercentValue">0%</span>
+              </div>
+            </div>
+
+            <h2 id="genStatusTitle" class="gen-title">Slaydlar generatsiya qilinmoqda...</h2>
+            <p id="genStatusSub" class="gen-sub">Iltimos, sahifani yopmang. Jarayon bir necha soniya davom etadi.</p>
+
+            <div class="gen-steps-list" id="genStepsList">
+              <div class="gen-step active" data-threshold="15">
+                <span class="gen-step-icon"></span>
+                <span>Mavzu tahlil qilinmoqda</span>
+              </div>
+              <div class="gen-step" data-threshold="45">
+                <span class="gen-step-icon"></span>
+                <span>Slayd matnlari va tuzilmasi yaratilmoqda</span>
+              </div>
+              <div class="gen-step" data-threshold="75">
+                <span class="gen-step-icon"></span>
+                <span>Tanlangan shablon dizayni qo‘llanmoqda</span>
+              </div>
+              <div class="gen-step" data-threshold="100">
+                <span class="gen-step-icon"></span>
+                <span>Tayyor fayl Telegram bot chatiga yuborilmoqda</span>
+              </div>
+            </div>
+
+            <div class="bot-delivery-notice">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path d="M21 5L2 12.5L9 13.5M21 5L18.5 20L9 13.5M21 5L9 13.5M9 13.5V19L12.2488 15.7229" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Tayyor bo‘lishi bilan <strong>@TezSlayd_roBot</strong> chatiga avtomatik tashlanadi.</span>
+            </div>
+
+            <button type="button" id="newPresentationBtn" class="btn btn-secondary btn-block hidden">
+              Yangi taqdimot yaratish
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 2: SHABLONLAR KATALOGI -->
+      <section id="page-templates" class="page">
+        <div class="page-head">
+          <h1 class="page-title">Shablonlar katalogi</h1>
+          <p class="page-desc">Taqdimotingiz mavzusiga mos zamonaviy dizaynni tanlang</p>
+        </div>
+
+        <div class="filter-pills" id="catalogFilterPills">
+          <button type="button" class="filter-pill active" data-cat="all">Barchasi</button>
+          <button type="button" class="filter-pill" data-cat="education">Ta’lim</button>
+          <button type="button" class="filter-pill" data-cat="business">Biznes</button>
+          <button type="button" class="filter-pill" data-cat="tech">Texnologiya</button>
+          <button type="button" class="filter-pill" data-cat="minimal">Minimalist</button>
+        </div>
+
+        <div id="catalogGrid" class="template-grid"></div>
+      </section>
+
+      <!-- PAGE 3: BALANS VA TARIFLAR -->
+      <section id="page-balance" class="page">
+        <div class="page-head">
+          <h1 class="page-title">Balans va Tariflar</h1>
+          <p class="page-desc">Hisobingizni to‘ldiring va tezkor taqdimotlar yarating</p>
+        </div>
+
+        <div class="balance-hero-card">
+          <div class="balance-hero-top">
+            <span class="balance-hero-label">Sizning joriy balansingiz</span>
+            <span class="currency-badge">UZS</span>
+          </div>
+          <div id="mainBalanceDisplay" class="balance-hero-value">25 000 so‘m</div>
+          <button type="button" id="topupTelegramBtn" class="btn btn-white btn-block">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d="M21 5L2 12.5L9 13.5M21 5L18.5 20L9 13.5M21 5L9 13.5M9 13.5V19L12.2488 15.7229" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Telegram orqali to‘ldirish</span>
+          </button>
+        </div>
+
+        <div class="section-head">
+          <h2 class="section-title">Tarif rejalari</h2>
+        </div>
+
+        <div id="tariffPlansList" class="tariff-list">
+          <div class="tariff-card" data-plan-id="standard" role="button" tabindex="0">
+            <div class="tariff-info">
+              <span class="tariff-name">Standart</span>
+              <span class="tariff-meta" id="tariffStandardMeta">10 ta taqdimot • 30 kun</span>
+            </div>
+            <div class="tariff-price" id="tariffStandardPrice">4 000 so‘m</div>
+          </div>
+
+          <div class="tariff-card featured" data-plan-id="pro" role="button" tabindex="0">
+            <div class="tariff-info">
+              <span class="tariff-name">Pro <span class="popular-tag">Tavsiya</span></span>
+              <span class="tariff-meta" id="tariffProMeta">15 ta taqdimot • 30 kun</span>
+            </div>
+            <div class="tariff-price" id="tariffProPrice">6 500 so‘m</div>
+          </div>
+
+          <div class="tariff-card" data-plan-id="max" role="button" tabindex="0">
+            <div class="tariff-info">
+              <span class="tariff-name">Maksimal</span>
+              <span class="tariff-meta" id="tariffMaxMeta">25 ta taqdimot • 30 kun</span>
+            </div>
+            <div class="tariff-price" id="tariffMaxPrice">11 500 so‘m</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 4: ADMIN PANELI -->
+      <section id="page-admin" class="page">
+        <div class="page-head">
+          <h1 class="page-title">Admin Boshqaruvi</h1>
+          <p class="page-desc">Statistika, narxlar, obunalar va foydalanuvchilar nazorati</p>
+        </div>
+
+        <nav class="admin-section-tabs" aria-label="Admin bo‘limlari">
+          <button type="button" class="admin-section-tab active" data-admin-page="stats">Statistika</button>
+          <button type="button" class="admin-section-tab" data-admin-page="pricing">Narxlar</button>
+          <button type="button" class="admin-section-tab" data-admin-page="subscriptions">Obunalar</button>
+          <button type="button" class="admin-section-tab" data-admin-page="users">Foydalanuvchilar</button>
+        </nav>
+
+        <section id="admin-view-stats" class="admin-subpage active">
+          <h2 class="card-title admin-subpage-title">Umumiy statistika</h2>
+          <div class="admin-stats-grid">
+            <div class="stat-card"><span class="stat-label">Bugungi slaydlar</span><strong id="adminTodaySlides" class="stat-value">0</strong></div>
+            <div class="stat-card"><span class="stat-label">Bugungi daromad</span><strong id="adminTodayRevenue" class="stat-value primary">0 so‘m</strong></div>
+            <div class="stat-card"><span class="stat-label">Shu oydagi foydalanuvchilar</span><strong id="adminMonthlyUsers" class="stat-value">0</strong></div>
+            <div class="stat-card"><span class="stat-label">Faol obunalar</span><strong id="adminActiveSubs" class="stat-value">0</strong></div>
+          </div>
+        </section>
+
+        <section id="admin-view-pricing" class="admin-subpage">
+          <div class="card admin-section-card">
+            <h2 class="card-title">Slayd narxlarini sozlash</h2>
+            <div class="admin-form-grid">
+              <label class="input-group"><span>10 ta slayd narxi</span><input type="number" id="priceBaseInput" class="form-input" value="4000" step="500" /></label>
+              <label class="input-group"><span>Har qo‘shimcha slayd narxi</span><input type="number" id="priceIncrementInput" class="form-input" value="500" step="100" /></label>
+            </div>
+            <button type="button" id="savePricesBtn" class="btn btn-primary btn-sm">Narxlarni saqlash</button>
+          </div>
+        </section>
+
+        <section id="admin-view-subscriptions" class="admin-subpage">
+          <div class="card admin-section-card">
+            <h2 class="card-title">Obuna tariflarini sozlash</h2>
+            <div class="subscription-admin-list">
+              <div class="subscription-admin-row">
+                <strong>Standart</strong>
+                <label class="input-group"><span>Taqdimot limiti</span><input type="number" id="planStandardSlides" class="form-input" value="10" min="1" step="1" /></label>
+                <label class="input-group"><span>Narxi (so‘m)</span><input type="number" id="planStandardPrice" class="form-input" value="4000" step="500" /></label>
+                <label class="input-group"><span>Taqdimotdagi slaydlar</span><input type="number" id="planStandardMaxSlides" class="form-input" value="25" min="1" step="1" /></label>
+                <label class="input-group"><span>Limitdan keyin chegirma (%)</span><input type="number" id="planStandardDiscount" class="form-input" value="10" min="0" max="100" step="5" /></label>
+              </div>
+              <div class="subscription-admin-row">
+                <strong>Pro</strong>
+                <label class="input-group"><span>Taqdimot limiti</span><input type="number" id="planProSlides" class="form-input" value="15" min="1" step="1" /></label>
+                <label class="input-group"><span>Narxi (so‘m)</span><input type="number" id="planProPrice" class="form-input" value="6500" step="500" /></label>
+                <label class="input-group"><span>Taqdimotdagi slaydlar</span><input type="number" id="planProMaxSlides" class="form-input" value="25" min="1" step="1" /></label>
+                <label class="input-group"><span>Limitdan keyin chegirma (%)</span><input type="number" id="planProDiscount" class="form-input" value="20" min="0" max="100" step="5" /></label>
+              </div>
+              <div class="subscription-admin-row">
+                <strong>Maksimal</strong>
+                <label class="input-group"><span>Taqdimot limiti</span><input type="number" id="planMaxSlides" class="form-input" value="25" min="1" step="1" /></label>
+                <label class="input-group"><span>Narxi (so‘m)</span><input type="number" id="planMaxPrice" class="form-input" value="11500" step="500" /></label>
+                <label class="input-group"><span>Taqdimotdagi slaydlar</span><input type="number" id="planMaxMaxSlides" class="form-input" value="25" min="1" step="1" /></label>
+                <label class="input-group"><span>Limitdan keyin chegirma (%)</span><input type="number" id="planMaxDiscount" class="form-input" value="30" min="0" max="100" step="5" /></label>
+              </div>
+            </div>
+            <button type="button" id="saveSubsBtn" class="btn btn-primary btn-sm">Obuna tariflarini saqlash</button>
+          </div>
+        </section>
+
+        <section id="admin-view-users" class="admin-subpage">
+          <div class="card admin-section-card">
+            <div class="card-header-row">
+              <h2 class="card-title">Foydalanuvchilar boshqaruvi</h2>
+              <span id="adminUsersCount" class="badge-muted">0 ta</span>
+            </div>
+            <input type="search" id="adminUserSearch" class="form-input search-input" placeholder="Ism, oddiy ID yoki Telegram ID bo‘yicha qidirish..." />
+            <div id="adminUsersList" class="admin-users-list"></div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="Asosiy navigatsiya">
+      <button type="button" class="nav-item active" data-nav="home">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path d="M3 10.5L12 3L21 10.5V20C21 20.5523 20.5523 21 20 21H15V15H9V21H4C3.44772 21 3 20.5523 3 20V10.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        </svg>
+        <span>Bosh sahifa</span>
+      </button>
+
+      <button type="button" class="nav-item" data-nav="templates">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="2"/>
+          <rect x="14" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="2"/>
+          <rect x="3" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="2"/>
+          <rect x="14" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="2"/>
+        </svg>
+        <span>Shablonlar</span>
+      </button>
+
+      <button type="button" class="nav-item" data-nav="balance">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <rect x="2" y="5" width="20" height="14" rx="3" stroke="currentColor" stroke-width="2"/>
+          <path d="M16 12H16.01" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+        </svg>
+        <span>Balans</span>
+      </button>
+
+      <button type="button" id="adminNavBtn" class="nav-item hidden" data-nav="admin">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="2"/>
+          <path d="M4 20C4 16.6863 7.58172 14 12 14C16.4183 14 20 16.6863 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span>Admin</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Template Preview Modal -->
+  <div id="previewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalDesignTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h3 id="modalDesignTitle" class="modal-title">Shablon nomi</h3>
+          <p id="modalDesignDesc" class="modal-subtitle">Shablon tavsifi</p>
+        </div>
+        <button type="button" id="closeModalBtn" class="icon-close-btn" aria-label="Yopish">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <path d="M6 6L18 18M6 18L18 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-preview-stage">
+        <div id="modalSlideCanvas" class="slide-preview-frame"></div>
+      </div>
+
+      <div class="modal-slide-controls">
+        <button type="button" id="prevSlideBtn" class="btn btn-secondary btn-sm">Oldingi</button>
+        <span id="slideCounterLabel" class="slide-counter">1 / 5</span>
+        <button type="button" id="nextSlideBtn" class="btn btn-secondary btn-sm">Keyingi</button>
+      </div>
+
+      <button type="button" id="confirmModalDesignBtn" class="btn btn-primary btn-block">
+        Ushbu shablonni tanlash
+      </button>
+    </div>
+  </div>
+
+  <div id="planDetailsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="planDetailsTitle">
+    <div class="modal-sheet plan-details-modal">
+      <div class="modal-header">
+        <div>
+          <h3 id="planDetailsTitle" class="modal-title">Obuna tarifi</h3>
+          <p id="planDetailsSubtitle" class="modal-subtitle">30 kunlik oylik paket</p>
+        </div>
+        <button type="button" id="closePlanDetailsBtn" class="icon-close-btn" aria-label="Yopish">×</button>
+      </div>
+      <div id="planDetailsContent" class="plan-details-content"></div>
+      <button type="button" id="buySubscriptionBtn" class="btn btn-primary btn-block">Obuna olish</button>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <div id="userDetailsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="userDetailsName">
+    <div class="modal-sheet user-details-modal">
+      <div class="modal-header">
+        <div>
+          <h3 id="userDetailsName" class="modal-title">Foydalanuvchi</h3>
+          <p id="userDetailsMeta" class="modal-subtitle">ID va aloqa ma’lumotlari</p>
+        </div>
+        <button type="button" id="closeUserDetailsBtn" class="icon-close-btn" aria-label="Yopish">×</button>
+      </div>
+
+      <div id="userDetailsContent" class="user-details-content"></div>
+
+      <div class="balance-control-box">
+        <label class="input-group">
+          <span>Balansni boshqarish</span>
+          <input type="number" id="userBalanceAmount" class="form-input" min="0" step="500" value="500" />
+        </label>
+        <div class="balance-control-actions">
+          <button type="button" id="addUserBalanceBtn" class="btn btn-primary btn-sm">+ To‘ldirish</button>
+          <button type="button" id="subtractUserBalanceBtn" class="btn btn-secondary btn-sm">− Ayirish</button>
+        </div>
+      </div>
+
+      <div class="subscription-control-box">
+        <label class="input-group">
+          <span>Obuna tarifi</span>
+          <select id="userSubscriptionPlan" class="form-input">
+            <option value="">Obunasiz</option>
+            <option value="standard">Standart</option>
+            <option value="pro">Pro</option>
+            <option value="max">Maksimal</option>
+          </select>
+        </label>
+        <div id="userSubscriptionStatus" class="subscription-status"></div>
+        <button type="button" id="saveUserSubscriptionBtn" class="btn btn-primary btn-sm">Obunani berish</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../static/js/slide-preview.js"></script>
+</body>
+</html>
