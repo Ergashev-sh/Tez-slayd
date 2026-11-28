@@ -102,6 +102,6 @@ def render_deck_html(slides: list[dict], theme: str = "academic", title: str = "
         '<!doctype html><html lang="uz"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<title>{_safe_text(title)}</title>'
-        '<link rel="stylesheet" href="/static/css/slide-themes.css">'
+        '<link rel="stylesheet" href="/static/css/pptx-themes.css">'
         '</head><body><main class="deck">' + articles + '</main></body></html>'
     )

@@ -1632,26 +1632,3 @@ html, body {
     grid-column: 1 / -1;
   }
 }
-
-/* New design integration styles */
-.design-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 16px;padding:5px;border:1px solid var(--border);border-radius:14px;background:var(--surface-alt)}
-.design-tab{display:flex;align-items:center;gap:9px;min-width:0;min-height:58px;padding:9px 11px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
-.design-tab.active{border-color:var(--primary);background:var(--surface);box-shadow:var(--shadow-sm)}
-.tab-icon{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:9px;background:var(--primary-soft);color:var(--primary);font-size:19px}
-.tab-copy{min-width:0;font-size:12px;font-weight:750;line-height:1.3}
-.tab-copy small{display:block;margin-top:3px;color:var(--text-muted);font-size:10px;font-weight:500}
-.tpl-thumb{width:100%;border:0;background:var(--surface-alt);overflow:hidden}
-.tpl-image{display:block;width:100%;height:100%;object-fit:cover}
-.tpl-no-preview,.empty-state{display:grid;min-height:100px;place-items:center;padding:16px;background:var(--surface-alt);color:var(--text-muted);text-align:center;font-size:12px}
-.modal-preview-image{display:block;width:100%;height:auto;max-height:60vh;object-fit:contain;border-radius:12px}
-.help-card{margin:14px 0;padding:18px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);box-shadow:var(--shadow-sm)}
-.help-card .card-title{margin-bottom:12px;color:var(--text);font-size:16px}
-.help-steps{display:grid;gap:14px;margin:0 0 18px;padding-left:22px;color:var(--text)}
-.help-steps li{padding-left:3px}
-.help-steps strong,.help-steps span{display:block}
-.help-steps strong{font-size:13px}
-.help-steps span{margin-top:3px;color:var(--text-muted);font-size:12px;line-height:1.5}
-.nav-symbol{font-size:20px;line-height:1.1}
-.nav-item>span:last-child{font-size:11px}
-:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
-@media(max-width:640px){.design-tabs{gap:6px}.design-tab{padding:8px}.template-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
