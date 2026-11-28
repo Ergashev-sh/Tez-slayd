@@ -576,6 +576,8 @@ from urllib.parse import parse_qsl
 
 def _telegram_admin_id() -> int | None:
     """Authenticate an administrator with Telegram initData or a signed launch token."""
+    if not settings.bot_token:
+        return None
     raw = request.headers.get("X-Telegram-Init-Data", "")
     if raw and settings.bot_token:
         try:
@@ -610,6 +612,8 @@ def _telegram_admin_id() -> int | None:
         return None
 def _telegram_user() -> dict | None:
     """Authenticate standard Telegram initData or a signed reply-keyboard launch token."""
+    if not settings.bot_token:
+        return None
     raw = request.headers.get("X-Telegram-Init-Data", "")
     if raw and settings.bot_token:
         try:

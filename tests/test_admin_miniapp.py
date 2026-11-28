@@ -104,3 +104,17 @@ def test_admin_api_rejects_tampered_reply_keyboard_launch_token():
             "/api/admin/me", headers={"X-Telegram-Launch-Token": f"{user_id}.{issued_at}.invalid"}
         )
     assert response.status_code == 403
+
+
+def test_admin_api_rejects_launch_token_when_bot_token_is_missing():
+    user_id = 123456
+    issued_at = int(time.time())
+    message = f"{user_id}:{issued_at}"
+    signature = hmac.new(b"", message.encode("utf-8"), hashlib.sha256).hexdigest()
+    launch_token = f"{user_id}.{issued_at}.{signature}"
+    settings_stub = SimpleNamespace(bot_token="", admin_id=user_id)
+    with patch("src.webhook_app.settings", settings_stub), patch("src.webhook_app.is_admin", return_value=True):
+        response = app.test_client().get(
+            "/api/admin/me", headers={"X-Telegram-Launch-Token": launch_token}
+        )
+    assert response.status_code == 403
