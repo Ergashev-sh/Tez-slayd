@@ -170,6 +170,8 @@ def init_db() -> None:
             "delivery_last_error": "TEXT",
             "delivery_updated_at": "TEXT",
             "theme_code": "TEXT",
+            "charged_amount": "INTEGER NOT NULL DEFAULT 0",
+            "subscription_quota_used": "INTEGER NOT NULL DEFAULT 0",
         }.items():
             if name not in columns:
                 conn.execute(f"ALTER TABLE presentation_requests ADD COLUMN {name} {definition}")
@@ -217,11 +219,60 @@ def create_request_if_idle(
     ).fetchone()
     if active:
         return None
+
+    settings = {row["key"]: row["value"] for row in conn.execute(
+        "SELECT key,value FROM miniapp_settings"
+    )}
+    try:
+        base_slides = int(settings.get("base_slides", 10))
+        base_price = int(settings.get("base_price", 4000))
+        increment = int(settings.get("increment_price", 500))
+    except (TypeError, ValueError):
+        base_slides, base_price, increment = 10, 4000, 500
+    gross_price = max(0, base_price + max(0, slide_count - base_slides) * increment)
+
+    user_row = conn.execute(
+        "SELECT balance_uzs FROM users WHERE telegram_id=?", (telegram_id,)
+    ).fetchone()
+    if not user_row:
+        return -2
+    balance = int(user_row["balance_uzs"] or 0)
+    subscription = conn.execute(
+        "SELECT s.plan_id,s.presentation_limit,s.used_count,p.discount "
+        "FROM miniapp_subscriptions s JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
+        "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now') "
+        "ORDER BY s.started_at DESC LIMIT 1",
+        (telegram_id,),
+    ).fetchone()
+    quota_used = 0
+    if subscription and int(subscription["used_count"] or 0) < int(subscription["presentation_limit"] or 0):
+        charge = 0
+        quota_used = 1
+    else:
+        discount = int(subscription["discount"] or 0) if subscription else 0
+        charge = (gross_price * max(0, 100 - discount) + 50) // 100
+    if balance < charge:
+        return -1
+
+    if charge:
+        conn.execute(
+            "UPDATE users SET balance_uzs=COALESCE(balance_uzs,0)-? WHERE telegram_id=?",
+            (charge, telegram_id),
+        )
+    if quota_used:
+        conn.execute(
+            "UPDATE miniapp_subscriptions SET used_count=used_count+1 WHERE telegram_id=? "
+            "AND status='active' AND expires_at>=date('now')",
+            (telegram_id,),
+        )
+
     cursor = conn.execute(
         """INSERT INTO presentation_requests
-        (telegram_id, username, slide_count, template_code, template_name, topic, author, group_name, theme_code, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'processing')""",
-        (telegram_id, username, slide_count, template_code, template_name, topic, author, group_name, theme_code),
+        (telegram_id, username, slide_count, template_code, template_name, topic, author,
+         group_name, theme_code, charged_amount, subscription_quota_used, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'processing')""",
+        (telegram_id, username, slide_count, template_code, template_name, topic, author,
+         group_name, theme_code, charge, quota_used),
     )
     return int(cursor.lastrowid)
 
@@ -1268,6 +1319,23 @@ async def save_request(
             group_name=group,
             theme_code=data.get("theme_code"),
         )
+    if request_id == -1:
+        with get_db() as conn:
+            balance_row = conn.execute("SELECT balance_uzs FROM users WHERE telegram_id=?", (user_id,)).fetchone()
+            current_balance = int(balance_row["balance_uzs"] or 0) if balance_row else 0
+        await state.clear()
+        await message.answer(
+            f"💳 Balansingiz yetarli emas. Joriy balans: <b>{current_balance:,} so‘m</b>.\n"
+            "Balansni to‘ldirib, taqdimotni qayta yuboring.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+                text="💳 Balansni to‘ldirish", url="https://t.me/TezSlayd_roBot?start=topup"
+            )]]),
+        )
+        return
+    if request_id == -2:
+        await state.clear()
+        await message.answer("Foydalanuvchi hisobi topilmadi. Botga /start yuboring.")
+        return
     if request_id is None:
         await state.clear()
         await message.answer(
@@ -1443,6 +1511,24 @@ async def save_request(
                 conn, request_id, round(time.monotonic() - started_clock, 2),
                 exc, archived_file_id=archived_file_id,
             )
+            if failure_recorded:
+                billing = conn.execute(
+                    "SELECT charged_amount,subscription_quota_used FROM presentation_requests WHERE id=?",
+                    (request_id,),
+                ).fetchone()
+                if billing:
+                    refund = int(billing["charged_amount"] or 0)
+                    if refund:
+                        conn.execute(
+                            "UPDATE users SET balance_uzs=COALESCE(balance_uzs,0)+? WHERE telegram_id=?",
+                            (refund, user_id),
+                        )
+                    if int(billing["subscription_quota_used"] or 0):
+                        conn.execute(
+                            "UPDATE miniapp_subscriptions SET used_count=MAX(0,used_count-1) "
+                            "WHERE telegram_id=?",
+                            (user_id,),
+                        )
         if failure_recorded:
             safe_message = user_facing_generation_error(exc)
             # Send the administrator the real exception immediately; keep the
