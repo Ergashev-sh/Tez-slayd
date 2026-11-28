@@ -220,51 +220,54 @@ def create_request_if_idle(
     if active:
         return None
 
-    settings = {row["key"]: row["value"] for row in conn.execute(
-        "SELECT key,value FROM miniapp_settings"
-    )}
-    try:
-        base_slides = int(settings.get("base_slides", 10))
-        base_price = int(settings.get("base_price", 4000))
-        increment = int(settings.get("increment_price", 500))
-    except (TypeError, ValueError):
-        base_slides, base_price, increment = 10, 4000, 500
-    gross_price = max(0, base_price + max(0, slide_count - base_slides) * increment)
-
-    user_row = conn.execute(
-        "SELECT balance_uzs FROM users WHERE telegram_id=?", (telegram_id,)
+    settings_table = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='miniapp_settings'"
     ).fetchone()
-    if not user_row:
-        return -2
-    balance = int(user_row["balance_uzs"] or 0)
-    subscription = conn.execute(
-        "SELECT s.plan_id,s.presentation_limit,s.used_count,p.discount "
-        "FROM miniapp_subscriptions s JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
-        "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now') "
-        "ORDER BY s.started_at DESC LIMIT 1",
-        (telegram_id,),
-    ).fetchone()
+    user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+    charge = 0
     quota_used = 0
-    if subscription and int(subscription["used_count"] or 0) < int(subscription["presentation_limit"] or 0):
-        charge = 0
-        quota_used = 1
-    else:
-        discount = int(subscription["discount"] or 0) if subscription else 0
-        charge = (gross_price * max(0, 100 - discount) + 50) // 100
-    if balance < charge:
-        return -1
-
-    if charge:
-        conn.execute(
-            "UPDATE users SET balance_uzs=COALESCE(balance_uzs,0)-? WHERE telegram_id=?",
-            (charge, telegram_id),
-        )
-    if quota_used:
-        conn.execute(
-            "UPDATE miniapp_subscriptions SET used_count=used_count+1 WHERE telegram_id=? "
-            "AND status='active' AND expires_at>=date('now')",
+    if settings_table and "balance_uzs" in user_columns:
+        settings = {row["key"]: row["value"] for row in conn.execute(
+            "SELECT key,value FROM miniapp_settings"
+        )}
+        try:
+            base_slides = int(settings.get("base_slides", 10))
+            base_price = int(settings.get("base_price", 4000))
+            increment = int(settings.get("increment_price", 500))
+        except (TypeError, ValueError):
+            base_slides, base_price, increment = 10, 4000, 500
+        gross_price = max(0, base_price + max(0, slide_count - base_slides) * increment)
+        user_row = conn.execute(
+            "SELECT balance_uzs FROM users WHERE telegram_id=?", (telegram_id,)
+        ).fetchone()
+        if not user_row:
+            return -2
+        balance = int(user_row["balance_uzs"] or 0)
+        subscription = conn.execute(
+            "SELECT s.plan_id,s.presentation_limit,s.used_count,p.discount "
+            "FROM miniapp_subscriptions s JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
+            "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now') "
+            "ORDER BY s.started_at DESC LIMIT 1",
             (telegram_id,),
-        )
+        ).fetchone()
+        if subscription and int(subscription["used_count"] or 0) < int(subscription["presentation_limit"] or 0):
+            quota_used = 1
+        else:
+            discount = int(subscription["discount"] or 0) if subscription else 0
+            charge = (gross_price * max(0, 100 - discount) + 50) // 100
+        if balance < charge:
+            return -1
+        if charge:
+            conn.execute(
+                "UPDATE users SET balance_uzs=COALESCE(balance_uzs,0)-? WHERE telegram_id=?",
+                (charge, telegram_id),
+            )
+        if quota_used:
+            conn.execute(
+                "UPDATE miniapp_subscriptions SET used_count=used_count+1 WHERE telegram_id=? "
+                "AND status='active' AND expires_at>=date('now')",
+                (telegram_id,),
+            )
 
     cursor = conn.execute(
         """INSERT INTO presentation_requests
