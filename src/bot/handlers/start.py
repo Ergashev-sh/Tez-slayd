@@ -31,7 +31,9 @@ async def start_handler(message: Message) -> None:
         "Bu bot sun’iy intellekt yordamida professional PowerPoint "
         "taqdimotlar tayyorlaydi.\n\n"
         "📌 Mavzuni kiriting, slayd sonini tanlang — tayyor <b>.pptx</b> faylingiz yuboriladi.\n\n"
-        "▶️ Boshlash uchun: /create\n"
+        "▶️ Slayd yaratish: /create\n"
+        "💰 Balans: /balance\n"
+        "📜 Tranzaksiyalar: /transactions\n"
         "❓ Yordam: /help"
     )
 
