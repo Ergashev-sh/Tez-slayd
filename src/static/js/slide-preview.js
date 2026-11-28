@@ -1,3 +1,4 @@
+// Tez Slayd Mini App — New dizayn, live catalog and Telegram bot payload integration.
 (() => {
 "use strict";
 const tg=window.Telegram&&window.Telegram.WebApp?window.Telegram.WebApp:null;
