@@ -261,22 +261,22 @@ def review_topup_request(
 
         balance_after = None
         if approve:
+            amount = int(request["amount_uzs"])
+            changed = connection.execute(
+                """
+                UPDATE wallets
+                SET balance_uzs = balance_uzs + ?, updated_at = ?
+                WHERE telegram_id = ?
+                """,
+                (amount, now, request["telegram_id"]),
+            )
+            if changed.rowcount != 1:
+                raise ValueError("Foydalanuvchi hamyoni topilmadi.")
             wallet = connection.execute(
                 "SELECT balance_uzs FROM wallets WHERE telegram_id = ?",
                 (request["telegram_id"],),
             ).fetchone()
-            if wallet is None:
-                raise ValueError("Foydalanuvchi hamyoni topilmadi.")
-
-            amount = int(request["amount_uzs"])
-            balance_after = int(wallet["balance_uzs"]) + amount
-            connection.execute(
-                """
-                UPDATE wallets SET balance_uzs = ?, updated_at = ?
-                WHERE telegram_id = ?
-                """,
-                (balance_after, now, request["telegram_id"]),
-            )
+            balance_after = int(wallet["balance_uzs"])
             connection.execute(
                 """
                 INSERT INTO balance_transactions (
@@ -323,25 +323,28 @@ def admin_adjust_balance(
 
     now = _now()
     with _connection() as connection:
+        changed = connection.execute(
+            """
+            UPDATE wallets
+            SET balance_uzs = balance_uzs + ?, updated_at = ?
+            WHERE telegram_id = ? AND balance_uzs + ? >= 0
+            """,
+            (amount_uzs, now, telegram_id, amount_uzs),
+        )
+        if changed.rowcount != 1:
+            exists = connection.execute(
+                "SELECT 1 FROM wallets WHERE telegram_id = ?",
+                (telegram_id,),
+            ).fetchone()
+            if exists is None:
+                raise ValueError("Foydalanuvchi yoki uning hamyoni topilmadi.")
+            raise ValueError("Balansda yetarli mablag' yo'q.")
+
         wallet = connection.execute(
             "SELECT balance_uzs FROM wallets WHERE telegram_id = ?",
             (telegram_id,),
         ).fetchone()
-        if wallet is None:
-            raise ValueError("Foydalanuvchi yoki uning hamyoni topilmadi.")
-
-        current = int(wallet["balance_uzs"])
-        updated_balance = current + amount_uzs
-        if updated_balance < 0:
-            raise ValueError("Balansda yetarli mablag' yo'q.")
-
-        connection.execute(
-            """
-            UPDATE wallets SET balance_uzs = ?, updated_at = ?
-            WHERE telegram_id = ?
-            """,
-            (updated_balance, now, telegram_id),
-        )
+        updated_balance = int(wallet["balance_uzs"])
         connection.execute(
             """
             INSERT INTO balance_transactions (
