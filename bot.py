@@ -728,6 +728,51 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
             f"Username: @{message.from_user.username or 'yo‘q'}\n"
             f"Ism: {message.from_user.full_name}",
         )
+    payload = message.text.split(maxsplit=1)[1].strip() if message.text and len(message.text.split(maxsplit=1)) > 1 else ""
+    if payload == "topup":
+        from src.manual_payments import PaymentForm
+        await state.set_state(PaymentForm.topup_amount)
+        rows = [
+            [InlineKeyboardButton(text="10 000 so‘m", callback_data="topup:10000"),
+             InlineKeyboardButton(text="25 000 so‘m", callback_data="topup:25000")],
+            [InlineKeyboardButton(text="50 000 so‘m", callback_data="topup:50000"),
+             InlineKeyboardButton(text="100 000 so‘m", callback_data="topup:100000")],
+        ]
+        await message.answer("Balansni to‘ldirish summasini tanlang:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+        return
+    if payload.startswith("buy_subscription_"):
+        from src.manual_payments import PaymentForm
+        plan_id = payload.removeprefix("buy_subscription_")
+        with get_db() as conn:
+            plan = conn.execute("SELECT * FROM miniapp_subscription_plans WHERE id=? AND is_active=1", (plan_id,)).fetchone()
+            cardholder = get_setting(conn, "payment_cardholder")
+            card_number = get_setting(conn, "payment_card_number")
+        if not plan or int(plan["price"] or 0) <= 0:
+            await message.answer("Bu tarif hali admin tomonidan narx bilan sozlanmagan.")
+            return
+        if not cardholder or not card_number:
+            await message.answer("To‘lov rekvizitlari admin tomonidan hali sozlanmagan.")
+            return
+        payment_id = __import__("secrets").token_urlsafe(10)
+        with get_db() as conn:
+            conn.execute(
+                "INSERT INTO manual_payments(payment_id,telegram_id,amount,order_data,status) "
+                "VALUES (?,?,?,?,'waiting_receipt')",
+                (payment_id, message.from_user.id, int(plan["price"]),
+                 json.dumps({"action":"subscription","plan_id":plan_id}, ensure_ascii=False)),
+            )
+        await state.set_state(PaymentForm.receipt)
+        await state.update_data(payment_id=payment_id)
+        await message.answer(
+            "💳 <b>OBUNA UCHUN TO‘LOV</b>\n\n"
+            f"Tarif: <b>{html.escape(plan['name'])}</b>\n"
+            f"To‘lov ID: <code>{payment_id}</code>\n"
+            f"Summa: <b>{int(plan['price']):,} so‘m</b>\n"
+            f"Karta egasi: <b>{html.escape(cardholder)}</b>\n"
+            f"Karta raqami: <code>{html.escape(card_number)}</code>\n\n"
+            "To‘lovdan keyin chek rasmini shu chatga yuboring. Admin tasdiqlagach obuna 30 kunga faollashadi."
+        )
+        return
     if await show_subscription_prompt(message, bot):
         return
     await message.answer(

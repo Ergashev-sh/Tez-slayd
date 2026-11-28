@@ -14,6 +14,7 @@ log = logging.getLogger("tez-slayd.manual-payments")
 
 class PaymentForm(StatesGroup):
     receipt = State()
+    topup_amount = State()
     support_message = State()
 
 
@@ -132,7 +133,7 @@ def install(app):
                 (message.from_user.id,),
             ).fetchone()
             user = conn.execute(
-                "SELECT free_trial_eligible,free_trial_used FROM users WHERE telegram_id=?",
+                "SELECT free_trial_eligible,free_trial_used,balance_uzs FROM users WHERE telegram_id=?",
                 (message.from_user.id,),
             ).fetchone()
             pending_payment = conn.execute(
@@ -183,13 +184,55 @@ def install(app):
                 f"🎁 BEPUL TAQDIMOT\nFoydalanuvchi ID: {message.from_user.id}\nMavzu: {topic}\nSlaydlar: {count}")
             return
 
-        amount = {
-            ("simple", 10): 5000, ("simple", 15): 6500, ("simple", 20): 8000,
-            ("pptx", 10): 6000, ("pptx", 15): 8000, ("pptx", 20): 10000,
-        }[(kind, count)]
         with get_db() as conn:
+            mini_settings = {r["key"]: r["value"] for r in conn.execute(
+                "SELECT key,value FROM miniapp_settings"
+            ).fetchall()}
+            base_slides = int(mini_settings.get("base_slides", 10))
+            base_price = int(mini_settings.get("base_price", 4000))
+            increment = int(mini_settings.get("increment_price", 500))
+            amount = base_price + max(0, count - base_slides) * increment
+            subscription = conn.execute(
+                "SELECT s.plan_id,s.presentation_limit,s.used_count,s.expires_at,p.discount "
+                "FROM miniapp_subscriptions s JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
+                "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now')",
+                (message.from_user.id,),
+            ).fetchone()
+            charge = amount
+            use_subscription_slot = False
+            if subscription and int(subscription["used_count"]) < int(subscription["presentation_limit"]):
+                charge = 0
+                use_subscription_slot = True
+            elif subscription:
+                charge = round(amount * (100 - int(subscription["discount"])) / 100)
+            current_balance = int(user["balance_uzs"] or 0) if user else 0
+            paid_from_balance = current_balance >= charge
+            if paid_from_balance:
+                conn.execute(
+                    "UPDATE users SET balance_uzs=balance_uzs-? WHERE telegram_id=?",
+                    (charge, message.from_user.id),
+                )
+                if use_subscription_slot:
+                    conn.execute(
+                        "UPDATE miniapp_subscriptions SET used_count=used_count+1 "
+                        "WHERE telegram_id=? AND status='active' AND used_count<presentation_limit",
+                        (message.from_user.id,),
+                    )
             cardholder = get_setting(conn, "payment_cardholder")
             card_number = get_setting(conn, "payment_card_number")
+        if paid_from_balance:
+            await state.clear()
+            await state.update_data(submission_source="mini_app", **order)
+            if use_subscription_slot:
+                await message.answer("🎟 Obuna limitingizdan bitta taqdimot ishlatildi. Taqdimot tayyorlanmoqda.")
+            else:
+                await message.answer(
+                    f"✅ {charge:,} so‘m balansdan yechildi. "
+                    f"Qolgan balans: {current_balance - charge:,} so‘m. Taqdimot tayyorlanmoqda."
+                )
+            await save_request(message, state, author, message.from_user.id,
+                               message.from_user.username, message.bot, group)
+            return
         if not cardholder or not card_number:
             await message.answer("⚠️ To‘lov rekvizitlari admin tomonidan hali sozlanmagan. Keyinroq urinib ko‘ring.")
             return
@@ -346,6 +389,38 @@ def install(app):
                 reply_markup=main_menu(callback.from_user.id),
             )
 
+    @dp.callback_query(F.data.startswith("topup:"))
+    async def choose_topup(callback, state):
+        raw = callback.data.split(":", 1)[1]
+        if raw not in {"10000", "25000", "50000", "100000"}:
+            await callback.answer("Summa noto‘g‘ri.", show_alert=True)
+            return
+        amount = int(raw)
+        with get_db() as conn:
+            cardholder = get_setting(conn, "payment_cardholder")
+            card_number = get_setting(conn, "payment_card_number")
+        if not cardholder or not card_number:
+            await callback.answer("To‘lov rekvizitlari sozlanmagan.", show_alert=True)
+            return
+        payment_id = secrets.token_urlsafe(10)
+        with get_db() as conn:
+            conn.execute(
+                "INSERT INTO manual_payments(payment_id,telegram_id,amount,order_data,status) "
+                "VALUES (?,?,?,?,'waiting_receipt')",
+                (payment_id, callback.from_user.id, amount, json.dumps({"action": "topup"})),
+            )
+        await state.clear()
+        await state.set_state(PaymentForm.receipt)
+        await state.update_data(payment_id=payment_id)
+        await callback.message.answer(
+            "💳 <b>BALANSNI TO‘LDIRISH</b>\n\n"
+            f"To‘lov ID: <code>{payment_id}</code>\nSumma: <b>{amount:,} so‘m</b>\n"
+            f"Karta egasi: <b>{html.escape(cardholder)}</b>\n"
+            f"Karta raqami: <code>{html.escape(card_number)}</code>\n\n"
+            "To‘lovdan keyin chek rasmini shu chatga yuboring. Admin tasdiqlagach balansingiz to‘ldiriladi."
+        )
+        await callback.answer()
+
     @dp.callback_query(F.data.startswith("payadmin:"))
     async def review_payment(callback, state, bot):
         if not is_admin(callback.from_user.id):
@@ -384,6 +459,45 @@ def install(app):
             user = conn.execute("SELECT username FROM users WHERE telegram_id=?",
                                 (row["telegram_id"],)).fetchone()
         order = json.loads(row["order_data"])
+        if order.get("action") == "topup":
+            with get_db() as conn:
+                conn.execute("UPDATE users SET balance_uzs=COALESCE(balance_uzs,0)+? WHERE telegram_id=?",
+                             (int(row["amount"]), row["telegram_id"]))
+                balance = conn.execute("SELECT balance_uzs FROM users WHERE telegram_id=?",
+                                       (row["telegram_id"],)).fetchone()
+            await callback.answer("Balans to‘ldirildi.")
+            await bot.send_message(row["telegram_id"],
+                f"✅ Balansingiz to‘ldirildi: {int(row['amount']):,} so‘m. "
+                f"Joriy balans: {int(balance['balance_uzs'] or 0):,} so‘m.")
+            await archive_text(bot, "reports",
+                f"BALANS TO‘LDIRILDI\nID: {payment_id}\nTelegram ID: {row['telegram_id']}\n"
+                f"Summa: {int(row['amount']):,} so‘m")
+            await state.clear()
+            return
+        if order.get("action") == "subscription":
+            with get_db() as conn:
+                plan = conn.execute("SELECT * FROM miniapp_subscription_plans WHERE id=?",
+                                    (order.get("plan_id"),)).fetchone()
+                if not plan or int(plan["price"]) != int(row["amount"]):
+                    await bot.send_message(row["telegram_id"], "Tarif ma’lumoti topilmadi. Admin bilan bog‘laning.")
+                    await state.clear()
+                    return
+                conn.execute(
+                    "INSERT INTO miniapp_subscriptions(telegram_id,plan_id,started_at,expires_at,presentation_limit,used_count,status) "
+                    "VALUES (?,?,date('now'),date('now','+30 days'),?,0,'active') "
+                    "ON CONFLICT(telegram_id) DO UPDATE SET plan_id=excluded.plan_id,started_at=excluded.started_at,"
+                    "expires_at=excluded.expires_at,presentation_limit=excluded.presentation_limit,used_count=0,status='active'",
+                    (row["telegram_id"], order["plan_id"], plan["presentations"]),
+                )
+            await callback.answer("Obuna faollashtirildi.")
+            await bot.send_message(row["telegram_id"],
+                f"✅ {plan['name']} obunasi 30 kunga faollashtirildi. "
+                f"Limit: {plan['presentations']} ta taqdimot.")
+            await archive_text(bot, "reports",
+                f"OBUNA FAOLLASHTIRILDI\nID: {payment_id}\nTelegram ID: {row['telegram_id']}\n"
+                f"Tarif: {plan['name']}\nSumma: {int(row['amount']):,} so‘m")
+            await state.clear()
+            return
         await callback.answer("To‘lov tasdiqlandi.")
         await bot.send_message(
             row["telegram_id"],
