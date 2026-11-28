@@ -133,7 +133,7 @@ def install(app):
                 (message.from_user.id,),
             ).fetchone()
             user = conn.execute(
-                "SELECT free_trial_eligible,free_trial_used,balance_uzs FROM users WHERE telegram_id=?",
+                "SELECT free_trial_eligible,free_trial_used,balance_uzs,is_blocked FROM users WHERE telegram_id=?",
                 (message.from_user.id,),
             ).fetchone()
             pending_payment = conn.execute(
@@ -141,6 +141,9 @@ def install(app):
                 "AND status IN ('waiting_receipt','pending_review') ORDER BY created_at DESC LIMIT 1",
                 (message.from_user.id,),
             ).fetchone()
+        if user and bool(user["is_blocked"]):
+            await message.answer("Hisobingiz administrator tomonidan vaqtincha bloklangan.")
+            return
         if active:
             await message.answer(f"Avvalgi buyurtmangiz #{active['id']} hali yakunlanmagan.")
             return

@@ -896,6 +896,7 @@ def _ensure_miniapp_schema() -> None:
                 status TEXT NOT NULL DEFAULT 'active'
             );
         """)
+        conn.execute("UPDATE miniapp_subscriptions SET status='expired' WHERE status='active' AND expires_at<date('now')")
         defaults = {
             "base_slides": "10", "base_price": "4000",
             "increment_price": "500", "max_slides": "25",
@@ -932,6 +933,8 @@ def miniapp_bootstrap():
     row = _miniapp_user_row(user["id"])
     if not row:
         return jsonify(ok=False, error="Foydalanuvchi topilmadi. Avval botga /start yuboring."), 404
+    if bool(row["is_blocked"]):
+        return jsonify(ok=False, error="Hisobingiz administrator tomonidan vaqtincha bloklangan."), 403
     with get_db() as conn:
         settings_rows = {r["key"]: r["value"] for r in conn.execute("SELECT key,value FROM miniapp_settings")}
         plans = [dict(r) for r in conn.execute(
