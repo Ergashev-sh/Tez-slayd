@@ -67,56 +67,51 @@ class MiniAppIntegrationTests(unittest.TestCase):
 
     def test_mini_app_only_offers_supported_slide_counts(self):
         body = app.test_client().get("/miniapp").get_data(as_text=True)
-        self.assertIn('<option value="10" selected>10 ta slayd</option>', body)
-        self.assertIn('<option value="15">15 ta slayd</option>', body)
-        self.assertIn('<option value="20">20 ta slayd</option>', body)
-        self.assertNotIn('<option value="12">12 ta slayd</option>', body)
-        self.assertNotIn('data-count="12"', body)
+        self.assertIn('id="slideCountSlider"', body)
+        self.assertIn('min="10"', body)
+        self.assertIn('max="20"', body)
+        self.assertIn('step="5"', body)
+        self.assertNotIn('max="25"', body)
 
     def test_mini_app_form_is_accessible_and_mobile_ready(self):
         client = app.test_client()
         response = client.get("/miniapp")
         body = response.get_data(as_text=True)
-        self.assertIn('for="slide-count"', body)
         self.assertIn('data-step="3"', body)
         self.assertNotIn('data-step="4"', body)
         self.assertIn("Botga yuborish", body)
         self.assertNotIn("prev-page", body)
         self.assertNotIn("next-page", body)
-        self.assertIn("progress-fill", body)
-        self.assertIn("Botga yuborish", body)
-        self.assertIn('for="topic"', body)
-        self.assertIn('id="topic-help"', body)
-        self.assertIn('aria-describedby="topic-help"', body)
+        self.assertIn('id="topicInput"', body)
+        self.assertIn('aria-label="Taqdimot mavzusi"', body)
+        self.assertIn('id="charCounter"', body)
         self.assertIn("viewport-fit=cover", body)
         from pathlib import Path
         css = Path("src/static/css/miniapp.css").read_text(encoding="utf-8")
         self.assertIn("slide-themes.css", body)
         self.assertIn("miniapp.css", body)
-        self.assertIn("focus-visible", css)
-        self.assertIn("@media(max-width:680px)", css)
+        self.assertIn(":focus-visible", css)
+        self.assertIn("@media(max-width:640px)", css)
 
     def test_mini_app_javascript_sends_selected_theme_and_slide_count(self):
         from pathlib import Path
         script = Path("src/static/js/slide-preview.js").read_text(encoding="utf-8")
         self.assertIn("app.sendData(encoded)", script)
         self.assertIn("JSON.stringify(payload)", script)
-        self.assertIn("slide_count:count()", script)
-        self.assertNotIn("PAGE_SIZE", script)
-        self.assertIn("items.forEach(item=>", script)
-        self.assertIn("payload.theme_code=selected.code", script)
-        self.assertIn("payload.template_id=selected.id", script)
+        self.assertIn("slide_count:state.slideCount", script)
+        self.assertIn("payload.theme_code=state.selected.code", script)
+        self.assertIn("payload.template_id=Number(state.selected.id)", script)
         self.assertIn("create_presentation", script)
+        self.assertNotIn("state.balance", script)
+        self.assertNotIn("runGenerationSimulation", script)
 
     def test_mini_app_preview_renders_the_selected_slide_count(self):
         from pathlib import Path
         script = Path("src/static/js/slide-preview.js").read_text(encoding="utf-8")
-        self.assertIn("function appendPreviewSlides()", script)
-        self.assertIn("function renderThemeSlides()", script)
-        self.assertIn("modalPreview.dataset.nextSlide", script)
-        self.assertIn("loading=", script)
+        self.assertIn("function renderModalSlide()", script)
         self.assertIn("/slides/", script)
-        self.assertIn('slideCount.addEventListener("change"', script)
+        self.assertIn("state.previewSlide", script)
+        self.assertIn('slideCountSlider").addEventListener("input"', script)
 
     def test_manual_payment_uses_uzs_and_admin_receipt_review(self):
         from pathlib import Path
@@ -190,7 +185,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertEqual(len(theme_names), 15)
         self.assertNotEqual(theme_names, {"Maximalism"})
         css = (root / "src/static/css/miniapp.css").read_text(encoding="utf-8")
-        self.assertIn(".vertical-slides-list", css)
+        self.assertIn(".modal-preview-image", css)
 
     def test_preview_api_serves_all_themes_and_sample_slides(self):
         client = app.test_client()
@@ -207,8 +202,8 @@ class MiniAppIntegrationTests(unittest.TestCase):
     def test_mini_app_static_assets_are_served_with_correct_content_types(self):
         client = app.test_client()
         assets = (
-            ("/static/css/miniapp.css", "text/css", b".wizard-shell"),
-            ("/static/css/slide-themes.css", "text/css", b".slide"),
+            ("/static/css/miniapp.css", "text/css", b".app-shell"),
+            ("/static/css/slide-themes.css", "text/css", b".theme-academic-blue"),
             ("/static/js/slide-preview.js", "javascript", b"loadCatalog"),
         )
         for path, content_type, marker in assets:
@@ -224,7 +219,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
         self.assertIn("Tez Slayd Mini App", body)
-        self.assertIn("20261125-bluebrand2", body)
+        self.assertIn("20261129-new-design", body)
         self.assertIn("js/slide-preview.js", body)
         self.assertIn("telegram-web-app.js", body)
 

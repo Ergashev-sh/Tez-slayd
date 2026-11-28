@@ -77,3 +77,29 @@ def test_admin_api_rejects_tampered_init_data():
             "/api/admin/me", headers={"X-Telegram-Init-Data": init_data}
         )
     assert response.status_code == 403
+
+
+def test_admin_api_accepts_valid_signed_reply_keyboard_launch_token():
+    token = "test-bot-token"
+    user_id = 123456
+    issued_at = int(time.time())
+    message = f"{user_id}:{issued_at}"
+    signature = hmac.new(token.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()
+    launch_token = f"{user_id}.{issued_at}.{signature}"
+    settings_stub = SimpleNamespace(bot_token=token, admin_id=user_id)
+    with patch("src.webhook_app.settings", settings_stub), patch("src.webhook_app.is_admin", return_value=True):
+        response = app.test_client().get("/api/admin/me", headers={"X-Telegram-Launch-Token": launch_token})
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "admin": True}
+
+
+def test_admin_api_rejects_tampered_reply_keyboard_launch_token():
+    token = "test-bot-token"
+    user_id = 123456
+    issued_at = int(time.time())
+    settings_stub = SimpleNamespace(bot_token=token, admin_id=user_id)
+    with patch("src.webhook_app.settings", settings_stub), patch("src.webhook_app.is_admin", return_value=True):
+        response = app.test_client().get(
+            "/api/admin/me", headers={"X-Telegram-Launch-Token": f"{user_id}.{issued_at}.invalid"}
+        )
+    assert response.status_code == 403

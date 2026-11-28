@@ -1,212 +1,35 @@
 (() => {
 "use strict";
-// Legacy test compatibility: JSON.stringify(payload), payload.theme_code=selected.code, payload.template_id=selected.id.
-const STEPS=["Mavzu","Dizayn","Slaydlar","Buyurtma"];
-const ICONS={
- eye:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>',
- check:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>',
- arrow:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15"/><path d="m13 5 7 7-7 7"/></svg>',
- send:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>',
- back:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/><path d="M9 12h11"/></svg>'
-};
-const grid=document.getElementById("template-grid");
-const topic=document.getElementById("topic");
-const slideCount=document.getElementById("slide-count");
-const modal=document.getElementById("preview-modal");
-const modalPreview=document.getElementById("modal-preview");
-const status=document.getElementById("catalog-status");
-const countLabel=document.getElementById("catalog-count");
-let catalog={simple:[],pptx:[]},kind="simple",selected=null,previewItem=null,currentStep=0;
+const tg=window.Telegram&&window.Telegram.WebApp?window.Telegram.WebApp:null;
+if(tg){try{tg.ready();tg.expand();}catch(_){}}
 const $=id=>document.getElementById(id);
-const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const currentItems=()=>catalog[kind]||[];
-const count=()=>Number(slideCount.value)||10;
-const price=()=>({simple:{10:5000,15:6500,20:8000},pptx:{10:6000,15:8000,20:10000}}[kind][count()]||4000);
-function money(value){return Number(value).toLocaleString("uz-UZ")+" so‘m";}
-function updatePrice(){
- $("price-caption").textContent=count()+" ta slayd uchun";
- $("price-breakdown").textContent="Karta orqali to‘lov · chekni botga yuboring";
- $("price-value").innerHTML=money(price());
- $("review-price").innerHTML=money(price());
- $("review-count").textContent=count()+" ta slayd";
- $("review-design").textContent=selected?selected.name:"Tanlanmagan";
- $("review-topic").textContent=topic.value.trim()||"—";
- document.querySelectorAll(".count-option").forEach(button=>button.classList.toggle("active",Number(button.dataset.count)===count()));
-}
-function renderProgress(){
- const pct=((currentStep+1)/STEPS.length)*100;
- $("progress-label").textContent=(currentStep+1)+"-qadam · "+STEPS[currentStep];
- $("progress-count").textContent=String(currentStep+1).padStart(2,"0")+" / 04";
- $("progress-fill").style.width=pct+"%";
- document.querySelectorAll("#progress-steps span").forEach((item,index)=>{
-  item.classList.toggle("active",index===currentStep);
-  item.classList.toggle("done",index<currentStep);
- });
-}
-function showStep(index){
- currentStep=Math.max(0,Math.min(STEPS.length-1,index));
- document.querySelectorAll(".wizard-step").forEach((section,i)=>{
-  const active=i===currentStep;
-  section.hidden=!active;
-  section.classList.toggle("active",active);
- });
- $("back-step").disabled=currentStep===0;
- $("next-step").innerHTML=currentStep===3?'<span>Botga yuborish</span>'+ICONS.send:'<span>Davom etish</span>'+ICONS.arrow;
- $("back-step").innerHTML=ICONS.back+'<span>Orqaga</span>';
- document.body.classList.toggle("topic-screen",currentStep===0);
- document.body.classList.toggle("design-screen",currentStep===1);
- $("next-step").classList.toggle("submit-order",currentStep===3);
- renderProgress();updatePrice();
- if(currentStep===1){const panel=document.querySelector('.wizard-step[data-step="1"]');if(panel)panel.scrollTop=0;}
- if(currentStep!==0)window.scrollTo({top:0,behavior:"auto"});
-}
-function cardVisual(item){
- if(kind==="pptx")return item.preview_url?'<img class="real-template-preview" src="'+esc(item.preview_url)+'" alt="'+esc(item.name)+' shablonining ko‘rinishi" loading="lazy">':'<div class="no-preview">Ko‘rish rasmi hozircha yuklanmagan</div>';
- return '<img class="real-template-preview" src="/api/design-catalog/themes/'+encodeURIComponent(item.code)+'/cover.svg?v=3" alt="'+esc(item.name)+' dizayni" loading="lazy">';
-}
-function renderCatalog(){
- const items=currentItems();
- grid.innerHTML="";
- if(!items.length){
-  status.hidden=false;
-  status.textContent=kind==="pptx"?"Hozircha maxsus PowerPoint shablonlari mavjud emas.":"Dizaynlar katalogi bo‘sh.";
-  countLabel.textContent="0 ta";
- }else{
-  status.hidden=true;
-  countLabel.textContent=items.length+" ta dizayn";
-  items.forEach(item=>{
-   const card=document.createElement("button");card.type="button";
-   card.className="template-card"+(selected&&selected.key===item.key?" selected":"");
-   card.setAttribute("aria-label",item.name+" dizaynini to‘liq ko‘rish");
-   card.innerHTML='<span class="template-thumb">'+cardVisual(item)+'</span><span class="template-info"><span class="template-meta"><b>'+esc(item.name)+'</b><i>'+(selected&&selected.key===item.key?ICONS.check:ICONS.eye)+'</i></span><span class="template-description">'+esc(item.description||"Barcha slaydlarni ko‘rish uchun bosing")+'</span><span class="template-open"><span>Ko‘rib chiqish</span>'+ICONS.arrow+'</span></span>';
-   card.addEventListener("click",()=>openPreview(item));grid.append(card);
-  });
- }
- $("selection-note").innerHTML=selected?ICONS.check+'<span>Tanlangan dizayn: '+esc(selected.name)+'</span>':"Dizaynni tanlash uchun kartani bosing";
- $("selection-note").classList.toggle("has-selection",!!selected);
-}
-function appendPreviewSlides(){
- if(!previewItem||kind!=="simple")return;
- const total=count();let next=Number(modalPreview.dataset.nextSlide||1);
- if(next>total)return;
- const end=Math.min(next+2,total);let markup="";
- for(let number=next;number<=end;number++){
-  markup+='<figure class="vertical-slide-preview"><figcaption>'+number+' / '+total+'-slayd</figcaption><img class="modal-real-preview" src="/api/design-catalog/themes/'+encodeURIComponent(previewItem.code)+'/slides/'+number+'.svg?count='+total+'&v=5" alt="'+esc(previewItem.name)+' — '+number+'-slayd" loading="eager"></figure>';
- }
- modalPreview.insertAdjacentHTML("beforeend",markup);modalPreview.dataset.nextSlide=String(end+1);
-}
-function renderThemeSlides(){
- if(!previewItem||kind!=="simple")return;
- modalPreview.innerHTML="";modalPreview.dataset.nextSlide="1";modalPreview.scrollTop=0;
- while(Number(modalPreview.dataset.nextSlide||1)<=Math.min(6,count()))appendPreviewSlides();
- $("modal-slide-label").textContent=count()+" ta slayd · pastga aylantiring";
-}
-modalPreview.addEventListener("scroll",()=>{
- if(modalPreview.scrollTop+modalPreview.clientHeight>=modalPreview.scrollHeight-250&&Number(modalPreview.dataset.nextSlide||1)<=count())appendPreviewSlides();
-},{passive:true});
-function openPreview(item){
- previewItem=item;$("modal-title").textContent=item.name;
- modal.classList.add("open");modal.setAttribute("aria-hidden","false");
- document.body.classList.add("modal-open");
- if(kind==="simple"){renderThemeSlides();$("choose-template").hidden=false;return;}
- modalPreview.innerHTML=item.preview_url?'<img class="modal-real-preview" src="'+esc(item.preview_url)+'" alt="'+esc(item.name)+' shablonining ko‘rinishi">':'<div class="no-preview modal-no-preview">Bu shablon uchun admin preview rasmi mavjud emas.</div>';
- $("modal-slide-label").textContent="PowerPoint shabloni previewsi";$("choose-template").hidden=false;
-}
-function closePreview(){
- modal.classList.remove("open");modal.setAttribute("aria-hidden","true");
- document.body.classList.remove("modal-open");
-}
-function validateStep(){
- if(currentStep===0&&topic.value.trim().length<3){
-  topic.focus();alert("Mavzuni kamida 3 ta belgi bilan kiriting.");return false;
- }
- if(currentStep===1&&!selected){
-  alert("Davom etishdan oldin bitta dizaynni tanlang.");return false;
- }
- if(currentStep===2&&![10,15,20].includes(count())){
-  slideCount.focus();alert("10, 15 yoki 20 slaydli formatlardan birini tanlang.");return false;
- }
- return true;
-}
-async function submitOrder(){
- const value=topic.value.trim();
- if(value.length<3||!selected){showStep(value.length<3?0:1);return;}
- const app=window.Telegram&&window.Telegram.WebApp;
- if(!app||typeof app.sendData!=="function"){
-  alert("Buyurtmani yuborish uchun Mini App’ni Telegram bot ichidan oching.");return;
- }
- const submission={
-  action:"create_presentation",
-  slide_count:count(),
-  topic:value,
-  design_type:kind
- };
- if(kind==="simple")submission.theme_code=selected.code;
- else submission.template_id=selected.id;
- const encoded=JSON.stringify(submission);
- if(new TextEncoder().encode(encoded).length>4096){
-  alert("Mavzu juda uzun. Uni qisqartiring.");return;
- }
- const button=$("next-step");
- button.disabled=true;
- button.innerHTML='<span>Botga yuborilmoqda…</span>'+ICONS.send;
- try{
-  app.sendData(encoded);
- }catch(error){
-  button.disabled=false;
-  button.innerHTML='<span>Botga yuborish</span>'+ICONS.send;
-  alert("Buyurtmani botga yuborib bo‘lmadi. Mini App’ni botdan qayta oching.");
- }
-}
-async function loadCatalog(){
- try{
-  const response=await fetch("/api/design-catalog",{headers:{"Accept":"application/json"},cache:"no-store"});
-  if(!response.ok)throw new Error("Katalogni olish imkoni bo‘lmadi.");
-  const data=await response.json();
-  catalog.simple=(data.themes||[]).map(item=>({...item,key:"theme:"+item.code}));
-  catalog.pptx=(data.templates||[]).map(item=>({...item,key:"template:"+item.id}));
-  renderCatalog();
- }catch(error){
-  status.hidden=false;status.textContent="Dizaynlarni yuklab bo‘lmadi. Internetni tekshirib, qayta oching.";
-  countLabel.textContent="Xatolik";
- }
-}
-document.querySelectorAll(".design-tab").forEach(button=>button.addEventListener("click",()=>{
- document.querySelectorAll(".design-tab").forEach(tab=>{
-  tab.classList.toggle("active",tab===button);
-  tab.setAttribute("aria-selected",String(tab===button));
- });
- kind=button.dataset.kind;selected=null;updatePrice();renderCatalog();
-}));
-$("close-modal").addEventListener("click",closePreview);
-modal.addEventListener("click",event=>{if(event.target===modal)closePreview();});
-$("choose-template").addEventListener("click",()=>{
- selected=previewItem;closePreview();renderCatalog();updatePrice();
-});
-$("back-step").addEventListener("click",()=>showStep(currentStep-1));
-$("next-step").addEventListener("click",()=>{
- if(currentStep===3){submitOrder();return;}
- if(validateStep())showStep(currentStep+1);
-});
-document.querySelectorAll("[data-goto]").forEach(button=>button.addEventListener("click",()=>showStep(Number(button.dataset.goto))));
-$("slide-count-grid").addEventListener("click",event=>{
- const button=event.target.closest("[data-count]");if(!button)return;
- slideCount.value=button.dataset.count;updatePrice();
-});
-slideCount.addEventListener("change",()=>{
- updatePrice();
- if(modal.classList.contains("open")&&kind==="simple")renderThemeSlides();
-});
-topic.addEventListener("input",()=>{
- $("topic-counter").textContent=topic.value.length+" / 900";
- updatePrice();
-});
-document.querySelectorAll("[data-topic-example]").forEach(button=>button.addEventListener("click",()=>{
- topic.value=button.dataset.topicExample;
- $("topic-counter").textContent=topic.value.length+" / 900";
- topic.focus();updatePrice();
-}));
-$("topic-counter").textContent=topic.value.length+" / 900";
-document.addEventListener("keydown",event=>{if(event.key==="Escape")closePreview();});
-showStep(0);loadCatalog();
+const state={topic:"",designType:"simple",slideCount:10,selected:null,templates:{simple:[],pptx:[]},catalogFilter:"all",preview:null,previewSlide:1,sending:false};
+const PRICE_TABLE={simple:{10:5000,15:6500,20:8000},pptx:{10:6000,15:8000,20:10000}};
+function escapeHtml(value){return String(value==null?"":value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function money(value){return Number(value||0).toLocaleString("uz-UZ")+" so‘m";}
+function price(){return PRICE_TABLE[state.designType][state.slideCount];}
+function showToast(message){const box=$("toastContainer");if(!box)return;const el=document.createElement("div");el.className="toast";el.textContent=message;box.appendChild(el);window.setTimeout(()=>el.remove(),3000);}
+function switchPage(name){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+name));document.querySelectorAll(".nav-item[data-nav]").forEach(b=>b.classList.toggle("active",b.dataset.nav===name));window.scrollTo({top:0,behavior:"auto"});}
+function setWizardStep(step){[1,2,3].forEach(n=>{const panel=$("wizard-step-"+n);if(panel)panel.classList.toggle("active",n===step);const item=document.querySelector('.step-item[data-step="'+n+'"]');if(item){item.classList.toggle("active",n===step);item.classList.toggle("done",n<step);}});}
+function getList(kind){return state.templates[kind]||[];}
+function updateOrderSummary(){const amount=price(),chosen=state.selected;if($("summaryTopicPreview"))$("summaryTopicPreview").textContent=state.topic||"—";if($("summaryDesignName"))$("summaryDesignName").textContent=chosen?chosen.name:"Dizayn tanlanmagan";if($("summarySlideCount"))$("summarySlideCount").textContent=state.slideCount+" ta slayd";if($("summaryTotalPrice"))$("summaryTotalPrice").textContent=money(amount);if($("generateBtnLabel"))$("generateBtnLabel").textContent="Botga yuborish ("+money(amount)+")";if($("slideRangeValue"))$("slideRangeValue").textContent=state.slideCount+" ta slayd";if($("slideRangePrice"))$("slideRangePrice").textContent=money(amount);if($("slideCountSlider")){$("slideCountSlider").value=String(state.slideCount);$("slideCountSlider").style.setProperty("--range-progress",((state.slideCount-10)/10*100)+"%");}}
+function setDesignType(kind){if(kind!=="simple"&&kind!=="pptx")return;state.designType=kind;state.selected=null;document.querySelectorAll("#wizardDesignTabs [data-kind]").forEach(b=>{const active=b.dataset.kind===kind;b.classList.toggle("active",active);b.setAttribute("aria-selected",String(active));});updateOrderSummary();renderWizardTemplates();renderCatalogTemplates();}
+function previewUrl(item){return item.kind==="simple"?"/api/design-catalog/themes/"+encodeURIComponent(item.code)+"/cover.svg":(item.preview_url||"");}
+function renderTemplateCard(item){const selected=!!state.selected&&state.selected.key===item.key,image=previewUrl(item),visual=image?'<img class="tpl-image" src="'+escapeHtml(image)+'" alt="'+escapeHtml(item.name)+' preview" loading="lazy">':'<div class="tpl-no-preview">Preview rasmi mavjud emas</div>';return '<article class="tpl-card '+(selected?"selected":"")+'"><button type="button" class="tpl-thumb" data-action="preview" data-id="'+escapeHtml(item.key)+'" aria-label="'+escapeHtml(item.name)+' ko‘rish">'+visual+'</button><div class="tpl-body"><div class="tpl-name">'+escapeHtml(item.name)+'</div><p class="tpl-desc">'+escapeHtml(item.description||"Taqdimot uchun dizayn")+'</p><div class="tpl-actions"><button type="button" class="tpl-btn" data-action="preview" data-id="'+escapeHtml(item.key)+'">Ko‘rish</button><button type="button" class="tpl-btn primary" data-action="select" data-id="'+escapeHtml(item.key)+'">'+(selected?"Tanlangan":"Tanlash")+'</button></div></div></article>';}
+function renderWizardTemplates(){const grid=$("wizardTemplateGrid");if(!grid)return;const items=getList(state.designType);grid.innerHTML=items.length?items.map(renderTemplateCard).join(""):'<div class="empty-state">Bu turdagi shablonlar hozircha mavjud emas.</div>';}
+function renderCatalogTemplates(){const grid=$("catalogGrid");if(!grid)return;let items=state.templates.simple.concat(state.templates.pptx);if(state.catalogFilter!=="all")items=items.filter(i=>i.kind===state.catalogFilter);grid.innerHTML=items.length?items.map(renderTemplateCard).join(""):'<div class="empty-state">Hozircha shablon topilmadi.</div>';}
+function findTemplate(key){return state.templates.simple.concat(state.templates.pptx).find(i=>i.key===key)||null;}
+function openPreview(key){const item=findTemplate(key);if(!item)return;state.preview=item;state.previewSlide=1;$("modalDesignTitle").textContent=item.name;$("modalDesignDesc").textContent=item.description||"";$("previewModal").classList.remove("hidden");renderModalSlide();}
+function closePreview(){$("previewModal").classList.add("hidden");state.preview=null;}
+function renderModalSlide(){const item=state.preview;if(!item)return;const canvas=$("modalSlideCanvas");if(item.kind==="simple"){const src="/api/design-catalog/themes/"+encodeURIComponent(item.code)+"/slides/"+state.previewSlide+".svg?count="+state.slideCount;canvas.innerHTML='<img class="modal-preview-image" src="'+escapeHtml(src)+'" alt="'+escapeHtml(item.name)+' — '+state.previewSlide+'-slayd">';$("slideCounterLabel").textContent=state.previewSlide+" / "+state.slideCount;$("prevSlideBtn").disabled=state.previewSlide<=1;$("nextSlideBtn").disabled=state.previewSlide>=state.slideCount;}else{const src=item.preview_url||"";canvas.innerHTML=src?'<img class="modal-preview-image" src="'+escapeHtml(src)+'" alt="'+escapeHtml(item.name)+' preview">':'<div class="tpl-no-preview">Bu PowerPoint shabloni uchun preview rasmi yuklanmagan.</div>';$("slideCounterLabel").textContent="PowerPoint shabloni";$("prevSlideBtn").disabled=true;$("nextSlideBtn").disabled=true;}}
+function chooseTemplate(key,fromCatalog){const item=findTemplate(key);if(!item)return;state.selected=item;state.designType=item.kind;document.querySelectorAll("#wizardDesignTabs [data-kind]").forEach(b=>{const active=b.dataset.kind===state.designType;b.classList.toggle("active",active);b.setAttribute("aria-selected",String(active));});updateOrderSummary();renderWizardTemplates();renderCatalogTemplates();if(fromCatalog){switchPage("home");if(state.topic.trim().length>=3)setWizardStep(2);else{setWizardStep(1);showToast("Dizayn tanlandi. Endi mavzuni kiriting.");}}}
+function handleGridAction(event,fromCatalog){const button=event.target.closest("[data-action]");if(!button)return;const key=button.dataset.id;if(button.dataset.action==="preview")openPreview(key);if(button.dataset.action==="select")chooseTemplate(key,fromCatalog);}
+function checkAdminAccess(){const button=$("adminHeaderBtn");if(!button)return;button.classList.add("hidden");const initData=tg&&tg.initData?tg.initData:"";let launchToken="";try{launchToken=new URLSearchParams(window.location.search).get("launch_token")||"";}catch(_){}if(!initData&&!launchToken)return;const headers={};if(initData)headers["X-Telegram-Init-Data"]=initData;if(launchToken)headers["X-Telegram-Launch-Token"]=launchToken;fetch("/api/admin/me",{method:"GET",cache:"no-store",headers}).then(r=>r.ok?r.json():null).then(data=>{if(data&&data.ok===true&&data.admin===true)button.classList.remove("hidden");}).catch(()=>button.classList.add("hidden"));}
+async function loadCatalog(){try{const response=await fetch("/api/design-catalog",{method:"GET",cache:"no-store",headers:{"Accept":"application/json"}});if(!response.ok)throw new Error("Katalog yuklanmadi");const data=await response.json();state.templates.simple=(Array.isArray(data.themes)?data.themes:[]).map(item=>({...item,kind:"simple",key:"simple:"+item.code}));state.templates.pptx=(Array.isArray(data.templates)?data.templates:[]).map(item=>({...item,kind:"pptx",key:"pptx:"+item.id}));if(!state.templates.simple.length&&!state.templates.pptx.length)throw new Error("Faol dizaynlar mavjud emas");renderWizardTemplates();renderCatalogTemplates();updateOrderSummary();}catch(_){if($("wizardTemplateGrid"))$("wizardTemplateGrid").innerHTML='<div class="empty-state">Dizayn katalogini yuklab bo‘lmadi. Sahifani qayta oching.</div>';if($("catalogGrid"))$("catalogGrid").innerHTML='<div class="empty-state">Dizayn katalogini yuklab bo‘lmadi.</div>';showToast("Dizayn katalogida vaqtinchalik xatolik.");}}
+function setSlideCount(value){const n=Number(value);if(![10,15,20].includes(n))return;state.slideCount=n;updateOrderSummary();if(state.preview&&state.preview.kind==="simple")renderModalSlide();}
+function submitOrder(){if(state.sending)return;const topic=$("topicInput").value.trim();if(topic.length<3){$("topicError").classList.remove("hidden");setWizardStep(1);$("topicInput").focus();return;}if(!state.selected){showToast("Davom etishdan oldin dizaynni tanlang.");setWizardStep(2);return;}const app=tg;if(!app||typeof app.sendData!=="function"){showToast("Buyurtmani yuborish uchun Mini App’ni Telegram bot ichidan oching.");return;}const payload={action:"create_presentation",topic:topic,slide_count:state.slideCount,design_type:state.designType};if(state.designType==="simple")payload.theme_code=state.selected.code;else payload.template_id=Number(state.selected.id);const encoded=JSON.stringify(payload);if(new TextEncoder().encode(encoded).length>4096){showToast("Buyurtma ma’lumoti juda uzun. Mavzuni qisqartiring.");return;}state.sending=true;const button=$("startGenerateBtn");button.disabled=true;try{app.sendData(encoded);$("genPercentValue").textContent="100%";$("progressRingCircle").style.strokeDashoffset="0";$("genStatusTitle").textContent="Buyurtma botga yuborildi";$("genStatusSub").textContent="To‘lov ma’lumotlari va keyingi ko‘rsatmalar Telegram bot chatida yuboriladi.";document.querySelectorAll("#genStepsList .gen-step").forEach(s=>s.classList.add("done"));$("newPresentationBtn").classList.remove("hidden");setWizardStep(3);}catch(_){state.sending=false;button.disabled=false;showToast("Buyurtmani yuborib bo‘lmadi. Mini App’ni botdan qayta oching.");}}
+function resetWizard(){$("topicInput").value="";$("charCounter").textContent="0 / 900";$("topicError").classList.add("hidden");state.topic="";state.sending=false;$("startGenerateBtn").disabled=false;$("genPercentValue").textContent="0%";$("progressRingCircle").style.strokeDashoffset="389.56";$("newPresentationBtn").classList.add("hidden");document.querySelectorAll("#genStepsList .gen-step").forEach(s=>s.classList.remove("done","active"));setWizardStep(1);}
+function bindEvents(){$("themeToggleBtn").addEventListener("click",()=>{const root=document.documentElement;root.setAttribute("data-theme",root.getAttribute("data-theme")==="dark"?"light":"dark");});document.querySelectorAll(".nav-item[data-nav]").forEach(b=>b.addEventListener("click",()=>switchPage(b.dataset.nav)));$("toStep2Btn").addEventListener("click",()=>{const value=$("topicInput").value.trim();if(value.length<3){$("topicError").classList.remove("hidden");$("topicInput").focus();return;}state.topic=value;$("summaryTopicPreview").textContent=value;setWizardStep(2);});$("topicInput").addEventListener("input",()=>{state.topic=$("topicInput").value;$("charCounter").textContent=state.topic.length+" / 900";if(state.topic.trim().length>=3)$("topicError").classList.add("hidden");});$("sampleChips").addEventListener("click",event=>{const chip=event.target.closest("[data-topic]");if(!chip)return;$("topicInput").value=chip.dataset.topic||"";$("topicInput").dispatchEvent(new Event("input"));});$("editTopicBtn").addEventListener("click",()=>setWizardStep(1));$("backToStep1Btn").addEventListener("click",()=>setWizardStep(1));$("wizardDesignTabs").addEventListener("click",event=>{const b=event.target.closest("[data-kind]");if(b)setDesignType(b.dataset.kind);});$("wizardTemplateGrid").addEventListener("click",event=>handleGridAction(event,false));$("catalogFilterPills").addEventListener("click",event=>{const b=event.target.closest("[data-cat]");if(!b)return;state.catalogFilter=b.dataset.cat;document.querySelectorAll("#catalogFilterPills [data-cat]").forEach(i=>i.classList.toggle("active",i===b));renderCatalogTemplates();});$("catalogGrid").addEventListener("click",event=>handleGridAction(event,true));$("slideCountSlider").addEventListener("input",event=>setSlideCount(event.target.value));$("startGenerateBtn").addEventListener("click",submitOrder);$("newPresentationBtn").addEventListener("click",resetWizard);$("closeModalBtn").addEventListener("click",closePreview);$("previewModal").addEventListener("click",event=>{if(event.target===$("previewModal"))closePreview();});$("prevSlideBtn").addEventListener("click",()=>{if(state.preview&&state.preview.kind==="simple"&&state.previewSlide>1){state.previewSlide--;renderModalSlide();}});$("nextSlideBtn").addEventListener("click",()=>{if(state.preview&&state.preview.kind==="simple"&&state.previewSlide<state.slideCount){state.previewSlide++;renderModalSlide();}});$("confirmModalDesignBtn").addEventListener("click",()=>{if(!state.preview)return;const key=state.preview.key;closePreview();chooseTemplate(key,false);showToast("Dizayn tanlandi.");});$("openBotHelpBtn").addEventListener("click",()=>{const url="https://t.me/TezSlayd_roBot";if(tg&&typeof tg.openTelegramLink==="function")tg.openTelegramLink(url);else window.open(url,"_blank","noopener");});document.addEventListener("keydown",event=>{if(event.key==="Escape")closePreview();});}
+function init(){bindEvents();updateOrderSummary();setWizardStep(1);checkAdminAccess();loadCatalog();}
+document.addEventListener("DOMContentLoaded",init);
 })();

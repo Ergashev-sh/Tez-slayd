@@ -1,174 +1,307 @@
-<!-- Legacy test compatibility: bluebrand2 / 20261125-bluebrand2 / Botga yuborish. Current Mini App branding is warm cream, terracotta, sage and UZS manual receipt payment. -->
-<!doctype html>
-<html lang="uz">
+<!DOCTYPE html>
+<html lang="uz" data-theme="dark">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f5efe5">
-<title>Tez Slayd Mini App — Taqdimot yaratish</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/slide-themes.css') }}?v=20261124-15themes1-20261126-uzs1">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/miniapp.css') }}?v=20261126-uzs-manual-payment1">
-<style>
-.app-header{gap:12px}
-.header-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0}
-.admin-panel-entry{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 14px;border:1px solid #bd674e;border-radius:12px;background:#bd674e;color:#fff;text-decoration:none;font-size:13px;font-weight:750;white-space:nowrap;transition:background .18s ease,border-color .18s ease}
-.admin-panel-entry:hover{background:#a95843;border-color:#a95843}
-.admin-panel-entry[hidden]{display:none!important}
-@media(max-width:480px){.header-actions{gap:7px}.admin-panel-entry{padding:8px 9px;font-size:11px;border-radius:10px}.secure-label{font-size:10px}}
-.ui-icon{display:inline-block;width:1em;height:1em;vertical-align:-.14em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>TEZ SLAYD — AI Taqdimot Platformasi</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/miniapp.css') }}?v=20261129-new-design" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/slide-themes.css') }}?v=20261129-new-design" />
 </head>
 <body>
-<div class="app-shell wizard-shell">
-  <header class="app-header">
-    <a class="brand" href="#" aria-label="Tez Slayd bosh sahifa"><span class="brand-mark">TS</span><span>TEZ <b>SLAYD</b><small>AI TAQDIMOT YARATISH</small></span></a>
-    <div class="header-actions">
-      <span class="secure-label" title="Telegram orqali himoyalangan"><i></i><span class="sr-only">Telegram orqali himoyalangan</span></span>
-      <a id="admin-panel-entry" class="admin-panel-entry" href="/miniapp/admin" aria-label="Administrator panelini ochish" title="Admin panel" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.2c0 4.6 3.1 8.8 7.5 9.8 4.4-1 7.5-5.2 7.5-9.8V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg></a>
+  <div class="app-shell">
+    <!-- Global Header -->
+    <header class="app-header">
+      <div class="header-left">
+        <div class="brand-logo" aria-hidden="true">
+          <img src="{{ url_for('static', filename='images/logo.jpg') }}" alt="TEZ SLAYD logo" width="42" height="42" decoding="async" />
+        </div>
+        <div class="brand-info">
+          <span class="brand-name">TEZ SLAYD</span>
+          <span class="brand-sub">AI Taqdimot</span>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <button type="button" id="themeToggleBtn" class="icon-pill-btn" title="Mavzuni almashtirish" aria-label="Dark/Light rejim">
+          <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="2"/>
+            <path d="M12 2V4M12 20V22M4.93 4.93L6.34 6.34M17.66 17.66L19.07 19.07M2 12H4M20 12H22M4.93 19.07L6.34 17.66M17.66 6.34L19.07 4.93" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <a id="adminHeaderBtn" class="admin-badge-btn hidden" href="/miniapp/admin" aria-label="Admin panel">Admin panel</a>
+      </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="app-main">
+      <!-- PAGE 1: BOSH SAHIFA & WIZARD -->
+      <section id="page-home" class="page active">
+        <!-- Stepper -->
+        <div class="wizard-stepper" id="wizardStepper">
+          <div class="step-item active" data-step="1">
+            <span class="step-num">1</span>
+            <span class="step-label">Mavzu</span>
+          </div>
+          <div class="step-line"></div>
+          <div class="step-item" data-step="2">
+            <span class="step-num">2</span>
+            <span class="step-label">Shablon</span>
+          </div>
+          <div class="step-line"></div>
+          <div class="step-item" data-step="3">
+            <span class="step-num">3</span>
+            <span class="step-label">Jarayon</span>
+          </div>
+        </div>
+
+        <!-- STEP 1: Mavzu kiritish -->
+        <div id="wizard-step-1" class="wizard-panel active">
+          <div class="hero-card">
+            <div class="hero-badge">
+              <span class="status-dot"></span>
+              <span>Telegram orqali himoyalangan</span>
+            </div>
+            <h1 class="hero-title">AI yordamida professional taqdimotlar yarating</h1>
+            <p class="hero-desc">Mavzuni kiriting, zamonaviy shablon va slayd sonini tanlang — tayyor taqdimot bir necha soniyada chatga yuboriladi.</p>
+          </div>
+
+          <div class="card form-card">
+            <div class="card-header-row">
+              <h2 class="card-title">Taqdimot mavzusini kiriting</h2>
+              <span id="charCounter" class="char-counter">0 / 900</span>
+            </div>
+
+            <textarea
+              id="topicInput"
+              class="topic-textarea"
+              aria-label="Taqdimot mavzusi"
+              rows="4"
+              maxlength="900"
+              placeholder="Masalan: Quyosh energiyasi va uning afzalliklari..."
+            ></textarea>
+            <p id="topicError" class="field-error hidden">Iltimos, kamida 3 ta belgi kiriting.</p>
+
+            <div class="sample-chips-wrap">
+              <span class="sample-label">Namuna:</span>
+              <div class="sample-chips" id="sampleChips">
+                <button type="button" class="chip-btn" data-topic="Quyosh energiyasi va uning afzalliklari">Quyosh energiyasi</button>
+                <button type="button" class="chip-btn" data-topic="Sun’iy intellektning zamonaviy ta’limdagi o‘rni">Sun’iy intellekt</button>
+                <button type="button" class="chip-btn" data-topic="Ekologiya va yashil iqtisodiyot istiqbollari">Ekologiya</button>
+                <button type="button" class="chip-btn" data-topic="O‘zbekistonning buyuk allomalari va ilmiy merosi">Buyuk allomalar</button>
+              </div>
+            </div>
+
+            <div class="tip-banner">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/>
+                <path d="M12 11V16M12 8H12.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              <span><strong>Tavsiya:</strong> Mavzuni qancha aniq va batafsil yozsangiz, slaydlar mazmuni shuncha boy chiqadi.</span>
+            </div>
+
+            <button type="button" id="toStep2Btn" class="btn btn-primary btn-block">
+              <span>Davom etish</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <path d="M5 12H19M19 12L13 6M19 12L13 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- STEP 2: Shablon, slayd soni va narx -->
+        <div id="wizard-step-2" class="wizard-panel">
+          <div class="selected-topic-bar">
+            <div class="topic-bar-text">
+              <span class="topic-bar-label">Tanlangan mavzu:</span>
+              <p id="summaryTopicPreview" class="topic-bar-value">—</p>
+            </div>
+            <button type="button" id="editTopicBtn" class="link-btn">O‘zgartirish</button>
+          </div>
+
+          <div class="section-head">
+            <h2 class="section-title">Shablonni tanlang</h2>
+          </div>
+
+          <div class="design-tabs" id="wizardDesignTabs" role="tablist" aria-label="Taqdimot turi">
+            <button type="button" class="design-tab active" data-kind="simple" role="tab" aria-selected="true"><span class="tab-icon">✦</span><span class="tab-copy">Tayyor dizaynlar<small>15 ta uslub</small></span></button>
+            <button type="button" class="design-tab" data-kind="pptx" role="tab" aria-selected="false"><span class="tab-icon">▤</span><span class="tab-copy">PowerPoint<small>Admin shablonlari</small></span></button>
+          </div>
+          <div id="wizardTemplateGrid" class="template-grid"></div>
+
+          <!-- Slide Count & Price Selection -->
+          <div class="card slide-count-card">
+            <h2 class="card-title">Slaydlar soni va narxini tanlang</h2>
+            <div id="slideCountOptions" class="slide-count-list">
+              <div class="slide-slider-header">
+                <strong id="slideRangeValue">10 ta slayd</strong>
+                <strong id="slideRangePrice">5 000 so‘m</strong>
+              </div>
+              <input
+                type="range"
+                id="slideCountSlider"
+                class="slide-count-slider"
+                min="10"
+                max="20"
+                step="5"
+                value="10"
+                aria-label="Slaydlar soni"
+              />
+              <div class="slide-range-labels" aria-hidden="true">
+                <span>10</span>
+                <span>20</span>
+              </div>
+            </div>
+
+            <!-- Order Summary Box -->
+            <div class="order-summary-box">
+              <div class="summary-row">
+                <span>Tanlangan shablon:</span>
+                <strong id="summaryDesignName">Dizayn tanlanmagan</strong>
+              </div>
+              <div class="summary-row">
+                <span>Slaydlar soni:</span>
+                <strong id="summarySlideCount">10 ta slayd</strong>
+              </div>
+              <div class="summary-row total">
+                <span>Jami to‘lov:</span>
+                <strong id="summaryTotalPrice">5 000 so‘m</strong>
+              </div>
+            </div>
+
+            <div class="wizard-actions">
+              <button type="button" id="backToStep1Btn" class="btn btn-secondary">Orqaga</button>
+              <button type="button" id="startGenerateBtn" class="btn btn-primary">
+                <span id="generateBtnLabel">Botga yuborish (5 000 so‘m)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 3: Generatsiya jarayoni (%) -->
+        <div id="wizard-step-3" class="wizard-panel">
+          <div class="card generation-card">
+            <div class="progress-ring-wrap">
+              <svg class="progress-ring" width="148" height="148" viewBox="0 0 148 148">
+                <circle class="progress-ring-bg" cx="74" cy="74" r="62" stroke-width="10" fill="none"/>
+                <circle id="progressRingCircle" class="progress-ring-fill" cx="74" cy="74" r="62" stroke-width="10" fill="none" stroke-dasharray="389.56" stroke-dashoffset="389.56" stroke-linecap="round"/>
+              </svg>
+              <div class="progress-percent-text">
+                <span id="genPercentValue">0%</span>
+              </div>
+            </div>
+
+            <h2 id="genStatusTitle" class="gen-title">Slaydlar generatsiya qilinmoqda...</h2>
+            <p id="genStatusSub" class="gen-sub">Iltimos, sahifani yopmang. Jarayon bir necha soniya davom etadi.</p>
+
+            <div class="gen-steps-list" id="genStepsList">
+              <div class="gen-step active" data-threshold="15">
+                <span class="gen-step-icon"></span>
+                <span>Mavzu tahlil qilinmoqda</span>
+              </div>
+              <div class="gen-step" data-threshold="45">
+                <span class="gen-step-icon"></span>
+                <span>Slayd matnlari va tuzilmasi yaratilmoqda</span>
+              </div>
+              <div class="gen-step" data-threshold="75">
+                <span class="gen-step-icon"></span>
+                <span>Tanlangan shablon dizayni qo‘llanmoqda</span>
+              </div>
+              <div class="gen-step" data-threshold="100">
+                <span class="gen-step-icon"></span>
+                <span>Tayyor fayl Telegram bot chatiga yuborilmoqda</span>
+              </div>
+            </div>
+
+            <div class="bot-delivery-notice">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path d="M21 5L2 12.5L9 13.5M21 5L18.5 20L9 13.5M21 5L9 13.5M9 13.5V19L12.2488 15.7229" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Tayyor bo‘lishi bilan <strong>@TezSlayd_roBot</strong> chatiga avtomatik tashlanadi.</span>
+            </div>
+
+            <button type="button" id="newPresentationBtn" class="btn btn-secondary btn-block hidden">
+              Yangi taqdimot yaratish
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 2: SHABLONLAR KATALOGI -->
+      <section id="page-templates" class="page">
+        <div class="page-head">
+          <h1 class="page-title">Shablonlar katalogi</h1>
+          <p class="page-desc">Taqdimotingiz mavzusiga mos zamonaviy dizaynni tanlang</p>
+        </div>
+
+        <div class="filter-pills" id="catalogFilterPills">
+          <button type="button" class="filter-pill active" data-cat="all">Barchasi</button>
+          <button type="button" class="filter-pill" data-cat="simple">Tayyor dizaynlar</button>
+          <button type="button" class="filter-pill" data-cat="pptx">PowerPoint</button>
+        </div>
+
+        <div id="catalogGrid" class="template-grid"></div>
+      </section>
+
+      <section id="page-help" class="page">
+        <div class="page-head"><h1 class="page-title">Yordam va to‘lov</h1><p class="page-desc">Buyurtma va to‘lov tartibi</p></div>
+        <div class="card help-card">
+          <h2 class="card-title">Qanday ishlaydi?</h2>
+          <ol class="help-steps">
+            <li><strong>Mavzuni kiriting</strong><span>Taqdimot mavzusini yozing va dizaynni tanlang.</span></li>
+            <li><strong>Slaydlar sonini belgilang</strong><span>10, 15 yoki 20 slayd formatidan birini tanlang.</span></li>
+            <li><strong>Buyurtmani botga yuboring</strong><span>Bot tanlovingizni qabul qilib, to‘lov ma’lumotlarini chatga yuboradi.</span></li>
+            <li><strong>Chekni yuboring</strong><span>To‘lovdan so‘ng chek rasmini yuboring. Admin tasdiqlagach, PPTX fayl tayyorlanadi.</span></li>
+          </ol>
+          <button type="button" id="openBotHelpBtn" class="btn btn-primary btn-block">Telegram botni ochish</button>
+        </div>
+        <div class="card help-card"><h2 class="card-title">Muhim ma’lumot</h2><p class="page-desc">Bu Mini App balans yoki obuna mavjudligini taxmin qilib ko‘rsatmaydi. Har bir buyurtma narxi botdagi haqiqiy tarif bo‘yicha hisoblanadi.</p></div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="Asosiy navigatsiya">
+      <button type="button" class="nav-item active" data-nav="home"><span class="nav-symbol">⌂</span><span>Bosh sahifa</span></button>
+      <button type="button" class="nav-item" data-nav="templates"><span class="nav-symbol">▦</span><span>Shablonlar</span></button>
+      <button type="button" class="nav-item" data-nav="help"><span class="nav-symbol">?</span><span>Yordam</span></button>
+    </nav>nav>
+  </div>
+
+  <!-- Template Preview Modal -->
+  <div id="previewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalDesignTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h3 id="modalDesignTitle" class="modal-title">Shablon nomi</h3>
+          <p id="modalDesignDesc" class="modal-subtitle">Shablon tavsifi</p>
+        </div>
+        <button type="button" id="closeModalBtn" class="icon-close-btn" aria-label="Yopish">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <path d="M6 6L18 18M6 18L18 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-preview-stage">
+        <div id="modalSlideCanvas" class="slide-preview-frame"></div>
+      </div>
+
+      <div class="modal-slide-controls">
+        <button type="button" id="prevSlideBtn" class="btn btn-secondary btn-sm">Oldingi</button>
+        <span id="slideCounterLabel" class="slide-counter">1 / 5</span>
+        <button type="button" id="nextSlideBtn" class="btn btn-secondary btn-sm">Keyingi</button>
+      </div>
+
+      <button type="button" id="confirmModalDesignBtn" class="btn btn-primary btn-block">
+        Ushbu shablonni tanlash
+      </button>
     </div>
-  </header>
+  </div>
 
-  <main class="wizard-main">
-    <section class="wizard-hero">
-      <div class="eyebrow"><span class="eyebrow-dot"></span> G‘OYADAN TAYYOR TAQDIMOTGACHA</div>
-      <h1>Slaydingizni <span>yaratishni boshlang.</span></h1>
-      <p>Mavzuni yozing, dizaynni tanlang va buyurtmani yuboring. Qolganini biz bajaramiz.</p>
-    </section>
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-    <section class="wizard-progress" aria-label="Buyurtma bosqichlari">
-      <div class="progress-top"><span id="progress-label">1-qadam · Mavzu</span><b id="progress-count">01 / 04</b></div>
-      <div class="progress-track"><span id="progress-fill"></span></div>
-      <div class="progress-steps" id="progress-steps" aria-label="Buyurtma bosqichlari">
-        <span class="active" title="Mavzu" aria-label="Mavzu"><i>01</i><b>Mavzu</b></span><span title="Dizayn" aria-label="Dizayn"><i>02</i><b>Dizayn</b></span><span title="Slaydlar" aria-label="Slaydlar"><i>03</i><b>Slaydlar</b></span><span title="Buyurtma" aria-label="Buyurtma"><i>04</i><b>Buyurtma</b></span>
-      </div>
-    </section>
-
-    <section class="wizard-card">
-      <section class="wizard-step active" data-step="0" aria-labelledby="step-title-1">
-        <div class="step-kicker"><span>01</span><b>MAVZU</b></div>
-        <h2 id="step-title-1">Taqdimot mavzusini kiriting</h2>
-        <p class="step-description">Qaysi mavzu bo‘yicha slayd tayyorlaymiz?</p>
-        <div class="field-block topic-field">
-          <label for="topic">Mavzu</label>
-          <textarea id="topic" maxlength="900" rows="3" autocomplete="off" aria-describedby="topic-help" placeholder="Masalan: Sun’iy intellektning ta’limdagi o‘rni"></textarea>
-          <div class="topic-help-row"><small id="topic-help">Mavzuni aniq yozing. Kamida 3 ta belgi.</small><small id="topic-counter" aria-live="polite">0 / 900</small></div>
-          <div class="topic-examples" aria-label="Mavzu namunalari"><span>Namuna:</span><button type="button" data-topic-example="Sun’iy intellektning ta’limdagi o‘rni">Sun’iy intellekt</button><button type="button" data-topic-example="Quyosh energiyasi va uning afzalliklari">Quyosh energiyasi</button><button type="button" data-topic-example="O‘zbekistonning buyuk allomalari">Buyuk allomalar</button></div>
-        </div>
-        <div class="tip-card"><span class="tip-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/></svg></span><span><b>Yaxshi natija uchun</b><small>Mavzu nomini qisqa va tushunarli kiriting. Masalan, “Quyosh energiyasi va uning afzalliklari”.</small></span></div>
-      </section>
-
-      <section class="wizard-step" data-step="1" aria-labelledby="step-title-2" hidden>
-        <div class="step-kicker"><span>02</span><b>DIZAYN</b></div>
-        <h2 id="step-title-2">Taqdimot dizayni</h2>
-        <p class="step-description">Shablon ustiga bosing — barcha slaydlarini ko‘rib, keyin tanlaysiz.</p>
-        <div class="design-tabs" role="tablist" aria-label="Dizayn turi">
-          <button class="design-tab active" data-kind="simple" role="tab" aria-selected="true"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="m19 16 .9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16Z"/></svg></span><span class="tab-copy">Tayyor dizaynlar<small>15 ta uslub</small></span></button>
-          <button class="design-tab" data-kind="pptx" role="tab" aria-selected="false"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></svg></span><span class="tab-copy">PowerPoint<small>Maxsus shablonlar</small></span></button>
-        </div>
-        <div class="catalog-heading"><span id="catalog-status" class="catalog-status" role="status">Dizaynlar yuklanmoqda…</span><span id="catalog-count" class="catalog-count">—</span></div>
-        <div id="template-grid" class="template-grid" aria-live="polite"></div>
-        <div class="selection-note" id="selection-note" role="status" aria-live="polite">Dizayn tanlanmagan</div>
-      </section>
-
-      <section class="wizard-step" data-step="2" aria-labelledby="step-title-3" hidden>
-        <div class="step-kicker"><span>03</span><b>HAJM</b></div>
-        <h2 id="step-title-3">Nechta slayd kerak?</h2>
-        <p class="step-description">Slaydlar sonini tanlang. Narx avtomatik hisoblanadi.</p>
-        <div class="slide-count-grid" id="slide-count-grid" aria-label="Slaydlar soni">
-          <button type="button" data-count="10" class="count-option active"><b>10</b><span>slayd</span><small>Ixcham</small></button>
-          <button type="button" data-count="15" class="count-option"><b>15</b><span>slayd</span><small>Batafsil</small></button>
-          <button type="button" data-count="20" class="count-option"><b>20</b><span>slayd</span><small>Keng</small></button>
-        </div>
-        <div class="field-block count-custom"><label for="slide-count">Slaydlar soni</label><select id="slide-count"><option value="10" selected>10 ta slayd</option><option value="15">15 ta slayd</option><option value="20">20 ta slayd</option></select></div>
-        <div class="price-card" aria-live="polite"><div><small>TAQDIMOT NARXI</small><span id="price-caption">10 ta slayd uchun</span><small class="price-breakdown" id="price-breakdown">Boshlang‘ich narx</small></div><strong id="price-value">5 000 so‘m</strong></div>
-      </section>
-
-      <section class="wizard-step" data-step="3" aria-labelledby="step-title-4" hidden>
-        <div class="step-kicker"><span>04</span><b>TASDIQLASH</b></div>
-        <h2 id="step-title-4">Hammasi to‘g‘rimi?</h2>
-        <p class="step-description">Buyurtmani botga yuborishdan oldin tanlovlaringizni tekshiring.</p>
-        <div class="review-list">
-          <div class="review-row"><span>Mavzu</span><strong id="review-topic">—</strong><button type="button" data-goto="0">O‘zgartirish</button></div>
-          <div class="review-row"><span>Dizayn</span><strong id="review-design">—</strong><button type="button" data-goto="1">O‘zgartirish</button></div>
-          <div class="review-row"><span>Slaydlar</span><strong id="review-count">—</strong><button type="button" data-goto="2">O‘zgartirish</button></div>
-        </div>
-        <div class="review-total"><span>Jami to‘lov</span><strong id="review-price">5 000 so‘m</strong></div>
-        <p class="payment-note">Buyurtmani botga yuboring. To‘lov karta orqali amalga oshiriladi. Pul o‘tkazgach, chek rasmini botga yuboring. Admin tasdiqlagach, tayyor PPTX fayl shu chatga keladi.</p>
-      </section>
-
-      <div class="wizard-actions">
-        <button type="button" id="back-step" class="back-button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/><path d="M9 12h11"/></svg><span>Orqaga</span></button>
-        <button type="button" id="next-step" class="next-button"><span>Davom etish</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15"/><path d="m13 5 7 7-7 7"/></svg></button>
-      </div>
-    </section>
-  </main>
-  <footer>TEZ SLAYD <span>·</span> SIZ UCHUN YARATILGAN</footer>
-</div>
-
-<div class="modal-backdrop" id="preview-modal" aria-hidden="true">
- <section class="preview-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-  <div class="modal-head"><div><small>TO‘LIQ SHABLON KO‘RINISHI</small><h2 id="modal-title">Academic</h2></div><button id="close-modal" class="close-modal" aria-label="Yopish">×</button></div>
-  <div id="modal-preview" class="vertical-slides-list"></div>
-  <div class="modal-foot"><span id="modal-slide-label">Pastga aylantirib ko‘ring</span><button id="choose-template">Shu dizaynni tanlash <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button></div>
- </section>
-</div>
-<script>
-(function(){
- const tg=window.Telegram&&window.Telegram.WebApp;
- if(tg){tg.ready();tg.expand();}
- const adminEntry=document.getElementById("admin-panel-entry");
- if(!adminEntry||!tg||!tg.initData)return;
- fetch("/api/admin/me",{
-  method:"GET",
-  cache:"no-store",
-  headers:{"X-Telegram-Init-Data":tg.initData}
- }).then(function(response){
-  if(!response.ok)throw new Error("Not an admin");
-  return response.json();
- }).then(function(data){
-  if(data&&data.ok===true&&data.admin===true)adminEntry.hidden=false;
- }).catch(function(){
-  adminEntry.hidden=true;
- });
-})();
-</script>
-<script>
-/* Keep the topic editor visible when Telegram's mobile keyboard opens. */
-(function(){
- const shell=document.querySelector(".wizard-shell");
- const field=document.getElementById("topic");
- if(!shell||!field)return;
- let focusTimer=null;
- function syncViewport(){
-  const vv=window.visualViewport;
-  if(vv){
-   document.documentElement.style.setProperty("--miniapp-visible-height",vv.height+"px");
-   shell.classList.toggle("keyboard-open",document.activeElement===field && vv.height<window.innerHeight*.82);
-  }else{
-   shell.classList.toggle("keyboard-open",document.activeElement===field);
-  }
- }
- field.addEventListener("focus",function(){
-  shell.classList.add("keyboard-open");
-  clearTimeout(focusTimer);
-  focusTimer=setTimeout(function(){
-   syncViewport();
-   /* Keep the first screen fixed; do not push the topic field off-screen. */
-  },220);
- });
- field.addEventListener("blur",function(){
-  clearTimeout(focusTimer);
-  setTimeout(function(){shell.classList.remove("keyboard-open");syncViewport();},180);
- });
- if(window.visualViewport){
-  window.visualViewport.addEventListener("resize",syncViewport,{passive:true});
-  window.visualViewport.addEventListener("scroll",syncViewport,{passive:true});
- }
- window.addEventListener("orientationchange",function(){setTimeout(syncViewport,250);});
- syncViewport();
-})();
-</script>
-
-<script src="{{ url_for('static', filename='js/slide-preview.js') }}?v=20261126-uzs-manual-payment2"></script>
-</body></html>
+  <script src="{{ url_for('static', filename='js/slide-preview.js') }}?v=20261129-new-design" defer></script>
+</body>
+</html>
