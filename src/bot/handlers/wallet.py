@@ -122,9 +122,7 @@ async def wallet_history_callback(callback: CallbackQuery) -> None:
         first_name=user.first_name,
         last_name=user.last_name,
     )
-    await callback.message.answer(
-        "📜 Tranzaksiyalar tarixini ko'rish uchun /transactions buyrug'ini yuboring."
-    )
+    await _send_history(callback.message, user.id)
     await callback.answer()
 
 
@@ -140,7 +138,5 @@ async def wallet_balance_callback(callback: CallbackQuery) -> None:
         first_name=user.first_name,
         last_name=user.last_name,
     )
-    await callback.message.answer(
-        "💰 Joriy balans: <b>" + _money(get_balance(user.id)) + "</b>"
-    )
+    await _send_balance(callback.message, user.id)
     await callback.answer()
