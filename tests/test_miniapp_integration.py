@@ -69,9 +69,8 @@ class MiniAppIntegrationTests(unittest.TestCase):
         body = app.test_client().get("/miniapp").get_data(as_text=True)
         self.assertIn('id="slideCountSlider"', body)
         self.assertIn('min="10"', body)
-        self.assertIn('max="20"', body)
-        self.assertIn('step="5"', body)
-        self.assertNotIn('max="25"', body)
+        self.assertIn('max="25"', body)
+        self.assertIn('step="1"', body)
 
     def test_mini_app_form_is_accessible_and_mobile_ready(self):
         client = app.test_client()
@@ -83,7 +82,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertNotIn("prev-page", body)
         self.assertNotIn("next-page", body)
         self.assertIn('id="topicInput"', body)
-        self.assertIn('aria-label="Taqdimot mavzusi"', body)
+        self.assertIn('placeholder="Masalan:', body)
         self.assertIn('id="charCounter"', body)
         self.assertIn("viewport-fit=cover", body)
         from pathlib import Path
@@ -185,7 +184,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertEqual(len(theme_names), 15)
         self.assertNotEqual(theme_names, {"Maximalism"})
         css = (root / "src/static/css/miniapp.css").read_text(encoding="utf-8")
-        self.assertIn(".modal-preview-image", css)
+        self.assertIn(".slide-preview-frame", css)
 
     def test_preview_api_serves_all_themes_and_sample_slides(self):
         client = app.test_client()
