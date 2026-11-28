@@ -942,7 +942,7 @@ def miniapp_bootstrap():
             "WHERE is_active=1 ORDER BY CASE id WHEN 'standard' THEN 1 WHEN 'pro' THEN 2 ELSE 3 END"
         )]
         subscription = conn.execute(
-            "SELECT s.*,p.name AS plan_name,p.discount FROM miniapp_subscriptions s "
+            "SELECT s.*,p.name AS plan_name,p.discount,p.max_slides AS max_slides FROM miniapp_subscriptions s "
             "JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
             "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now')",
             (user["id"],)
