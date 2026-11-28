@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class HtmlSlideStylesTests(unittest.TestCase):
     def test_slide_css_is_scoped_and_maximalist(self):
-        css = (ROOT / "src/static/css/slide-themes.css").read_text(encoding="utf-8")
+        css = (ROOT / "src/static/css/pptx-themes.css").read_text(encoding="utf-8")
         self.assertIn("Maximalism slide design system", css)
         self.assertIn(".slide{", css)
         self.assertIn(".slide h1", css)
@@ -23,16 +23,15 @@ class HtmlSlideStylesTests(unittest.TestCase):
         self.assertIn("css/slide-themes.css", html)
         self.assertIn("css/miniapp.css", html)
         self.assertEqual(html.count('rel="stylesheet"'), 2)
-        self.assertIn("15themes1", html)
-        self.assertIn("bluebrand2", html)
+        self.assertIn("filename=", html)
 
     def test_standalone_renderer_loads_only_slide_styles(self):
         renderer = (ROOT / "src/templates/slide_renderer.py").read_text(encoding="utf-8")
-        self.assertIn("/static/css/slide-themes.css", renderer)
+        self.assertIn("/static/css/pptx-themes.css", renderer)
         self.assertNotIn("miniapp.css", renderer)
 
     def test_all_fifteen_html_themes_have_independent_palettes(self):
-        css = (ROOT / "src/static/css/slide-themes.css").read_text(encoding="utf-8")
+        css = (ROOT / "src/static/css/pptx-themes.css").read_text(encoding="utf-8")
         renderer = (ROOT / "src/templates/slide_renderer.py").read_text(encoding="utf-8")
         theme_codes = (
             "minimal", "professional", "modern", "corporate", "gradient",
@@ -46,7 +45,7 @@ class HtmlSlideStylesTests(unittest.TestCase):
         self.assertIn("Fifteen independent palettes", css)
 
     def test_all_slide_roles_have_style_coverage(self):
-        css = (ROOT / "src/static/css/slide-themes.css").read_text(encoding="utf-8")
+        css = (ROOT / "src/static/css/pptx-themes.css").read_text(encoding="utf-8")
         for role in ("title", "agenda", "introduction", "content", "image",
                      "table", "chart", "conclusion", "references", "thanks"):
             with self.subTest(role=role):

@@ -861,6 +861,289 @@ def admin_users_api():
     return jsonify(page=page, has_next=len(rows) > 10, items=[dict(row) for row in rows[:10]])
 
 
+
+
+def _ensure_miniapp_schema() -> None:
+    """Additive persistence for the Hozirgi dizayn Mini App account and subscription UI."""
+    with get_db() as conn:
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+        for name, definition in {
+            "miniapp_id": "INTEGER",
+            "balance_uzs": "INTEGER NOT NULL DEFAULT 0",
+            "is_blocked": "INTEGER NOT NULL DEFAULT 0",
+            "phone": "TEXT",
+        }.items():
+            if name not in columns:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {name} {definition}")
+        conn.execute("UPDATE users SET miniapp_id=rowid WHERE miniapp_id IS NULL")
+        conn.executescript("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_users_miniapp_id ON users(miniapp_id);
+            CREATE TABLE IF NOT EXISTS miniapp_settings (
+                key TEXT PRIMARY KEY, value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS miniapp_subscription_plans (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL,
+                presentations INTEGER NOT NULL, max_slides INTEGER NOT NULL,
+                price INTEGER NOT NULL, discount INTEGER NOT NULL DEFAULT 0,
+                is_active INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE TABLE IF NOT EXISTS miniapp_subscriptions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                telegram_id INTEGER NOT NULL UNIQUE,
+                plan_id TEXT NOT NULL, started_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL, presentation_limit INTEGER NOT NULL,
+                used_count INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'active'
+            );
+        """)
+        defaults = {
+            "base_slides": "10", "base_price": "4000",
+            "increment_price": "500", "max_slides": "25",
+        }
+        for key, value in defaults.items():
+            conn.execute("INSERT OR IGNORE INTO miniapp_settings(key,value) VALUES (?,?)", (key, value))
+        plans = [
+            ("standard", "Standart", 0, 20, 0, 0),
+            ("pro", "Pro", 0, 20, 0, 0),
+            ("max", "Maksimal", 0, 20, 0, 0),
+        ]
+        for plan in plans:
+            conn.execute(
+                "INSERT OR IGNORE INTO miniapp_subscription_plans"
+                "(id,name,presentations,max_slides,price,discount) VALUES (?,?,?,?,?,?)",
+                plan,
+            )
+
+
+def _miniapp_user_row(user_id: int):
+    _ensure_miniapp_schema()
+    with get_db() as conn:
+        return conn.execute(
+            "SELECT miniapp_id,telegram_id,username,full_name,balance_uzs,is_blocked,phone,"
+            "first_seen_at FROM users WHERE telegram_id=?", (user_id,)
+        ).fetchone()
+
+
+@app.get("/api/miniapp/bootstrap")
+def miniapp_bootstrap():
+    user = _telegram_user()
+    if not user:
+        return jsonify(ok=False, error="Telegram tasdiqlash ma’lumoti yaroqsiz. Mini App’ni bot ichidan oching."), 403
+    row = _miniapp_user_row(user["id"])
+    if not row:
+        return jsonify(ok=False, error="Foydalanuvchi topilmadi. Avval botga /start yuboring."), 404
+    with get_db() as conn:
+        settings_rows = {r["key"]: r["value"] for r in conn.execute("SELECT key,value FROM miniapp_settings")}
+        plans = [dict(r) for r in conn.execute(
+            "SELECT id,name,presentations,max_slides,price,discount FROM miniapp_subscription_plans "
+            "WHERE is_active=1 ORDER BY CASE id WHEN 'standard' THEN 1 WHEN 'pro' THEN 2 ELSE 3 END"
+        )]
+        subscription = conn.execute(
+            "SELECT s.*,p.name AS plan_name,p.discount FROM miniapp_subscriptions s "
+            "JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
+            "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now')",
+            (user["id"],)
+        ).fetchone()
+    return jsonify(
+        ok=True,
+        user={
+            "id": row["miniapp_id"], "telegram_id": row["telegram_id"],
+            "name": row["full_name"] or "", "username": row["username"] or "",
+            "phone": row["phone"] or "", "balance": int(row["balance_uzs"] or 0),
+            "blocked": bool(row["is_blocked"]), "joined": row["first_seen_at"] or "",
+        },
+        pricing={
+            "baseSlides": int(settings_rows.get("base_slides", 10)),
+            "basePrice": int(settings_rows.get("base_price", 4000)),
+            "increment": int(settings_rows.get("increment_price", 500)),
+            "maxSlides": int(settings_rows.get("max_slides", 25)),
+        },
+        plans=plans,
+        subscription=dict(subscription) if subscription else None,
+    )
+
+
+@app.get("/api/admin/miniapp/overview")
+@admin_required
+def miniapp_admin_overview():
+    _ensure_miniapp_schema()
+    with get_db() as conn:
+        users = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        month_users = conn.execute("SELECT COUNT(*) FROM users WHERE date(first_seen_at)>=date('now','start of month')").fetchone()[0]
+        today_slides = conn.execute("SELECT COALESCE(SUM(slide_count),0) FROM presentation_requests WHERE date(created_at)=date('now')").fetchone()[0]
+        today_revenue = conn.execute("SELECT COALESCE(SUM(amount),0) FROM manual_payments WHERE status='approved' AND date(reviewed_at)=date('now')").fetchone()[0]
+        active_subs = conn.execute("SELECT COUNT(*) FROM miniapp_subscriptions WHERE status='active' AND expires_at>=date('now')").fetchone()[0]
+    return jsonify(ok=True, todaySlides=int(today_slides), todayRevenue=int(today_revenue),
+                   monthlyUsers=int(month_users), activeSubs=int(active_subs), totalUsers=int(users))
+
+
+@app.get("/api/admin/miniapp/pricing")
+@admin_required
+def miniapp_admin_get_pricing():
+    _ensure_miniapp_schema()
+    with get_db() as conn:
+        settings_rows = {r["key"]: r["value"] for r in conn.execute("SELECT key,value FROM miniapp_settings")}
+        plans = [dict(r) for r in conn.execute(
+            "SELECT id,name,presentations,max_slides,price,discount FROM miniapp_subscription_plans ORDER BY id"
+        )]
+    return jsonify(ok=True, pricing={
+        "baseSlides": int(settings_rows["base_slides"]), "basePrice": int(settings_rows["base_price"]),
+        "increment": int(settings_rows["increment_price"]), "maxSlides": int(settings_rows["max_slides"]),
+    }, plans=plans)
+
+
+@app.post("/api/admin/miniapp/pricing")
+@admin_required
+def miniapp_admin_save_pricing():
+    _ensure_miniapp_schema()
+    payload = request.get_json(silent=True) or {}
+    try:
+        values = {
+            "base_slides": int(payload.get("baseSlides", 10)),
+            "base_price": int(payload.get("basePrice")),
+            "increment_price": int(payload.get("increment")),
+            "max_slides": int(payload.get("maxSlides", 25)),
+        }
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="Narx qiymatlari noto‘g‘ri."), 400
+    if not (1 <= values["base_slides"] <= values["max_slides"] <= 25
+            and values["base_price"] >= 0 and values["increment_price"] >= 0):
+        return jsonify(ok=False, error="Narx yoki slayd chegarasi noto‘g‘ri."), 400
+    with get_db() as conn:
+        for key, value in values.items():
+            conn.execute("INSERT INTO miniapp_settings(key,value) VALUES (?,?) "
+                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, str(value)))
+    return jsonify(ok=True, pricing={
+        "baseSlides": values["base_slides"], "basePrice": values["base_price"],
+        "increment": values["increment_price"], "maxSlides": values["max_slides"],
+    })
+
+
+@app.post("/api/admin/miniapp/plans")
+@admin_required
+def miniapp_admin_save_plans():
+    _ensure_miniapp_schema()
+    payload = request.get_json(silent=True) or {}
+    plans = payload.get("plans")
+    if not isinstance(plans, list) or len(plans) != 3:
+        return jsonify(ok=False, error="Uchta tarif ma’lumoti yuborilishi kerak."), 400
+    allowed = {"standard", "pro", "max"}
+    with get_db() as conn:
+        for item in plans:
+            if not isinstance(item, dict) or item.get("id") not in allowed:
+                return jsonify(ok=False, error="Tarif identifikatori noto‘g‘ri."), 400
+            try:
+                presentations = int(item["presentations"])
+                max_slides = int(item["maxSlides"])
+                price = int(item["price"])
+                discount = int(item["discount"])
+            except (KeyError, TypeError, ValueError):
+                return jsonify(ok=False, error="Tarif qiymatlari noto‘g‘ri."), 400
+            if not (1 <= presentations <= 10000 and 1 <= max_slides <= 25 and price >= 0 and 0 <= discount <= 100):
+                return jsonify(ok=False, error="Tarif qiymatlari ruxsat etilgan chegaradan tashqarida."), 400
+            conn.execute(
+                "UPDATE miniapp_subscription_plans SET presentations=?,max_slides=?,price=?,discount=? WHERE id=?",
+                (presentations, max_slides, price, discount, item["id"]),
+            )
+    return jsonify(ok=True)
+
+
+@app.get("/api/admin/miniapp/users")
+@admin_required
+def miniapp_admin_users():
+    _ensure_miniapp_schema()
+    query = request.args.get("q", "").strip()
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT u.miniapp_id AS id,u.telegram_id,u.username,u.full_name AS name,u.phone,"
+            "u.first_seen_at AS joined,u.balance_uzs AS balance,u.is_blocked AS blocked,"
+            "s.plan_id,s.started_at,s.expires_at,s.presentation_limit,s.used_count "
+            "FROM users u LEFT JOIN miniapp_subscriptions s ON s.telegram_id=u.telegram_id "
+            "WHERE (?='' OR CAST(u.miniapp_id AS TEXT) LIKE ? OR CAST(u.telegram_id AS TEXT) LIKE ? "
+            "OR COALESCE(u.full_name,'') LIKE ? OR COALESCE(u.username,'') LIKE ?) "
+            "ORDER BY u.last_seen_at DESC LIMIT 200",
+            (query, f"%{query}%", f"%{query}%", f"%{query}%", f"%{query}%"),
+        ).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        item["blocked"] = bool(item["blocked"])
+        item["subscription"] = None
+        if item["plan_id"]:
+            item["subscription"] = {
+                "planId": item["plan_id"], "startedAt": item["started_at"],
+                "expiresAt": item["expires_at"], "limit": item["presentation_limit"],
+                "used": item["used_count"],
+            }
+        items.append(item)
+    return jsonify(ok=True, items=items, count=len(items))
+
+
+@app.post("/api/admin/miniapp/users/<int:user_id>/balance")
+@admin_required
+def miniapp_admin_user_balance(user_id: int):
+    _ensure_miniapp_schema()
+    payload = request.get_json(silent=True) or {}
+    try:
+        amount = int(payload.get("amount"))
+        direction = payload.get("direction")
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="Summa noto‘g‘ri."), 400
+    if amount <= 0 or direction not in ("add", "subtract"):
+        return jsonify(ok=False, error="Amal yoki summa noto‘g‘ri."), 400
+    with get_db() as conn:
+        row = conn.execute("SELECT telegram_id,balance_uzs FROM users WHERE miniapp_id=?", (user_id,)).fetchone()
+        if not row:
+            return jsonify(ok=False, error="Foydalanuvchi topilmadi."), 404
+        current = int(row["balance_uzs"] or 0)
+        if direction == "subtract" and amount > current:
+            return jsonify(ok=False, error="Ayiriladigan summa balansdan katta."), 400
+        new_balance = current + amount if direction == "add" else current - amount
+        conn.execute("UPDATE users SET balance_uzs=? WHERE telegram_id=?", (new_balance, row["telegram_id"]))
+    return jsonify(ok=True, balance=new_balance)
+
+
+@app.post("/api/admin/miniapp/users/<int:user_id>/block")
+@admin_required
+def miniapp_admin_user_block(user_id: int):
+    _ensure_miniapp_schema()
+    payload = request.get_json(silent=True) or {}
+    blocked = payload.get("blocked")
+    if not isinstance(blocked, bool):
+        return jsonify(ok=False, error="Bloklash holati noto‘g‘ri."), 400
+    with get_db() as conn:
+        cursor = conn.execute("UPDATE users SET is_blocked=? WHERE miniapp_id=?", (int(blocked), user_id))
+        if cursor.rowcount != 1:
+            return jsonify(ok=False, error="Foydalanuvchi topilmadi."), 404
+    return jsonify(ok=True, blocked=blocked)
+
+
+@app.post("/api/admin/miniapp/users/<int:user_id>/subscription")
+@admin_required
+def miniapp_admin_user_subscription(user_id: int):
+    _ensure_miniapp_schema()
+    payload = request.get_json(silent=True) or {}
+    plan_id = payload.get("planId")
+    with get_db() as conn:
+        user = conn.execute("SELECT telegram_id FROM users WHERE miniapp_id=?", (user_id,)).fetchone()
+        if not user:
+            return jsonify(ok=False, error="Foydalanuvchi topilmadi."), 404
+        if not plan_id:
+            conn.execute("DELETE FROM miniapp_subscriptions WHERE telegram_id=?", (user["telegram_id"],))
+            return jsonify(ok=True, subscription=None)
+        plan = conn.execute("SELECT * FROM miniapp_subscription_plans WHERE id=? AND is_active=1", (plan_id,)).fetchone()
+        if not plan:
+            return jsonify(ok=False, error="Tarif topilmadi."), 404
+        conn.execute(
+            "INSERT INTO miniapp_subscriptions(telegram_id,plan_id,started_at,expires_at,presentation_limit,used_count,status) "
+            "VALUES (?,?,date('now'),date('now','+30 days'),?,0,'active') "
+            "ON CONFLICT(telegram_id) DO UPDATE SET plan_id=excluded.plan_id,started_at=excluded.started_at,"
+            "expires_at=excluded.expires_at,presentation_limit=excluded.presentation_limit,used_count=0,status='active'",
+            (user["telegram_id"], plan_id, plan["presentations"]),
+        )
+    return jsonify(ok=True, subscription={"planId": plan_id, "limit": plan["presentations"], "used": 0})
+
+
 @app.get("/api/admin/templates")
 @admin_required
 def admin_templates_api():

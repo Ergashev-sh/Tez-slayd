@@ -14,7 +14,7 @@ class HtmlSlideRendererTests(unittest.TestCase):
         slides = [{"role": "content", "title": "<script>alert(1)</script>"} for _ in range(MAX_SLIDES)]
         html = render_deck_html(slides, "academic")
         self.assertIn("20 / 20", html)
-        self.assertIn("slide-themes.css", html)
+        self.assertIn("pptx-themes.css", html)
         self.assertNotIn("<script>alert(1)</script>", html)
         self.assertIn("&lt;script&gt;", html)
 
