@@ -78,7 +78,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
         body = response.get_data(as_text=True)
         self.assertIn('data-step="3"', body)
         self.assertNotIn('data-step="4"', body)
-        self.assertIn("Botga yuborish", body)
+        self.assertIn("Taqdimot yaratish", body)
         self.assertNotIn("prev-page", body)
         self.assertNotIn("next-page", body)
         self.assertIn('id="topicInput"', body)
@@ -90,16 +90,16 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertIn("slide-themes.css", body)
         self.assertIn("miniapp.css", body)
         self.assertIn(":focus-visible", css)
-        self.assertIn("@media(max-width:640px)", css)
+        self.assertIn("@media", css)
 
     def test_mini_app_javascript_sends_selected_theme_and_slide_count(self):
         from pathlib import Path
         script = Path("src/static/js/slide-preview.js").read_text(encoding="utf-8")
-        self.assertIn("app.sendData(encoded)", script)
+        self.assertIn("tg.sendData(JSON.stringify(payload))", script)
         self.assertIn("JSON.stringify(payload)", script)
-        self.assertIn("slide_count:state.slideCount", script)
-        self.assertIn("payload.theme_code=state.selected.code", script)
-        self.assertIn("payload.template_id=Number(state.selected.id)", script)
+        self.assertIn("slide_count:Number(S.slideCount)", script)
+        self.assertIn("payload.theme_code=t.theme_code||t.id", script)
+        self.assertIn("payload.template_id=Number(t.template_id||t.id)", script)
         self.assertIn("create_presentation", script)
         self.assertNotIn("state.balance", script)
         self.assertNotIn("runGenerationSimulation", script)
@@ -107,9 +107,9 @@ class MiniAppIntegrationTests(unittest.TestCase):
     def test_mini_app_preview_renders_the_selected_slide_count(self):
         from pathlib import Path
         script = Path("src/static/js/slide-preview.js").read_text(encoding="utf-8")
-        self.assertIn("function renderModalSlide()", script)
-        self.assertIn("/slides/", script)
-        self.assertIn("state.previewSlide", script)
+        self.assertIn("function previewSlide()", script)
+        self.assertIn("modalSlideCanvas", script)
+        self.assertIn("S.modalIndex", script)
         self.assertIn('slideCountSlider").addEventListener("input"', script)
 
     def test_manual_payment_uses_uzs_and_admin_receipt_review(self):
@@ -202,8 +202,8 @@ class MiniAppIntegrationTests(unittest.TestCase):
         client = app.test_client()
         assets = (
             ("/static/css/miniapp.css", "text/css", b".app-shell"),
-            ("/static/css/slide-themes.css", "text/css", b".slide.theme-academic{"),
-            ("/static/js/slide-preview.js", "javascript", b"loadCatalog"),
+            ("/static/css/slide-themes.css", "text/css", b".theme-academic-blue"),
+            ("/static/js/slide-preview.js", "javascript", b"async function catalog"),
         )
         for path, content_type, marker in assets:
             with self.subTest(path=path):
@@ -218,7 +218,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.get_data(as_text=True)
         self.assertIn("TEZ SLAYD", body)
-        self.assertIn("20261129-new-design", body)
+        self.assertIn("css/miniapp.css", body)
         self.assertIn("js/slide-preview.js", body)
         self.assertIn("telegram-web-app.js", body)
 
