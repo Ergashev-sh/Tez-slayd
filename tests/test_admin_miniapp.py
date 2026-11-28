@@ -40,6 +40,7 @@ def test_admin_page_loads_but_api_requires_telegram_auth():
     page = client.get("/miniapp/admin")
     assert page.status_code == 200
     assert "TEZ SLAYD" in page.get_data(as_text=True)
+    assert "launch_token" in page.get_data(as_text=True) or "telegram-web-app.js" in page.get_data(as_text=True)
     assert client.get("/api/admin/me").status_code == 403
     assert client.get("/api/admin/overview").status_code == 403
     assert client.get("/api/admin/orders").status_code == 403

@@ -121,9 +121,9 @@ tr:last-child td{border-bottom:0}
 </div>
 <script>
 (()=> {
- const tg=window.Telegram?.WebApp; const initData=tg?.initData||""; const app=document.getElementById("app"),gate=document.getElementById("gate");
+ const tg=window.Telegram?.WebApp; const initData=tg?.initData||""; let launchToken=""; try{launchToken=new URLSearchParams(window.location.search).get("launch_token")||"";}catch(_){} const app=document.getElementById("app"),gate=document.getElementById("gate");
  if(tg){tg.ready();tg.expand();tg.setHeaderColor?.("#0b1020");}
- const headers={"X-Telegram-Init-Data":initData,"Content-Type":"application/json"};
+ const headers={"Content-Type":"application/json"}; if(initData)headers["X-Telegram-Init-Data"]=initData; if(launchToken)headers["X-Telegram-Launch-Token"]=launchToken;
  const state={orders:0,users:0,overview:null};
  const $=id=>document.getElementById(id);
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -165,7 +165,7 @@ tr:last-child td{border-bottom:0}
   retry.classList.add("hidden");
   message.className="loading";
   message.textContent="Telegram administrator huquqi tekshirilmoqda…";
-  if(!initData){
+  if(!initData&&!launchToken){
    message.className="error";
    message.textContent="Telegram tasdiqlash ma’lumoti olinmadi. Admin panelni bot ichidagi tugma orqali qayta oching.";
    retry.classList.remove("hidden");return;
