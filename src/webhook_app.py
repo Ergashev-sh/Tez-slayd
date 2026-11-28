@@ -904,9 +904,9 @@ def _ensure_miniapp_schema() -> None:
         for key, value in defaults.items():
             conn.execute("INSERT OR IGNORE INTO miniapp_settings(key,value) VALUES (?,?)", (key, value))
         plans = [
-            ("standard", "Standart", 0, 20, 0, 0),
-            ("pro", "Pro", 0, 20, 0, 0),
-            ("max", "Maksimal", 0, 20, 0, 0),
+            ("standard", "Standart", 10, 25, 35000, 10),
+            ("pro", "Pro", 30, 25, 75000, 20),
+            ("max", "Maksimal", 100, 25, 150000, 30),
         ]
         for plan in plans:
             conn.execute(
