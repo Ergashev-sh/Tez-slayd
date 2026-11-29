@@ -1,51 +1,48 @@
 import unittest
 
 from content_quality import validate_slide_content
+from slide_structure import content_field, get_slide_structure
 
 
 def make_content(slide_count=10):
-    plans = 3 if slide_count == 10 else 5
+    structure = get_slide_structure(slide_count)
     data = {
         "KIRISH_MATNI": " ".join(["Kirish mazmuni dolzarblik maqsad vazifalar haqida muhim ma'lumot beradi"] * 4),
         "XULOSA": " ".join(["Xulosa natijalarni umumlashtiradi va asosiy fikrlarni mustahkamlaydi"] * 4),
         "ADABIYOTLAR": "1. Birinchi manba\n2. Ikkinchi manba\n3. Uchinchi manba\n4. To‘rtinchi manba",
     }
-    for index in range(1, plans + 1):
+    for index in range(1, structure["plans_count"] + 1):
         data[f"REJA_{index}"] = f"{index}-reja"
         data[f"REJA_{index}_SARLAVHA"] = f"Reja mavzusi {index}"
-        data[f"REJA_{index}_MATN"] = " ".join([f"{index}-reja bo‘yicha batafsil tushuntirish va amaliy misollar keltiriladi"] * 4)
-    if slide_count == 10:
-        data["REJA_3_MATN_2"] = " ".join(["Uchinchi rejaning davomida qo‘shimcha tahlil va natijalar bayon etiladi"] * 4)
-    elif slide_count == 15:
-        for index in range(1, 5):
-            data[f"REJA_{index}_MATN_2"] = " ".join([f"{index}-rejaning ikkinchi qismida qo‘shimcha dalillar va izohlar beriladi"] * 4)
-    else:
-        for index in range(1, 6):
-            data[f"REJA_{index}_MATN_2"] = " ".join([f"{index}-rejaning ikkinchi qismida qo‘shimcha dalillar va izohlar beriladi"] * 4)
-            if index <= 4:
-                data[f"REJA_{index}_MATN_3"] = " ".join([f"{index}-rejaning uchinchi qismida amaliy misollar va tahliliy natijalar yoritiladi"] * 4)
+        for part in range(1, structure["plan_parts"][index - 1] + 1):
+            data[content_field(index, part)] = " ".join([
+                f"{index}-reja {part}-qismida batafsil tushuntirish va amaliy misollar keltiriladi"
+            ] * 4)
     return data
 
 
 class ContentQualityTests(unittest.TestCase):
-    def test_valid_10_slide_content(self):
+    def test_every_slide_count_from_10_to_25_is_valid(self):
+        for count in range(10, 26):
+            with self.subTest(slide_count=count):
+                report = validate_slide_content(make_content(count), count)
+                self.assertTrue(report["valid"])
+                self.assertEqual(report["body_slide_count"], count - 6)
+                self.assertEqual(sum(report["plan_parts"]), count - 6)
+
+    def test_10_slide_content_keeps_legacy_plan_distribution(self):
         report = validate_slide_content(make_content(10), 10)
-        self.assertTrue(report["valid"])
-        self.assertEqual(report["body_slide_count"], 4)
+        self.assertEqual(report["plan_parts"], [1, 1, 2])
 
-    def test_valid_15_slide_content(self):
-        report = validate_slide_content(make_content(15), 15)
-        self.assertEqual(report["body_slide_count"], 9)
+    def test_25_slide_content_uses_four_content_parts_for_first_four_plans(self):
+        report = validate_slide_content(make_content(25), 25)
+        self.assertEqual(report["plan_parts"], [4, 4, 4, 4, 3])
 
-    def test_valid_20_slide_content(self):
-        report = validate_slide_content(make_content(20), 20)
-        self.assertEqual(report["body_slide_count"], 14)
-
-    def test_rejects_missing_third_part_in_20_slide_format(self):
-        data = make_content(20)
-        data["REJA_2_MATN_3"] = ""
+    def test_rejects_missing_fourth_part_in_25_slide_format(self):
+        data = make_content(25)
+        data["REJA_2_MATN_4"] = ""
         with self.assertRaisesRegex(ValueError, "juda qisqa"):
-            validate_slide_content(data, 20)
+            validate_slide_content(data, 25)
 
     def test_rejects_near_empty_slide_text(self):
         data = make_content()
