@@ -208,6 +208,7 @@ def create_request_if_idle(
     author: str | None,
     group_name: str | None = None,
     theme_code: str | None = None,
+    prepaid: bool = False,
 ) -> int | None:
     """Atomically prevent duplicate/concurrent active orders for one user."""
     conn.execute("BEGIN IMMEDIATE")
@@ -227,47 +228,65 @@ def create_request_if_idle(
     charge = 0
     quota_used = 0
     if settings_table and "balance_uzs" in user_columns:
-        settings = {row["key"]: row["value"] for row in conn.execute(
-            "SELECT key,value FROM miniapp_settings"
-        )}
-        try:
-            base_slides = int(settings.get("base_slides", 10))
-            base_price = int(settings.get("base_price", 4000))
-            increment = int(settings.get("increment_price", 500))
-        except (TypeError, ValueError):
-            base_slides, base_price, increment = 10, 4000, 500
-        gross_price = max(0, base_price + max(0, slide_count - base_slides) * increment)
         user_row = conn.execute(
-            "SELECT balance_uzs FROM users WHERE telegram_id=?", (telegram_id,)
+            "SELECT balance_uzs,free_trial_eligible,free_trial_used FROM users WHERE telegram_id=?",
+            (telegram_id,),
         ).fetchone()
         if not user_row:
             return -2
         balance = int(user_row["balance_uzs"] or 0)
-        subscription = conn.execute(
-            "SELECT s.plan_id,s.presentation_limit,s.used_count,p.discount "
-            "FROM miniapp_subscriptions s JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
-            "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now') "
-            "ORDER BY s.started_at DESC LIMIT 1",
-            (telegram_id,),
-        ).fetchone()
-        if subscription and int(subscription["used_count"] or 0) < int(subscription["presentation_limit"] or 0):
-            quota_used = 1
-        else:
-            discount = int(subscription["discount"] or 0) if subscription else 0
-            charge = (gross_price * max(0, 100 - discount) + 50) // 100
-        if balance < charge:
-            return -1
-        if charge:
-            conn.execute(
-                "UPDATE users SET balance_uzs=COALESCE(balance_uzs,0)-? WHERE telegram_id=?",
-                (charge, telegram_id),
-            )
-        if quota_used:
-            conn.execute(
-                "UPDATE miniapp_subscriptions SET used_count=used_count+1 WHERE telegram_id=? "
-                "AND status='active' AND expires_at>=date('now')",
-                (telegram_id,),
-            )
+        if not prepaid:
+            free_trial = bool(user_row["free_trial_eligible"]) and not bool(user_row["free_trial_used"])
+            if free_trial:
+                cursor = conn.execute(
+                    "UPDATE users SET free_trial_used=1 "
+                    "WHERE telegram_id=? AND free_trial_eligible=1 AND free_trial_used=0",
+                    (telegram_id,),
+                )
+                if cursor.rowcount != 1:
+                    return -1
+            else:
+                settings = {row["key"]: row["value"] for row in conn.execute(
+                    "SELECT key,value FROM miniapp_settings"
+                )}
+                try:
+                    base_slides = int(settings.get("base_slides", 10))
+                    base_price = int(settings.get("base_price", 4000))
+                    increment = int(settings.get("increment_price", 500))
+                except (TypeError, ValueError):
+                    base_slides, base_price, increment = 10, 4000, 500
+                gross_price = max(0, base_price + max(0, slide_count - base_slides) * increment)
+                subscription = conn.execute(
+                    "SELECT s.plan_id,s.presentation_limit,s.used_count,p.discount "
+                    "FROM miniapp_subscriptions s JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
+                    "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now') "
+                    "ORDER BY s.started_at DESC LIMIT 1",
+                    (telegram_id,),
+                ).fetchone()
+                if subscription and int(subscription["used_count"] or 0) < int(subscription["presentation_limit"] or 0):
+                    quota_used = 1
+                else:
+                    discount = int(subscription["discount"] or 0) if subscription else 0
+                    charge = (gross_price * max(0, 100 - discount) + 50) // 100
+                if balance < charge:
+                    return -1
+                if charge:
+                    conn.execute(
+                        "UPDATE users SET balance_uzs=COALESCE(balance_uzs,0)-? "
+                        "WHERE telegram_id=? AND COALESCE(balance_uzs,0)>=?",
+                        (charge, telegram_id, charge),
+                    )
+                    if conn.execute("SELECT changes()").fetchone()[0] != 1:
+                        return -1
+                if quota_used:
+                    conn.execute(
+                        "UPDATE miniapp_subscriptions SET used_count=used_count+1 "
+                        "WHERE telegram_id=? AND status='active' AND expires_at>=date('now') "
+                        "AND used_count<presentation_limit",
+                        (telegram_id,),
+                    )
+                    if conn.execute("SELECT changes()").fetchone()[0] != 1:
+                        return -1
 
     cursor = conn.execute(
         """INSERT INTO presentation_requests
@@ -786,13 +805,13 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
     if payload == "topup":
         from src.manual_payments import PaymentForm
         await state.set_state(PaymentForm.topup_amount)
-        rows = [
-            [InlineKeyboardButton(text="10 000 so‘m", callback_data="topup:10000"),
-             InlineKeyboardButton(text="25 000 so‘m", callback_data="topup:25000")],
-            [InlineKeyboardButton(text="50 000 so‘m", callback_data="topup:50000"),
-             InlineKeyboardButton(text="100 000 so‘m", callback_data="topup:100000")],
-        ]
-        await message.answer("Balansni to‘ldirish summasini tanlang:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+        await message.answer(
+            "💳 <b>BALANSNI TO‘LDIRISH</b>\\n\\n"
+            "To‘ldirmoqchi bo‘lgan summangizni kiriting.\\n"
+            "Eng kam summa: <b>5 000 so‘m</b>.\\n"
+            "Masalan: <code>5000</code> yoki <code>25000</code>.\\n"
+            "Yuqori summa cheklovi yo‘q."
+        )
         return
     if payload.startswith("buy_subscription_"):
         from src.manual_payments import PaymentForm
@@ -1299,6 +1318,7 @@ async def topic_not_text(message: Message) -> None:
 async def save_request(
     message: Message, state: FSMContext, author: str | None,
     user_id: int, username: str | None, bot: Bot, group: str | None = None,
+    prepaid: bool = False,
 ) -> None:
     data = await state.get_data()
     if data.get("submission_source") != "mini_app":
@@ -1321,6 +1341,7 @@ async def save_request(
             author=author,
             group_name=group,
             theme_code=data.get("theme_code"),
+            prepaid=prepaid,
         )
     if request_id == -1:
         with get_db() as conn:
