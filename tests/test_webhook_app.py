@@ -472,3 +472,67 @@ class TelegramWebhookTests(TestCase):
         webhook_app.worker = worker
         response = self.post_update({"update_id": 42})
         self.assertEqual(response.status_code, 503)
+
+
+class MiniAppAdminSessionTests(TestCase):
+    def test_valid_launch_token_creates_session_for_following_admin_requests(self):
+        import time
+        import hmac
+        import hashlib
+        from types import SimpleNamespace
+
+        user_id = 5181532333
+        bot_token = "test-miniapp-bot-token"
+        issued_at = int(time.time())
+        message = f"{user_id}:{issued_at}"
+        signature = hmac.new(
+            bot_token.encode("utf-8"), message.encode("utf-8"), hashlib.sha256
+        ).hexdigest()
+        launch_token = f"{user_id}.{issued_at}.{signature}"
+        client = webhook_app.app.test_client()
+
+        with patch.object(
+            webhook_app, "settings", SimpleNamespace(bot_token=bot_token)
+        ), patch.object(webhook_app, "is_admin", return_value=True):
+            first = client.get(
+                "/api/admin/me",
+                headers={"X-Telegram-Launch-Token": launch_token},
+                base_url="https://localhost",
+            )
+            self.assertEqual(first.status_code, 200)
+            self.assertTrue(first.get_json()["admin"])
+
+            # The short-lived URL token is not needed again after session exchange.
+            second = client.get("/api/admin/me", base_url="https://localhost")
+            self.assertEqual(second.status_code, 200)
+            self.assertTrue(second.get_json()["admin"])
+
+    def test_admin_session_is_revoked_when_database_role_is_removed(self):
+        import time
+        import hmac
+        import hashlib
+        from types import SimpleNamespace
+
+        user_id = 5181532333
+        bot_token = "test-miniapp-bot-token"
+        issued_at = int(time.time())
+        message = f"{user_id}:{issued_at}"
+        signature = hmac.new(
+            bot_token.encode("utf-8"), message.encode("utf-8"), hashlib.sha256
+        ).hexdigest()
+        launch_token = f"{user_id}.{issued_at}.{signature}"
+        client = webhook_app.app.test_client()
+
+        with patch.object(
+            webhook_app, "settings", SimpleNamespace(bot_token=bot_token)
+        ), patch.object(webhook_app, "is_admin", return_value=True):
+            first = client.get(
+                "/api/admin/me",
+                headers={"X-Telegram-Launch-Token": launch_token},
+                base_url="https://localhost",
+            )
+            self.assertEqual(first.status_code, 200)
+
+        with patch.object(webhook_app, "is_admin", return_value=False):
+            revoked = client.get("/api/admin/me", base_url="https://localhost")
+        self.assertEqual(revoked.status_code, 403)
