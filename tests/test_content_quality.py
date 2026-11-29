@@ -41,7 +41,7 @@ class ContentQualityTests(unittest.TestCase):
     def test_rejects_missing_fourth_part_in_25_slide_format(self):
         data = make_content(25)
         data["REJA_2_MATN_4"] = ""
-        with self.assertRaisesRegex(ValueError, "juda qisqa"):
+        with self.assertRaisesRegex(ValueError, "yetishmayapti"):
             validate_slide_content(data, 25)
 
     def test_rejects_near_empty_slide_text(self):
