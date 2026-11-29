@@ -1,11 +1,12 @@
 (function () {
 "use strict";
 var tg=window.Telegram&&window.Telegram.WebApp?window.Telegram.WebApp:null;
+var launchToken=new URLSearchParams(window.location.search).get("launch_token")||"";
 if(tg){tg.ready();tg.expand();}
 var S={user:null,balance:0,isAdmin:false,topic:"",designType:"simple",selectedDesignId:"",slideCount:10,
 pricing:{baseSlides:10,basePrice:4000,increment:500,maxSlides:20},plans:[],subscription:null,templates:[],filter:"all",modal:null,modalIndex:0,users:[],selectedUser:null,selectedPlan:null};
 function el(id){return document.getElementById(id);}
-function headers(){var h={"Content-Type":"application/json"};if(tg&&tg.initData)h["X-Telegram-Init-Data"]=tg.initData;return h;}
+function headers(){var h={"Content-Type":"application/json"};if(tg&&tg.initData)h["X-Telegram-Init-Data"]=tg.initData;if(launchToken)h["X-Telegram-Launch-Token"]=launchToken;return h;}
 async function api(url,opts){opts=opts||{};opts.credentials="same-origin";opts.headers=Object.assign(headers(),opts.headers||{});var r=await fetch(url,opts);var d=await r.json().catch(function(){return {};});if(!r.ok||d.ok===false)throw new Error(d.error||("Server xatosi "+r.status));return d;}
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c];});}
 function som(v){return Number(v||0).toLocaleString("ru-RU")+" so‘m";}
