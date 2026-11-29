@@ -9,13 +9,14 @@ import logging
 import threading
 import json
 from concurrent.futures import Future, TimeoutError
+from datetime import timedelta
 from typing import Any
 
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.types import Update, LabeledPrice
-from flask import Flask, abort, jsonify, render_template, request, send_file
+from flask import Flask, abort, jsonify, render_template, request, send_file, session
 from io import BytesIO
 
 from bot import (
@@ -47,6 +48,17 @@ WEBHOOK_SECRET = settings.bot_token and hashlib.sha256(
 ).hexdigest()
 
 app = Flask(__name__)
+# A signed browser session keeps the Mini App authenticated after its short-lived
+# Telegram launch token expires. Admin membership is still checked on every request.
+app.secret_key = settings.app_secret_key or hashlib.sha256(
+    ("tez-slayd-session:" + settings.bot_token).encode("utf-8")
+).hexdigest()
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SECURE=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+)
 
 
 def _shutdown_worker_loop(loop: asyncio.AbstractEventLoop, bot: Bot | None) -> None:
@@ -575,11 +587,24 @@ from urllib.parse import parse_qsl
 
 
 def _telegram_admin_id() -> int | None:
-    """Authenticate an administrator with Telegram initData or a signed launch token."""
+    """Authenticate via a Telegram proof once, then use a signed, revocable browser session."""
     if not settings.bot_token:
         return None
+
+    # The session cookie is signed by Flask and scoped to this browser. Re-check the
+    # database role on every request so removing an admin revokes access immediately.
+    try:
+        cached_id = int(session.get("telegram_admin_id", 0))
+    except (TypeError, ValueError):
+        cached_id = 0
+    if cached_id > 0:
+        if is_admin(cached_id):
+            session.permanent = True
+            return cached_id
+        session.pop("telegram_admin_id", None)
+
     raw = request.headers.get("X-Telegram-Init-Data", "")
-    if raw and settings.bot_token:
+    if raw:
         try:
             values = dict(parse_qsl(raw, keep_blank_values=True, strict_parsing=True))
             supplied_hash = values.pop("hash", "")
@@ -593,9 +618,12 @@ def _telegram_admin_id() -> int | None:
                     user = json.loads(values.get("user", "{}"))
                     user_id = int(user.get("id", 0))
                     if user_id > 0 and is_admin(user_id):
+                        session["telegram_admin_id"] = user_id
+                        session.permanent = True
                         return user_id
         except (ValueError, TypeError, KeyError, json.JSONDecodeError):
             pass
+
     token = request.headers.get("X-Telegram-Launch-Token", "")
     try:
         user_raw, issued_raw, supplied_signature = token.split(".", 2)
@@ -605,9 +633,11 @@ def _telegram_admin_id() -> int | None:
             return None
         message = f"{user_id}:{issued_at}"
         expected_signature = hmac.new(settings.bot_token.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(expected_signature, supplied_signature):
+        if not hmac.compare_digest(expected_signature, supplied_signature) or not is_admin(user_id):
             return None
-        return user_id if is_admin(user_id) else None
+        session["telegram_admin_id"] = user_id
+        session.permanent = True
+        return user_id
     except (ValueError, TypeError):
         return None
 def _telegram_user() -> dict | None:
