@@ -7,6 +7,7 @@ from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
+from slide_structure import get_slide_structure
 
 MAXIMALISM_PALETTES = [
  ("FFF0D6", "171717", "F42F68", "4B3BE5"),
@@ -178,8 +179,6 @@ def _visual_phrases(text):
 def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
  """Add editable vector infographic or a chart only when real numeric data exists."""
  from pptx.enum.text import PP_ALIGN
-
-from slide_structure import get_slide_structure
 
  x, y, width, height = Inches(7.25), Inches(1.85), Inches(5.25), Inches(4.65)
  background = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, width, height)
