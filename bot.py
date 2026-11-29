@@ -875,10 +875,12 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
         await message.answer("Noma’lum amal. Taqdimotni Mini App ichidan qayta yuboring.")
         return
     topic = str(payload.get("topic") or "").strip()
-    try:
-        slide_count = int(payload.get("slide_count"))
-    except (TypeError, ValueError):
-        slide_count = 0
+    raw_slide_count = payload.get("slide_count")
+    slide_count = (
+        raw_slide_count
+        if isinstance(raw_slide_count, int) and not isinstance(raw_slide_count, bool)
+        else 0
+    )
     if len(topic) < 3 or len(topic) > 900:
         await message.answer("Mavzu 3–900 belgi oralig‘ida bo‘lishi kerak.")
         return
