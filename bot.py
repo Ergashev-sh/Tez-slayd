@@ -806,10 +806,10 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
         from src.manual_payments import PaymentForm
         await state.set_state(PaymentForm.topup_amount)
         await message.answer(
-            "💳 <b>BALANSNI TO‘LDIRISH</b>\\n\\n"
-            "To‘ldirmoqchi bo‘lgan summangizni kiriting.\\n"
-            "Eng kam summa: <b>5 000 so‘m</b>.\\n"
-            "Masalan: <code>5000</code> yoki <code>25000</code>.\\n"
+            "💳 <b>BALANSNI TO‘LDIRISH</b>\n\n"
+            "To‘ldirmoqchi bo‘lgan summangizni kiriting.\n"
+            "Eng kam summa: <b>5 000 so‘m</b>.\n"
+            "Masalan: <code>5000</code> yoki <code>25000</code>.\n"
             "Yuqori summa cheklovi yo‘q."
         )
         return
@@ -1257,7 +1257,7 @@ async def choose_template(callback: CallbackQuery, state: FSMContext) -> None:
     if code == "standard":
         await state.set_state(PresentationForm.theme)
         await callback.message.answer(
-            "🎨 <b>PowerPoint dizaynini tanlang</b>\\n\\n"
+            "🎨 <b>PowerPoint dizaynini tanlang</b>\n\n"
             "Barcha taqdimotlar yagona Maximalism uslubida tayyorlanadi. 10, 15 yoki 20 slaydni tanlashingiz mumkin:",
             reply_markup=theme_keyboard(),
         )
@@ -1286,8 +1286,8 @@ async def choose_builtin_theme(callback: CallbackQuery, state: FSMContext) -> No
                             theme_code=code, template_id=None)
     await state.set_state(PresentationForm.topic)
     await callback.message.answer(
-        f"✅ Tanlangan dizayn: <b>{theme_name}</b>\\n\\n"
-        "📝 <b>3/5 — Taqdimot mavzusi</b>\\nMavzuni yuboring."
+        f"✅ Tanlangan dizayn: <b>{theme_name}</b>\n\n"
+        "📝 <b>3/5 — Taqdimot mavzusi</b>\nMavzuni yuboring."
     )
 
 
@@ -1379,7 +1379,7 @@ async def save_request(
         order_details.append(f"Muallif: {author}")
     if group:
         order_details.append(f"Guruh: {group}")
-    await archive_text(bot, "orders", "\\n".join(order_details))
+    await archive_text(bot, "orders", "\n".join(order_details))
     status_message = await message.answer(
         "⚙️ <b>TAQDIMOT TAYYORLANMOQDA</b>\n"
         f"🆔 Buyurtma: <code>#{request_id}</code>\n<code>▰▱▱▱▱▱▱▱▱▱</code> 5%\nBuyurtma qabul qilindi..."
@@ -1966,8 +1966,8 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
     if action == "admin:webhook_retry":
         retried = retry_failed_webhook_updates(limit=100)
         await callback.message.answer(
-            "🔁 <b>Webhook navbati yangilandi.</b>\\n"
-            f"Qayta navbatga qo‘yildi: <b>{retried}</b> ta update.\\n"
+            "🔁 <b>Webhook navbati yangilandi.</b>\n"
+            f"Qayta navbatga qo‘yildi: <b>{retried}</b> ta update.\n"
             "Worker navbatni avtomatik tekshirib bajaradi.",
             reply_markup=admin_back_keyboard(),
         )
