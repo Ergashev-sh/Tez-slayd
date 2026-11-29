@@ -34,11 +34,17 @@ class PresentationFlowContractTests(unittest.TestCase):
         state.set_state.assert_awaited_once_with(bot.PresentationForm.template)
         self.assertIn("15 ta slayd tanlandi.", callback.message.answer.await_args.args[0])
 
-    def test_unsupported_slide_count_does_not_advance_flow(self):
+    def test_twelve_slide_choice_advances_to_template_step(self):
         callback, state, _ = self._choose_slide_count("slides:12")
+        state.update_data.assert_awaited_once_with(slide_count=12)
+        state.set_state.assert_awaited_once_with(bot.PresentationForm.template)
+        self.assertIn("12 ta slayd tanlandi.", callback.message.answer.await_args.args[0])
+
+    def test_slide_count_above_25_does_not_advance_flow(self):
+        callback, state, _ = self._choose_slide_count("slides:26")
         state.update_data.assert_not_awaited()
         state.set_state.assert_not_awaited()
-        self.assertIn("Faqat 10, 15 yoki 20", callback.message.answer.await_args.args[0])
+        self.assertIn("10 tadan 25 tagacha", callback.message.answer.await_args.args[0])
 
     def test_malformed_slide_count_does_not_advance_flow(self):
         callback, state, _ = self._choose_slide_count("slides:many")
