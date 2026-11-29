@@ -170,21 +170,13 @@ def install(app):
             "author": author, "group": group, "template_id": template_id,
         }
         if user and user["free_trial_eligible"] and not user["free_trial_used"]:
-            with get_db() as conn:
-                cursor = conn.execute(
-                    "UPDATE users SET free_trial_used=1 WHERE telegram_id=? AND free_trial_used=0",
-                    (message.from_user.id,),
-                )
-                if cursor.rowcount != 1:
-                    await message.answer("Bepul imkoniyat avval ishlatilgan. Buyurtma pullik tartibda davom etadi.")
-                    return
+            # Free-trial usage is consumed atomically with request creation.
             await state.clear()
             await state.update_data(submission_source="mini_app", **order)
-            await message.answer("🎁 Obunangiz tasdiqlangan. Bepul taqdimotingiz tayyorlanishni boshlaydi.")
             await save_request(message, state, author, message.from_user.id,
                                message.from_user.username, message.bot, group)
             await archive_text(message.bot, "reports",
-                f"🎁 BEPUL TAQDIMOT\nFoydalanuvchi ID: {message.from_user.id}\nMavzu: {topic}\nSlaydlar: {count}")
+                f"🎁 BEPUL TAqdimot\nFoydalanuvchi ID: {message.from_user.id}\nMavzu: {topic}\nSlaydlar: {count}")
             return
 
         with get_db() as conn:
@@ -196,70 +188,52 @@ def install(app):
             increment = int(mini_settings.get("increment_price", 500))
             amount = base_price + max(0, count - base_slides) * increment
             subscription = conn.execute(
-                "SELECT s.plan_id,s.presentation_limit,s.used_count,s.expires_at,p.discount "
+                "SELECT s.presentation_limit,s.used_count,p.discount "
                 "FROM miniapp_subscriptions s JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
-                "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now')",
+                "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now') "
+                "ORDER BY s.started_at DESC LIMIT 1",
                 (message.from_user.id,),
             ).fetchone()
             charge = amount
             use_subscription_slot = False
-            if subscription and int(subscription["used_count"]) < int(subscription["presentation_limit"]):
+            if subscription and int(subscription["used_count"] or 0) < int(subscription["presentation_limit"] or 0):
                 charge = 0
                 use_subscription_slot = True
             elif subscription:
                 charge = round(amount * (100 - int(subscription["discount"])) / 100)
             current_balance = int(user["balance_uzs"] or 0) if user else 0
             paid_from_balance = current_balance >= charge
-            if paid_from_balance:
-                conn.execute(
-                    "UPDATE users SET balance_uzs=balance_uzs-? WHERE telegram_id=?",
-                    (charge, message.from_user.id),
-                )
-                if use_subscription_slot:
-                    conn.execute(
-                        "UPDATE miniapp_subscriptions SET used_count=used_count+1 "
-                        "WHERE telegram_id=? AND status='active' AND used_count<presentation_limit",
-                        (message.from_user.id,),
-                    )
-            cardholder = get_setting(conn, "payment_cardholder")
-            card_number = get_setting(conn, "payment_card_number")
-        if paid_from_balance:
+
+        if not paid_from_balance:
             await state.clear()
-            await state.update_data(submission_source="mini_app", **order)
-            if use_subscription_slot:
-                await message.answer("🎟 Obuna limitingizdan bitta taqdimot ishlatildi. Taqdimot tayyorlanmoqda.")
-            else:
-                await message.answer(
-                    f"✅ {charge:,} so‘m balansdan yechildi. "
-                    f"Qolgan balans: {current_balance - charge:,} so‘m. Taqdimot tayyorlanmoqda."
-                )
-            await save_request(message, state, author, message.from_user.id,
-                               message.from_user.username, message.bot, group)
-            return
-        if not cardholder or not card_number:
-            await message.answer("⚠️ To‘lov rekvizitlari admin tomonidan hali sozlanmagan. Keyinroq urinib ko‘ring.")
-            return
-        payment_id = secrets.token_urlsafe(10)
-        with get_db() as conn:
-            conn.execute(
-                "INSERT INTO manual_payments(payment_id,telegram_id,amount,order_data,status) "
-                "VALUES (?,?,?,?,'waiting_receipt')",
-                (payment_id, message.from_user.id, amount, json.dumps(order, ensure_ascii=False)),
+            await message.answer(
+                f"💳 <b>Balansingiz yetarli emas.</b>\n\n"
+                f"Taqdimot narxi: <b>{charge:,} so‘m</b>\n"
+                f"Joriy balans: <b>{current_balance:,} so‘m</b>\n"
+                f"Yetishmaydi: <b>{max(0, charge-current_balance):,} so‘m</b>\n\n"
+                "Avval balansingizni to‘ldiring. To‘lov admin tomonidan tasdiqlangach, "
+                "Mini App’dan taqdimot buyurtmasini qayta yuboring.",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(
+                        text="💳 Balansni to‘ldirish",
+                        url="https://t.me/TezSlayd_roBot?start=topup",
+                    )
+                ]]),
             )
+            return
+
         await state.clear()
-        await state.set_state(PaymentForm.receipt)
-        await state.update_data(payment_id=payment_id)
-        await message.answer(
-            "💳 <b>SO‘MDA TO‘LOV</b>\n\n"
-            f"Buyurtma ID: <code>{payment_id}</code>\n"
-            f"Summa: <b>{amount:,} so‘m</b>\n"
-            f"Karta egasi: <b>{html.escape(cardholder)}</b>\n"
-            f"Karta raqami: <code>{html.escape(card_number)}</code>\n\n"
-            "1. Kartaga aynan ko‘rsatilgan summani o‘tkazing.\n"
-            "2. To‘lovdan keyin chek rasmini shu chatga foto qilib yuboring.\n"
-            "3. Admin chekni tekshiradi. Tasdiqlangandan keyin taqdimot avtomatik tayyorlanadi.\n\n"
-            "Chekni yuborish uchun pastdagi foto belgisidan foydalaning. Bekor qilish: /cancel"
-        )
+        await state.update_data(submission_source="mini_app", **order)
+        if use_subscription_slot:
+            await message.answer("🎟 Obuna limitingizdan bitta taqdimot ishlatiladi. Taqdimot tayyorlanmoqda.")
+        else:
+            await message.answer(
+                f"✅ Buyurtmangiz qabul qilindi. Taqdimot narxi: {charge:,} so‘m. "
+                "To‘lov buyurtma yaratilganda balansdan bir marta yechiladi."
+            )
+        await save_request(message, state, author, message.from_user.id,
+                           message.from_user.username, message.bot, group)
+        return
 
     @dp.message(PaymentForm.receipt, F.photo)
     async def receive_receipt(message, state, bot):
