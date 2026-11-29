@@ -619,9 +619,10 @@ def main_menu(user_id: int | None = None) -> ReplyKeyboardMarkup:
     rows.extend([
         [KeyboardButton(text="📁 Mening taqdimotlarim")],
         [
+            KeyboardButton(text="💰 Balansim"),
             KeyboardButton(text="👤 Profilim"),
-            KeyboardButton(text="ℹ️ Yordam"),
         ],
+        [KeyboardButton(text="ℹ️ Yordam")],
     ])
     return ReplyKeyboardMarkup(
         keyboard=rows,
@@ -1049,6 +1050,35 @@ async def resend_user_presentation(callback: CallbackQuery) -> None:
     except Exception:
         logger.exception("Foydalanuvchi arxiv faylini qayta chaqira olmadi: %s", archive_id)
         await callback.message.answer("⚠️ Faylni arxivdan olib bo‘lmadi. Administratorga murojaat qiling.")
+
+@dp.message(F.text == "💰 Balansim")
+async def balance_handler(message: Message) -> None:
+    """Show the user's current UZS balance directly in the Telegram chat."""
+    with get_db() as conn:
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+        if "balance_uzs" not in columns:
+            await message.answer(
+                "⚠️ Balans ma’lumotlari hozircha mavjud emas. Keyinroq qayta urinib ko‘ring.",
+                reply_markup=main_menu(message.from_user.id),
+            )
+            return
+        row = conn.execute(
+            "SELECT balance_uzs FROM users WHERE telegram_id=?",
+            (message.from_user.id,),
+        ).fetchone()
+    balance = int(row["balance_uzs"] or 0) if row else 0
+    await message.answer(
+        "💰 <b>MENING BALANSIM</b>\n\n"
+        f"Joriy balans: <b>{balance:,} so‘m</b>\n\n"
+        "Taqdimot yaratish uchun balansingizdan foydalanishingiz mumkin.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(
+                text="➕ Balansni to‘ldirish",
+                url="https://t.me/TezSlayd_roBot?start=topup",
+            )
+        ]]),
+    )
+
 
 @dp.message(F.text == "👤 Profilim")
 async def profile_handler(message: Message) -> None:
