@@ -10,10 +10,10 @@ class HtmlSlideRendererTests(unittest.TestCase):
         html = render_deck_html([{"role": "title", "title": "Sinov"}], "academic")
         self.assertIn("theme-academic", html)
 
-    def test_renders_twenty_slides_and_escapes_user_text(self):
+    def test_renders_twenty_five_slides_and_escapes_user_text(self):
         slides = [{"role": "content", "title": "<script>alert(1)</script>"} for _ in range(MAX_SLIDES)]
         html = render_deck_html(slides, "academic")
-        self.assertIn("20 / 20", html)
+        self.assertIn("25 / 25", html)
         self.assertIn("pptx-themes.css", html)
         self.assertNotIn("<script>alert(1)</script>", html)
         self.assertIn("&lt;script&gt;", html)
