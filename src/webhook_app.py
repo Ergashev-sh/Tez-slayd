@@ -701,10 +701,10 @@ def create_stars_invoice():
     if not user:
         return jsonify(ok=False, error="Telegram tasdiqlash ma’lumoti yaroqsiz. Mini App’ni bot ichidan oching."), 403
     payload = request.get_json(silent=True) or {}
-    try:
-        count = int(payload.get("slide_count"))
-    except (TypeError, ValueError):
-        return jsonify(ok=False, error="Slaydlar soni noto‘g‘ri."), 400
+    raw_count = payload.get("slide_count")
+    if isinstance(raw_count, bool) or not isinstance(raw_count, int):
+        return jsonify(ok=False, error="Slaydlar soni butun son bo‘lishi kerak."), 400
+    count = raw_count
     if not 10 <= count <= 25:
         return jsonify(ok=False, error="10 tadan 25 tagacha slayd tanlanadi."), 400
     kind = payload.get("design_type")
