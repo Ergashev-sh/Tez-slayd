@@ -1154,7 +1154,7 @@ async def help_handler(callback: CallbackQuery) -> None:
     await callback.message.answer(
         "ℹ️ <b>TEZ SLAYD — QO‘LLANMA</b>\n\n"
         "1. «➕ Yangi taqdimot» tugmasini bosing.\n"
-        "2. 10, 15 yoki 20 slaydli formatdan birini tanlang.\n"
+        "2. 10 tadan 25 tagacha slayd sonini tanlang.\n"
         "3. Mavjud shablonlardan birini tanlang.\n"
         "4. Taqdimot mavzusini yuboring.\n"
 
@@ -1293,7 +1293,7 @@ async def choose_template(callback: CallbackQuery, state: FSMContext) -> None:
         await state.set_state(PresentationForm.theme)
         await callback.message.answer(
             "🎨 <b>PowerPoint dizaynini tanlang</b>\n\n"
-            "Barcha taqdimotlar yagona Maximalism uslubida tayyorlanadi. 10, 15 yoki 20 slaydni tanlashingiz mumkin:",
+            "Barcha taqdimotlar yagona Maximalism uslubida tayyorlanadi. 10 tadan 25 tagacha slayd tanlashingiz mumkin:",
             reply_markup=theme_keyboard(),
         )
         return
