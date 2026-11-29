@@ -176,7 +176,7 @@ def install(app):
             await save_request(message, state, author, message.from_user.id,
                                message.from_user.username, message.bot, group)
             await archive_text(message.bot, "reports",
-                f"🎁 BEPUL TAqdimot\nFoydalanuvchi ID: {message.from_user.id}\nMavzu: {topic}\nSlaydlar: {count}")
+                f"🎁 BEPUL TAQDIMOT\nFoydalanuvchi ID: {message.from_user.id}\nMavzu: {topic}\nSlaydlar: {count}")
             return
 
         with get_db() as conn:
@@ -254,7 +254,6 @@ def install(app):
                     "WHERE payment_id=? AND status='waiting_receipt'",
                     (photo_id, payment_id),
                 )
-        await state.clear()
         if not row:
             await message.answer("To‘lov buyurtmasi topilmadi yoki chek avval yuborilgan.")
             return
@@ -282,20 +281,31 @@ def install(app):
                 sent += 1
             except Exception:
                 log.exception("Chek admin %s ga yuborilmadi", admin_id)
+        if not sent:
+            with get_db() as conn:
+                conn.execute(
+                    "UPDATE manual_payments SET status='waiting_receipt',receipt_file_id=NULL "
+                    "WHERE payment_id=? AND status='pending_review'",
+                    (payment_id,),
+                )
+            await state.set_state(PaymentForm.receipt)
+            await state.update_data(payment_id=payment_id)
+            log.error("To‘lov %s hech bir admin manziliga yetkazilmadi", payment_id)
+            await message.answer(
+                "⚠️ Chek adminlarga yetkazilmadi. To‘lov holati saqlandi. "
+                "Iltimos, chek rasmini qayta yuboring yoki administrator bilan bog‘laning.\n"
+                f"To‘lov ID: <code>{payment_id}</code>"
+            )
+            return
+
+        await state.clear()
         await message.answer(
-            "✅ Chek qabul qilindi va administratorga yuborildi.\n"
+            "✅ Chek kamida bitta administratorga yetkazildi va tekshiruvga yuborildi.\n"
             f"Summa: <b>{int(row['amount']):,} so‘m</b>\n"
             "Tekshiruv natijasi shu bot orqali xabar qilinadi."
         )
         await archive_text(bot, "reports", caption.replace("<b>", "").replace("</b>", "")
                            .replace("<code>", "").replace("</code>", ""))
-        if not sent:
-            log.error("To‘lov %s admin ko‘rigiga yuborilmadi", payment_id)
-            await message.answer(
-                "⚠️ Chek qabul qilindi, ammo adminlarga yetkazilmadi. "
-                "Iltimos, bot administratoriga bevosita murojaat qiling va to‘lov ID raqamini ko‘rsating: "
-                f"<code>{payment_id}</code>."
-            )
 
     @dp.message(PaymentForm.receipt)
     async def receipt_must_be_photo(message):
@@ -366,35 +376,61 @@ def install(app):
                 reply_markup=main_menu(callback.from_user.id),
             )
 
-    @dp.callback_query(F.data.startswith("topup:"))
-    async def choose_topup(callback, state):
-        raw = callback.data.split(":", 1)[1]
-        if raw not in {"10000", "25000", "50000", "100000"}:
-            await callback.answer("Summa noto‘g‘ri.", show_alert=True)
-            return
-        amount = int(raw)
+    async def create_topup_order(user_id, amount, state, answer):
         with get_db() as conn:
             cardholder = get_setting(conn, "payment_cardholder")
             card_number = get_setting(conn, "payment_card_number")
         if not cardholder or not card_number:
-            await callback.answer("To‘lov rekvizitlari sozlanmagan.", show_alert=True)
+            await answer("⚠️ To‘lov rekvizitlari admin tomonidan hali sozlanmagan.")
             return
         payment_id = secrets.token_urlsafe(10)
         with get_db() as conn:
             conn.execute(
                 "INSERT INTO manual_payments(payment_id,telegram_id,amount,order_data,status) "
                 "VALUES (?,?,?,?,'waiting_receipt')",
-                (payment_id, callback.from_user.id, amount, json.dumps({"action": "topup"})),
+                (payment_id, user_id, amount, json.dumps({"action": "topup"})),
             )
         await state.clear()
         await state.set_state(PaymentForm.receipt)
         await state.update_data(payment_id=payment_id)
-        await callback.message.answer(
+        await answer(
             "💳 <b>BALANSNI TO‘LDIRISH</b>\n\n"
-            f"To‘lov ID: <code>{payment_id}</code>\nSumma: <b>{amount:,} so‘m</b>\n"
+            f"To‘lov ID: <code>{payment_id}</code>\n"
+            f"Summa: <b>{amount:,} so‘m</b>\n"
             f"Karta egasi: <b>{html.escape(cardholder)}</b>\n"
             f"Karta raqami: <code>{html.escape(card_number)}</code>\n\n"
-            "To‘lovdan keyin chek rasmini shu chatga yuboring. Admin tasdiqlagach balansingiz to‘ldiriladi."
+            "To‘lovni amalga oshirgach, chek rasmini shu chatga yuboring. "
+            "Admin tasdiqlaganidan keyin balansingiz to‘ldiriladi."
+        )
+
+    @dp.message(PaymentForm.topup_amount, F.text)
+    async def receive_topup_amount(message, state):
+        raw = (message.text or "").strip().replace(" ", "").replace(",", "").replace("_", "")
+        if not raw.isdigit():
+            await message.answer("Summani faqat raqam bilan kiriting. Masalan: 5000")
+            return
+        amount = int(raw)
+        if amount < 5000:
+            await message.answer("❗ Eng kam balans to‘ldirish summasi 5 000 so‘m. Qayta kiriting:")
+            return
+        if amount > 9223372036854775807:
+            await message.answer("Kiritilgan summa tizimning sonli chegarasidan oshib ketdi.")
+            return
+        await create_topup_order(message.from_user.id, amount, state, message.answer)
+
+    @dp.message(PaymentForm.topup_amount)
+    async def topup_amount_not_text(message):
+        await message.answer("Summani raqam bilan yuboring. Eng kam summa: 5 000 so‘m.")
+
+    @dp.callback_query(F.data.startswith("topup:"))
+    async def choose_topup(callback, state):
+        raw = callback.data.split(":", 1)[1]
+        if not raw.isdigit() or int(raw) < 5000 or int(raw) > 9223372036854775807:
+            await callback.answer("Eng kam summa 5 000 so‘m.", show_alert=True)
+            return
+        await create_topup_order(
+            callback.from_user.id, int(raw), state,
+            lambda text: callback.message.answer(text),
         )
         await callback.answer()
 
