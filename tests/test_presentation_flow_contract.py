@@ -20,6 +20,16 @@ class PresentationFlowContractTests(unittest.TestCase):
 
         return asyncio.run(run())
 
+    def test_bot_keyboard_offers_each_integer_from_10_through_25(self):
+        keyboard = bot.slide_keyboard()
+        counts = [
+            int(button.callback_data.split(":", 1)[1])
+            for row in keyboard.inline_keyboard
+            for button in row
+            if button.callback_data and button.callback_data.startswith("slides:")
+        ]
+        self.assertEqual(counts, list(range(10, 26)))
+
     def test_ten_slide_choice_advances_to_template_step(self):
         callback, state, keyboard = self._choose_slide_count("slides:10")
         state.update_data.assert_awaited_once_with(slide_count=10)
