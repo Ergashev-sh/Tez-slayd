@@ -40,7 +40,39 @@ def valid_content_15():
     return data
 
 
+def valid_content_25():
+    data = {
+        "KIRISH_MATNI": " ".join(["Kirish mavzuning dolzarbligi maqsadi va vazifalarini batafsil yoritadi"] * 4),
+        "XULOSA": " ".join(["Xulosa asosiy natijalarni umumlashtirib muhim ilmiy fikrlarni mustahkamlaydi"] * 4),
+        "ADABIYOTLAR": "1. O‘zbekiston Respublikasi qonunchilik ma’lumotlari\n2. Informatika asoslari\n3. Axborot texnologiyalari",
+    }
+    for plan, part_count in enumerate((4, 4, 4, 4, 3), 1):
+        data[f"REJA_{plan}"] = f"{plan}-reja"
+        data[f"REJA_{plan}_SARLAVHA"] = f"Mustaqil mavzu {plan}"
+        for part in range(1, part_count + 1):
+            suffix = "" if part == 1 else f"_{part}"
+            data[f"REJA_{plan}_MATN{suffix}"] = " ".join([
+                f"{plan}-reja {part}-qismida nazariy tushuncha va amaliy tahlil muhim natijalarni ko‘rsatadi"
+            ] * 4)
+    return data
+
+
 class PresentationContentRepairTests(unittest.TestCase):
+    @patch("presentation.generate_content_with_retry")
+    @patch("presentation.genai.Client")
+    def test_valid_25_slide_content_passes_without_repair(self, client_mock, generate_mock):
+        generated = valid_content_25()
+        generate_mock.return_value = SimpleNamespace(
+            text=json.dumps(generated, ensure_ascii=False)
+        )
+
+        result = generate_slide_content("test-key", "Raqamli iqtisodiyot", "", "", 25)
+
+        self.assertEqual(generate_mock.call_count, 1)
+        self.assertTrue(validate_slide_content(result, 25)["valid"])
+        self.assertEqual(result["REJA_1_MATN_4"], generated["REJA_1_MATN_4"])
+        self.assertEqual(result["REJA_5_MATN_4"], "")
+
     @patch("presentation.generate_content_with_retry")
     @patch("presentation.genai.Client")
     def test_missing_required_fields_are_repaired(self, client_mock, generate_mock):
