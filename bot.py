@@ -853,7 +853,7 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
         "✨ <b>TEZ SLAYD</b>\n"
         "<i>Sun’iy intellekt yordamida PowerPoint taqdimotlari</i>\n\n"
         "10, 15 yoki 20 slaydli taqdimot yarating. Shablon maketlari AI tomonidan tahlil qilinadi va mavzuga mos joylashtiriladi.\n\n"
-        "Boshlash uchun «➕ Yangi taqdimot» tugmasini bosing:",
+        "Boshlash uchun quyidagi «📱 Mini App» tugmasini bosing:",
         reply_markup=main_menu(message.from_user.id),
     )
 
