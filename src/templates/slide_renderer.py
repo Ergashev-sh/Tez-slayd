@@ -1,6 +1,6 @@
 """HTML/CSS slide template renderer for Tez Slayd.
 
-Dependency-free renderer for safe 16:9 HTML slides. Supports up to 20 slides
+Dependency-free renderer for safe 16:9 HTML slides. Supports up to 25 slides
 in the unified Maximalism visual style. PPTX export remains a separate pipeline.
 """
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 from html import escape
 from typing import Any
 
-MAX_SLIDES = 20
+MAX_SLIDES = 25
 THEMES = {
     "minimal": "Minimal Pop",
     "professional": "Bold Business",
@@ -90,9 +90,9 @@ def _render_slide(slide: dict, number: int, theme: str) -> str:
 
 
 def render_deck_html(slides: list[dict], theme: str = "academic", title: str = "Tez Slayd") -> str:
-    """Render 1–20 slide dictionaries as safe, print-ready HTML."""
+    """Render 1–25 slide dictionaries as safe, print-ready HTML."""
     if not isinstance(slides, list) or not 1 <= len(slides) <= MAX_SLIDES:
-        raise ValueError("Taqdimot 1 tadan 20 tagacha slayd bo‘lishi kerak.")
+        raise ValueError("Taqdimot 1 tadan 25 tagacha slayd bo‘lishi kerak.")
     if theme not in THEMES:
         raise ValueError(f"Noma’lum dizayn: {theme}")
     clean = [item if isinstance(item, dict) else {} for item in slides]
