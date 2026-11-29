@@ -60,7 +60,8 @@ class NativePowerPointThemeTests(unittest.TestCase):
             replacements[f"REJA_{plan}_MATN"] = f"{plan}-reja asosiy matni"
             replacements[f"REJA_{plan}_MATN_2"] = f"{plan}-reja ikkinchi qism"
             replacements[f"REJA_{plan}_MATN_3"] = f"{plan}-reja uchinchi qism"
-        for count in (10, 15, 20):
+            replacements[f"REJA_{plan}_MATN_4"] = f"{plan}-reja to‘rtinchi qism"
+        for count in range(10, 26):
             with self.subTest(slide_count=count):
                 result = build_presentation(build_theme_template("professional", count), replacements, count)
                 output = Presentation(BytesIO(result))
@@ -85,7 +86,8 @@ class NativePowerPointThemeTests(unittest.TestCase):
             replacements[f"REJA_{plan}_MATN"] = long_intro
             replacements[f"REJA_{plan}_MATN_2"] = long_intro
             replacements[f"REJA_{plan}_MATN_3"] = long_intro
-        for count in (10, 15, 20):
+            replacements[f"REJA_{plan}_MATN_4"] = long_intro
+        for count in (10, 15, 20, 25):
             with self.subTest(slide_count=count):
                 output = Presentation(BytesIO(build_presentation(
                     build_theme_template("academic", count), replacements, count
@@ -104,7 +106,7 @@ class NativePowerPointThemeTests(unittest.TestCase):
 
     def test_all_themes_keep_text_shapes_inside_the_16_by_9_canvas(self):
         for theme in THEMES:
-            for count in (10, 15, 20):
+            for count in (10, 15, 20, 25):
                 with self.subTest(theme=theme, slide_count=count):
                     presentation = Presentation(BytesIO(build_theme_template(theme, count)))
                     width = presentation.slide_width
@@ -164,8 +166,8 @@ class NativePowerPointThemeTests(unittest.TestCase):
     def test_unknown_theme_and_invalid_slide_count_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "Noma’lum dizayn"):
             build_theme_template("unknown", 10)
-        with self.assertRaisesRegex(ValueError, "10, 15 yoki 20"):
-            build_theme_template("academic", 12)
+        with self.assertRaisesRegex(ValueError, "10 dan 25"):
+            build_theme_template("academic", 26)
 
 if __name__ == "__main__":
     unittest.main()
