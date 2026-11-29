@@ -460,6 +460,7 @@ def install(app):
         if action != "approve":
             await callback.answer("Noma’lum amal.", show_alert=True)
             return
+        order = json.loads(row["order_data"])
         with get_db() as conn:
             cursor = conn.execute(
                 "UPDATE manual_payments SET status='approved',reviewed_at=CURRENT_TIMESTAMP,reviewed_by=? "
@@ -469,15 +470,17 @@ def install(app):
             if cursor.rowcount != 1:
                 await callback.answer("Boshqa admin avval tasdiqlagan.", show_alert=True)
                 return
+            if order.get("action") == "topup":
+                conn.execute(
+                    "UPDATE users SET balance_uzs=COALESCE(balance_uzs,0)+? WHERE telegram_id=?",
+                    (int(row["amount"]), row["telegram_id"]),
+                )
+                balance = conn.execute(
+                    "SELECT balance_uzs FROM users WHERE telegram_id=?", (row["telegram_id"],)
+                ).fetchone()
             user = conn.execute("SELECT username FROM users WHERE telegram_id=?",
                                 (row["telegram_id"],)).fetchone()
-        order = json.loads(row["order_data"])
         if order.get("action") == "topup":
-            with get_db() as conn:
-                conn.execute("UPDATE users SET balance_uzs=COALESCE(balance_uzs,0)+? WHERE telegram_id=?",
-                             (int(row["amount"]), row["telegram_id"]))
-                balance = conn.execute("SELECT balance_uzs FROM users WHERE telegram_id=?",
-                                       (row["telegram_id"],)).fetchone()
             await callback.answer("Balans to‘ldirildi.")
             await bot.send_message(row["telegram_id"],
                 f"✅ Balansingiz to‘ldirildi: {int(row['amount']):,} so‘m. "
@@ -527,7 +530,7 @@ def install(app):
                 return await bot.send_message(chat_id=int(row["telegram_id"]), text=text, **kwargs)
         try:
             await save_request(UserMessage(), state, order.get("author"), int(row["telegram_id"]),
-                               user["username"] if user else None, bot, order.get("group"))
+                               user["username"] if user else None, bot, order.get("group"), prepaid=True)
             with get_db() as conn:
                 request = conn.execute(
                     "SELECT id FROM presentation_requests WHERE telegram_id=? ORDER BY id DESC LIMIT 1",
