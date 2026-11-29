@@ -103,7 +103,7 @@ def build_design_system(template_info: dict, slide_count: int) -> dict:
         })
 
     return {
-        "version": 2,
+        "version": 1,
         "slide_count": slide_count,
         "plans_count": structure["plans_count"],
         "plan_parts": list(structure["plan_parts"]),
