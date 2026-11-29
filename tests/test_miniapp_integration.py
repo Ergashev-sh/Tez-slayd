@@ -60,7 +60,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
             state = AsyncMock()
             await handle_mini_app_data(message, state)
             state.update_data.assert_not_awaited()
-            self.assertIn("10, 15 yoki 20", message.answer.await_args.args[0])
+            self.assertIn("10 tadan 25 tagacha", message.answer.await_args.args[0])
 
         import asyncio
         asyncio.run(scenario())
@@ -123,7 +123,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertIn('rejection_reason', module)
         self.assertIn('so‘m', module)
 
-    def test_mini_app_submission_rejects_unsupported_twelve_slide_format(self):
+    def test_mini_app_submission_accepts_twelve_slide_format(self):
         async def scenario():
             message = AsyncMock()
             message.web_app_data = SimpleNamespace(data=json.dumps({
@@ -131,9 +131,25 @@ class MiniAppIntegrationTests(unittest.TestCase):
                 "theme_code": "academic", "topic": "Valid topic",
             }))
             state = AsyncMock()
+            with patch("bot.save_request", new_callable=AsyncMock) as save_request:
+                await handle_mini_app_data(message, state)
+            state.update_data.assert_awaited_once()
+            self.assertEqual(state.update_data.await_args.kwargs["slide_count"], 12)
+            save_request.assert_awaited_once()
+
+        asyncio.run(scenario())
+
+    def test_mini_app_submission_rejects_slide_count_above_25(self):
+        async def scenario():
+            message = AsyncMock()
+            message.web_app_data = SimpleNamespace(data=json.dumps({
+                "action": "create_presentation", "slide_count": 26,
+                "theme_code": "academic", "topic": "Valid topic",
+            }))
+            state = AsyncMock()
             await handle_mini_app_data(message, state)
             state.update_data.assert_not_awaited()
-            self.assertIn("10, 15 yoki 20", message.answer.await_args.args[0])
+            self.assertIn("10 tadan 25 tagacha", message.answer.await_args.args[0])
 
         asyncio.run(scenario())
 
@@ -147,7 +163,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
             state = AsyncMock()
             await handle_mini_app_data(message, state)
             state.update_data.assert_not_awaited()
-            self.assertIn("10, 15 yoki 20", message.answer.await_args.args[0])
+            self.assertIn("10 tadan 25 tagacha", message.answer.await_args.args[0])
 
         asyncio.run(scenario())
 
@@ -189,7 +205,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
     def test_preview_api_serves_all_themes_and_sample_slides(self):
         client = app.test_client()
         for theme_code in PPTX_THEMES:
-            for slide_count in (10, 15, 20):
+            for slide_count in (10, 12, 15, 20, 25):
                 for slide_number in (1, 2, slide_count - 2, slide_count - 1, slide_count):
                     with self.subTest(theme=theme_code, slide_count=slide_count, slide_number=slide_number):
                         response = client.get(
