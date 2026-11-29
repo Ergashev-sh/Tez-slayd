@@ -18,9 +18,9 @@ class HtmlSlideRendererTests(unittest.TestCase):
         self.assertNotIn("<script>alert(1)</script>", html)
         self.assertIn("&lt;script&gt;", html)
 
-    def test_rejects_more_than_twenty_slides(self):
-        with self.assertRaisesRegex(ValueError, "1 tadan 20"):
-            render_deck_html([{}] * 21)
+    def test_rejects_more_than_twenty_five_slides(self):
+        with self.assertRaisesRegex(ValueError, "1 tadan 25"):
+            render_deck_html([{}] * 26)
 
     def test_rejects_unknown_theme(self):
         with self.assertRaisesRegex(ValueError, "Noma’lum dizayn"):
