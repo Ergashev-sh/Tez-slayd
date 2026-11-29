@@ -29,6 +29,7 @@ class LegacyBotCompatibilityTests(unittest.TestCase):
             [
                 "📱 Mini App",
                 "📁 Mening taqdimotlarim",
+                "💰 Balansim",
                 "👤 Profilim",
                 "ℹ️ Yordam",
             ],
