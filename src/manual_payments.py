@@ -258,6 +258,16 @@ def install(app):
             await message.answer("To‘lov buyurtmasi topilmadi yoki chek avval yuborilgan.")
             return
         order = json.loads(row["order_data"])
+        if order.get("action") == "topup":
+            payment_description = "Turi: Balansni to‘ldirish"
+        elif order.get("action") == "subscription":
+            payment_description = f"Turi: Obuna · tarif ID {order.get('plan_id', 'noma’lum')}"
+        else:
+            payment_description = (
+                f"Mavzu: {html.escape(str(order.get('topic', 'Ko‘rsatilmagan')))}\n"
+                f"Slaydlar: {order.get('slide_count', '—')} ta\n"
+                f"Dizayn: {html.escape(str(order.get('template_name', 'Ko‘rsatilmagan')))}"
+            )
         caption = (
             "💳 <b>YANGI TO‘LOV CHEKI</b>\n\n"
             f"To‘lov ID: <code>{payment_id}</code>\n"
@@ -265,9 +275,7 @@ def install(app):
             f"Username: @{html.escape(message.from_user.username or 'yo‘q')}\n"
             f"Ism: {html.escape(message.from_user.full_name)}\n"
             f"Summa: <b>{int(row['amount']):,} so‘m</b>\n"
-            f"Mavzu: {html.escape(order['topic'])}\n"
-            f"Slaydlar: {order['slide_count']} ta\n"
-            f"Dizayn: {html.escape(order['template_name'])}\n"
+            f"{payment_description}\n"
             "Holat: Admin tekshiruvi kutilmoqda"
         )
         keyboard = InlineKeyboardMarkup(inline_keyboard=[[
