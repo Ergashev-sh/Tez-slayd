@@ -155,9 +155,9 @@ def _intent(item: dict) -> tuple[str, float, list[str]]:
 
 def _region_metrics(slide: dict, template: dict) -> dict:
     layout = _dict(slide.get("layout"))
-    elements = _list(slide.get("elements"))
-    text_regions = _list(layout.get("text_regions"))
-    image_regions = _list(layout.get("image_regions"))
+    elements = [item for item in _list(slide.get("elements")) if isinstance(item, dict)]
+    text_regions = [item for item in _list(layout.get("text_regions")) if isinstance(item, dict)]
+    image_regions = [item for item in _list(layout.get("image_regions")) if isinstance(item, dict)]
     roles = _dict(layout.get("roles"))
     if not text_regions:
         text_regions = [
@@ -183,7 +183,7 @@ def _region_metrics(slide: dict, template: dict) -> dict:
          "width": e.get("width", 0), "height": e.get("height", 0)}
         for e in elements if e.get("has_chart") or e.get("role") == "chart"
     ]
-    visual_regions = _list(layout.get("visual_regions"))
+    visual_regions = [item for item in _list(layout.get("visual_regions")) if isinstance(item, dict)]
     overlaps = _list(layout.get("overlaps"))
     overlap_ids = set()
     for overlap in overlaps:
