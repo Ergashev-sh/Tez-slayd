@@ -21,6 +21,8 @@ def classify_element(element: dict, slide_width: float, slide_height: float) -> 
     """Assign a conservative semantic role from shape type and geometry."""
     if element.get("has_table"):
         return "table"
+    if element.get("has_chart"):
+        return "chart"
     if element.get("is_picture"):
         return "image"
     if not element.get("has_text"):
@@ -76,6 +78,16 @@ def analyze_slide_layout(elements: list[dict], slide_width: float, slide_height:
         }
         for item in enriched if item["role"] == "image"
     ]
+    table_regions = [
+        {"shape_id": item["shape_id"], "x": item["x"], "y": item["y"],
+         "width": item["width"], "height": item["height"]}
+        for item in enriched if item["role"] == "table"
+    ]
+    chart_regions = [
+        {"shape_id": item["shape_id"], "x": item["x"], "y": item["y"],
+         "width": item["width"], "height": item["height"]}
+        for item in enriched if item["role"] == "chart"
+    ]
     text_regions = [
         {
             "shape_id": item["shape_id"],
@@ -109,6 +121,8 @@ def analyze_slide_layout(elements: list[dict], slide_width: float, slide_height:
         "roles": dict(counts),
         "text_regions": text_regions,
         "image_regions": image_regions,
+        "table_regions": table_regions,
+        "chart_regions": chart_regions,
         "overlaps": overlaps,
         "visual_balance": {
             "classification": balance,
