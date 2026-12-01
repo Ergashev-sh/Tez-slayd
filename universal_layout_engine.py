@@ -127,8 +127,10 @@ def _intent(item: dict) -> tuple[str, float, list[str]]:
         return "chart", 0.88, ["validated_numeric_values"]
     if _list(item.get("steps")) and len(_list(item.get("steps"))) >= 2:
         return "process", 0.93, ["ordered_steps"]
-    if _list(item.get("dates")) and len(_list(item.get("dates"))) >= 2:
-        return "timeline", 0.88, ["chronological_dates"]
+    if (_list(item.get("dates")) and len(_list(item.get("dates"))) >= 2) or (
+        _list(item.get("events")) and len(_list(item.get("events"))) >= 2
+    ):
+        return "timeline", 0.88, ["chronological_events"]
     if item.get("image") or item.get("image_url") or item.get("image_ref"):
         return "visual_story", 0.85, ["image_asset_present"]
     if item.get("quote") and item.get("attribution"):
