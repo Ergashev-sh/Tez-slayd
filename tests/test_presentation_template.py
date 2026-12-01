@@ -12,6 +12,7 @@ from pptx.util import Inches
 
 from presentation import (
     _apply_shape_replacements, _sanitize_template_placements,
+    _extract_grounded_chart_values, build_semantic_slide_sequence,
     build_builtin_template_mapping, build_presentation, inspect_template,
 )
 
@@ -408,6 +409,23 @@ class TemplateAnalysisTests(unittest.TestCase):
         self.assertEqual(len(generated.slides), count)
         self.assertFalse(any("{{" in shape.text for slide in generated.slides for shape in slide.shapes if shape.has_text_frame))
         self.assertGreater(len(generated.slides[3].shapes), len(Presentation(BytesIO(template_bytes)).slides[3].shapes))
+
+
+
+
+    def test_semantic_slide_sequence_extracts_only_same_unit_numeric_series(self):
+        replacements = {
+            "MAVZU": "Mavzu",
+            "REJA_1_SARLAVHA": "Raqamli ko‘rsatkichlar",
+            "REJA_1_MATN": "Aholi soni 25 mln. Hudud ko‘rsatkichi 40 mln.",
+            "REJA_2_MATN": "Masofa 12 km va 18 km.",
+            "REJA_3_MATN": "Foiz 20% va 30 kg aralash birlik.",
+        }
+        slides = build_semantic_slide_sequence(replacements, 10)
+        self.assertEqual(slides[3]["intent"] if "intent" in slides[3] else "content", "content")
+        self.assertEqual([item["value"] for item in slides[3]["values"]], [25.0, 40.0])
+        self.assertEqual(_extract_grounded_chart_values("10 kg va 20 km"), [])
+        self.assertEqual(_extract_grounded_chart_values("20% va 30 foiz")[1]["unit"], "foiz")
 
 
 
