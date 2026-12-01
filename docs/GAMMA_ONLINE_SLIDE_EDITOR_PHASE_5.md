@@ -33,7 +33,7 @@ intact wherever the user has not explicitly changed them.
   where available.
 - Existing media, charts, tables, master layouts and untouched shape relationships are
   left unchanged by the editing core.
-- Validates PPTX input, 25 MB input cap, 25-slide cap, 5 new slides per save, text length,
+- Validates PPTX input, 25 MB editor-core cap and 20 MB Telegram download cap, 25-slide cap, 5 new slides per save, text length,
   shape IDs and slide indexes; reopens the exported package before returning it.
 
 ## Not yet implemented
