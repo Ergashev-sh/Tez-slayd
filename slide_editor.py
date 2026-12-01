@@ -14,6 +14,7 @@ from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.util import Inches
 
 MAX_EDITOR_FILE_BYTES = 25 * 1024 * 1024
+MIN_EDITOR_SLIDES = 10
 MAX_EDITOR_SLIDES = 25
 MAX_SHAPE_TEXT_CHARS = 5000
 MAX_NEW_SLIDES_PER_SAVE = 5
@@ -51,22 +52,29 @@ def _shape_kind(shape: Any) -> str:
 def inspect_presentation(data: bytes) -> dict[str, Any]:
     """Return a bounded JSON-safe view of slides and editable text shapes."""
     prs = _load_presentation(data)
-    if not 1 <= len(prs.slides) <= MAX_EDITOR_SLIDES:
-        raise SlideEditorError(f"Tahrirlash uchun slaydlar soni 1–{MAX_EDITOR_SLIDES} oralig‘ida bo‘lishi kerak.")
+    if not MIN_EDITOR_SLIDES <= len(prs.slides) <= MAX_EDITOR_SLIDES:
+        raise SlideEditorError(
+            f"Tahrirlash uchun slaydlar soni {MIN_EDITOR_SLIDES}–{MAX_EDITOR_SLIDES} oralig‘ida bo‘lishi kerak."
+        )
 
     slides: list[dict[str, Any]] = []
     for slide_index, slide in enumerate(prs.slides):
         shapes: list[dict[str, Any]] = []
         for shape in slide.shapes:
-            text = ""
-            if getattr(shape, "has_text_frame", False):
-                text = shape.text_frame.text[:MAX_SHAPE_TEXT_CHARS]
+            raw_text = shape.text_frame.text if getattr(shape, "has_text_frame", False) else ""
+            text_truncated = len(raw_text) > MAX_SHAPE_TEXT_CHARS
+            text = raw_text[:MAX_SHAPE_TEXT_CHARS]
             shapes.append({
                 "id": int(shape.shape_id),
                 "kind": _shape_kind(shape),
                 "name": str(shape.name)[:120],
                 "text": text,
-                "editable": bool(getattr(shape, "has_text_frame", False) and text.strip()),
+                "text_truncated": text_truncated,
+                "editable": bool(
+                    getattr(shape, "has_text_frame", False)
+                    and text.strip()
+                    and not text_truncated
+                ),
                 "left": int(shape.left),
                 "top": int(shape.top),
                 "width": int(shape.width),
@@ -182,8 +190,10 @@ def apply_presentation_edits(data: bytes, payload: dict[str, Any]) -> bytes:
         raise SlideEditorError("Tahrirlash ma’lumotlari noto‘g‘ri.")
     prs = _load_presentation(data)
     initial_count = len(prs.slides)
-    if not 1 <= initial_count <= MAX_EDITOR_SLIDES:
-        raise SlideEditorError(f"Tahrirlash uchun slaydlar soni 1–{MAX_EDITOR_SLIDES} oralig‘ida bo‘lishi kerak.")
+    if not MIN_EDITOR_SLIDES <= initial_count <= MAX_EDITOR_SLIDES:
+        raise SlideEditorError(
+            f"Tahrirlash uchun slaydlar soni {MIN_EDITOR_SLIDES}–{MAX_EDITOR_SLIDES} oralig‘ida bo‘lishi kerak."
+        )
 
     updates = payload.get("text_updates", [])
     deletes = payload.get("delete_slide_indices", [])
@@ -216,6 +226,12 @@ def apply_presentation_edits(data: bytes, payload: dict[str, Any]) -> bytes:
         shape = next((item for item in slide.shapes if int(item.shape_id) == shape_id), None)
         if shape is None:
             raise SlideEditorError("Tahrirlanadigan matn maydoni topilmadi.")
+        if not getattr(shape, "has_text_frame", False):
+            raise SlideEditorError("Tanlangan obyekt matn maydoni emas.")
+        if len(shape.text_frame.text) > MAX_SHAPE_TEXT_CHARS:
+            raise SlideEditorError(
+                "Ushbu matn maydoni 5 000 belgidan uzun; asl matn yo‘qolmasligi uchun uni muharrirda almashtirib bo‘lmaydi."
+            )
         _set_shape_text(shape, value)
 
     # Add first so python-pptx allocates fresh slide part names before any
@@ -238,6 +254,12 @@ def apply_presentation_edits(data: bytes, payload: dict[str, Any]) -> bytes:
 
     if not 1 <= len(prs.slides) <= MAX_EDITOR_SLIDES:
         raise SlideEditorError(f"Yakuniy taqdimot 1–{MAX_EDITOR_SLIDES} slayd oralig‘ida bo‘lishi kerak.")
+
+    final_count = len(prs.slides)
+    if not MIN_EDITOR_SLIDES <= final_count <= MAX_EDITOR_SLIDES:
+        raise SlideEditorError(
+            f"Saqlangan taqdimot {MIN_EDITOR_SLIDES}–{MAX_EDITOR_SLIDES} slayd oralig‘ida bo‘lishi kerak."
+        )
 
     output = BytesIO()
     prs.save(output)
