@@ -429,7 +429,7 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             builtin = template.get("renderer") == "builtin_html"
             selected = intent if builtin and _supported_intent(intent, item) else "single_focus"
             text_regions, image_regions, table_regions, chart_regions = [], [], [], []
-            overlap_count, density, capacity, capacity_ratio = 0, "unknown", 0, None
+            density, capacity, capacity_ratio = metrics.get("density", "unknown"), 0, None
             fallback = (
                 "HTML ichki arxetipi ishlatiladi; yuklangan PPTX geometriyasi talab qilinmaydi."
                 if builtin else
