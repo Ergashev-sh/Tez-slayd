@@ -139,7 +139,9 @@ class VisualEngineTests(unittest.TestCase):
         blank_bytes = blank.getvalue()
         self.assertTrue(_is_visually_empty(blank_bytes))
 
-        detailed = make_png(800, 600)
+        detailed_stream = io.BytesIO()
+        Image.effect_noise((800, 600), 80).convert("RGB").save(detailed_stream, format="PNG")
+        detailed = detailed_stream.getvalue()
         self.assertFalse(_is_visually_empty(detailed))
         fingerprint = _visual_fingerprint(detailed)
         self.assertTrue(_is_near_duplicate(detailed, [fingerprint]))
