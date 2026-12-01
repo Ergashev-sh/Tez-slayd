@@ -367,9 +367,14 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             source, metrics = chosen["source"], chosen["metrics"]
             score, evidence = chosen["score"], chosen["evidence"]
             safe_text = bool(metrics["text_regions"])
+            safe_visual = bool(metrics["image_regions"])
+            safe_table = bool(metrics["table_regions"])
+            safe_chart = bool(metrics["chart_regions"])
             fallback = None
             selected = intent
-            if not safe_text and intent not in {"thanks"}:
+            if not (safe_text or (intent == "data_table" and safe_table)
+                    or (intent == "chart" and safe_chart)
+                    or (intent == "visual_story" and safe_visual)) and intent not in {"thanks"}:
                 selected = "single_focus"
                 fallback = "Shablonda xavfsiz matn hududi aniqlanmadi; renderer standart matn fallbackidan foydalanishi kerak."
             elif intent == "data_table" and not metrics["table_count"]:
