@@ -40,9 +40,58 @@ def _number(value: Any, default: float = 0.0) -> float:
 
 
 def _text(item: dict) -> str:
-    parts = [str(item.get(k) or "") for k in ("title", "body", "subtitle", "text")]
+    parts = [str(item.get(k) or "") for k in ("title", "body", "subtitle", "text", "quote")]
     parts.extend(str(x) for x in _list(item.get("bullets")))
+    parts.extend(str(x) for x in _list(item.get("content")))
+    parts.extend(str(x) for x in _list(item.get("steps")))
+    parts.extend(str(x) for x in _list(item.get("events")))
     return " ".join(x.strip() for x in parts if x.strip())
+
+
+def _valid_rows(rows: Any) -> bool:
+    values = _list(rows)
+    return len(values) >= 2 and all(
+        isinstance(row, (list, tuple)) and len(row) >= 2 for row in values
+    )
+
+
+def _valid_chart_values(values: Any) -> bool:
+    items = _list(values)
+    if len(items) < 2:
+        return False
+    units = set()
+    for item in items:
+        if isinstance(item, dict):
+            value = item.get("value")
+            unit = item.get("unit")
+            if unit is not None:
+                units.add(str(unit).strip().casefold())
+        else:
+            value = item
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return False
+        if not (float("-inf") < float(value) < float("inf")):
+            return False
+    return len(units) <= 1
+
+
+def _supported_intent(intent: str, item: dict) -> bool:
+    if intent == "chart":
+        return _valid_chart_values(item.get("values"))
+    if intent == "timeline":
+        events = _list(item.get("events"))
+        dates = _list(item.get("dates"))
+        return len(events) >= 2 or len(dates) >= 2
+    if intent == "process":
+        return len(_list(item.get("steps"))) >= 2
+    if intent == "comparison":
+        sides = _list(item.get("comparison_sides"))
+        return len(sides) == 2 or _valid_rows(item.get("rows"))
+    if intent == "data_table":
+        return _valid_rows(item.get("rows"))
+    if intent == "quote":
+        return bool(str(item.get("quote") or "").strip() and str(item.get("attribution") or "").strip())
+    return True
 
 
 def _intent(item: dict) -> tuple[str, float, list[str]]:
@@ -58,10 +107,10 @@ def _intent(item: dict) -> tuple[str, float, list[str]]:
         return ROLE_DEFAULTS[role], 1.0, ["semantic_role"]
 
     text = _text(item).lower()
-    if _list(item.get("rows")):
+    if _valid_rows(item.get("rows")):
         return "data_table", 0.94, ["structured_rows"]
-    if _list(item.get("values")) and len(_list(item.get("values"))) >= 2:
-        return "chart", 0.88, ["multiple_values"]
+    if _valid_chart_values(item.get("values")):
+        return "chart", 0.88, ["validated_numeric_values"]
     if _list(item.get("steps")) and len(_list(item.get("steps"))) >= 2:
         return "process", 0.93, ["ordered_steps"]
     if _list(item.get("dates")) and len(_list(item.get("dates"))) >= 2:
@@ -97,31 +146,69 @@ def _region_metrics(slide: dict, template: dict) -> dict:
              "width": e.get("width", 0), "height": e.get("height", 0)}
             for e in elements if e.get("is_picture")
         ]
-    tables = [e for e in elements if e.get("has_table")]
-    table_count = max(int(_number(roles.get("table"))), len(tables))
+    table_regions = [
+        {"shape_id": e.get("shape_id"), "x": e.get("x", 0), "y": e.get("y", 0),
+         "width": e.get("width", 0), "height": e.get("height", 0)}
+        for e in elements if e.get("has_table")
+    ]
+    chart_regions = [
+        {"shape_id": e.get("shape_id"), "x": e.get("x", 0), "y": e.get("y", 0),
+         "width": e.get("width", 0), "height": e.get("height", 0)}
+        for e in elements if e.get("has_chart") or e.get("role") == "chart"
+    ]
     overlaps = _list(layout.get("overlaps"))
+    overlap_ids = set()
+    for overlap in overlaps:
+        if isinstance(overlap, dict):
+            overlap_ids.update(
+                value for value in (overlap.get("first_shape_id"), overlap.get("second_shape_id"))
+                if value is not None
+            )
     visual = _dict(layout.get("visual_balance"))
     density = str(visual.get("classification") or "unknown")
     width = _number(template.get("slide_width"), 13.333)
     height = _number(template.get("slide_height"), 7.5)
+
     def inside_slide(region):
         x, y = _number(region.get("x"), -1), _number(region.get("y"), -1)
         w, h = _number(region.get("width")), _number(region.get("height"))
-        return (
-            x >= 0 and y >= 0 and w > 0 and h > 0
-            and x + w <= width + 0.05 and y + h <= height + 0.05
-        )
+        return x >= 0 and y >= 0 and w > 0 and h > 0 and x + w <= width + 0.05 and y + h <= height + 0.05
 
-    valid_text = [r for r in text_regions if inside_slide(r)]
-    valid_images = [r for r in image_regions if inside_slide(r)]
-    invalid_region_count = (
-        sum(1 for r in text_regions if not inside_slide(r))
-        + sum(1 for r in image_regions if not inside_slide(r))
+    footer_count = sum(1 for region in text_regions if str(region.get("role") or "").lower() == "footer")
+    overlap_excluded_count = sum(
+        1 for region in text_regions + image_regions + table_regions + chart_regions
+        if region.get("shape_id") in overlap_ids
     )
-    free_space = max(0.0, 1.0 - _number(layout.get("occupied_area_ratio_estimate"), 0.5))
+    valid_text = [
+        region for region in text_regions
+        if inside_slide(region)
+        and str(region.get("role") or "").lower() != "footer"
+        and region.get("shape_id") not in overlap_ids
+    ]
+    valid_images = [
+        region for region in image_regions
+        if inside_slide(region) and region.get("shape_id") not in overlap_ids
+    ]
+    valid_tables = [
+        region for region in table_regions
+        if inside_slide(region) and region.get("shape_id") not in overlap_ids
+    ]
+    valid_charts = [
+        region for region in chart_regions
+        if inside_slide(region) and region.get("shape_id") not in overlap_ids
+    ]
+    invalid_region_count = (
+        sum(1 for region in text_regions + image_regions + table_regions + chart_regions
+            if not inside_slide(region))
+    )
+    occupied = _number(layout.get("occupied_area_ratio_estimate"), 0.5)
+    free_space = max(0.0, min(1.0, 1.0 - occupied))
     return {
         "text_regions": valid_text, "image_regions": valid_images,
-        "table_count": table_count, "overlap_count": len(overlaps),
+        "table_regions": valid_tables, "chart_regions": valid_charts,
+        "table_count": len(valid_tables), "overlap_count": len(overlaps),
+        "overlap_excluded_count": overlap_excluded_count,
+        "footer_excluded_count": footer_count,
         "invalid_region_count": invalid_region_count,
         "density": density, "free_space_ratio": round(free_space, 3),
         "slide_width": width, "slide_height": height,
@@ -132,11 +219,11 @@ def _score(intent: str, metrics: dict, word_count: int, item: dict) -> tuple[flo
     texts, images, tables = metrics["text_regions"], metrics["image_regions"], metrics["table_count"]
     score, evidence = 0.0, []
     if intent == "data_table":
-        score += 0.55 if tables else 0.0
-        evidence.append("table_region" if tables else "no_table_region")
+        score += 0.62 if metrics["table_regions"] else 0.0
+        evidence.append("table_region" if metrics["table_regions"] else "no_table_region")
     elif intent == "chart":
-        score += 0.52 if tables == 0 and (images or len(texts) >= 2) else 0.12
-        evidence.append("chart_area_candidate" if images or len(texts) >= 2 else "limited_visual_regions")
+        score += 0.62 if metrics["chart_regions"] else 0.0
+        evidence.append("chart_placeholder" if metrics["chart_regions"] else "no_chart_placeholder")
     elif intent == "visual_story":
         score += 0.55 if images else 0.0
         evidence.append("image_region" if images else "no_image_region")
@@ -172,12 +259,9 @@ def _score(intent: str, metrics: dict, word_count: int, item: dict) -> tuple[flo
     if intent in {"comparison", "two_column"} and item.get("comparison_sides") and len(_list(item.get("comparison_sides"))) != 2:
         score -= 0.3
         evidence.append("invalid_comparison_sides")
-    if intent == "chart" and not _list(item.get("values")):
-        score -= 0.35
-        evidence.append("chart_without_structured_values")
-    if intent == "timeline" and not (_list(item.get("dates")) or _list(item.get("events"))):
-        score -= 0.3
-        evidence.append("timeline_without_events")
+    if not _supported_intent(intent, item):
+        score -= 0.45
+        evidence.append("missing_or_invalid_structured_content")
     return max(0.0, min(1.0, score)), evidence
 
 
@@ -196,11 +280,11 @@ def _global_assignment(score_matrix: list[list[float]]) -> list[int | None]:
         return [None] * row_count
 
     # Hungarian algorithm for n <= m, minimizing cost = 1 - fit score.
-    # Dummy columns cost slightly more than a zero-fit real candidate.
+    # Dummy columns win over weak candidates; a real slide must fit meaningfully.
     costs = []
     for row in score_matrix:
         values = [1.0 - max(0.0, min(1.0, _number(v))) for v in row]
-        values.extend([1.05] * (column_count - len(values)))
+        values.extend([0.62] * (column_count - len(values)))
         costs.append([0.0] + values)
 
     u = [0.0] * (row_count + 1)
@@ -300,22 +384,31 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             elif intent in {"process", "timeline"} and len(metrics["text_regions"]) < 2:
                 selected = "single_focus"
                 fallback = "Ketma-ketlik uchun yetarli hudud yo‘q; bir ustunli fallback ishlatiladi."
-            source_slide = source.get("slide")
+            source_slide = source.get("slide", chosen_index + 1)
             text_regions = deepcopy(metrics["text_regions"])
             image_regions = deepcopy(metrics["image_regions"])
+            table_regions = deepcopy(metrics["table_regions"])
+            chart_regions = deepcopy(metrics["chart_regions"])
             overlap_count = metrics["overlap_count"]
             density = metrics["density"]
+            capacity = sum(_number(region.get("word_capacity")) for region in text_regions)
+            capacity_ratio = (word_count / capacity) if capacity > 0 else None
+            if capacity_ratio is not None and capacity_ratio > 1.25:
+                fallback = "Matn hajmi tanlangan maket sig‘imidan katta; mazmunni qisqartirish yoki boshqa maket tanlash kerak."
         else:
-            score, selected, source_slide = 0.0, "single_focus", None
-            text_regions, image_regions, overlap_count, density = [], [], 0, "unknown"
-            fallback = "Noyob manba maketi ajratilmadi; renderer xavfsiz standart layoutdan foydalanadi."
-            evidence = ["no_unique_template_assignment"]
-        if intent in {"chart", "timeline", "comparison"} and not (
-            (intent == "chart" and _list(item.get("values")))
-            or (intent == "timeline" and (_list(item.get("dates")) or _list(item.get("events"))))
-            or (intent == "comparison" and (_list(item.get("comparison_sides")) or _list(item.get("rows"))))
-        ):
-            fallback = fallback or "Tuzilmali ma’lumot yetarli emas; fakt yoki qiymat to‘qimaslik uchun sodda matn layouti tanlanadi."
+            score, source_slide = 0.0, None
+            builtin = template.get("renderer") == "builtin_html"
+            selected = intent if builtin and _supported_intent(intent, item) else "single_focus"
+            text_regions, image_regions, table_regions, chart_regions = [], [], [], []
+            overlap_count, density, capacity, capacity_ratio = 0, "unknown", 0, None
+            fallback = (
+                "HTML ichki arxetipi ishlatiladi; yuklangan PPTX geometriyasi talab qilinmaydi."
+                if builtin else
+                "Mos va xavfsiz noyob manba maketi topilmadi; renderer fallback layoutidan foydalanadi."
+            )
+            evidence = ["builtin_renderer_archetype" if builtin else "no_unique_template_assignment"]
+        if not _supported_intent(intent, item):
+            fallback = fallback or "Kerakli tuzilmali ma’lumot yo‘q yoki yaroqsiz; sodda matn layouti tanlandi."
             selected = "single_focus"
         plans.append({
             "output_slide": index,
@@ -326,10 +419,13 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             "fit_score": round(score, 3),
             "selection_reason": intent_evidence + evidence + (["global_unique_assignment"] if chosen else []),
             "source_template_slide": source_slide,
-            "target_regions": {"text": text_regions, "images": image_regions},
+            "target_regions": {"text": text_regions, "images": image_regions,
+                               "tables": table_regions, "charts": chart_regions},
             "content_metrics": {"word_count": word_count, "text_region_count": len(text_regions),
-                                "image_region_count": len(image_regions), "overlap_count": overlap_count,
+                                "image_region_count": len(image_regions), "table_region_count": len(table_regions),
+                                "chart_region_count": len(chart_regions), "overlap_count": overlap_count,
                                 "invalid_region_count": metrics["invalid_region_count"] if chosen else 0,
+                                "text_capacity_words": capacity, "capacity_ratio": round(capacity_ratio, 3) if capacity_ratio is not None else None,
                                 "visual_density": density},
             "fallback": fallback,
             "preservation": ["Mavjud rang, shrift, fon, rasm va dekorativ obyektlarni o‘zgartirma.",
@@ -339,4 +435,5 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
     return {"schema_version": 1, "slide_count": len(slides), "plans": plans,
             "assigned_source_count": len(assigned_sources),
             "source_assignments_unique": len(assigned_sources) == len(set(assigned_sources)),
+            "unassigned_slide_count": sum(1 for plan in plans if plan["source_template_slide"] is None),
             "deterministic": True, "renderer_neutral": True}
