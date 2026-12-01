@@ -5,9 +5,13 @@ explicitly reserved visual panels, never covers user-uploaded template artwork.
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import logging
 import os
+import tempfile
+import time
+from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageOps
@@ -134,12 +138,102 @@ def _image_part_bytes(response: Any) -> bytes | None:
     return None
 
 
+
+
+CACHE_VERSION = "visual-cache-v1"
+DEFAULT_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60
+DEFAULT_CACHE_MAX_BYTES = 100 * 1024 * 1024
+
+
+def _cache_root(cache_dir: str | None = None) -> Path:
+    configured = cache_dir or os.getenv("VISUAL_ENGINE_CACHE_DIR")
+    return Path(configured).expanduser() if configured else Path(__file__).resolve().parent / "data" / "visual_cache"
+
+
+def _cache_key(prompt: str, model: str, aspect_ratio: float) -> str:
+    payload = "\\0".join((CACHE_VERSION, model, f"{aspect_ratio:.5f}", prompt))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _read_cached_image(cache_dir: str | None, key: str, ttl_seconds: int) -> bytes | None:
+    try:
+        path = _cache_root(cache_dir) / f"{key}.jpg"
+        if not path.is_file():
+            return None
+        age = time.time() - path.stat().st_mtime
+        if age < 0 or age > max(0, ttl_seconds):
+            path.unlink(missing_ok=True)
+            return None
+        data = path.read_bytes()
+        if not data or len(data) > MAX_IMAGE_BYTES:
+            path.unlink(missing_ok=True)
+            return None
+        return normalize_generated_image(data)
+    except Exception:
+        logger.debug("Visual Engine cache read skipped.", exc_info=True)
+        return None
+
+
+def _write_cached_image(
+    cache_dir: str | None, key: str, image_bytes: bytes,
+    max_cache_bytes: int = DEFAULT_CACHE_MAX_BYTES,
+) -> None:
+    root = _cache_root(cache_dir)
+    temporary = None
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        target = root / f"{key}.jpg"
+        if target.exists():
+            return
+        entries = sorted(
+            (item for item in root.glob("*.jpg") if item.is_file()),
+            key=lambda item: item.stat().st_mtime,
+        )
+        current_size = sum(item.stat().st_size for item in entries)
+        for entry in entries:
+            if current_size + len(image_bytes) <= max(0, max_cache_bytes):
+                break
+            try:
+                current_size -= entry.stat().st_size
+                entry.unlink(missing_ok=True)
+            except OSError:
+                continue
+        if len(image_bytes) > max(0, max_cache_bytes):
+            return
+        with tempfile.NamedTemporaryFile(dir=root, suffix=".tmp", delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(image_bytes)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+    except Exception:
+        logger.debug("Visual Engine cache write skipped.", exc_info=True)
+    finally:
+        if temporary is not None:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def _generate_image_with_gemini(client: Any, model: str, prompt: str, types: Any) -> bytes | None:
+    response = client.models.generate_content(
+        model=model,
+        contents=prompt,
+        config=types.GenerateContentConfig(response_modalities=["IMAGE"]),
+    )
+    return _image_part_bytes(response)
+
+
 def generate_visual_assets(
     api_key: str,
     topic: str,
     layout_plan: dict,
     semantic_slides: list[dict] | None = None,
     max_images: int | None = None,
+    image_generator: Any = None,
+    cache_dir: str | None = None,
+    cache_ttl_seconds: int = DEFAULT_CACHE_TTL_SECONDS,
 ) -> dict[int, bytes]:
     """Generate at most a small number of images for explicit built-in visual panels.
 
@@ -180,18 +274,24 @@ def generate_visual_assets(
         title = str(semantic.get("title") or "")
         prompt = build_visual_prompt(topic, title, text, str(target.get("archetype") or ""))
         try:
-            response = client.models.generate_content(
-                model=model,
-                contents=prompt,
-                config=types.GenerateContentConfig(response_modalities=["IMAGE"]),
-            )
-            raw = _image_part_bytes(response)
+            region = target["region"]
+            ratio = float(region["width"]) / float(region["height"])
+            key = _cache_key(prompt, model, ratio)
+            cached = _read_cached_image(cache_dir, key, cache_ttl_seconds)
+            if cached:
+                output[slide_number] = normalize_generated_image(cached, aspect_ratio=ratio)
+                logger.info("Visual Engine cache hit for slide %s.", slide_number)
+                continue
+            if image_generator is not None:
+                raw = image_generator(prompt=prompt, model=model, slide_number=slide_number)
+            else:
+                raw = _generate_image_with_gemini(client, model, prompt, types)
             if not raw:
                 logger.warning("Visual Engine returned no image for slide %s.", slide_number)
                 continue
-            region = target["region"]
-            ratio = float(region["width"]) / float(region["height"])
-            output[slide_number] = normalize_generated_image(raw, aspect_ratio=ratio)
+            normalized = normalize_generated_image(raw, aspect_ratio=ratio)
+            _write_cached_image(cache_dir, key, normalized)
+            output[slide_number] = normalized
             logger.info("Visual Engine generated an image for slide %s.", slide_number)
         except Exception as exc:
             logger.warning(
