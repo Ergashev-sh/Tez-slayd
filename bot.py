@@ -1530,13 +1530,16 @@ async def save_request(
         return
     if request_id == -4:
         with get_db() as conn:
+            has_subscription_table = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='miniapp_subscriptions'"
+            ).fetchone()
             subscription = conn.execute(
                 "SELECT p.max_slides FROM miniapp_subscriptions s "
                 "JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
                 "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now') "
                 "ORDER BY s.started_at DESC LIMIT 1",
                 (user_id,),
-            ).fetchone()
+            ).fetchone() if has_subscription_table else None
         limit = int(subscription["max_slides"]) if subscription else 25
         await state.clear()
         await message.answer(
