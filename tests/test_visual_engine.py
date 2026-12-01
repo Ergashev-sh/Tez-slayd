@@ -155,6 +155,41 @@ class VisualEngineTests(unittest.TestCase):
             for shape in after.slides[0].shapes
         ))
 
+    def test_uploaded_template_skips_title_picture_placeholders(self):
+        presentation = Presentation()
+        picture_layout = next((
+            layout for layout in presentation.slide_layouts
+            if any(
+                shape.is_placeholder
+                and shape.placeholder_format.type == PP_PLACEHOLDER.PICTURE
+                for shape in layout.placeholders
+            )
+        ), None)
+        if picture_layout is None:
+            self.skipTest("Default PowerPoint theme has no picture-placeholder layout.")
+        presentation.slides.add_slide(picture_layout)
+        presentation.slides.add_slide(picture_layout)
+        output = io.BytesIO()
+        presentation.save(output)
+        targets = select_empty_picture_placeholder_targets(
+            output.getvalue(), [1, 2], max_images=2,
+            layout_plan={"plans": [
+                {"output_slide": 1, "semantic_role": "title"},
+                {"output_slide": 2, "semantic_role": "content", "selected_archetype": "visual_story"},
+            ]},
+        )
+        self.assertEqual([target["output_slide"] for target in targets], [2])
+
+    def test_uploaded_template_does_not_replace_existing_picture(self):
+        template = self._make_picture_placeholder_pptx()
+        plan = {"plans": [{
+            "output_slide": 1, "semantic_role": "content", "target_regions": {"visuals": []},
+        }]}
+        filled = apply_visual_assets(template, {1: make_png()}, plan)
+        self.assertEqual(select_empty_picture_placeholder_targets(filled, [1], 1, plan), [])
+        unchanged = apply_visual_assets(filled, {1: make_png(900, 600)}, plan)
+        self.assertEqual(unchanged, filled)
+
     def test_uploaded_template_generation_uses_only_picture_placeholder(self):
         from visual_engine import generate_visual_assets
         template = self._make_picture_placeholder_pptx()
