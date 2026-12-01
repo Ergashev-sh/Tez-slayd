@@ -70,5 +70,19 @@ class LayoutEngineTests(unittest.TestCase):
         self.assertEqual(result["visual_balance"]["overlap_count"], 1)
 
 
+
+    def test_detects_native_chart_region_and_keeps_it_out_of_text_regions(self):
+        chart = {
+            "shape_id": 7, "name": "Chart 1", "has_chart": True,
+            "has_text": False, "has_table": False, "is_picture": False,
+            "x": 1, "y": 1, "width": 8, "height": 4, "text": "",
+        }
+        result = analyze_slide_layout([chart], 13.33, 7.5)
+        self.assertEqual(result["roles"]["chart"], 1)
+        self.assertEqual(result["chart_regions"][0]["shape_id"], 7)
+        self.assertEqual(result["text_regions"], [])
+
+
+
 if __name__ == "__main__":
     unittest.main()

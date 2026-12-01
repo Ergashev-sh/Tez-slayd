@@ -14,6 +14,7 @@ from src.gemini_retry import call_with_retry, _is_retryable, generate_content_wi
 from content_quality import validate_slide_content
 from design_system import build_design_system
 from slide_structure import content_field, get_slide_structure
+from universal_layout_engine import build_layout_plan
 from src.templates.pptx_themes import apply_topic_visuals
 
 logger = logging.getLogger("tez-slayd.presentation")
@@ -248,6 +249,7 @@ def inspect_template(template_bytes: bytes) -> dict:
             has_text = bool(getattr(shape, "has_text_frame", False) and shape.text.strip())
             has_table = bool(getattr(shape, "has_table", False))
             is_picture = str(getattr(shape, "shape_type", "")) == "PICTURE (13)"
+            has_chart = bool(getattr(shape, "has_chart", False))
             x = round(shape.left / 914400, 2)
             y = round(shape.top / 914400, 2)
             width = round(shape.width / 914400, 2)
@@ -259,7 +261,7 @@ def inspect_template(template_bytes: bytes) -> dict:
                 "shape_type": str(shape.shape_type),
                 "x": x, "y": y, "width": width, "height": height,
                 "has_text": has_text, "text": text[:500],
-                "has_table": has_table, "is_picture": is_picture,
+                "has_table": has_table, "is_picture": is_picture, "has_chart": has_chart,
                 "is_placeholder": bool(getattr(shape, "is_placeholder", False)),
             })
 
@@ -463,13 +465,29 @@ Faqat quyidagi JSON formatida javob ber:
 
 
 
-def _sanitize_template_placements(placements, template_info: dict, slide_order: list[int]) -> dict:
+def _sanitize_template_placements(placements, template_info: dict, slide_order: list[int], layout_plan: dict | None = None) -> dict:
     """Keep AI text only in real text regions and valid table cells."""
     if not isinstance(placements, list):
         return {}
 
     allowed_slides = set(slide_order)
     slide_lookup = {slide.get("slide"): slide for slide in template_info.get("slides", [])}
+    planned_text_regions = {}
+    planned_table_regions = {}
+    if isinstance(layout_plan, dict):
+        for plan in layout_plan.get("plans", []):
+            if not isinstance(plan, dict):
+                continue
+            source_slide = plan.get("source_template_slide")
+            regions = plan.get("target_regions") if isinstance(plan.get("target_regions"), dict) else {}
+            planned_text_regions[source_slide] = {
+                region.get("shape_id") for region in regions.get("text", [])
+                if isinstance(region, dict) and isinstance(region.get("shape_id"), int)
+            }
+            planned_table_regions[source_slide] = {
+                region.get("shape_id") for region in regions.get("tables", [])
+                if isinstance(region, dict) and isinstance(region.get("shape_id"), int)
+            }
     clean = {}
     allowed_text_roles = {"title", "main_content", "content", "small_text", "label"}
 
@@ -506,6 +524,8 @@ def _sanitize_template_placements(placements, template_info: dict, slide_order: 
             continue
 
         if "cell_row" in item or "cell_column" in item:
+            if isinstance(layout_plan, dict) and shape_id not in planned_table_regions.get(slide_no, set()):
+                continue
             row_index, col_index = item.get("cell_row"), item.get("cell_column")
             if (not isinstance(row_index, int) or isinstance(row_index, bool)
                     or not isinstance(col_index, int) or isinstance(col_index, bool)
@@ -517,9 +537,20 @@ def _sanitize_template_placements(placements, template_info: dict, slide_order: 
             }
             if (row_index, col_index) not in valid_cells:
                 continue
+            cell_info = next(
+                (cell for cell in shape_info.get("table_cells", [])
+                 if cell.get("row") == row_index and cell.get("column") == col_index),
+                {},
+            )
+            cell_capacity = int(cell_info.get("word_capacity") or 0)
+            if cell_capacity and len(value.split()) > cell_capacity:
+                continue
             clean[f"{slide_no}:{shape_id}:{row_index}:{col_index}"] = value[:1500]
             continue
 
+        # The selected layout plan is the authoritative allow-list for content regions.
+        if isinstance(layout_plan, dict) and shape_id not in planned_text_regions.get(slide_no, set()):
+            continue
         # Never allow AI to overwrite footers, logos, images, decoration or tables.
         if (shape_info.get("has_table")
                 or not element_info.get("has_text")
@@ -527,11 +558,101 @@ def _sanitize_template_placements(placements, template_info: dict, slide_order: 
                 or role_info.get("role") not in allowed_text_roles):
             continue
         capacity = int(role_info.get("word_capacity") or shape_info.get("word_capacity") or 0)
-        if capacity and len(value.split()) > max(4, capacity):
+        if capacity and len(value.split()) > capacity:
             continue
         clean[f"{slide_no}:{shape_id}"] = value[:5000]
 
     return clean
+
+
+def _extract_grounded_chart_values(text: str) -> list[dict]:
+    """Extract only two or more positive values that explicitly share one unit."""
+    pattern = re.compile(
+        r"(?<![\w])(?P<value>\d{1,4}(?:[.,]\d+)?)\s*(?P<unit>%|foiz|ta|mln|million|milliard|km|kg|tonna|soat)(?=$|[^\w])",
+        re.IGNORECASE,
+    )
+    metrics = []
+    for match in pattern.finditer(str(text or "")):
+        value = float(match.group("value").replace(",", "."))
+        if value <= 0:
+            continue
+        unit = match.group("unit").casefold()
+        before = str(text)[:match.start()]
+        label = re.split(r"[.!?;,:]\s*", before)[-1].strip()
+        label = " ".join(label.split()[-4:]) or f"Ko‘rsatkich {len(metrics) + 1}"
+        metrics.append({"label": label[:28], "value": value, "unit": unit})
+        if len(metrics) >= 4:
+            break
+    if len(metrics) < 2 or len({item["unit"] for item in metrics}) != 1:
+        return []
+    return metrics
+
+
+def build_semantic_slide_sequence(replacements: dict, slide_count: int, topic: str = "") -> list[dict]:
+    """Translate Phase 1 content fields into the shared semantic slide contract."""
+    structure = get_slide_structure(slide_count)
+    semantic_slides = [
+        {"role": "title", "title": replacements.get("MAVZU", topic),
+         "body": replacements.get("MUALLIF", "")},
+        {"role": "agenda", "title": "Reja", "bullets": [
+            replacements.get(f"REJA_{number}_SARLAVHA", "")
+            for number in range(1, structure["plans_count"] + 1)
+        ]},
+        {"role": "introduction", "title": "Kirish",
+         "body": replacements.get("KIRISH_MATNI", replacements.get("KIRISH", ""))},
+    ]
+    for plan_number, part_count in enumerate(structure["plan_parts"], 1):
+        for part_number in range(1, part_count + 1):
+            field = content_field(plan_number, part_number)
+            body = replacements.get(field, "")
+            semantic_slide = {
+                "role": "content",
+                "title": replacements.get(f"REJA_{plan_number}_SARLAVHA", ""),
+                "body": body,
+            }
+            chart_values = _extract_grounded_chart_values(body)
+            if chart_values:
+                semantic_slide["values"] = chart_values
+            semantic_slides.append(semantic_slide)
+    semantic_slides.extend([
+        {"role": "conclusion", "title": "Xulosa", "body": replacements.get("XULOSA", "")},
+        {"role": "references", "title": "Foydalanilgan adabiyotlar", "body": replacements.get("ADABIYOTLAR", "")},
+        {"role": "thanks", "title": "E’tiboringiz uchun rahmat"},
+    ])
+    if len(semantic_slides) != slide_count:
+        raise ValueError("Semantik slaydlar soni so‘ralgan taqdimot hajmiga mos emas.")
+    return semantic_slides
+
+
+def build_builtin_template_mapping(slide_count: int, replacements: dict, template_info: dict) -> dict:
+    """Plan built-in PPTX themes against their fixed, purpose-built slide order."""
+    source_count = int(template_info.get("slide_count", 0))
+    if source_count != slide_count:
+        raise ValueError(
+            f"Ichki dizayn shabloni {source_count} ta slaydli; {slide_count} ta slayd talab qilindi."
+        )
+    semantic_slides = build_semantic_slide_sequence(replacements, slide_count)
+    fixed_template = dict(template_info)
+    fixed_template["slides"] = [dict(slide) for slide in template_info.get("slides", [])]
+    fixed_template["fixed_slide_order"] = True
+    # The built-in theme reserves this exact right-hand panel for its editable
+    # topic visual. It is virtual metadata, not a new or modified design object.
+    for source_slide in fixed_template["slides"]:
+        slide_number = source_slide.get("slide")
+        if isinstance(slide_number, int) and 4 <= slide_number <= slide_count - 3:
+            layout = dict(source_slide.get("layout") or {})
+            layout["visual_regions"] = [{
+                "region_id": "builtin_topic_visual_panel",
+                "kind": "reserved_visual_panel",
+                "x": 7.25, "y": 1.85, "width": 5.25, "height": 4.65,
+            }]
+            source_slide["layout"] = layout
+    layout_plan = build_layout_plan(semantic_slides, fixed_template)
+    planned_order = [plan.get("source_template_slide") for plan in layout_plan["plans"]]
+    expected_order = list(range(1, slide_count + 1))
+    if planned_order != expected_order or layout_plan["unassigned_slide_count"]:
+        raise ValueError("Ichki dizayn maketlari Universal Layout Engine tekshiruvidan o‘tmadi.")
+    return {"slide_order": planned_order, "placements": {}, "layout_plan": layout_plan}
 
 
 def generate_template_mapping(api_key: str, topic: str, slide_count: int,
@@ -547,6 +668,15 @@ def generate_template_mapping(api_key: str, topic: str, slide_count: int,
             f"kamida {slide_count} ta maket slaydi kerak. Kam slaydli shablonlarni takrorlash "
             "imkoniyati keyingi bosqichda qo‘shiladi."
         )
+
+    # Build a renderer-neutral semantic plan before global source-slide assignment.
+    semantic_slides = build_semantic_slide_sequence(replacements, slide_count, topic)
+    layout_plan = build_layout_plan(semantic_slides, template_info)
+    planned_order = [plan.get("source_template_slide") for plan in layout_plan.get("plans", [])]
+    if (len(planned_order) != slide_count
+            or any(not isinstance(value, int) or isinstance(value, bool) for value in planned_order)
+            or len(set(planned_order)) != slide_count):
+        raise ValueError("Universal Layout Engine shablon slaydlarini noyob tarzda taqsimlay olmadi.")
 
     client = genai.Client(api_key=api_key)
     prompt = f"""
@@ -564,6 +694,16 @@ Shablonning har bir slaydi, barcha obyektlari, layout rollari va matn sig‘imla
 Taqdimot dizayn tizimi va slayd arxetiplari:
 {json.dumps(build_design_system(template_info, slide_count), ensure_ascii=False)}
 
+Universal Layout Engine tavsiyalari (renderer-neutral, deterministik):
+{json.dumps(layout_plan, ensure_ascii=False)}
+
+Layout rejasidan foydalanish qoidalari:
+- selected_archetype va selection_reason tavsiyalarini hisobga ol.
+- slide_order Universal Layout Engine bergan manba tartibiga aynan teng bo‘lishi shart: {json.dumps(planned_order)}. Uni o‘zgartirma.
+- target_regions ichidagi hududlardan tashqariga matn joylashtirma.
+- fallback mavjud bo‘lsa, jadval/diagramma/taqqoslashni majburlama; xavfsiz sodda maket tanla.
+- Layout tavsiyasi shablonning asl dizaynini o‘zgartirishga ruxsat bermaydi.
+
 Dizayn tizimi bo‘yicha qo‘shimcha qoidalar:
 - Har bir slaydning vazifasiga mos arxetipni tanla: title, agenda, introduction,
   single_focus, two_column, comparison, process, visual_story, data_table,
@@ -576,7 +716,7 @@ Dizayn tizimi bo‘yicha qo‘shimcha qoidalar:
   ko‘chirma, o‘lchamini yoki rangini o‘zgartirma, yangi element qo‘shma.
 
 VAZIFA:
-1. Yakuniy taqdimot uchun aynan {slide_count} ta manba slaydni tanla.
+1. slide_order uchun Universal Layout Engine belgilagan aynan shu manba tartibini qaytar: {json.dumps(planned_order)}. Boshqa slayd tanlama.
 2. Ularni quyidagi tartibga mosla:
    - 1: titul
    - 2: reja
@@ -620,17 +760,19 @@ placements markerli shablon uchun bo‘sh massiv bo‘lishi mumkin.
     if (not all(isinstance(value, int) and not isinstance(value, bool) for value in raw_order)):
         raise ValueError("Gemini slayd raqamlarini noto‘g‘ri qaytardi.")
     slide_order = list(raw_order)
+    if (slide_order != planned_order):
+        raise ValueError("Gemini Universal Layout Engine belgilagan slayd tartibini o‘zgartirdi; xavfsizlik uchun davom etilmadi.")
     if (len(slide_order) != slide_count or len(set(slide_order)) != slide_count
             or any(value < 1 or value > source_count for value in slide_order)):
         raise ValueError("Shablondan kerakli slayd maketlarini ishonchli tanlab bo‘lmadi.")
 
     clean = _sanitize_template_placements(
-        data.get("placements", []), template_info, slide_order
+        data.get("placements", []), template_info, slide_order, layout_plan
     )
 
     if not template_info.get("has_markers") and not clean:
         raise ValueError("Gemini shablondagi matn joylarini aniqlay olmadi.")
-    return {"slide_order": slide_order, "placements": clean}
+    return {"slide_order": slide_order, "placements": clean, "layout_plan": layout_plan}
 
 
 
@@ -753,6 +895,7 @@ def build_presentation(
     shape_replacements: dict | None = None,
     slide_order: list[int] | None = None,
     theme_code: str | None = None,
+    layout_plan: dict | None = None,
 ) -> bytes:
     presentation = Presentation(BytesIO(template_bytes))
     source_count = len(presentation.slides)
@@ -777,6 +920,16 @@ def build_presentation(
     if (len(set(slide_order)) != slide_count
             or any(number < 1 or number > source_count for number in slide_order)):
         raise ValueError("Tanlangan shablon slaydlari ro‘yxati noto‘g‘ri.")
+    if layout_plan is not None:
+        plans = layout_plan.get("plans") if isinstance(layout_plan, dict) else None
+        if not isinstance(plans, list) or len(plans) != slide_count:
+            raise ValueError("Universal Layout Engine rejasi slaydlar soniga mos emas.")
+        planned_order = [plan.get("source_template_slide") if isinstance(plan, dict) else None for plan in plans]
+        output_numbers = [plan.get("output_slide") if isinstance(plan, dict) else None for plan in plans]
+        if planned_order != list(slide_order) or output_numbers != list(range(1, slide_count + 1)):
+            raise ValueError("PPTX slayd tartibi Universal Layout Engine rejasiga mos emas.")
+        if len([number for number in planned_order if number is not None]) != len(set(planned_order)):
+            raise ValueError("Universal Layout Engine manba maketlarini takroran belgiladi.")
 
     # Avval asl slayd raqamlariga bog‘langan matnlarni joylaymiz.
     if shape_replacements:
@@ -812,7 +965,9 @@ def build_presentation(
             _replace_in_shape(shape, replacements)
 
     if theme_code:
-        visual_report = apply_topic_visuals(presentation, replacements, theme_code, slide_count)
+        visual_report = apply_topic_visuals(
+            presentation, replacements, theme_code, slide_count, layout_plan=layout_plan
+        )
         logger.info("Mavzuga mos vizual elementlar: %s", visual_report)
 
     remaining = sorted(set(re.findall(r"\{\{[^{}]+\}\}", _all_text(presentation))))

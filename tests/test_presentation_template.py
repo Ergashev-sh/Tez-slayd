@@ -4,11 +4,16 @@ from io import BytesIO
 from zipfile import ZipFile
 
 from pptx import Presentation
+from pptx.chart.data import CategoryChartData
+from pptx.enum.chart import XL_CHART_TYPE
+from slide_structure import content_field, get_slide_structure
+from src.templates.pptx_themes import build_theme_template
 from pptx.util import Inches
 
 from presentation import (
     _apply_shape_replacements, _sanitize_template_placements,
-    build_presentation, inspect_template,
+    _extract_grounded_chart_values, build_semantic_slide_sequence,
+    build_builtin_template_mapping, build_presentation, inspect_template,
 )
 
 
@@ -284,6 +289,144 @@ class TemplateAnalysisTests(unittest.TestCase):
                     build_presentation(
                         output.getvalue(), {}, 10, slide_order=invalid_order
                     )
+
+
+
+    def test_layout_plan_is_authoritative_for_text_and_table_placements(self):
+        template_bytes = self.make_template()
+        info = inspect_template(template_bytes)
+        title = next(shape for shape in info["slides"][0]["shapes"] if not shape.get("has_table"))
+        table = next(shape for shape in info["slides"][0]["shapes"] if shape.get("has_table"))
+        title_id, table_id = title["shape_id"], table["shape_id"]
+        placements = [
+            {"slide": 1, "shape_id": title_id, "text": "Ruxsat etilgan sarlavha"},
+            {"slide": 1, "shape_id": table_id, "cell_row": 1, "cell_column": 1,
+             "text": "Ruxsat berilmagan jadval"},
+        ]
+        text_only_plan = {"plans": [{
+            "output_slide": 1, "source_template_slide": 1,
+            "target_regions": {"text": [{"shape_id": title_id}], "tables": []},
+        }]}
+        clean = _sanitize_template_placements(placements, info, [1], text_only_plan)
+        self.assertEqual(clean, {f"1:{title_id}": "Ruxsat etilgan sarlavha"})
+
+        table_plan = {"plans": [{
+            "output_slide": 1, "source_template_slide": 1,
+            "target_regions": {"text": [{"shape_id": title_id}],
+                               "tables": [{"shape_id": table_id}]},
+        }]}
+        clean_with_table = _sanitize_template_placements(placements, info, [1], table_plan)
+        self.assertIn(f"1:{table_id}:1:1", clean_with_table)
+
+
+
+
+    def test_inspection_detects_native_chart_shape_and_geometry(self):
+        presentation = Presentation()
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        data = CategoryChartData()
+        data.categories = ["A", "B"]
+        data.add_series("Qiymat", (10, 20))
+        chart = slide.shapes.add_chart(
+            XL_CHART_TYPE.COLUMN_CLUSTERED,
+            Inches(1), Inches(1), Inches(8), Inches(4), data,
+        )
+        output = BytesIO()
+        presentation.save(output)
+        info = inspect_template(output.getvalue())
+        element = next(item for item in info["slides"][0]["elements"] if item["shape_id"] == chart.shape_id)
+        self.assertTrue(element["has_chart"])
+        self.assertEqual(info["slides"][0]["layout"]["chart_regions"][0]["shape_id"], chart.shape_id)
+
+
+
+
+    def test_builtin_theme_uses_fixed_order_universal_layout_plan_for_all_supported_counts(self):
+        for count in range(10, 26):
+            with self.subTest(slide_count=count):
+                template_bytes = build_theme_template("academic", count)
+                info = inspect_template(template_bytes)
+                mapping = build_builtin_template_mapping(count, {"MAVZU": "Sinov mavzusi"}, info)
+                expected = list(range(1, count + 1))
+                self.assertEqual(mapping["slide_order"], expected)
+                self.assertEqual(mapping["layout_plan"]["slide_count"], count)
+                self.assertTrue(mapping["layout_plan"]["source_assignments_unique"])
+                self.assertEqual(
+                    [plan["source_template_slide"] for plan in mapping["layout_plan"]["plans"]],
+                    expected,
+                )
+                self.assertEqual(mapping["layout_plan"]["plans"][0]["target_regions"]["visuals"], [])
+                self.assertEqual(
+                    len(mapping["layout_plan"]["plans"][3]["target_regions"]["visuals"]), 1
+                )
+
+    def test_build_presentation_rejects_layout_plan_order_mismatch(self):
+        source = Presentation()
+        for _ in range(10):
+            source.slides.add_slide(source.slide_layouts[6])
+        output = BytesIO()
+        source.save(output)
+        invalid_plan = {
+            "plans": [
+                {"output_slide": index, "source_template_slide": 10 - index + 1}
+                for index in range(1, 11)
+            ]
+        }
+        with self.assertRaisesRegex(ValueError, "rejasiga mos emas"):
+            build_presentation(
+                output.getvalue(), {}, 10,
+                slide_order=list(range(1, 11)), layout_plan=invalid_plan,
+            )
+
+
+
+
+    def test_builtin_pptx_assembly_consumes_the_universal_layout_plan(self):
+        count = 10
+        template_bytes = build_theme_template("academic", count)
+        info = inspect_template(template_bytes)
+        replacements = {
+            "MAVZU": "Universal Layout Engine sinovi",
+            "ISM_FAMILYA": "Test muallifi",
+            "GURUH": "105-guruh",
+            "KIRISH_MATNI": "Kirish uchun sinov matni.",
+            "XULOSA": "Xulosa uchun sinov matni.",
+            "ADABIYOTLAR": "1. Rasmiy manba. 2. Ilmiy adabiyot. 3. O‘quv qo‘llanma.",
+        }
+        structure = get_slide_structure(count)
+        for number in range(1, 6):
+            replacements[f"REJA_{number}"] = f"Reja {number}" if number <= structure["plans_count"] else ""
+            replacements[f"REJA_{number}_SARLAVHA"] = f"Reja {number} sarlavhasi"
+            for part in range(1, structure["max_parts"] + 1):
+                replacements[content_field(number, part)] = f"Reja {number}, qism {part} uchun mazmun."
+        mapping = build_builtin_template_mapping(count, replacements, info)
+        result = build_presentation(
+            template_bytes, replacements, count,
+            mapping["placements"], mapping["slide_order"],
+            theme_code="academic", layout_plan=mapping["layout_plan"],
+        )
+        generated = Presentation(BytesIO(result))
+        self.assertEqual(len(generated.slides), count)
+        self.assertFalse(any("{{" in shape.text for slide in generated.slides for shape in slide.shapes if shape.has_text_frame))
+        self.assertGreater(len(generated.slides[3].shapes), len(Presentation(BytesIO(template_bytes)).slides[3].shapes))
+
+
+
+
+    def test_semantic_slide_sequence_extracts_only_same_unit_numeric_series(self):
+        replacements = {
+            "MAVZU": "Mavzu",
+            "REJA_1_SARLAVHA": "Raqamli ko‘rsatkichlar",
+            "REJA_1_MATN": "Aholi soni 25 mln. Hudud ko‘rsatkichi 40 mln.",
+            "REJA_2_MATN": "Masofa 12 km va 18 km.",
+            "REJA_3_MATN": "Foiz 20% va 30 kg aralash birlik.",
+        }
+        slides = build_semantic_slide_sequence(replacements, 10)
+        self.assertEqual(slides[3]["role"], "content")
+        self.assertEqual([item["value"] for item in slides[3]["values"]], [25.0, 40.0])
+        self.assertEqual(_extract_grounded_chart_values("10 kg va 20 km"), [])
+        self.assertEqual(_extract_grounded_chart_values("20 foiz va 30 foiz")[1]["unit"], "foiz")
+
 
 
 if __name__ == "__main__":

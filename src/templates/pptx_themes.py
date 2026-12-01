@@ -176,7 +176,8 @@ def _visual_phrases(text):
  return [re.sub(r"\s+", " ", item)[:76] for item in parts[:3] if item]
 
 
-def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
+def _draw_visual_panel(slide, text, theme, fg, accent, panel, font,
+                       allow_chart=True, allow_comparison=True, allow_process=True):
  """Add editable vector infographic or a chart only when real numeric data exists."""
  from pptx.enum.text import PP_ALIGN
 
@@ -217,7 +218,7 @@ def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
    break
 
  same_unit = len(metrics) >= 2 and len({item[2] for item in metrics}) == 1
- if same_unit:
+ if same_unit and allow_chart:
   maximum = max(item[1] for item in metrics)
   for index, (label, value, unit) in enumerate(metrics):
    row_y = Inches(2.85 + index * .78)
@@ -245,7 +246,7 @@ def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
   return "empty"
  # Topic-specific diagrams use only the generated slide's own phrases.
  topic = str(text or "").casefold()
- if any(word in topic for word in ("taqqos", "farq", "afzallik", "kamchilik")):
+ if allow_comparison and any(word in topic for word in ("taqqos", "farq", "afzallik", "kamchilik")):
   labels = phrases[:2]
   table_shape = slide.shapes.add_table(
    2, 2, Inches(7.62), Inches(3.0), Inches(4.55), Inches(2.2)
@@ -277,6 +278,18 @@ def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
   _text(slide, "Mavzu bo‘yicha taqqoslash jadvali", Inches(7.62), Inches(5.45), Inches(4.4), Inches(.35), 11, accent, font, True)
   return "comparison"
 
+ if not allow_process:
+  for index, label in enumerate(phrases):
+   card_y = Inches(2.78 + index * 1.05)
+   card = slide.shapes.add_shape(
+    MSO_SHAPE.ROUNDED_RECTANGLE, Inches(7.62), card_y, Inches(4.55), Inches(.62)
+   )
+   card.fill.solid()
+   card.fill.fore_color.rgb = _rgb("FFFFFF" if theme not in {"dark", "gradient", "luxury", "tech"} else "263445")
+   card.line.color.rgb = _rgb(accent)
+   _text(slide, label, Inches(7.82), card_y + Inches(.07), Inches(4.15), Inches(.46), 10, fg, font, True)
+  return "focus"
+
  # Default: three connected steps, rendered as editable PowerPoint shapes.
  for index, label in enumerate(phrases):
   card_y = Inches(2.78 + index * 1.05)
@@ -302,8 +315,8 @@ def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
  return "process"
 
 
-def apply_topic_visuals(presentation, replacements, theme, slide_count):
- """Add editable, topic-aware maximalist visuals to built-in themes."""
+def apply_topic_visuals(presentation, replacements, theme, slide_count, layout_plan=None):
+ """Add editable topic visuals only inside regions reserved by the layout plan."""
  if theme not in THEMES:
   return {"added": 0, "charts": 0, "diagrams": 0}
  font = MAXIMALISM_FONT
@@ -314,14 +327,37 @@ def apply_topic_visuals(presentation, replacements, theme, slide_count):
   for part in range(1, part_count + 1)
  ]
  stats = {"added": 0, "charts": 0, "diagrams": 0}
+ planned = {}
+ if isinstance(layout_plan, dict):
+  planned = {
+   item.get("output_slide"): item
+   for item in layout_plan.get("plans", [])
+   if isinstance(item, dict) and isinstance(item.get("output_slide"), int)
+  }
  for slide_number, (plan, part) in enumerate(mapping, 4):
   if slide_number > len(presentation.slides) - 3:
    break
+  selected_archetype = None
+  if isinstance(layout_plan, dict):
+   slide_plan = planned.get(slide_number, {})
+   selected_archetype = slide_plan.get("selected_archetype") if isinstance(slide_plan, dict) else None
+   regions = slide_plan.get("target_regions", {}) if isinstance(slide_plan, dict) else {}
+   if not isinstance(regions, dict) or not regions.get("visuals"):
+    continue
+   # Keep the drawing code inside the geometry declared by the built-in adapter.
+   region = regions["visuals"][0]
+   expected_region = (7.25, 1.85, 5.25, 4.65)
+   actual_region = tuple(round(float(region.get(key, 0)), 2) for key in ("x", "y", "width", "height"))
+   if actual_region != expected_region:
+    continue
   key = f"REJA_{plan}_MATN{part}"
   _bg, fg, accent, panel = _slide_palette(slide_number, theme)
   visual_type = _draw_visual_panel(
    presentation.slides[slide_number - 1], replacements.get(key, ""),
    theme, fg, accent, panel, font,
+   allow_chart=(selected_archetype == "chart") if isinstance(layout_plan, dict) else True,
+   allow_comparison=(selected_archetype == "comparison") if isinstance(layout_plan, dict) else True,
+   allow_process=(selected_archetype in {"process", "timeline"}) if isinstance(layout_plan, dict) else True,
   )
   if visual_type != "empty":
    stats["added"] += 1
