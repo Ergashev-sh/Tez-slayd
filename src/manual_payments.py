@@ -525,12 +525,13 @@ def install(app):
             "Xabaringiz administratorlarga yetkaziladi.\n\nBekor qilish: /cancel"
         )
 
-    @dp.message(F.text == "ℹ️ Yordam")
-    async def start_general_support(message, state):
+    @dp.callback_query(F.data == "support:general")
+    async def start_general_support(callback, state):
         await state.clear()
         await state.set_state(PaymentForm.support_message)
         await state.update_data(support_payment_id=None)
-        await message.answer(
+        await callback.answer()
+        await callback.message.answer(
             "🆘 <b>YORDAM XIZMATI</b>\n\n"
             "Savol yoki muammoingizni yozing, rasm yoki fayl ham yuborishingiz mumkin. "
             "Murojaatingiz administratorlarga yetkaziladi.\n\nBekor qilish: /cancel"
