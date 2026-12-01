@@ -143,7 +143,7 @@ def select_empty_picture_placeholder_targets(
                 is_empty_picture_placeholder = _is_empty_picture_placeholder(shape)
             except (AttributeError, ValueError):
                 is_empty_picture_placeholder = False
-            if not is_empty_picture_placeholder:
+            if not is_empty_picture_placeholder or hasattr(shape, "image"):
                 continue
             region = {
                 "x": shape.left / 914400,
@@ -396,8 +396,9 @@ def generate_visual_assets(
     Provider errors are non-fatal: the PPTX renderer keeps its existing vector
     composition when image generation is unavailable, disallowed or out of quota.
     """
-    if not api_key and image_generator is None:
-        logger.info("Visual Engine skipped: GEMINI_API_KEY is not configured.")
+    pexels_enabled = bool(os.getenv("PEXELS_API_KEY", "").strip())
+    if not api_key and image_generator is None and not pexels_enabled:
+        logger.info("Visual Engine skipped: no Gemini or Pexels image provider is configured.")
         return {}
     targets = select_visual_targets(layout_plan, max_images=max_images)
     if template_bytes:
@@ -416,7 +417,7 @@ def generate_visual_assets(
         return {}
     client = None
     types = None
-    if image_generator is None:
+    if image_generator is None and api_key:
         try:
             from google import genai
             from google.genai import types
@@ -426,8 +427,7 @@ def generate_visual_assets(
                 http_options=types.HttpOptions(timeout=max(10000, min(timeout_ms, 180000))),
             )
         except Exception:
-            logger.exception("Visual Engine client could not be initialized.")
-            return {}
+            logger.warning("Gemini image client unavailable; trying configured fallback providers.", exc_info=True)
 
     semantic_by_slide = {
         index: item for index, item in enumerate(semantic_slides or [], 1)
