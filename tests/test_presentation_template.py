@@ -286,5 +286,34 @@ class TemplateAnalysisTests(unittest.TestCase):
                     )
 
 
+
+    def test_layout_plan_is_authoritative_for_text_and_table_placements(self):
+        template_bytes = self.make_template()
+        info = inspect_template(template_bytes)
+        title = next(shape for shape in info["slides"][0]["shapes"] if not shape.get("has_table"))
+        table = next(shape for shape in info["slides"][0]["shapes"] if shape.get("has_table"))
+        title_id, table_id = title["shape_id"], table["shape_id"]
+        placements = [
+            {"slide": 1, "shape_id": title_id, "text": "Ruxsat etilgan sarlavha"},
+            {"slide": 1, "shape_id": table_id, "cell_row": 1, "cell_column": 1,
+             "text": "Ruxsat berilmagan jadval"},
+        ]
+        text_only_plan = {"plans": [{
+            "output_slide": 1, "source_template_slide": 1,
+            "target_regions": {"text": [{"shape_id": title_id}], "tables": []},
+        }]}
+        clean = _sanitize_template_placements(placements, info, [1], text_only_plan)
+        self.assertEqual(clean, {f"1:{title_id}": "Ruxsat etilgan sarlavha"})
+
+        table_plan = {"plans": [{
+            "output_slide": 1, "source_template_slide": 1,
+            "target_regions": {"text": [{"shape_id": title_id}],
+                               "tables": [{"shape_id": table_id}]},
+        }]}
+        clean_with_table = _sanitize_template_placements(placements, info, [1], table_plan)
+        self.assertIn(f"1:{table_id}:1:1", clean_with_table)
+
+
+
 if __name__ == "__main__":
     unittest.main()
