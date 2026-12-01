@@ -50,9 +50,12 @@ def _text(item: dict) -> str:
 
 def _valid_rows(rows: Any) -> bool:
     values = _list(rows)
-    return len(values) >= 2 and all(
-        isinstance(row, (list, tuple)) and len(row) >= 2 for row in values
-    )
+    if len(values) < 2 or not all(isinstance(row, (list, tuple)) for row in values):
+        return False
+    column_count = len(values[0])
+    if column_count < 2 or any(len(row) != column_count for row in values):
+        return False
+    return any(str(cell).strip() for row in values for cell in row if cell is not None)
 
 
 def _valid_chart_values(values: Any) -> bool:
@@ -60,19 +63,23 @@ def _valid_chart_values(values: Any) -> bool:
     if len(items) < 2:
         return False
     units = set()
+    missing_units = 0
     for item in items:
         if isinstance(item, dict):
             value = item.get("value")
             unit = item.get("unit")
-            if unit is not None:
+            if unit is not None and str(unit).strip():
                 units.add(str(unit).strip().casefold())
+            else:
+                missing_units += 1
         else:
             value = item
+            missing_units += 1
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             return False
         if not (float("-inf") < float(value) < float("inf")):
             return False
-    return len(units) <= 1
+    return len(units) <= 1 and (not units or missing_units == 0)
 
 
 def _supported_intent(intent: str, item: dict) -> bool:
@@ -83,10 +90,17 @@ def _supported_intent(intent: str, item: dict) -> bool:
         dates = _list(item.get("dates"))
         return len(events) >= 2 or len(dates) >= 2
     if intent == "process":
-        return len(_list(item.get("steps"))) >= 2
+        steps = _list(item.get("steps"))
+        return len(steps) >= 2 and all(bool(str(step).strip()) for step in steps)
     if intent == "comparison":
         sides = _list(item.get("comparison_sides"))
-        return len(sides) == 2 or _valid_rows(item.get("rows"))
+        if len(sides) == 2:
+            return all(
+                bool(str(side.get("title") or side.get("body") or side.get("text") or "").strip())
+                if isinstance(side, dict) else bool(str(side).strip())
+                for side in sides
+            )
+        return _valid_rows(item.get("rows"))
     if intent == "data_table":
         return _valid_rows(item.get("rows"))
     if intent == "quote":
@@ -389,7 +403,9 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             elif intent in {"process", "timeline"} and len(metrics["text_regions"]) < 2:
                 selected = "single_focus"
                 fallback = "Ketma-ketlik uchun yetarli hudud yo‘q; bir ustunli fallback ishlatiladi."
-            source_slide = source.get("slide", chosen_index + 1)
+            source_slide = source.get("slide")
+            if not isinstance(source_slide, int) or isinstance(source_slide, bool) or source_slide < 1:
+                source_slide = chosen_index + 1
             text_regions = deepcopy(metrics["text_regions"])
             image_regions = deepcopy(metrics["image_regions"])
             table_regions = deepcopy(metrics["table_regions"])
