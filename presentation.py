@@ -854,6 +854,7 @@ def build_presentation(
     shape_replacements: dict | None = None,
     slide_order: list[int] | None = None,
     theme_code: str | None = None,
+    layout_plan: dict | None = None,
 ) -> bytes:
     presentation = Presentation(BytesIO(template_bytes))
     source_count = len(presentation.slides)
@@ -878,6 +879,16 @@ def build_presentation(
     if (len(set(slide_order)) != slide_count
             or any(number < 1 or number > source_count for number in slide_order)):
         raise ValueError("Tanlangan shablon slaydlari ro‘yxati noto‘g‘ri.")
+    if layout_plan is not None:
+        plans = layout_plan.get("plans") if isinstance(layout_plan, dict) else None
+        if not isinstance(plans, list) or len(plans) != slide_count:
+            raise ValueError("Universal Layout Engine rejasi slaydlar soniga mos emas.")
+        planned_order = [plan.get("source_template_slide") if isinstance(plan, dict) else None for plan in plans]
+        output_numbers = [plan.get("output_slide") if isinstance(plan, dict) else None for plan in plans]
+        if planned_order != list(slide_order) or output_numbers != list(range(1, slide_count + 1)):
+            raise ValueError("PPTX slayd tartibi Universal Layout Engine rejasiga mos emas.")
+        if len([number for number in planned_order if number is not None]) != len(set(planned_order)):
+            raise ValueError("Universal Layout Engine manba maketlarini takroran belgiladi.")
 
     # Avval asl slayd raqamlariga bog‘langan matnlarni joylaymiz.
     if shape_replacements:
