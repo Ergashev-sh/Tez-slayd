@@ -142,6 +142,8 @@ class MiniAppIntegrationTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as directory:
                 with patch.object(bot, "DB_PATH", Path(directory) / "miniapp.sqlite3"):
                     bot.init_db()
+                    from src.webhook_app import _ensure_miniapp_schema
+                    _ensure_miniapp_schema()
                     message = AsyncMock()
                     message.from_user.id = 123456
                     message.from_user.username = "student"
