@@ -107,7 +107,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     bullets = slide.get("bullets", slide.get("content", []))
     rows = slide.get("rows", [])
     sides = slide.get("comparison_sides", [])
-    steps = slide.get("steps", slide.get("events", []))
+    steps = slide.get("steps", slide.get("events", slide.get("dates", [])))
     quote = str(slide.get("quote") or "").strip()
     attribution = str(slide.get("attribution") or "").strip()
 
@@ -119,7 +119,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
                 "<tr>" + "".join(f"<td>{_safe_text(cell)}</td>" for cell in row[:6])
                 + "</tr>" for row in rows[:12] if isinstance(row, (list, tuple))
             ) + "</table></div>"
-    elif role == "image":
+    elif role == "image" or slide.get("intent") == "visual_story" or slide.get("image_url"):
         image_url = str(slide.get("image_url") or "").strip()
         alt = _safe_text(slide.get("image_alt", "Illustration"))
         if image_url.startswith(("https://", "http://")):
