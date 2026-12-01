@@ -524,9 +524,11 @@ def _editor_owned_presentation(request_id: int, telegram_id: int):
         return conn.execute(
             "SELECT r.id, r.telegram_id, r.topic, r.slide_count, a.telegram_file_id "
             "FROM presentation_requests r "
-            "JOIN archived_files a ON a.request_id=r.id AND a.file_type='presentation' "
+            "JOIN archived_files a ON a.id=(SELECT a2.id FROM archived_files a2 "
+            "WHERE a2.request_id=r.id AND a2.file_type IN ('presentation','presentation_edited') "
+            "ORDER BY a2.id DESC LIMIT 1) "
             "WHERE r.id=? AND r.telegram_id=? AND r.status='completed' "
-            "ORDER BY a.id LIMIT 1",
+            "LIMIT 1",
             (request_id, telegram_id),
         ).fetchone()
 
