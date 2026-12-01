@@ -595,6 +595,8 @@ def editor_save(request_id: int):
     if worker is None or worker.bot is None or worker.loop is None or not worker.loop.is_running():
         return jsonify(ok=False, error="Telegram fayl xizmati hozircha tayyor emas."), 503
 
+    if request.content_length is not None and request.content_length > 3 * 1024 * 1024:
+        return jsonify(ok=False, error="Tahrirlash so‘rovi hajmi juda katta."), 413
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return jsonify(ok=False, error="Tahrirlash ma’lumotlari noto‘g‘ri."), 400
