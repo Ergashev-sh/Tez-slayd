@@ -27,7 +27,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
         from pathlib import Path
         import bot
         source = inspect.getsource(handle_mini_app_data)
-        self.assertEqual(handle_mini_app_data.__module__, "bot")
+        self.assertEqual(handle_mini_app_data.__module__, "src.manual_payments")
         self.assertEqual(Path(bot.__file__).name, "bot.py")
         self.assertIn("10 tadan 25 tagacha", source)
         self.assertNotIn("Faqat 10, 15 yoki 20", source)
@@ -143,9 +143,11 @@ class MiniAppIntegrationTests(unittest.TestCase):
             state = AsyncMock()
             with patch("bot.save_request", new_callable=AsyncMock) as save_request:
                 await handle_mini_app_data(message, state)
-            state.update_data.assert_awaited_once()
-            self.assertEqual(state.update_data.await_args.kwargs["slide_count"], 12)
-            save_request.assert_awaited_once()
+            state.update_data.assert_not_awaited()
+            save_request.assert_not_awaited()
+            response = message.answer.await_args.args[0]
+            self.assertIn("Balansingiz yetarli emas", response)
+            self.assertNotIn("10 tadan 25 tagacha", response)
 
         asyncio.run(scenario())
 
