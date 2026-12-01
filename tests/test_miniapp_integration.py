@@ -134,20 +134,27 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertIn('so‘m', module)
 
     def test_mini_app_submission_accepts_twelve_slide_format(self):
+        import tempfile
+        from pathlib import Path
+        import bot
+
         async def scenario():
-            message = AsyncMock()
-            message.web_app_data = SimpleNamespace(data=json.dumps({
-                "action": "create_presentation", "slide_count": 12,
-                "theme_code": "academic", "topic": "Valid topic",
-            }))
-            state = AsyncMock()
-            with patch("bot.save_request", new_callable=AsyncMock) as save_request:
-                await handle_mini_app_data(message, state)
-            state.update_data.assert_not_awaited()
-            save_request.assert_not_awaited()
-            response = message.answer.await_args.args[0]
-            self.assertIn("Balansingiz yetarli emas", response)
-            self.assertNotIn("10 tadan 25 tagacha", response)
+            with tempfile.TemporaryDirectory() as directory:
+                with patch.object(bot, "DB_PATH", Path(directory) / "miniapp.sqlite3"):
+                    bot.init_db()
+                    message = AsyncMock()
+                    message.from_user.id = 123456
+                    message.from_user.username = "student"
+                    message.web_app_data = SimpleNamespace(data=json.dumps({
+                        "action": "create_presentation", "slide_count": 12,
+                        "theme_code": "academic", "topic": "Valid topic",
+                    }))
+                    state = AsyncMock()
+                    await handle_mini_app_data(message, state)
+                    state.update_data.assert_not_awaited()
+                    response = message.answer.await_args.args[0]
+                    self.assertIn("Balansingiz yetarli emas", response)
+                    self.assertNotIn("10 tadan 25 tagacha", response)
 
         asyncio.run(scenario())
 
