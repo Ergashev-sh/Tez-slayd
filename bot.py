@@ -433,6 +433,13 @@ async def deliver_archived_presentation(
     reply_markup: InlineKeyboardMarkup | None = None,
 ) -> bool:
     """Deliver a persisted archive file with durable, retryable state."""
+    if reply_markup is None:
+        reply_markup = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(
+                text="✏️ Taqdimotni tahrirlash",
+                web_app=WebAppInfo(url=f"https://tez-slayd-bot.alwaysdata.net/miniapp/editor/{request_id}"),
+            )
+        ]])
     with get_db() as conn:
         cursor = conn.execute(
             "UPDATE presentation_requests SET delivery_status='sending', "
