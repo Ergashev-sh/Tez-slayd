@@ -168,17 +168,86 @@ def _score(intent: str, metrics: dict, word_count: int, item: dict) -> tuple[flo
     return max(0.0, min(1.0, score)), evidence
 
 
-def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> dict:
-    """Create one explainable layout decision per output slide.
+def _global_assignment(score_matrix: list[list[float]]) -> list[int | None]:
+    """Maximum-score one-to-one assignment using the rectangular Hungarian algorithm.
 
-    slides are semantic content dictionaries in presentation order. template_info
-    is the output of presentation.inspect_template().
+    Dummy columns allow a safe unassigned result when there are fewer usable
+    source slides than output slides. Real source slides are never reused.
+    """
+    if not score_matrix:
+        return []
+    row_count = len(score_matrix)
+    real_columns = max((len(row) for row in score_matrix), default=0)
+    column_count = real_columns + row_count
+    if not real_columns:
+        return [None] * row_count
+
+    # Hungarian algorithm for n <= m, minimizing cost = 1 - fit score.
+    # Dummy columns cost slightly more than a zero-fit real candidate.
+    costs = []
+    for row in score_matrix:
+        values = [1.0 - max(0.0, min(1.0, _number(v))) for v in row]
+        values.extend([1.05] * (column_count - len(values)))
+        costs.append([0.0] + values)
+
+    u = [0.0] * (row_count + 1)
+    v = [0.0] * (column_count + 1)
+    p = [0] * (column_count + 1)
+    way = [0] * (column_count + 1)
+    for i in range(1, row_count + 1):
+        p[0] = i
+        j0 = 0
+        minv = [float("inf")] * (column_count + 1)
+        used = [False] * (column_count + 1)
+        while True:
+            used[j0] = True
+            i0 = p[j0]
+            delta, j1 = float("inf"), 0
+            for j in range(1, column_count + 1):
+                if not used[j]:
+                    cur = costs[i0 - 1][j] - u[i0] - v[j]
+                    if cur < minv[j]:
+                        minv[j], way[j] = cur, j0
+                    if minv[j] < delta:
+                        delta, j1 = minv[j], j
+            for j in range(column_count + 1):
+                if used[j]:
+                    u[p[j]] += delta
+                    v[j] -= delta
+                else:
+                    minv[j] -= delta
+            j0 = j1
+            if p[j0] == 0:
+                break
+        while True:
+            j1 = way[j0]
+            p[j0] = p[j1]
+            j0 = j1
+            if j0 == 0:
+                break
+
+    assigned = [None] * row_count
+    for j in range(1, column_count + 1):
+        if p[j]:
+            row_index = p[j] - 1
+            col_index = j - 1
+            if col_index < real_columns:
+                assigned[row_index] = col_index
+    return assigned
+
+
+def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> dict:
+    """Create a deterministic, explainable plan with globally unique source slides.
+
+    The assignment maximizes total fit across the whole deck, rather than
+    selecting the individually best source slide repeatedly.
     """
     if not isinstance(slides, list) or not slides:
         raise ValueError("Layout reja uchun kamida bitta slayd kerak.")
     template = _dict(template_info)
     source_slides = [s for s in _list(template.get("slides")) if isinstance(s, dict)]
-    plans = []
+    prepared = []
+    score_matrix = []
     for index, raw in enumerate(slides, 1):
         item = _dict(raw)
         intent, confidence, intent_evidence = _intent(item)
@@ -187,13 +256,20 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
         for source in source_slides:
             metrics = _region_metrics(source, template)
             score, evidence = _score(intent, metrics, word_count, item)
-            candidates.append((score, -int(_number(source.get("slide"), 0)), source, metrics, evidence))
-        candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
-        chosen = candidates[0] if candidates else None
+            candidates.append({"source": source, "metrics": metrics, "score": score,
+                               "evidence": evidence})
+        prepared.append((item, intent, confidence, intent_evidence, word_count, candidates))
+        score_matrix.append([candidate["score"] for candidate in candidates])
+
+    assignments = _global_assignment(score_matrix)
+    plans = []
+    for index, (item, intent, confidence, intent_evidence, word_count, candidates) in enumerate(prepared, 1):
+        chosen_index = assignments[index - 1]
+        chosen = candidates[chosen_index] if chosen_index is not None and chosen_index < len(candidates) else None
         if chosen:
-            score, _order, source, metrics, evidence = chosen
+            source, metrics = chosen["source"], chosen["metrics"]
+            score, evidence = chosen["score"], chosen["evidence"]
             safe_text = bool(metrics["text_regions"])
-            safe_visual = bool(metrics["image_regions"] or metrics["table_count"])
             fallback = None
             selected = intent
             if not safe_text and intent not in {"thanks"}:
@@ -217,10 +293,10 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             overlap_count = metrics["overlap_count"]
             density = metrics["density"]
         else:
-            score, selected, source_slide = 0.0, intent, None
+            score, selected, source_slide = 0.0, "single_focus", None
             text_regions, image_regions, overlap_count, density = [], [], 0, "unknown"
-            fallback = "Shablon geometriyasi berilmagan; renderer o‘zining xavfsiz standart layoutidan foydalanadi."
-            evidence = ["no_template_geometry"]
+            fallback = "Noyob manba maketi ajratilmadi; renderer xavfsiz standart layoutdan foydalanadi."
+            evidence = ["no_unique_template_assignment"]
         if intent in {"chart", "timeline", "comparison"} and not (
             (intent == "chart" and _list(item.get("values")))
             or (intent == "timeline" and (_list(item.get("dates")) or _list(item.get("events"))))
@@ -235,7 +311,7 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             "selected_archetype": selected,
             "confidence": round(confidence, 3),
             "fit_score": round(score, 3),
-            "selection_reason": intent_evidence + evidence,
+            "selection_reason": intent_evidence + evidence + (["global_unique_assignment"] if chosen else []),
             "source_template_slide": source_slide,
             "target_regions": {"text": text_regions, "images": image_regions},
             "content_metrics": {"word_count": word_count, "text_region_count": len(text_regions),
@@ -245,5 +321,8 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             "preservation": ["Mavjud rang, shrift, fon, rasm va dekorativ obyektlarni o‘zgartirma.",
                              "Matnni faqat ko‘rsatilgan target regionlarga joylashtir."],
         })
+    assigned_sources = [p["source_template_slide"] for p in plans if p["source_template_slide"] is not None]
     return {"schema_version": 1, "slide_count": len(slides), "plans": plans,
+            "assigned_source_count": len(assigned_sources),
+            "source_assignments_unique": len(assigned_sources) == len(set(assigned_sources)),
             "deterministic": True, "renderer_neutral": True}
