@@ -159,8 +159,14 @@ jobs:
             }
 
             git checkout --detach "$TARGET"
-            if ! "$VENV/bin/python" -m compileall -q bot.py presentation.py storage.py src tests wsgi.py; then
+            if ! "$VENV/bin/python" -m compileall -q *.py src tests wsgi.py; then
               echo "Compile check failed; restoring previous source revision."
+              git checkout --detach "$OLD_HEAD"
+              exit 1
+            fi
+
+            if ! "$VENV/bin/python" -c 'from src.config import settings; assert settings.app_env.casefold() == "production"; settings.validate()'; then
+              echo "Production configuration validation failed; restoring previous source revision."
               git checkout --detach "$OLD_HEAD"
               exit 1
             fi
