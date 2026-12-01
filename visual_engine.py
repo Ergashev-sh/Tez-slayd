@@ -134,6 +134,7 @@ def generate_visual_assets(
     topic: str,
     replacements: dict,
     layout_plan: dict,
+    semantic_slides: list[dict] | None = None,
     max_images: int | None = None,
 ) -> dict[int, bytes]:
     """Generate at most a small number of images for explicit built-in visual panels.
@@ -159,20 +160,20 @@ def generate_visual_assets(
         logger.exception("Visual Engine client could not be initialized.")
         return {}
 
-    structure = []
-    for plan in _plans(layout_plan):
-        structure.append(plan)
+    semantic_by_slide = {
+        index: item for index, item in enumerate(semantic_slides or [], 1)
+        if isinstance(item, dict)
+    }
     output: dict[int, bytes] = {}
     model = os.getenv("GEMINI_IMAGE_MODEL", DEFAULT_IMAGE_MODEL).strip() or DEFAULT_IMAGE_MODEL
     for target in targets:
         slide_number = target.get("output_slide")
         if not isinstance(slide_number, int) or isinstance(slide_number, bool) or slide_number < 1:
             continue
-        plan = next((item for item in structure if item.get("output_slide") == slide_number), {})
-        # The phase-1 semantic descriptors are intentionally compact and indexed
-        # by the same output slide number.
-        text = str(plan.get("semantic_text") or plan.get("body") or "")
-        title = str(plan.get("semantic_title") or plan.get("title") or "")
+        # Phase 1 semantic descriptors are indexed in final output slide order.
+        semantic = semantic_by_slide.get(slide_number, {})
+        text = str(semantic.get("body") or "")
+        title = str(semantic.get("title") or "")
         prompt = build_visual_prompt(topic, title, text, str(target.get("archetype") or ""))
         try:
             response = client.models.generate_content(
@@ -227,16 +228,26 @@ def apply_visual_assets(
             continue
         # Validate image bytes again at the point of use. The target is a
         # purpose-built panel in the built-in theme, not an uploaded template.
+        # Keep the built-in panel heading visible; generated artwork occupies
+        # only the reserved image well below it, leaving the source design intact.
+        inner = {
+            "x": float(region["x"]) + 0.37,
+            "y": float(region["y"]) + 0.78,
+            "width": float(region["width"]) - 0.74,
+            "height": float(region["height"]) - 1.12,
+        }
+        if inner["width"] <= 0 or inner["height"] <= 0:
+            continue
         safe_bytes = normalize_generated_image(
-            image_bytes, float(region["width"]) / float(region["height"])
+            image_bytes, inner["width"] / inner["height"]
         )
         slide = presentation.slides[slide_number - 1]
         slide.shapes.add_picture(
             io.BytesIO(safe_bytes),
-            Inches(float(region["x"])),
-            Inches(float(region["y"])),
-            width=Inches(float(region["width"])),
-            height=Inches(float(region["height"])),
+            Inches(inner["x"]),
+            Inches(inner["y"]),
+            width=Inches(inner["width"]),
+            height=Inches(inner["height"]),
         )
         inserted += 1
     if not inserted:
