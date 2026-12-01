@@ -41,14 +41,24 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
+      - name: Install PowerPoint rendering tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libreoffice-impress poppler-utils
+
       - name: Validate Mini App JavaScript
-        run: node --check src/static/js/slide-preview.js
+        run: |
+          node --check src/static/js/slide-preview.js
+          node --check src/static/js/slide-editor.js
 
       - name: Compile Python files
-        run: python -m compileall -q bot.py presentation.py storage.py src tests wsgi.py
+        run: python -m compileall -q *.py src tests wsgi.py
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+
+      - name: Render and visually validate all native PowerPoint themes
+        run: python tests/pptx_render_smoke.py
 
   deploy:
     needs: validate
