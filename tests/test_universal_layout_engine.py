@@ -206,5 +206,20 @@ class UniversalLayoutEngineTests(unittest.TestCase):
 
 
 
+
+    def test_malformed_region_arrays_are_ignored_safely(self):
+        template = {"slide_width": 13.33, "slide_height": 7.5, "slides": [
+            {"slide": 1, "elements": ["bad", None],
+             "layout": {"text_regions": ["bad", None],
+                        "image_regions": [False],
+                        "visual_regions": ["not-a-region"],
+                        "overlaps": ["malformed"]}}
+        ]}
+        plan = build_layout_plan([{"role": "content", "body": "Matn"}], template)
+        self.assertEqual(plan["plans"][0]["target_regions"]["text"], [])
+        self.assertIsNone(plan["plans"][0]["source_template_slide"])
+
+
+
 if __name__ == "__main__":
     unittest.main()
