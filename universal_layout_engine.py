@@ -199,9 +199,18 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             if not safe_text and intent not in {"thanks"}:
                 selected = "single_focus"
                 fallback = "Shablonda xavfsiz matn hududi aniqlanmadi; renderer standart matn fallbackidan foydalanishi kerak."
-            elif intent in {"data_table", "chart"} and not safe_visual:
+            elif intent == "data_table" and not metrics["table_count"]:
                 selected = "single_focus"
-                fallback = "Jadval yoki diagramma hududi mavjud emas; mazmun matnli ko‘rinishda beriladi."
+                fallback = "Shablonda jadval yo‘q; matnli fallback ishlatiladi."
+            elif intent == "chart" and not (metrics["image_regions"] or len(metrics["text_regions"]) >= 2):
+                selected = "single_focus"
+                fallback = "Diagramma uchun yetarli vizual hudud yo‘q; matnli fallback ishlatiladi."
+            elif intent in {"comparison", "two_column"} and len(metrics["text_regions"]) < 2:
+                selected = "single_focus"
+                fallback = "Taqqoslash uchun ikkita alohida matn hududi yo‘q; bir ustunli fallback ishlatiladi."
+            elif intent in {"process", "timeline"} and len(metrics["text_regions"]) < 2:
+                selected = "single_focus"
+                fallback = "Ketma-ketlik uchun yetarli hudud yo‘q; bir ustunli fallback ishlatiladi."
             source_slide = source.get("slide")
             text_regions = deepcopy(metrics["text_regions"])
             image_regions = deepcopy(metrics["image_regions"])
