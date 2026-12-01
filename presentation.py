@@ -648,6 +648,7 @@ def build_builtin_template_mapping(slide_count: int, replacements: dict, templat
             }]
             source_slide["layout"] = layout
     layout_plan = build_layout_plan(semantic_slides, fixed_template)
+    layout_plan["renderer"] = "builtin_pptx"
     planned_order = [plan.get("source_template_slide") for plan in layout_plan["plans"]]
     expected_order = list(range(1, slide_count + 1))
     if planned_order != expected_order or layout_plan["unassigned_slide_count"]:
