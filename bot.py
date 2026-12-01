@@ -1243,7 +1243,9 @@ async def menu_help_handler(message: Message) -> None:
         "5. Muallif ism-familiyasi va guruhni kiriting (ikkalasi ham ixtiyoriy).\n\n"
         "Bot matnlarni tayyorlaydi, shablon maketlarini tahlil qiladi va PowerPoint faylini yuboradi.\n"
         "Jarayonni istalgan vaqtda /cancel buyrug‘i bilan bekor qilishingiz mumkin.",
-        reply_markup=main_menu(message.from_user.id),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="🆘 Supportga yozish", callback_data="support:general")
+        ]]),
     )
 
 
@@ -1255,7 +1257,9 @@ async def command_help_handler(message: Message) -> None:
         "📁 Mening taqdimotlarim — avvalgi fayllarni qayta olish.\n"
         "👤 Profilim — akkaunt va buyurtmalar haqida ma’lumot.\n\n"
         "/cancel — joriy jarayonni bekor qilish.",
-        reply_markup=main_menu(message.from_user.id),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="🆘 Supportga yozish", callback_data="support:general")
+        ]]),
     )
 
 
@@ -1283,7 +1287,9 @@ async def help_handler(callback: CallbackQuery) -> None:
 
         "Bot taqdimot matnlarini tayyorlaydi va tanlangan shablon maketlariga joylashtiradi.\n"
         "Jarayonni «✖️ Bekor qilish» tugmasi yoki /cancel buyrug‘i bilan to‘xtatishingiz mumkin.",
-        reply_markup=main_menu(callback.from_user.id),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="🆘 Supportga yozish", callback_data="support:general")
+        ]]),
     )
 
 
