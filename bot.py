@@ -150,6 +150,8 @@ def init_db() -> None:
         )""")
         user_columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
         for name, definition in {
+            "balance_uzs": "INTEGER NOT NULL DEFAULT 0",
+            "is_blocked": "INTEGER NOT NULL DEFAULT 0",
             "free_trial_eligible": "INTEGER NOT NULL DEFAULT 0",
             "free_trial_used": "INTEGER NOT NULL DEFAULT 0",
             "channel_prompt_skipped": "INTEGER NOT NULL DEFAULT 0",
