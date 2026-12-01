@@ -329,6 +329,7 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             "target_regions": {"text": text_regions, "images": image_regions},
             "content_metrics": {"word_count": word_count, "text_region_count": len(text_regions),
                                 "image_region_count": len(image_regions), "overlap_count": overlap_count,
+                                "invalid_region_count": metrics["invalid_region_count"] if chosen else 0,
                                 "visual_density": density},
             "fallback": fallback,
             "preservation": ["Mavjud rang, shrift, fon, rasm va dekorativ obyektlarni o‘zgartirma.",
