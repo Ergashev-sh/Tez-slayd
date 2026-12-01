@@ -394,9 +394,9 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             elif intent == "data_table" and not metrics["table_count"]:
                 selected = "single_focus"
                 fallback = "Shablonda jadval yo‘q; matnli fallback ishlatiladi."
-            elif intent == "chart" and not (metrics["image_regions"] or len(metrics["text_regions"]) >= 2):
+            elif intent == "chart" and not metrics["chart_regions"]:
                 selected = "single_focus"
-                fallback = "Diagramma uchun yetarli vizual hudud yo‘q; matnli fallback ishlatiladi."
+                fallback = "Shablonda haqiqiy diagramma hududi yo‘q; matnli fallback ishlatiladi."
             elif intent in {"comparison", "two_column"} and len(metrics["text_regions"]) < 2:
                 selected = "single_focus"
                 fallback = "Taqqoslash uchun ikkita alohida matn hududi yo‘q; bir ustunli fallback ishlatiladi."
@@ -447,6 +447,9 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
                                 "image_region_count": len(image_regions), "table_region_count": len(table_regions),
                                 "chart_region_count": len(chart_regions), "overlap_count": overlap_count,
                                 "invalid_region_count": metrics.get("invalid_region_count", 0),
+                                "overlap_excluded_count": metrics.get("overlap_excluded_count", 0),
+                                "footer_excluded_count": metrics.get("footer_excluded_count", 0),
+                                "free_space_ratio": metrics.get("free_space_ratio", 0),
                                 "text_capacity_words": capacity, "capacity_ratio": round(capacity_ratio, 3) if capacity_ratio is not None else None,
                                 "visual_density": density},
             "fallback": fallback,
