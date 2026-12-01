@@ -28,6 +28,7 @@ def make_png(width=800, height=600):
 
 def make_plan():
     return {
+        "renderer": "builtin_pptx",
         "plans": [
             {"output_slide": 1, "semantic_role": "title", "selected_archetype": "title",
              "target_regions": {"visuals": [{"kind": "reserved_visual_panel", "x": 7.25, "y": 1.85, "width": 5.25, "height": 4.65}]}},
