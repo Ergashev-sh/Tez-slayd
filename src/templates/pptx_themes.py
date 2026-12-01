@@ -177,7 +177,7 @@ def _visual_phrases(text):
 
 
 def _draw_visual_panel(slide, text, theme, fg, accent, panel, font,
-                       allow_chart=True, allow_comparison=True):
+                       allow_chart=True, allow_comparison=True, allow_process=True):
  """Add editable vector infographic or a chart only when real numeric data exists."""
  from pptx.enum.text import PP_ALIGN
 
@@ -278,6 +278,18 @@ def _draw_visual_panel(slide, text, theme, fg, accent, panel, font,
   _text(slide, "Mavzu bo‘yicha taqqoslash jadvali", Inches(7.62), Inches(5.45), Inches(4.4), Inches(.35), 11, accent, font, True)
   return "comparison"
 
+ if not allow_process:
+  for index, label in enumerate(phrases):
+   card_y = Inches(2.78 + index * 1.05)
+   card = slide.shapes.add_shape(
+    MSO_SHAPE.ROUNDED_RECTANGLE, Inches(7.62), card_y, Inches(4.55), Inches(.62)
+   )
+   card.fill.solid()
+   card.fill.fore_color.rgb = _rgb("FFFFFF" if theme not in {"dark", "gradient", "luxury", "tech"} else "263445")
+   card.line.color.rgb = _rgb(accent)
+   _text(slide, label, Inches(7.82), card_y + Inches(.07), Inches(4.15), Inches(.46), 10, fg, font, True)
+  return "focus"
+
  # Default: three connected steps, rendered as editable PowerPoint shapes.
  for index, label in enumerate(phrases):
   card_y = Inches(2.78 + index * 1.05)
@@ -345,6 +357,7 @@ def apply_topic_visuals(presentation, replacements, theme, slide_count, layout_p
    theme, fg, accent, panel, font,
    allow_chart=(selected_archetype == "chart") if isinstance(layout_plan, dict) else True,
    allow_comparison=(selected_archetype == "comparison") if isinstance(layout_plan, dict) else True,
+   allow_process=(selected_archetype in {"process", "timeline"}) if isinstance(layout_plan, dict) else True,
   )
   if visual_type != "empty":
    stats["added"] += 1
