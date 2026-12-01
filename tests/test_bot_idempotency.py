@@ -391,6 +391,43 @@ class BillingRecoveryTests(TestCase):
                 topic="Billing recovery test", author=None,
             )
 
+
+    def test_subscription_max_slide_limit_is_enforced_server_side(self):
+        self._add_user(9004, balance=10000)
+        with bot.get_db() as conn:
+            conn.execute(
+                "UPDATE miniapp_subscription_plans SET max_slides=15 WHERE id='standard'"
+            )
+            conn.execute(
+                "INSERT INTO miniapp_subscriptions(telegram_id,plan_id,started_at,expires_at,presentation_limit,used_count,status) "
+                "VALUES (9004,'standard',date('now'),date('now','+30 days'),10,0,'active')"
+            )
+            rejected = bot.create_request_if_idle(
+                conn, telegram_id=9004, username=None, slide_count=20,
+                template_code="academic", template_name="Akademik",
+                topic="Too many slides", author=None,
+            )
+        self.assertEqual(rejected, -4)
+        with bot.get_db() as conn:
+            self.assertEqual(
+                conn.execute("SELECT balance_uzs FROM users WHERE telegram_id=9004").fetchone()[0],
+                10000,
+            )
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM presentation_requests WHERE telegram_id=9004").fetchone()[0],
+                0,
+            )
+            allowed = bot.create_request_if_idle(
+                conn, telegram_id=9004, username=None, slide_count=15,
+                template_code="academic", template_name="Akademik",
+                topic="Allowed slides", author=None,
+            )
+            used = conn.execute(
+                "SELECT used_count FROM miniapp_subscriptions WHERE telegram_id=9004"
+            ).fetchone()[0]
+        self.assertIsNotNone(allowed)
+        self.assertEqual(used, 1)
+
     def test_restart_recovery_refunds_paid_order_exactly_once(self):
         self._add_user(9001, balance=10000)
         request_id = self._create_order(9001)
