@@ -108,7 +108,7 @@ class QualityEngineTests(unittest.TestCase):
         presentation = Presentation()
         slide = presentation.slides.add_slide(presentation.slide_layouts[6])
         box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(2), Inches(0.55))
-        box.text = " ".join(["Mazmun"] * 100)
+        box.text = " ".join(["Mazmun"] * 120)
         presentation.slides.add_slide(presentation.slide_layouts[6])
 
         report = analyze_presentation_quality(presentation)
