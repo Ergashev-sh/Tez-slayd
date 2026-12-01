@@ -954,26 +954,30 @@ def admin_orders_api():
 @app.get("/api/admin/users")
 @admin_required
 def admin_users_api():
+    _ensure_miniapp_schema()
     try:
         page = max(0, min(int(request.args.get("page", "0")), 100000))
     except ValueError:
         return jsonify(ok=False, error="Sahifa noto‘g‘ri"), 400
     with get_db() as conn:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
-        name_expr = "full_name" if "full_name" in columns else (
-            "TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,''))"
+        name_expr = "u.full_name" if "full_name" in columns else (
+            "TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))"
             if {"first_name", "last_name"}.issubset(columns) else "''"
         )
-        first_expr = "first_seen_at" if "first_seen_at" in columns else (
-            "created_at" if "created_at" in columns else "NULL"
+        first_expr = "u.first_seen_at" if "first_seen_at" in columns else (
+            "u.created_at" if "created_at" in columns else "NULL"
         )
-        last_expr = "last_seen_at" if "last_seen_at" in columns else first_expr
-        count_expr = "presentations_count" if "presentations_count" in columns else "0"
+        last_expr = "u.last_seen_at" if "last_seen_at" in columns else first_expr
+        count_expr = "u.presentations_count" if "presentations_count" in columns else "0"
         rows = conn.execute(
-            f"SELECT telegram_id, username, {name_expr} AS full_name, "
-            f"{first_expr} AS first_seen_at, {last_expr} AS last_seen_at, "
-            f"{count_expr} AS presentations_count FROM users "
-            f"ORDER BY last_seen_at DESC LIMIT 11 OFFSET ?",
+            f"SELECT u.miniapp_id,u.telegram_id,u.username,{name_expr} AS full_name,"
+            f"{first_expr} AS first_seen_at,{last_expr} AS last_seen_at,"
+            f"{count_expr} AS presentations_count,COALESCE(u.balance_uzs,0) AS balance_uzs,"
+            "COALESCE(u.is_blocked,0) AS is_blocked,s.plan_id AS subscription_plan,"
+            "s.expires_at AS subscription_expires_at FROM users u "
+            "LEFT JOIN miniapp_subscriptions s ON s.telegram_id=u.telegram_id "
+            f"ORDER BY {last_expr} DESC LIMIT 11 OFFSET ?",
             (page * 10,),
         ).fetchall()
     return jsonify(page=page, has_next=len(rows) > 10, items=[dict(row) for row in rows[:10]])
