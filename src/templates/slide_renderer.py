@@ -1,12 +1,14 @@
 """HTML/CSS slide template renderer for Tez Slayd.
 
-Dependency-free renderer for safe 16:9 HTML slides. Supports up to 25 slides
-in the unified Maximalism visual style. PPTX export remains a separate pipeline.
+The built-in HTML renderer consumes the same semantic layout contract as the
+uploaded-PPTX pipeline. It does not alter user-provided design assets.
 """
 from __future__ import annotations
 
 from html import escape
 from typing import Any
+
+from universal_layout_engine import build_layout_plan
 
 MAX_SLIDES = 25
 THEMES = {
@@ -28,16 +30,69 @@ THEMES = {
 }
 ROLES = {"title", "agenda", "introduction", "content", "image", "table",
          "chart", "conclusion", "references", "thanks"}
+ARCHETYPES = {
+    "title", "agenda", "introduction", "single_focus", "two_column",
+    "comparison", "process", "timeline", "data_table", "chart",
+    "visual_story", "quote", "conclusion", "references", "thanks",
+}
 
 
 def _safe_text(value: Any) -> str:
     return escape(str(value if value is not None else ""), quote=True)
 
 
-def _render_bullets(items: Any) -> str:
+def _render_bullets(items: Any, ordered: bool = False, css_class: str = "") -> str:
     if not isinstance(items, (list, tuple)):
         return ""
-    return "<ul>" + "".join(f"<li>{_safe_text(item)}</li>" for item in items[:8]) + "</ul>"
+    tag = "ol" if ordered else "ul"
+    class_attr = f' class="{_safe_text(css_class)}"' if css_class else ""
+    return f"<{tag}{class_attr}>" + "".join(
+        f"<li>{_safe_text(item)}</li>" for item in items[:10]
+    ) + f"</{tag}>"
+
+
+def _chart_numbers(values: Any) -> list[tuple[float, str]]:
+    if not isinstance(values, list) or len(values) < 2:
+        return []
+    units = set()
+    missing_units = 0
+    result = []
+    for item in values[:10]:
+        if isinstance(item, dict):
+            raw, unit = item.get("value"), item.get("unit")
+            if unit is not None:
+                units.add(str(unit).strip().casefold())
+            else:
+                missing_units += 1
+            label = item.get("label", raw)
+        else:
+            raw, label = item, item
+            missing_units += 1
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            return []
+        number = float(raw)
+        if not (-float("inf") < number < float("inf")):
+            return []
+        result.append((number, str(label)))
+    if len(units) > 1 or (units and missing_units):
+        return []
+    return result
+
+
+def _render_sequence(items: Any) -> str:
+    if not isinstance(items, (list, tuple)):
+        return ""
+    rendered = []
+    for item in items[:10]:
+        if isinstance(item, dict):
+            date = item.get("date", item.get("year", ""))
+            title = item.get("title", item.get("label", ""))
+            body = item.get("body", item.get("text", ""))
+            label = " ".join(str(value).strip() for value in (date, title, body) if value)
+        else:
+            label = str(item)
+        rendered.append(label)
+    return _render_bullets(rendered, ordered=True, css_class="sequence-list")
 
 
 def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = None) -> str:
@@ -81,7 +136,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
             for side in sides
         ) + '</div>'
     elif isinstance(steps, list) and len(steps) >= 2:
-        content += _render_bullets(steps, ordered=True, css_class="sequence-list")
+        content += _render_sequence(steps)
     elif quote and attribution:
         content += f'<blockquote class="slide-quote"><p>{_safe_text(quote)}</p><cite>{_safe_text(attribution)}</cite></blockquote>'
     elif role == "chart" or slide.get("intent") == "chart":
@@ -98,20 +153,23 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
             content += _render_bullets(bullets)
     else:
         content += _render_bullets(bullets)
+
     if role == "thanks" and not title:
         title = "E’tiboringiz uchun rahmat"
     if role == "title" and not subtitle:
         subtitle = "Ilmiy taqdimot"
     subtitle_html = f'<p class="slide-subtitle">{subtitle}</p>' if subtitle else ""
+
     layout = layout if isinstance(layout, dict) else {}
-    archetypes = {"title", "agenda", "introduction", "single_focus", "two_column",
-                  "comparison", "process", "timeline", "data_table", "chart",
-                  "visual_story", "quote", "conclusion", "references", "thanks"}
     raw_archetype = layout.get("selected_archetype", "")
-    archetype = _safe_text(raw_archetype if isinstance(raw_archetype, str) and raw_archetype in archetypes else "")
+    archetype = raw_archetype if isinstance(raw_archetype, str) and raw_archetype in ARCHETYPES else ""
     source_slide = layout.get("source_template_slide")
-    source_attr = f' data-template-slide="{int(source_slide)}"' if isinstance(source_slide, int) and not isinstance(source_slide, bool) and source_slide > 0 else ""
-    layout_attr = f' data-layout="{archetype}"' if archetype else ""
+    source_attr = (
+        f' data-template-slide="{int(source_slide)}"'
+        if isinstance(source_slide, int) and not isinstance(source_slide, bool) and source_slide > 0
+        else ""
+    )
+    layout_attr = f' data-layout="{_safe_text(archetype)}"' if archetype else ""
     return (
         f'<article class="slide theme-{theme} role-{role}" data-slide="{number}"{layout_attr}{source_attr}>'
         f'<div class="slide-top"><span>{eyebrow}</span><span>{number:02d}</span></div>'
@@ -128,21 +186,21 @@ def render_deck_html(
     title: str = "Tez Slayd",
     layout_plan: dict | None = None,
 ) -> str:
-    """Render slides and optionally consume the renderer-neutral layout plan."""
+    """Render up to 25 slides using the shared semantic layout plan."""
     if not isinstance(slides, list) or not 1 <= len(slides) <= MAX_SLIDES:
         raise ValueError("Taqdimot 1 tadan 25 tagacha slayd bo‘lishi kerak.")
-    if theme not in THEMES:
+    if not isinstance(theme, str) or theme not in THEMES:
         raise ValueError(f"Noma’lum dizayn: {theme}")
+
     clean = []
-    semantic_slides = []
     role_aliases = {"plan": "agenda", "intro": "introduction"}
     for raw_item in slides:
         item = dict(raw_item) if isinstance(raw_item, dict) else {}
         raw_role = str(item.get("role") or item.get("kind") or "content")
         item["role"] = role_aliases.get(raw_role, raw_role)
         clean.append(item)
-        semantic_slides.append(dict(item))
-    generated_plan = build_layout_plan(semantic_slides, {"renderer": "builtin_html"})
+
+    generated_plan = build_layout_plan(clean, {"renderer": "builtin_html"})
     raw_plans = layout_plan.get("plans", []) if isinstance(layout_plan, dict) else []
     plan_numbers = [
         plan.get("output_slide") for plan in raw_plans if isinstance(plan, dict)
@@ -152,10 +210,12 @@ def render_deck_html(
             or any(not isinstance(number, int) or isinstance(number, bool) for number in plan_numbers)
             or set(plan_numbers) != set(range(1, len(clean) + 1))):
         raw_plans = generated_plan["plans"]
+
     plans_by_slide = {
         plan.get("output_slide"): plan
         for plan in raw_plans
-        if isinstance(plan.get("output_slide"), int)
+        if isinstance(plan, dict)
+        and isinstance(plan.get("output_slide"), int)
         and 1 <= plan.get("output_slide") <= len(clean)
     }
     articles = "".join(
