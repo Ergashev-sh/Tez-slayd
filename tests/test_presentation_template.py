@@ -6,6 +6,7 @@ from zipfile import ZipFile
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE
+from slide_structure import content_field, get_slide_structure
 from src.templates.pptx_themes import build_theme_template
 from pptx.util import Inches
 
@@ -375,6 +376,38 @@ class TemplateAnalysisTests(unittest.TestCase):
                 output.getvalue(), {}, 10,
                 slide_order=list(range(1, 11)), layout_plan=invalid_plan,
             )
+
+
+
+
+    def test_builtin_pptx_assembly_consumes_the_universal_layout_plan(self):
+        count = 10
+        template_bytes = build_theme_template("academic", count)
+        info = inspect_template(template_bytes)
+        replacements = {
+            "MAVZU": "Universal Layout Engine sinovi",
+            "ISM_FAMILYA": "Test muallifi",
+            "GURUH": "105-guruh",
+            "KIRISH_MATNI": "Kirish uchun sinov matni.",
+            "XULOSA": "Xulosa uchun sinov matni.",
+            "ADABIYOTLAR": "1. Rasmiy manba. 2. Ilmiy adabiyot. 3. O‘quv qo‘llanma.",
+        }
+        structure = get_slide_structure(count)
+        for number in range(1, 6):
+            replacements[f"REJA_{number}"] = f"Reja {number}" if number <= structure["plans_count"] else ""
+            replacements[f"REJA_{number}_SARLAVHA"] = f"Reja {number} sarlavhasi"
+            for part in range(1, structure["max_parts"] + 1):
+                replacements[content_field(number, part)] = f"Reja {number}, qism {part} uchun mazmun."
+        mapping = build_builtin_template_mapping(count, replacements, info)
+        result = build_presentation(
+            template_bytes, replacements, count,
+            mapping["placements"], mapping["slide_order"],
+            theme_code="academic", layout_plan=mapping["layout_plan"],
+        )
+        generated = Presentation(BytesIO(result))
+        self.assertEqual(len(generated.slides), count)
+        self.assertFalse(any("{{" in shape.text for slide in generated.slides for shape in slide.shapes if shape.has_text_frame))
+        self.assertGreater(len(generated.slides[3].shapes), len(Presentation(BytesIO(template_bytes)).slides[3].shapes))
 
 
 
