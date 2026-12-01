@@ -430,6 +430,7 @@ def recover_interrupted_requests() -> int:
 async def deliver_archived_presentation(
     bot: Bot, request_id: int, telegram_id: int, file_id: str,
     caption: str | None, *, attempts: int = 1,
+    reply_markup: InlineKeyboardMarkup | None = None,
 ) -> bool:
     """Deliver a persisted archive file with durable, retryable state."""
     with get_db() as conn:
@@ -455,6 +456,7 @@ async def deliver_archived_presentation(
                 chat_id=telegram_id,
                 document=file_id,
                 caption=(caption or "📄 Taqdimotingiz")[:900],
+                reply_markup=reply_markup,
             )
             with get_db() as conn:
                 conn.execute(
@@ -1594,8 +1596,15 @@ async def save_request(
                 f"📄 {data['slide_count']} ta slayd\n🎨 {html.escape(data['template_name'])}\n"
                 "📁 Nusxasi arxivda saqlandi."
             )
+            editor_keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(
+                    text="✏️ Taqdimotni tahrirlash",
+                    web_app=WebAppInfo(url=f"https://tez-slayd-bot.alwaysdata.net/miniapp/editor/{request_id}"),
+                )
+            ]])
             delivered = await deliver_archived_presentation(
-                bot, request_id, user_id, archived_file_id, delivery_caption, attempts=2
+                bot, request_id, user_id, archived_file_id, delivery_caption,
+                attempts=2, reply_markup=editor_keyboard,
             )
             if delivered:
                 await progress(100, "Tayyor! Fayl yuborildi.")
