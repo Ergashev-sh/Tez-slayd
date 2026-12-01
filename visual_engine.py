@@ -430,7 +430,7 @@ def apply_visual_assets(
     visual_assets: dict[int, bytes] | None,
     layout_plan: dict | None,
 ) -> bytes:
-    """Place generated images only inside declared built-in reserved visual panels."""
+    """Place images in built-in reserved panels or explicit empty uploaded picture placeholders."""
     if not visual_assets or not isinstance(layout_plan, dict):
         return pptx_bytes
     renderer = layout_plan.get("renderer")
