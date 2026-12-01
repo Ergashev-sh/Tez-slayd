@@ -31,6 +31,8 @@ from dotenv import load_dotenv
 from src.config import settings
 
 from presentation import build_presentation, generate_slide_content, inspect_template, generate_template_mapping, build_builtin_template_mapping, MODEL_NAME, translate_template_to_uzbek
+from presentation import build_semantic_slide_sequence
+from visual_engine import generate_visual_assets, apply_visual_assets
 from src.templates.pptx_themes import THEMES as PPTX_THEMES, build_theme_template
 from pptx_validator import validate_pptx_bytes
 from src.user_errors import user_facing_generation_error
@@ -1504,12 +1506,32 @@ async def save_request(
                 await progress(70, "Slaydlar tartibi va matn joylashuvlari tayyorlandi.")
             shape_replacements = template_mapping["placements"]
     
+            visual_assets = {}
+            if is_builtin_theme:
+                semantic_slides = build_semantic_slide_sequence(
+                    replacements, int(data["slide_count"]), data["topic"]
+                )
+                await progress(72, "Mavzuga mos vizual materiallar tayyorlanmoqda.")
+                visual_assets = await asyncio.to_thread(
+                    generate_visual_assets,
+                    api_key,
+                    data["topic"],
+                    replacements,
+                    template_mapping.get("layout_plan"),
+                    semantic_slides,
+                )
+
             pptx_bytes = await asyncio.to_thread(
                 build_presentation, template_bytes, replacements, int(data["slide_count"]),
                 shape_replacements, template_mapping["slide_order"],
                 theme_code=data.get("theme_code", "academic") if is_builtin_theme else None,
                 layout_plan=template_mapping.get("layout_plan"),
             )
+            if visual_assets:
+                pptx_bytes = await asyncio.to_thread(
+                    apply_visual_assets, pptx_bytes, visual_assets,
+                    template_mapping.get("layout_plan"),
+                )
             validation_report = await asyncio.to_thread(
                 validate_pptx_bytes, pptx_bytes, expected_slide_count=int(data["slide_count"])
             )
