@@ -67,6 +67,7 @@ Turn Phase 2's semantic layout plan into grounded visual assets while preserving
 - Use a compact difference hash to avoid inserting identical/near-identical images into the same deck.
 - Apply quality checks to cache hits as well as fresh provider results.
 - Allow a mocked image provider to exercise the generation and cache pipeline without live Gemini credentials.
+- Cover the mocked provider → cache → PPTX insertion path and provider-failure vector fallback in integration tests.
 
 ## Remaining Phase 3 milestones
 
