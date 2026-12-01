@@ -200,3 +200,28 @@ def test_admin_panel_inline_javascript_is_valid_and_wires_management_apis():
         "/api/admin/miniapp/users/",
     ):
         assert endpoint in html
+
+def test_admin_users_api_returns_fields_required_for_account_actions():
+    import tempfile
+    from pathlib import Path
+    import bot
+    from src.webhook_app import _ensure_miniapp_schema
+
+    with tempfile.TemporaryDirectory() as directory:
+        with patch.object(bot, "DB_PATH", Path(directory) / "admin-users.sqlite3"):
+            bot.init_db()
+            _ensure_miniapp_schema()
+            with bot.get_db() as conn:
+                conn.execute(
+                    "INSERT INTO users(telegram_id,username,full_name,balance_uzs,is_blocked) "
+                    "VALUES (7002,'student','Test Student',12500,0)"
+                )
+            with patch("src.webhook_app._telegram_admin_id", return_value=123456):
+                response = app.test_client().get("/api/admin/users?page=0")
+
+    assert response.status_code == 200
+    user = next(item for item in response.get_json()["items"] if item["telegram_id"] == 7002)
+    assert user["miniapp_id"] is not None
+    assert user["balance_uzs"] == 12500
+    assert user["is_blocked"] == 0
+    assert user["subscription_plan"] is None
