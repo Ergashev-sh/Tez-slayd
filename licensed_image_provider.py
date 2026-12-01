@@ -66,6 +66,9 @@ def search_pexels_image(api_key: str, query: str, timeout: float = 15.0) -> Lice
             "User-Agent": "TezSlayd/1.0",
         })
         with urlopen(request, timeout=timeout) as response:
+            search_final = urlparse(response.geturl())
+            if search_final.scheme != "https" or search_final.hostname != "api.pexels.com":
+                raise ValueError("Pexels API redirected to a non-approved host.")
             if response.getcode() != 200:
                 raise ValueError(f"Pexels search returned HTTP {response.getcode()}.")
             payload = json.loads(_read_limited(response, MAX_SEARCH_RESPONSE_BYTES).decode("utf-8"))
