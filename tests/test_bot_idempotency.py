@@ -402,6 +402,7 @@ class BillingRecoveryTests(TestCase):
                 "INSERT INTO miniapp_subscriptions(telegram_id,plan_id,started_at,expires_at,presentation_limit,used_count,status) "
                 "VALUES (9004,'standard',date('now'),date('now','+30 days'),10,0,'active')"
             )
+        with bot.get_db() as conn:
             rejected = bot.create_request_if_idle(
                 conn, telegram_id=9004, username=None, slide_count=20,
                 template_code="academic", template_name="Akademik",
@@ -417,6 +418,7 @@ class BillingRecoveryTests(TestCase):
                 conn.execute("SELECT COUNT(*) FROM presentation_requests WHERE telegram_id=9004").fetchone()[0],
                 0,
             )
+        with bot.get_db() as conn:
             allowed = bot.create_request_if_idle(
                 conn, telegram_id=9004, username=None, slide_count=15,
                 template_code="academic", template_name="Akademik",
