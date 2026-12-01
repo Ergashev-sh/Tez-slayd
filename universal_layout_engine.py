@@ -55,7 +55,7 @@ def _valid_rows(rows: Any) -> bool:
     column_count = len(values[0])
     if column_count < 2 or any(len(row) != column_count for row in values):
         return False
-    return any(str(cell).strip() for row in values for cell in row if cell is not None)
+    return all(any(str(cell).strip() for cell in row if cell is not None) for row in values)
 
 
 def _valid_chart_values(values: Any) -> bool:
