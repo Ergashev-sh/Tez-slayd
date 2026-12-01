@@ -505,7 +505,7 @@ def _add_visual_attribution(slide, visual_assets: dict, slide_number: int) -> No
     try:
         notes = slide.notes_slide.notes_text_frame
         existing = notes.text.strip()
-        notes.text = (existing + "\\n" + credit).strip() if existing else credit
+        notes.text = (existing + "\n" + credit).strip() if existing else credit
     except Exception:
         logger.warning("Could not attach image source credit to slide %s notes.", slide_number)
 
