@@ -147,6 +147,49 @@ class VisualEngineTests(unittest.TestCase):
         self.assertTrue(_is_near_duplicate(detailed, [fingerprint]))
         self.assertFalse(_is_near_duplicate(detailed, []))
 
+    def test_mocked_visual_provider_builds_valid_pptx_end_to_end(self):
+        from visual_engine import generate_visual_assets
+        calls = []
+
+        def fake_generator(**kwargs):
+            calls.append(kwargs)
+            image_stream = io.BytesIO()
+            Image.effect_noise((900, 600), 80).convert("RGB").save(image_stream, format="PNG")
+            return image_stream.getvalue()
+
+        semantic = [
+            {"title": f"Slayd {index}", "body": "Mavzuga oid tushuntirish"}
+            for index in range(1, 8)
+        ]
+        with tempfile.TemporaryDirectory() as cache_dir:
+            assets = generate_visual_assets(
+                "", "Raqamli texnologiyalar", make_plan(), semantic,
+                max_images=1, image_generator=fake_generator, cache_dir=cache_dir,
+            )
+        template = build_theme_template("academic", 10)
+        result_bytes = apply_visual_assets(template, assets, make_plan())
+        result = Presentation(io.BytesIO(result_bytes))
+        self.assertEqual(len(result.slides), 10)
+        self.assertTrue(any(shape.shape_type == 13 for shape in result.slides[4].shapes))
+        self.assertEqual(len(calls), 1)
+
+    def test_mock_provider_failure_keeps_vector_fallback(self):
+        from visual_engine import generate_visual_assets
+
+        def failing_generator(**kwargs):
+            raise RuntimeError("mock provider unavailable")
+
+        semantic = [
+            {"title": f"Slayd {index}", "body": "Mavzuga oid tushuntirish"}
+            for index in range(1, 8)
+        ]
+        with tempfile.TemporaryDirectory() as cache_dir:
+            assets = generate_visual_assets(
+                "", "Raqamli texnologiyalar", make_plan(), semantic,
+                max_images=1, image_generator=failing_generator, cache_dir=cache_dir,
+            )
+        self.assertEqual(assets, {})
+
     def test_mocked_visual_provider_generates_then_uses_cache(self):
         from visual_engine import generate_visual_assets
         calls = []
