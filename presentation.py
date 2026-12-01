@@ -605,7 +605,20 @@ def build_builtin_template_mapping(slide_count: int, replacements: dict, templat
         )
     semantic_slides = build_semantic_slide_sequence(replacements, slide_count)
     fixed_template = dict(template_info)
+    fixed_template["slides"] = [dict(slide) for slide in template_info.get("slides", [])]
     fixed_template["fixed_slide_order"] = True
+    # The built-in theme reserves this exact right-hand panel for its editable
+    # topic visual. It is virtual metadata, not a new or modified design object.
+    for source_slide in fixed_template["slides"]:
+        slide_number = source_slide.get("slide")
+        if isinstance(slide_number, int) and 4 <= slide_number <= slide_count - 3:
+            layout = dict(source_slide.get("layout") or {})
+            layout["visual_regions"] = [{
+                "region_id": "builtin_topic_visual_panel",
+                "kind": "reserved_visual_panel",
+                "x": 7.25, "y": 1.85, "width": 5.25, "height": 4.65,
+            }]
+            source_slide["layout"] = layout
     layout_plan = build_layout_plan(semantic_slides, fixed_template)
     planned_order = [plan.get("source_template_slide") for plan in layout_plan["plans"]]
     expected_order = list(range(1, slide_count + 1))
@@ -924,7 +937,9 @@ def build_presentation(
             _replace_in_shape(shape, replacements)
 
     if theme_code:
-        visual_report = apply_topic_visuals(presentation, replacements, theme_code, slide_count)
+        visual_report = apply_topic_visuals(
+            presentation, replacements, theme_code, slide_count, layout_plan=layout_plan
+        )
         logger.info("Mavzuga mos vizual elementlar: %s", visual_report)
 
     remaining = sorted(set(re.findall(r"\{\{[^{}]+\}\}", _all_text(presentation))))
