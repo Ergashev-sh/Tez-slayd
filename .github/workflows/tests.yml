@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - sync/server-code-20261122
+      - feature/gamma-universal-layout-engine
 
 permissions:
   contents: read
@@ -48,7 +49,7 @@ jobs:
         run: node --check src/static/js/slide-preview.js
 
       - name: Compile Python files
-        run: python -m compileall -q bot.py presentation.py storage.py src tests wsgi.py
+        run: python -m compileall -q *.py src tests
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
