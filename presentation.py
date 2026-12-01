@@ -13,6 +13,7 @@ from src.config import settings
 from src.gemini_retry import call_with_retry, _is_retryable, generate_content_with_retry
 from content_quality import validate_slide_content
 from design_system import build_design_system
+from slide_structure import content_field, get_slide_structure
 from src.templates.pptx_themes import apply_topic_visuals
 
 logger = logging.getLogger("tez-slayd.presentation")
@@ -41,17 +42,29 @@ def generate_slide_content(api_key: str, topic: str, author: str, group: str, sl
         api_key=api_key,
         http_options=types.HttpOptions(timeout=60000),
     )
-    if slide_count not in (10, 15, 20):
-        raise ValueError("Faqat 10, 15 yoki 20 slaydli format qo‘llab-quvvatlanadi.")
-    plans_count = 3 if slide_count == 10 else 5
-    keys = [
-        "KIRISH_MATNI", "XULOSA", "ADABIYOTLAR",
-    ]
-    for i in range(1, 6):
-        keys += [f"REJA_{i}", f"REJA_{i}_SARLAVHA", f"REJA_{i}_MATN", f"REJA_{i}_MATN_2"]
-        if slide_count == 20:
-            keys.append(f"REJA_{i}_MATN_3")
+    structure = get_slide_structure(slide_count)
+    plans_count = structure["plans_count"]
+    plan_parts = structure["plan_parts"]
+    max_parts = structure["max_parts"]
+    keys = ["KIRISH_MATNI", "XULOSA", "ADABIYOTLAR"]
+    for plan_number in range(1, 6):
+        keys.extend((f"REJA_{plan_number}", f"REJA_{plan_number}_SARLAVHA"))
+        keys.extend(
+            content_field(plan_number, part_number)
+            for part_number in range(1, max_parts + 1)
+        )
     schema = {key: "string" for key in keys}
+    distribution = "; ".join(
+        f"{index}-reja: {count} ta mazmun slaydi"
+        for index, count in enumerate(plan_parts, 1)
+    )
+    active_fields = [
+        content_field(index, part)
+        for index, count in enumerate(plan_parts, 1)
+        for part in range(1, count + 1)
+    ]
+    active_fields_text = ", ".join(active_fields)
+    inactive_fields_text = ", ".join(key for key in keys if key.startswith("REJA_") and key not in active_fields and not key.endswith("_SARLAVHA") and key.count("_") >= 2)
     prompt = f"""
 Sen O‘zbekiston oliy ta’lim talabalari uchun ilmiy-uslubiy taqdimot matnini tayyorlaydigan mutaxassissan.
 Mavzu: {topic}
@@ -59,24 +72,25 @@ Muallif: {author or "Ko‘rsatilmagan"}
 Guruh: {group or "Ko‘rsatilmagan"}
 Slaydlar soni: {slide_count}
 Rejalar soni: {plans_count}
+Asosiy mazmun taqsimoti: {distribution}
 
 Faqat JSON obyekt qaytar. Markdown, izoh yoki code fence yozma.
 JSON kalitlari aynan mana bular bo‘lsin: {json.dumps(schema, ensure_ascii=False)}
 Talablar:
 - Barcha qiymatlar o‘zbek tilida, lotin yozuvida va mazmunan puxta bo‘lsin.
-- REJA_1...REJA_{plans_count} qisqa reja bandlari bo‘lsin; qolgan REJA kalitlarini bo‘sh qoldir.
-- KIRISH_MATNI 55-75 so‘z bo‘lsin: dolzarblik, maqsad va vazifani ixcham yorit.
-- Har bir faol reja uchun SARLAVHA 3-7 so‘z bo‘lsin.
-- HAR BIR SLAYD MATNI alohida yoziladi: MATN 45-65 so‘zdan oshmasin. Bir slaydga bir necha paragraf yoki uzun ro‘yxat tiqishtirma.
-- Har bir asosiy slayd matnini 2–3 mazmunan farqli, qisqa gap yoki nuqtali kichik fikrlarga ajrat; vizual infografika shu fikrlardan tuziladi.
-- Foiz, miqdor, statistik raqam yoki taqqoslash qiymatini faqat ishonchli bo‘lsa kirit; hech qachon raqam yoki statistikani to‘qima. Ishonchli raqam bo‘lmasa, jarayon, sabab-oqibat yoki tushuncha diagrammasiga mos mazmun yoz.
-- Har bir slayd bitta asosiy g‘oyani yoritishi, oldingi slaydni takrorlamasligi va mavzuga bevosita xizmat qilishi shart.
-- 20 slaydli formatda 14 ta asosiy mazmun slaydi bor: 1–4-rejalar MATN, MATN_2 va MATN_3 orqali uchtadan, 5-reja esa MATN va MATN_2 orqali ikkita slaydda yoritiladi; barcha 14 matn 45-65 so‘z bo‘lsin.
-- 15 slaydli formatda 9 ta asosiy mazmun slaydi bor: 1–4-rejalar MATN va MATN_2 qismlariga bo‘linadi, 5-reja esa faqat MATN bilan yoritiladi. Birinchi to‘rt rejaning ikkinchi qismi 45-65 so‘z bo‘lsin; REJA_5_MATN_2 bo‘sh qolsin.
-- 10 slaydli formatda 4 ta asosiy mazmun slaydi bor: 1-reja uchun MATN, 2-reja uchun MATN, 3-reja uchun MATN va MATN_2. Faqat REJA_3_MATN_2 ni 45-65 so‘z bilan to‘ldir; REJA_1_MATN_2 va REJA_2_MATN_2 bo‘sh qolsin.
-- XULOSA 55-75 so‘z bo‘lsin, natijalarni aniq umumlashtirsin.
-- ADABIYOTLAR 4-6 ta haqiqiy, tanilgan kitob yoki rasmiy manba nomidan iborat bo‘lsin. Soxta muallif, nashriyot, yil yoki URL to‘qima. Ishonching komil bo‘lmagan bibliografik tafsilotni yozma; ishonchli umumiy nom bilan cheklan.
-- Har bir slaydga mos ixcham matn yoz; keraksiz takror va umumiy gaplardan qoch.
+- Faqat REJA_1...REJA_{plans_count} bandlari faol; qolgan reja maydonlari bo‘sh satr bo‘lsin.
+- Har bir faol reja uchun SARLAVHA 3-7 so‘zdan iborat, aniq va takrorlanmas bo‘lsin.
+- KIRISH_MATNI 55-75 so‘z: dolzarblik, maqsad va vazifani ixcham yorit.
+- Har bir asosiy slaydning matni alohida yozilsin va 45-65 so‘zdan iborat bo‘lsin.
+- Har bir asosiy slayd bitta asosiy g‘oyani yoritishi, oldingi slaydni takrorlamasligi va mavzuga bevosita xizmat qilishi shart.
+- Asosiy mazmun slaydlari reja bandlariga quyidagicha taqsimlanadi: {distribution}.
+- Faol kontent maydonlari: {active_fields_text}.
+- Ishlatilmaydigan kontent maydonlari bo‘sh satr bo‘lsin: {inactive_fields_text}.
+- Har bir asosiy slayd matnini 2-3 mazmunan farqli qisqa gap yoki kichik fikrlarga ajrat; ortiqcha paragraf yozma.
+- Foiz, miqdor, statistika yoki taqqoslash qiymatini faqat ishonchli bo‘lsa kirit; raqam va faktlarni to‘qima. Ishonchli raqam bo‘lmasa, sabab-oqibat, jarayon yoki tushuncha izohini ber.
+- XULOSA 55-75 so‘z bo‘lsin va asosiy natijalarni takrorlamasdan umumlashtirsin.
+- ADABIYOTLAR 4-6 ta haqiqiy, tanilgan kitob yoki rasmiy manba nomidan iborat bo‘lsin. Soxta muallif, nashriyot, yil yoki URL to‘qima; ishonching komil bo‘lmagan bibliografik tafsilotni yozma.
+- Har bir slaydga mos ixcham, ilmiy-uslubiy va tushunarli matn yoz.
 """
     def normalize_and_validate(candidate: dict) -> tuple[dict, dict]:
         if not isinstance(candidate, dict):
@@ -85,18 +99,6 @@ Talablar:
         for key in keys:
             value = candidate.get(key, "")
             normalized[key] = str(value).strip() if value is not None else ""
-        for i in range(1, plans_count + 1):
-            for suffix in ("", "_SARLAVHA", "_MATN"):
-                key = f"REJA_{i}{suffix}"
-                if not normalized.get(key):
-                    raise ValueError(f"AI javobida {key} bo‘sh.")
-            needs_second_part = (slide_count == 15 and i <= 4) or (slide_count == 10 and i == 3) or slide_count == 20
-            if needs_second_part and not normalized.get(f"REJA_{i}_MATN_2"):
-                raise ValueError(f"AI javobida REJA_{i}_MATN_2 bo‘sh.")
-            if slide_count == 20 and i <= 4 and not normalized.get(f"REJA_{i}_MATN_3"):
-                raise ValueError(f"AI javobida REJA_{i}_MATN_3 bo‘sh.")
-            if slide_count == 20 and i == 5 and normalized.get("REJA_5_MATN_3"):
-                raise ValueError("REJA_5_MATN_3 bu formatda bo‘sh qolishi kerak.")
         report = validate_slide_content(normalized, slide_count)
         return normalized, report
 
@@ -110,7 +112,7 @@ Talablar:
         request_config = types.GenerateContentConfig(
             response_mime_type="application/json",
             temperature=0.4,
-            max_output_tokens=4096,
+            max_output_tokens=8192,
             thinking_config=types.ThinkingConfig(thinking_level="LOW"),
         )
         # Asosiy model band bo‘lsa, ikkinchi barqaror modelga avtomatik o'tamiz.
@@ -171,6 +173,7 @@ Sen ilmiy taqdimot matnini tahrirlovchi mutaxassissan.
 Mavzu: {topic}
 Slaydlar soni: {slide_count}
 Rejalar soni: {plans_count}
+Asosiy mazmun taqsimoti: {distribution}
 Avvalgi javobdagi aniq xato: {last_error}
 
 SEN QAYTARISHING SHART BO‘LGAN JSON SXEMASI (barcha kalitlar majburiy):
@@ -178,17 +181,11 @@ SEN QAYTARISHING SHART BO‘LGAN JSON SXEMASI (barcha kalitlar majburiy):
 
 Tuzatish qoidalari:
 - Faqat yuqoridagi sxemadagi kalitlardan foydalan; barcha qiymatlar satr bo‘lsin.
-- Barcha faol REJA_1..REJA_{plans_count} bandlari, SARLAVHA va MATN maydonlari to‘ldirilsin.
-- KIRISH_MATNI, XULOSA va har bir faol MATN maydoni 18–95 so‘z bo‘lsin.
+- Faol reja bandlari, ularning SARLAVHA maydonlari va quyidagi kontent maydonlarining barchasi to‘ldirilsin: {active_fields_text}.
+- Har bir faol MATN maydoni 18–95 so‘z bo‘lsin; kirish va xulosa ham mazmunli bo‘lsin.
 - Reja sarlavhalari o‘zaro farqli, asosiy matnlar mazmunan takrorlanmasin.
+- Ishlatilmaydigan maydonlar bo‘sh satr bo‘lsin: {inactive_fields_text}.
 - ADABIYOTLAR kamida 3 ta haqiqiy manbadan iborat bo‘lsin; har biri alohida qatorda.
-- Faol bo‘lmagan reja maydonlari va ishlatilmaydigan MATN_2/MATN_3 maydonlari bo‘sh satr bo‘lsin.
-- 10 slayd: REJA_1_MATN, REJA_2_MATN, REJA_3_MATN va REJA_3_MATN_2 faol.
-  REJA_1_MATN_2 va REJA_2_MATN_2 bo‘sh.
-- 15 slayd: REJA_1..4 uchun MATN va MATN_2, REJA_5 uchun faqat MATN faol.
-  REJA_5_MATN_2 bo‘sh.
-- 20 slayd: REJA_1..4 uchun MATN, MATN_2, MATN_3; REJA_5 uchun MATN va MATN_2 faol.
-  REJA_5_MATN_3 bo‘sh.
 - Hech qanday izoh, Markdown yoki code fence yozma. Faqat to‘liq JSON obyekt qaytar.
 - Mavjud to‘g‘ri ma’lumotlarni saqla; fakt yoki bibliografik tafsilot to‘qima.
 
@@ -543,8 +540,7 @@ def generate_template_mapping(api_key: str, topic: str, slide_count: int,
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY .env faylida topilmadi.")
     source_count = int(template_info.get("slide_count", 0))
-    if isinstance(slide_count, bool) or slide_count not in (10, 15, 20):
-        raise ValueError("Faqat 10, 15 yoki 20 slaydli taqdimot qo‘llab-quvvatlanadi.")
+    get_slide_structure(slide_count)
     if source_count < slide_count:
         raise ValueError(
             f"Shablonda {source_count} ta slayd bor. {slide_count} slaydli taqdimot uchun "
@@ -762,8 +758,7 @@ def build_presentation(
     source_count = len(presentation.slides)
     # Never mutate the caller's mapping: it may be reused for another template.
     replacements = dict(replacements or {})
-    if isinstance(slide_count, bool) or slide_count not in (10, 15, 20):
-        raise ValueError("Faqat 10, 15 yoki 20 slaydli taqdimot qo‘llab-quvvatlanadi.")
+    get_slide_structure(slide_count)
     if slide_order is None:
         if source_count == slide_count:
             slide_order = list(range(1, source_count + 1))

@@ -1,27 +1,8 @@
-"""Reusable semantic design profiles for template-aware slide generation.
-
-The module is deliberately deterministic and dependency-free. It recommends
-slide archetypes from existing template geometry; it never edits PPTX objects.
-"""
+"""Reusable semantic design profiles for template-aware slide generation."""
 from __future__ import annotations
 
+from slide_structure import get_slide_structure
 
-SLIDE_ROLES_10 = [
-    "title", "agenda", "introduction",
-    "content", "content", "content", "content",
-    "conclusion", "references", "thanks",
-]
-SLIDE_ROLES_15 = [
-    "title", "agenda", "introduction",
-    "content", "content", "content", "content", "content",
-    "content", "content", "content", "content",
-    "conclusion", "references", "thanks",
-]
-SLIDE_ROLES_20 = [
-    "title", "agenda", "introduction",
-    *("content" for _ in range(14)),
-    "conclusion", "references", "thanks",
-]
 
 ARCHETYPE_GUIDANCE = {
     "title": "Mavzu va muallifga vizual urg‘u; matnni minimal saqla.",
@@ -41,7 +22,6 @@ ARCHETYPE_GUIDANCE = {
 
 
 def _as_mapping(value) -> dict:
-    """Treat malformed metadata as empty instead of crashing template analysis."""
     return value if isinstance(value, dict) else {}
 
 
@@ -79,21 +59,29 @@ def _archetype_for_layout(layout: dict) -> str:
 
 
 def build_design_system(template_info: dict, slide_count: int) -> dict:
-    """Build a compact semantic design brief from existing template layouts."""
-    if isinstance(slide_count, bool) or slide_count not in (10, 15, 20):
-        raise ValueError("Faqat 10, 15 yoki 20 slaydli dizayn tizimi qo‘llab-quvvatlanadi.")
-
+    """Build a semantic slide sequence for every supported deck size."""
+    structure = get_slide_structure(slide_count)
     template_info = _as_mapping(template_info)
     slides = _as_list(template_info.get("slides"))
-    sequence = {10: SLIDE_ROLES_10, 15: SLIDE_ROLES_15, 20: SLIDE_ROLES_20}[slide_count]
-    profiles = []
-    for output_number, role in enumerate(sequence, 1):
-        profiles.append({
+
+    sequence = [
+        "title",
+        "agenda",
+        "introduction",
+        *("content" for _ in range(structure["body_slide_count"])),
+        "conclusion",
+        "references",
+        "thanks",
+    ]
+    profiles = [
+        {
             "output_slide": output_number,
             "role": role,
             "archetype": role,
             "guidance": ARCHETYPE_GUIDANCE[role],
-        })
+        }
+        for output_number, role in enumerate(sequence, 1)
+    ]
 
     layouts = []
     for item in slides:
@@ -117,12 +105,15 @@ def build_design_system(template_info: dict, slide_count: int) -> dict:
     return {
         "version": 1,
         "slide_count": slide_count,
+        "plans_count": structure["plans_count"],
+        "plan_parts": list(structure["plan_parts"]),
         "fixed_sequence": profiles,
         "source_layout_profiles": layouts,
         "preservation_rules": [
             "Mavjud shablon geometriyasi, ranglari, shriftlari, rasmlari va jadvallarini saqla.",
             "Faqat aniqlangan matn hududlari va jadval kataklarini to‘ldir.",
-            "10/15/20 slaydning qat’iy ketma-ketligini saqla.",
+            "Taqdimot slaydlar soniga mos qat’iy semantik ketma-ketlikni saqla.",
             "Xulosa adabiyotlardan oldin, rahmat slaydi esa eng oxirida bo‘lsin.",
+            "Asosiy mazmun slaydlarini reja bandlari bo‘yicha teng va izchil taqsimla.",
         ],
     }

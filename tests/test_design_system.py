@@ -76,9 +76,19 @@ class DesignSystemTests(unittest.TestCase):
         self.assertEqual(result["source_layout_profiles"], [])
         self.assertEqual(len(result["fixed_sequence"]), 10)
 
-    def test_unsupported_slide_count_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "Faqat 10, 15 yoki 20"):
-            build_design_system({"slides": []}, 12)
+    def test_every_slide_count_from_10_to_25_has_a_complete_sequence(self):
+        for count in range(10, 26):
+            with self.subTest(slide_count=count):
+                result = build_design_system({"slides": []}, count)
+                roles = [item["role"] for item in result["fixed_sequence"]]
+                self.assertEqual(len(roles), count)
+                self.assertEqual(roles[:3], ["title", "agenda", "introduction"])
+                self.assertEqual(roles.count("content"), count - 6)
+                self.assertEqual(roles[-3:], ["conclusion", "references", "thanks"])
+
+    def test_slide_count_above_25_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "10 dan 25"):
+            build_design_system({"slides": []}, 26)
 
     def test_design_profiles_never_claim_to_change_template_style(self):
         result = build_design_system(self.make_template_info(), 10)

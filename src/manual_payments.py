@@ -86,8 +86,8 @@ def install(app):
             await message.answer("Mini App so‘rovi tanilmadi. Bosh menyudan qayta oching.")
             return
         count = payload.get("slide_count")
-        if isinstance(count, bool) or count not in (10, 15, 20):
-            await message.answer("Faqat 10, 15 yoki 20 slaydli formatni tanlang.")
+        if isinstance(count, bool) or not isinstance(count, int) or not 10 <= count <= 25:
+            await message.answer("10 tadan 25 tagacha slayd tanlash mumkin.")
             return
         topic = payload.get("topic")
         author = payload.get("author", "")

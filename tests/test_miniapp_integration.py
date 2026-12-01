@@ -22,6 +22,16 @@ def pending_order_db(connection=None):
 
 
 class MiniAppIntegrationTests(unittest.TestCase):
+    def test_imported_mini_app_handler_uses_current_source(self):
+        import inspect
+        from pathlib import Path
+        import bot
+        source = inspect.getsource(handle_mini_app_data)
+        self.assertEqual(handle_mini_app_data.__module__, "src.manual_payments")
+        self.assertEqual(Path(bot.__file__).name, "bot.py")
+        self.assertIn("10 tadan 25 tagacha", source)
+        self.assertNotIn("Faqat 10, 15 yoki 20", source)
+
     def test_main_menu_contains_https_web_app_button(self):
         keyboard = main_menu(123456)
         buttons = [button for row in keyboard.keyboard for button in row]
@@ -60,7 +70,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
             state = AsyncMock()
             await handle_mini_app_data(message, state)
             state.update_data.assert_not_awaited()
-            self.assertIn("10, 15 yoki 20", message.answer.await_args.args[0])
+            self.assertIn("10 tadan 25 tagacha", message.answer.await_args.args[0])
 
         import asyncio
         asyncio.run(scenario())
@@ -123,17 +133,44 @@ class MiniAppIntegrationTests(unittest.TestCase):
         self.assertIn('rejection_reason', module)
         self.assertIn('so‘m', module)
 
-    def test_mini_app_submission_rejects_unsupported_twelve_slide_format(self):
+    def test_mini_app_submission_accepts_twelve_slide_format(self):
+        import tempfile
+        from pathlib import Path
+        import bot
+
+        async def scenario():
+            with tempfile.TemporaryDirectory() as directory:
+                with patch.object(bot, "DB_PATH", Path(directory) / "miniapp.sqlite3"):
+                    bot.init_db()
+                    from src.webhook_app import _ensure_miniapp_schema
+                    _ensure_miniapp_schema()
+                    message = AsyncMock()
+                    message.from_user.id = 123456
+                    message.from_user.username = "student"
+                    message.web_app_data = SimpleNamespace(data=json.dumps({
+                        "action": "create_presentation", "slide_count": 12,
+                        "theme_code": "academic", "topic": "Valid topic",
+                    }))
+                    state = AsyncMock()
+                    await handle_mini_app_data(message, state)
+                    state.update_data.assert_not_awaited()
+                    response = message.answer.await_args.args[0]
+                    self.assertIn("Balansingiz yetarli emas", response)
+                    self.assertNotIn("10 tadan 25 tagacha", response)
+
+        asyncio.run(scenario())
+
+    def test_mini_app_submission_rejects_slide_count_above_25(self):
         async def scenario():
             message = AsyncMock()
             message.web_app_data = SimpleNamespace(data=json.dumps({
-                "action": "create_presentation", "slide_count": 12,
+                "action": "create_presentation", "slide_count": 26,
                 "theme_code": "academic", "topic": "Valid topic",
             }))
             state = AsyncMock()
             await handle_mini_app_data(message, state)
             state.update_data.assert_not_awaited()
-            self.assertIn("10, 15 yoki 20", message.answer.await_args.args[0])
+            self.assertIn("10 tadan 25 tagacha", message.answer.await_args.args[0])
 
         asyncio.run(scenario())
 
@@ -147,7 +184,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
             state = AsyncMock()
             await handle_mini_app_data(message, state)
             state.update_data.assert_not_awaited()
-            self.assertIn("10, 15 yoki 20", message.answer.await_args.args[0])
+            self.assertIn("10 tadan 25 tagacha", message.answer.await_args.args[0])
 
         asyncio.run(scenario())
 
@@ -189,7 +226,7 @@ class MiniAppIntegrationTests(unittest.TestCase):
     def test_preview_api_serves_all_themes_and_sample_slides(self):
         client = app.test_client()
         for theme_code in PPTX_THEMES:
-            for slide_count in (10, 15, 20):
+            for slide_count in (10, 12, 15, 20, 25):
                 for slide_number in (1, 2, slide_count - 2, slide_count - 1, slide_count):
                     with self.subTest(theme=theme_code, slide_count=slide_count, slide_number=slide_number):
                         response = client.get(

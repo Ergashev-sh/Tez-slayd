@@ -7,6 +7,7 @@ from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
+from slide_structure import get_slide_structure
 
 MAXIMALISM_PALETTES = [
  ("FFF0D6", "171717", "F42F68", "4B3BE5"),
@@ -132,9 +133,12 @@ def _content(slide,n,count,fg,accent,font):
   _text(slide,"E’tiboringiz uchun rahmat", Inches(.85), Inches(2.35), Inches(11.7), Inches(1.45),38,fg,font,True,PP_ALIGN.CENTER)
  else:
   body_index=n-3
-  if count==10: mapping=[(1,""),(2,""),(3,""),(3,"_2")]
-  elif count==15: mapping=[(p,s) for p in range(1,5) for s in ("","_2")]+[(5,"")]
-  else: mapping=[(p,s) for p in range(1,5) for s in ("","_2","_3")]+[(5,""),(5,"_2")]
+  structure=get_slide_structure(count)
+  mapping=[
+   (plan, "" if part==1 else f"_{part}")
+   for plan, part_count in enumerate(structure["plan_parts"],1)
+   for part in range(1,part_count+1)
+  ]
   plan,part=mapping[body_index-1]
   _marker(slide,f"REJA_{plan}_SARLAVHA", Inches(.9), Inches(.85), Inches(11), Inches(.9),27,accent,font,True)
   _marker(slide,f"REJA_{plan}_MATN{part}", Inches(.95), Inches(2), Inches(6.05), Inches(3.95),19,fg,font)
@@ -142,8 +146,7 @@ def _content(slide,n,count,fg,accent,font):
 def build_theme_template(theme,slide_count):
  if theme not in THEMES:
   raise ValueError(f"Noma’lum dizayn: {theme}")
- if isinstance(slide_count,bool) or slide_count not in (10,15,20):
-  raise ValueError("Faqat 10, 15 yoki 20 slaydli format qo‘llab-quvvatlanadi.")
+ get_slide_structure(slide_count)
  font = MAXIMALISM_FONT
  prs=Presentation()
  prs.slide_width=Inches(13.333)
@@ -304,12 +307,12 @@ def apply_topic_visuals(presentation, replacements, theme, slide_count):
  if theme not in THEMES:
   return {"added": 0, "charts": 0, "diagrams": 0}
  font = MAXIMALISM_FONT
- if slide_count == 10:
-  mapping = [(1, ""), (2, ""), (3, ""), (3, "_2")]
- elif slide_count == 15:
-  mapping = [(plan, part) for plan in range(1, 5) for part in ("", "_2")] + [(5, "")]
- else:
-  mapping = [(plan, part) for plan in range(1, 5) for part in ("", "_2", "_3")] + [(5, ""), (5, "_2")]
+ structure = get_slide_structure(slide_count)
+ mapping = [
+  (plan, "" if part == 1 else f"_{part}")
+  for plan, part_count in enumerate(structure["plan_parts"], 1)
+  for part in range(1, part_count + 1)
+ ]
  stats = {"added": 0, "charts": 0, "diagrams": 0}
  for slide_number, (plan, part) in enumerate(mapping, 4):
   if slide_number > len(presentation.slides) - 3:

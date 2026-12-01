@@ -15,8 +15,8 @@ from src.gemini_retry import generate_content_with_retry
 def validate_presentation(data: Any, slide_count: int) -> dict:
     """Validate the generated presentation structure."""
 
-    if slide_count not in (10, 15):
-        raise ValueError("Faqat 10 yoki 15 slayd qo'llab-quvvatlanadi.")
+    if isinstance(slide_count, bool) or not isinstance(slide_count, int) or not 10 <= slide_count <= 25:
+        raise ValueError("Slaydlar soni 10 dan 25 tagacha bo'lishi kerak.")
 
     if not isinstance(data, dict):
         raise ValueError("Gemini javobi JSON obyekt bo'lishi kerak.")
@@ -180,8 +180,8 @@ def generate_presentation_content(
     if len(topic) > 500:
         raise ValueError("Mavzu 500 belgidan oshmasligi kerak.")
 
-    if slide_count not in (10, 15):
-        raise ValueError("Slaydlar soni 10 yoki 15 bo'lishi kerak.")
+    if isinstance(slide_count, bool) or not isinstance(slide_count, int) or not 10 <= slide_count <= 25:
+        raise ValueError("Slaydlar soni 10 dan 25 tagacha bo'lishi kerak.")
 
     if not isinstance(language, str) or not language.strip():
         raise ValueError("Taqdimot tili ko'rsatilishi kerak.")

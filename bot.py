@@ -150,6 +150,8 @@ def init_db() -> None:
         )""")
         user_columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
         for name, definition in {
+            "balance_uzs": "INTEGER NOT NULL DEFAULT 0",
+            "is_blocked": "INTEGER NOT NULL DEFAULT 0",
             "free_trial_eligible": "INTEGER NOT NULL DEFAULT 0",
             "free_trial_used": "INTEGER NOT NULL DEFAULT 0",
             "channel_prompt_skipped": "INTEGER NOT NULL DEFAULT 0",
@@ -555,8 +557,11 @@ def cancel_button() -> list[InlineKeyboardButton]:
 
 
 def slide_keyboard() -> InlineKeyboardMarkup:
-    buttons = [InlineKeyboardButton(text=f"📄 {count} ta", callback_data=f"slides:{count}") for count in (10, 15, 20)]
-    rows = [buttons[index:index + 3] for index in range(0, len(buttons), 3)]
+    buttons = [
+        InlineKeyboardButton(text=f"📄 {count} ta", callback_data=f"slides:{count}")
+        for count in range(10, 26)
+    ]
+    rows = [buttons[index:index + 4] for index in range(0, len(buttons), 4)]
     rows.append(cancel_button())
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -852,7 +857,7 @@ async def start_handler(message: Message, state: FSMContext, bot: Bot) -> None:
     await message.answer(
         "✨ <b>TEZ SLAYD</b>\n"
         "<i>Sun’iy intellekt yordamida PowerPoint taqdimotlari</i>\n\n"
-        "10, 15 yoki 20 slaydli taqdimot yarating. Shablon maketlari AI tomonidan tahlil qilinadi va mavzuga mos joylashtiriladi.\n\n"
+        "10 tadan 25 tagacha slaydli taqdimot yarating. Shablon maketlari AI tomonidan tahlil qilinadi va mavzuga mos joylashtiriladi.\n\n"
         "Boshlash uchun quyidagi «📱 Mini App» tugmasini bosing:",
         reply_markup=main_menu(message.from_user.id),
     )
@@ -872,15 +877,17 @@ async def handle_mini_app_data(message: Message, state: FSMContext) -> None:
         await message.answer("Noma’lum amal. Taqdimotni Mini App ichidan qayta yuboring.")
         return
     topic = str(payload.get("topic") or "").strip()
-    try:
-        slide_count = int(payload.get("slide_count"))
-    except (TypeError, ValueError):
-        slide_count = 0
+    raw_slide_count = payload.get("slide_count")
+    slide_count = (
+        raw_slide_count
+        if isinstance(raw_slide_count, int) and not isinstance(raw_slide_count, bool)
+        else 0
+    )
     if len(topic) < 3 or len(topic) > 900:
         await message.answer("Mavzu 3–900 belgi oralig‘ida bo‘lishi kerak.")
         return
-    if slide_count not in (10, 15, 20):
-        await message.answer("Hozircha 10, 15 yoki 20 slaydli taqdimot yaratish mumkin.")
+    if not 10 <= slide_count <= 25:
+        await message.answer("10 tadan 25 tagacha slayd tanlash mumkin.")
         return
 
     design_type = str(payload.get("design_type") or "simple")
@@ -1149,7 +1156,7 @@ async def help_handler(callback: CallbackQuery) -> None:
     await callback.message.answer(
         "ℹ️ <b>TEZ SLAYD — QO‘LLANMA</b>\n\n"
         "1. «➕ Yangi taqdimot» tugmasini bosing.\n"
-        "2. 10, 15 yoki 20 slaydli formatdan birini tanlang.\n"
+        "2. 10 tadan 25 tagacha slayd sonini tanlang.\n"
         "3. Mavjud shablonlardan birini tanlang.\n"
         "4. Taqdimot mavzusini yuboring.\n"
 
@@ -1197,8 +1204,8 @@ async def choose_slide_count(callback: CallbackQuery, state: FSMContext) -> None
     except (ValueError, IndexError):
         await callback.message.answer("Slayd soni noto‘g‘ri. Qaytadan tanlang.", reply_markup=slide_keyboard())
         return
-    if slide_count not in (10, 15, 20):
-        await callback.message.answer("Faqat 10, 15 yoki 20 ta slayd tanlash mumkin.", reply_markup=slide_keyboard())
+    if not 10 <= slide_count <= 25:
+        await callback.message.answer("10 tadan 25 tagacha slayd tanlash mumkin.", reply_markup=slide_keyboard())
         return
     await state.update_data(slide_count=slide_count)
     await state.set_state(PresentationForm.template)
@@ -1288,7 +1295,7 @@ async def choose_template(callback: CallbackQuery, state: FSMContext) -> None:
         await state.set_state(PresentationForm.theme)
         await callback.message.answer(
             "🎨 <b>PowerPoint dizaynini tanlang</b>\n\n"
-            "Barcha taqdimotlar yagona Maximalism uslubida tayyorlanadi. 10, 15 yoki 20 slaydni tanlashingiz mumkin:",
+            "Barcha taqdimotlar yagona Maximalism uslubida tayyorlanadi. 10 tadan 25 tagacha slayd tanlashingiz mumkin:",
             reply_markup=theme_keyboard(),
         )
         return
@@ -2057,7 +2064,7 @@ async def admin_callbacks(callback: CallbackQuery, state: FSMContext, bot: Bot) 
             "🎨 <b>SHABLONLAR BOSHQARUVI</b>\n\n"
             "Bu bo‘limda PowerPoint shablonlarini yuklash, ko‘rish, faollashtirish va boshqarish mumkin.\n\n"
             "• Format: .pptx yoki .potx\n• Fayl hajmi: 20 MB gacha\n• Eng kamida 10 ta manba slayd\n"
-            "• 10 slaydli natija uchun kamida 10 ta, 15 slaydli natija uchun kamida 15 ta manba slayd kerak.\n\n"
+            "• Natija uchun tanlangan slaydlar soniga teng yoki undan ko‘p manba slayd kerak (10–25).\n\n"
             "Bot shablon maketlarini AI yordamida tahlil qiladi. Maxsus markerlar bilan ishlash ham, belgilarsiz avtomatik joy tanlash ham qo‘llab-quvvatlanadi.\n"
             "Asl fayl ma’lumotlar bazasida saqlanadi, nusxasi esa omborxonaning «Shablonlar» bo‘limiga yuboriladi.",
             reply_markup=template_admin_keyboard(),

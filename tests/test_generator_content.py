@@ -52,9 +52,17 @@ class PresentationValidationTests(unittest.TestCase):
         result = validate_presentation(make_presentation(15), 15)
         self.assertEqual(len(result["slides"]), 15)
 
+    def test_valid_25_slides(self):
+        result = validate_presentation(make_presentation(25), 25)
+        self.assertEqual(len(result["slides"]), 25)
+
     def test_wrong_slide_count(self):
         with self.assertRaises(ValueError):
             validate_presentation(make_presentation(10), 15)
+
+    def test_slide_count_above_25_is_rejected(self):
+        with self.assertRaises(ValueError):
+            validate_presentation(make_presentation(26), 26)
 
     def test_conclusion_before_references(self):
         data = make_presentation(10)

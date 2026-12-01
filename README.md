@@ -30,7 +30,7 @@ Loyihaning asosiy maqsadi — taqdimot tayyorlash jarayonini sodda qilish: foyda
 
 - Mavzu asosida AI yordamida taqdimot yaratish.
 - HTML/CSS dizaynlari yoki PowerPoint shablonlaridan birini tanlash.
-- 8–20 slaydli pullik taqdimotlar yaratish.
+- 10–25 slaydli pullik taqdimotlar yaratish.
 - Obuna orqali 25 tagacha slaydli taqdimot yaratish.
 - Dizayn va shablonlarni buyurtmadan oldin ko‘rish.
 - Tayyor taqdimotni PowerPoint (`.pptx`) formatida olish.

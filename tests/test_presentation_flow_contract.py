@@ -20,6 +20,16 @@ class PresentationFlowContractTests(unittest.TestCase):
 
         return asyncio.run(run())
 
+    def test_bot_keyboard_offers_each_integer_from_10_through_25(self):
+        keyboard = bot.slide_keyboard()
+        counts = [
+            int(button.callback_data.split(":", 1)[1])
+            for row in keyboard.inline_keyboard
+            for button in row
+            if button.callback_data and button.callback_data.startswith("slides:")
+        ]
+        self.assertEqual(counts, list(range(10, 26)))
+
     def test_ten_slide_choice_advances_to_template_step(self):
         callback, state, keyboard = self._choose_slide_count("slides:10")
         state.update_data.assert_awaited_once_with(slide_count=10)
@@ -34,11 +44,17 @@ class PresentationFlowContractTests(unittest.TestCase):
         state.set_state.assert_awaited_once_with(bot.PresentationForm.template)
         self.assertIn("15 ta slayd tanlandi.", callback.message.answer.await_args.args[0])
 
-    def test_unsupported_slide_count_does_not_advance_flow(self):
+    def test_twelve_slide_choice_advances_to_template_step(self):
         callback, state, _ = self._choose_slide_count("slides:12")
+        state.update_data.assert_awaited_once_with(slide_count=12)
+        state.set_state.assert_awaited_once_with(bot.PresentationForm.template)
+        self.assertIn("12 ta slayd tanlandi.", callback.message.answer.await_args.args[0])
+
+    def test_slide_count_above_25_does_not_advance_flow(self):
+        callback, state, _ = self._choose_slide_count("slides:26")
         state.update_data.assert_not_awaited()
         state.set_state.assert_not_awaited()
-        self.assertIn("Faqat 10, 15 yoki 20", callback.message.answer.await_args.args[0])
+        self.assertIn("10 tadan 25 tagacha", callback.message.answer.await_args.args[0])
 
     def test_malformed_slide_count_does_not_advance_flow(self):
         callback, state, _ = self._choose_slide_count("slides:many")
