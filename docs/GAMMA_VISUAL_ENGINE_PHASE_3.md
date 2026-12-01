@@ -69,10 +69,19 @@ Turn Phase 2's semantic layout plan into grounded visual assets while preserving
 - Allow a mocked image provider to exercise the generation and cache pipeline without live Gemini credentials.
 - Cover the mocked provider → cache → PPTX insertion path and provider-failure vector fallback in integration tests.
 
+### 3.7 — Uploaded-template picture placeholders
+
+- Inspect original PPTX slides using the selected source-slide order.
+- Select only explicit, still-empty PowerPoint picture placeholders.
+- Restrict targets to semantic content slides from the Universal Layout Engine.
+- Fill the placeholder itself with `insert_picture`; do not overlay an image or alter its geometry.
+- Preserve existing picture shapes and skip title, agenda, conclusion and reference slides.
+- If no eligible placeholder exists, the uploaded template remains unchanged.
+- Share the same per-deck image budget with built-in visual panels.
+
 ## Remaining Phase 3 milestones
 
-- 3.7 — Add an optional licensed-image retrieval provider with source/attribution metadata and safe download validation.
-- 3.8 — Extend safe visual placement to uploaded templates only where an explicit empty image placeholder is detected; do not overwrite existing pictures.
+- 3.8 — Add an optional licensed-image retrieval provider with source/attribution metadata and safe download validation.
 - 3.9 — Add deterministic visual fallback assets for quota/network failures and complete mocked end-to-end PPTX tests.
 - 3.10 — Run a controlled live smoke test when credentials and quota are available.
 
@@ -81,4 +90,4 @@ Turn Phase 2's semantic layout plan into grounded visual assets while preserving
 - Phase 3 is in progress on its feature branch.
 - No merge or Alwaysdata deployment has been performed.
 - Image generation depends on the Gemini project having access to the configured image model and sufficient quota. Provider errors are caught and the existing vector visual path is retained.
-- The first milestone is intentionally limited to built-in theme panels. Uploaded PPTX templates are not modified by the image insertion path.
+- Built-in themes use explicitly reserved visual panels. Uploaded PPTX templates are modified only when an empty picture placeholder is explicitly present on a semantic content slide.
