@@ -219,6 +219,8 @@ def create_request_if_idle(
     prepaid: bool = False,
 ) -> int | None:
     """Atomically prevent duplicate/concurrent active orders for one user."""
+    if isinstance(slide_count, bool) or not 10 <= int(slide_count) <= 25:
+        return -4
     conn.execute("BEGIN IMMEDIATE")
     active = conn.execute(
         "SELECT id FROM presentation_requests "
