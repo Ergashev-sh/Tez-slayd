@@ -115,7 +115,7 @@ class QualityEngineTests(unittest.TestCase):
         self.assertIn("dense_slide", codes)
         self.assertIn("empty_slide", codes)
         self.assertEqual(report["slide_count"], 2)
-        self.assertFalse(report["ready_for_delivery"] is False)
+        self.assertTrue(report["ready_for_delivery"])
 
     def test_audit_detects_near_total_text_box_collision(self):
         presentation = Presentation()
@@ -174,6 +174,34 @@ class QualityEngineTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "Slaydlar soni mos emas"):
             finalize_pptx_quality(source.getvalue(), expected_slide_count=2)
+
+
+    def test_audit_reports_out_of_bounds_objects_without_mutating_them(self):
+        presentation = Presentation()
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        shape = slide.shapes.add_textbox(
+            presentation.slide_width - Inches(0.25), Inches(1), Inches(1), Inches(0.5)
+        )
+        shape.text = "Chegaradan tashqaridagi obyekt"
+
+        report = analyze_presentation_quality(presentation)
+
+        self.assertIn("out_of_bounds", {item["code"] for item in report["issues"]})
+        self.assertGreater(shape.left + shape.width, presentation.slide_width)
+
+    def test_finalizer_blocks_critical_layout_plan_mismatch(self):
+        presentation = Presentation()
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        slide.shapes.add_textbox(Inches(1), Inches(1), Inches(4), Inches(1)).text = "Mazmun"
+        source = BytesIO()
+        presentation.save(source)
+
+        with self.assertRaisesRegex(ValueError, "kritik xato"):
+            finalize_pptx_quality(
+                source.getvalue(),
+                expected_slide_count=1,
+                layout_plan={"plans": [{"output_slide": 2}]},
+            )
 
 
 if __name__ == "__main__":
