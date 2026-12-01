@@ -12,6 +12,15 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 log = logging.getLogger("tez-slayd.manual-payments")
 
 
+def calculate_discounted_price(amount: int, discount: int) -> int:
+    """Use the same half-up integer rounding as the atomic balance deduction."""
+    if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
+        raise ValueError("Narx musbat butun son bo‘lishi kerak.")
+    if isinstance(discount, bool) or not isinstance(discount, int) or not 0 <= discount <= 100:
+        raise ValueError("Chegirma 0–100 oralig‘ida bo‘lishi kerak.")
+    return (amount * (100 - discount) + 50) // 100
+
+
 class PaymentForm(StatesGroup):
     receipt = State()
     topup_amount = State()
@@ -200,7 +209,7 @@ def install(app):
                 charge = 0
                 use_subscription_slot = True
             elif subscription:
-                charge = round(amount * (100 - int(subscription["discount"])) / 100)
+                charge = calculate_discounted_price(amount, int(subscription["discount"]))
             current_balance = int(user["balance_uzs"] or 0) if user else 0
             paid_from_balance = current_balance >= charge
 
