@@ -49,38 +49,66 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     body = _safe_text(slide.get("body", ""))
     eyebrow = _safe_text(slide.get("eyebrow", f"TEZ SLAYD · {number:02d}"))
     content = f'<p class="slide-body">{body}</p>' if body else ""
+    bullets = slide.get("bullets", slide.get("content", []))
+    rows = slide.get("rows", [])
+    sides = slide.get("comparison_sides", [])
+    steps = slide.get("steps", slide.get("events", []))
+    quote = str(slide.get("quote") or "").strip()
+    attribution = str(slide.get("attribution") or "").strip()
+
     if role in {"agenda", "references"}:
-        content += _render_bullets(slide.get("bullets"))
-    elif role == "table":
-        rows = slide.get("rows", [])
+        content += _render_bullets(bullets)
+    elif role == "table" or (isinstance(rows, list) and rows):
         if isinstance(rows, list) and rows:
             content += '<div class="table-wrap"><table>' + "".join(
-                "<tr>" + "".join(f"<td>{_safe_text(cell)}</td>" for cell in row[:5])
-                + "</tr>" for row in rows[:10] if isinstance(row, (list, tuple))
+                "<tr>" + "".join(f"<td>{_safe_text(cell)}</td>" for cell in row[:6])
+                + "</tr>" for row in rows[:12] if isinstance(row, (list, tuple))
             ) + "</table></div>"
     elif role == "image":
+        image_url = str(slide.get("image_url") or "").strip()
         alt = _safe_text(slide.get("image_alt", "Illustration"))
-        content += f'<div class="image-placeholder" role="img" aria-label="{alt}">IMAGE / VISUAL</div>'
-    elif role == "chart":
-        values = slide.get("values", [])
-        if isinstance(values, list) and values:
-            bars = []
-            for value in values[:8]:
-                try:
-                    height = max(4, min(100, int(value)))
-                except (TypeError, ValueError, OverflowError):
-                    height = 30
-                bars.append(f'<span style="--bar:{height}%"></span>')
-            content += '<div class="chart-bars">' + "".join(bars) + '</div>'
+        if image_url.startswith(("https://", "http://")):
+            content += f'<figure class="slide-image"><img src="{_safe_text(image_url)}" alt="{alt}" loading="lazy"></figure>'
+        else:
+            content += f'<div class="image-placeholder" role="img" aria-label="{alt}">IMAGE / VISUAL</div>'
+    elif isinstance(sides, list) and len(sides) == 2:
+        content += '<div class="comparison-grid">' + "".join(
+            '<section class="comparison-side"><h2>' + _safe_text(side.get("title", ""))
+            + '</h2><p>' + _safe_text(side.get("body", side.get("text", "")))
+            + '</p>' + _render_bullets(side.get("bullets", [])) + '</section>'
+            if isinstance(side, dict) else
+            '<section class="comparison-side"><p>' + _safe_text(side) + '</p></section>'
+            for side in sides
+        ) + '</div>'
+    elif isinstance(steps, list) and len(steps) >= 2:
+        content += _render_bullets(steps, ordered=True, css_class="sequence-list")
+    elif quote and attribution:
+        content += f'<blockquote class="slide-quote"><p>{_safe_text(quote)}</p><cite>{_safe_text(attribution)}</cite></blockquote>'
+    elif role == "chart" or slide.get("intent") == "chart":
+        chart_data = _chart_numbers(slide.get("values"))
+        if chart_data:
+            max_value = max(abs(value) for value, _ in chart_data) or 1
+            bars = "".join(
+                f'<div class="chart-item"><span class="chart-value">{_safe_text(label)}</span>'
+                f'<span class="chart-bar" style="--bar:{max(4, min(100, abs(value) / max_value * 100)):.1f}%"></span></div>'
+                for value, label in chart_data
+            )
+            content += f'<div class="chart-bars" role="img" aria-label="Raqamli diagramma">{bars}</div>'
+        else:
+            content += _render_bullets(bullets)
     else:
-        content += _render_bullets(slide.get("bullets"))
+        content += _render_bullets(bullets)
     if role == "thanks" and not title:
         title = "E’tiboringiz uchun rahmat"
     if role == "title" and not subtitle:
         subtitle = "Ilmiy taqdimot"
     subtitle_html = f'<p class="slide-subtitle">{subtitle}</p>' if subtitle else ""
     layout = layout if isinstance(layout, dict) else {}
-    archetype = _safe_text(layout.get("selected_archetype", ""))
+    archetypes = {"title", "agenda", "introduction", "single_focus", "two_column",
+                  "comparison", "process", "timeline", "data_table", "chart",
+                  "visual_story", "quote", "conclusion", "references", "thanks"}
+    raw_archetype = layout.get("selected_archetype", "")
+    archetype = _safe_text(raw_archetype if raw_archetype in archetypes else "")
     source_slide = layout.get("source_template_slide")
     source_attr = f' data-template-slide="{int(source_slide)}"' if isinstance(source_slide, int) and not isinstance(source_slide, bool) and source_slide > 0 else ""
     layout_attr = f' data-layout="{archetype}"' if archetype else ""
@@ -106,11 +134,22 @@ def render_deck_html(
     if theme not in THEMES:
         raise ValueError(f"Noma’lum dizayn: {theme}")
     clean = [item if isinstance(item, dict) else {} for item in slides]
+    semantic_slides = []
+    role_aliases = {"plan": "agenda", "intro": "introduction"}
+    for item in clean:
+        semantic = dict(item)
+        raw_role = str(item.get("role") or item.get("kind") or "content")
+        semantic["role"] = role_aliases.get(raw_role, raw_role)
+        semantic_slides.append(semantic)
+    generated_plan = build_layout_plan(semantic_slides, {"renderer": "builtin_html"})
     raw_plans = layout_plan.get("plans", []) if isinstance(layout_plan, dict) else []
+    if len(raw_plans) != len(clean) or any(not isinstance(plan, dict) for plan in raw_plans):
+        raw_plans = generated_plan["plans"]
     plans_by_slide = {
         plan.get("output_slide"): plan
         for plan in raw_plans
-        if isinstance(plan, dict) and isinstance(plan.get("output_slide"), int)
+        if isinstance(plan.get("output_slide"), int)
+        and 1 <= plan.get("output_slide") <= len(clean)
     }
     articles = "".join(
         _render_slide(item, i, theme, plans_by_slide.get(i))
