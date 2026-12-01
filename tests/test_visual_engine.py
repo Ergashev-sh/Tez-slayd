@@ -114,11 +114,11 @@ class VisualEngineTests(unittest.TestCase):
             self.assertNotEqual(prompt_key, other_key)
             image_bytes = normalize_generated_image(make_png(), 1.1)
             _write_cached_image(cache_dir, prompt_key, image_bytes)
-            cached = _read_cached_image(cache_dir, prompt_key, 3600)
+            cached = _read_cached_image(cache_dir, prompt_key, 3600, 1.1)
             self.assertIsNotNone(cached)
             with Image.open(io.BytesIO(cached)) as image:
                 self.assertAlmostEqual(image.width / image.height, 1.1, delta=0.01)
-            self.assertIsNone(_read_cached_image(cache_dir, other_key, 3600))
+            self.assertIsNone(_read_cached_image(cache_dir, other_key, 3600, 1.1))
 
     def test_visual_cache_expired_entry_is_removed(self):
         import os
@@ -127,7 +127,7 @@ class VisualEngineTests(unittest.TestCase):
             _write_cached_image(cache_dir, key, normalize_generated_image(make_png(), 1.1))
             path = os.path.join(cache_dir, key + ".jpg")
             os.utime(path, (1, 1))
-            self.assertIsNone(_read_cached_image(cache_dir, key, 60))
+            self.assertIsNone(_read_cached_image(cache_dir, key, 60, 1.1))
             self.assertFalse(os.path.exists(path))
 
 
