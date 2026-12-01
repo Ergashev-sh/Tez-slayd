@@ -17,6 +17,8 @@ from visual_engine import (
     _cache_key,
     _read_cached_image,
     _write_cached_image,
+    _write_cached_attribution,
+    _read_cached_attribution,
     _is_visually_empty,
     _is_near_duplicate,
     _visual_fingerprint,
@@ -293,6 +295,14 @@ class VisualEngineTests(unittest.TestCase):
             with Image.open(io.BytesIO(cached)) as image:
                 self.assertAlmostEqual(image.width / image.height, 1.1, delta=0.01)
             self.assertIsNone(_read_cached_image(cache_dir, other_key, 3600, 1.1))
+
+    def test_visual_cache_replacement_clears_stale_provider_credit(self):
+        with tempfile.TemporaryDirectory() as cache_dir:
+            key = _cache_key("same prompt", "model-x", 1.1)
+            _write_cached_attribution(cache_dir, key, {"provider": "Pexels", "photographer": "Old"})
+            self.assertIsNotNone(_read_cached_attribution(cache_dir, key))
+            _write_cached_image(cache_dir, key, normalize_generated_image(make_png(), 1.1))
+            self.assertIsNone(_read_cached_attribution(cache_dir, key))
 
     def test_visual_cache_expired_entry_is_removed(self):
         import os
