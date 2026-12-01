@@ -22,6 +22,15 @@ def pending_order_db(connection=None):
 
 
 class MiniAppIntegrationTests(unittest.TestCase):
+    def test_imported_mini_app_handler_uses_current_source(self):
+        import inspect
+        import bot
+        source = inspect.getsource(handle_mini_app_data)
+        self.assertEqual(handle_mini_app_data.__module__, "bot")
+        self.assertEqual(Path(bot.__file__).name, "bot.py")
+        self.assertIn("10 tadan 25 tagacha", source)
+        self.assertNotIn("Faqat 10, 15 yoki 20", source)
+
     def test_main_menu_contains_https_web_app_button(self):
         keyboard = main_menu(123456)
         buttons = [button for row in keyboard.keyboard for button in row]
