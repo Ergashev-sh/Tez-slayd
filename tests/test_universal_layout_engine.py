@@ -1,0 +1,69 @@
+import unittest
+from universal_layout_engine import build_layout_plan
+
+
+class UniversalLayoutEngineTests(unittest.TestCase):
+    def template(self):
+        return {"slide_width": 13.33, "slide_height": 7.5, "slides": [
+            {"slide": 1, "elements": [
+                {"shape_id": 1, "has_text": True, "has_table": False, "is_picture": False,
+                 "role": "title", "x": 1, "y": .3, "width": 10, "height": .7, "word_capacity": 12},
+                {"shape_id": 2, "has_text": True, "has_table": False, "is_picture": False,
+                 "role": "main_content", "x": 1, "y": 1.5, "width": 6, "height": 4, "word_capacity": 65},
+                {"shape_id": 3, "has_text": False, "has_table": False, "is_picture": True,
+                 "x": 8, "y": 1.5, "width": 4, "height": 4},
+            ], "layout": {"text_regions": [
+                {"shape_id": 1, "role": "title", "word_capacity": 12, "x": 1, "y": .3, "width": 10, "height": .7},
+                {"shape_id": 2, "role": "main_content", "word_capacity": 65, "x": 1, "y": 1.5, "width": 6, "height": 4}],
+                "image_regions": [{"shape_id": 3, "x": 8, "y": 1.5, "width": 4, "height": 4}],
+                "visual_balance": {"classification": "balanced", "overlap_count": 0},
+                "occupied_area_ratio_estimate": .5}},
+            {"slide": 2, "elements": [], "layout": {"roles": {"table": 1},
+             "text_regions": [{"shape_id": 4, "role": "content", "word_capacity": 50, "x": 1, "y": 1, "width": 10, "height": 4}],
+             "image_regions": [], "visual_balance": {"classification": "balanced", "overlap_count": 0}}}
+        ]}
+
+    def test_explicit_comparison_is_explainable_and_deterministic(self):
+        slides = [{"role": "content", "intent": "comparison", "title": "A va B",
+                   "comparison_sides": [{"title": "A"}, {"title": "B"}],
+                   "body": "Ikki yondashuvni taqqoslash."}]
+        first = build_layout_plan(slides, self.template())
+        second = build_layout_plan(slides, self.template())
+        self.assertEqual(first, second)
+        self.assertEqual(first["plans"][0]["content_intent"], "comparison")
+        self.assertTrue(first["plans"][0]["selection_reason"])
+
+    def test_chart_requires_structured_values(self):
+        plan = build_layout_plan([{"role": "content", "intent": "chart", "body": "Raqamlar haqida"}], self.template())
+        self.assertEqual(plan["plans"][0]["selected_archetype"], "single_focus")
+        self.assertIsNotNone(plan["plans"][0]["fallback"])
+
+    def test_timeline_requires_grounded_events(self):
+        plan = build_layout_plan([{"intent": "timeline", "body": "Tarixiy voqealar"}], self.template())
+        self.assertEqual(plan["plans"][0]["selected_archetype"], "single_focus")
+
+    def test_template_missing_uses_safe_renderer_fallback(self):
+        plan = build_layout_plan([{"title": "Mavzu", "body": "Izoh"}], {})
+        self.assertEqual(plan["plans"][0]["source_template_slide"], None)
+        self.assertIn("standart", plan["plans"][0]["fallback"])
+
+    def test_table_intent_selects_table_template_when_available(self):
+        plan = build_layout_plan([{"intent": "data_table", "rows": [["A", "B"]], "body": "Jadval"}], self.template())
+        self.assertEqual(plan["plans"][0]["source_template_slide"], 2)
+        self.assertEqual(plan["plans"][0]["selected_archetype"], "data_table")
+
+    def test_all_10_to_25_slide_counts_have_one_plan_per_slide(self):
+        for count in range(10, 26):
+            plan = build_layout_plan([{"role": "content", "title": f"Slide {i}", "body": "Mazmun"} for i in range(count)], self.template())
+            self.assertEqual(plan["slide_count"], count)
+            self.assertEqual(len(plan["plans"]), count)
+            self.assertEqual([p["output_slide"] for p in plan["plans"]], list(range(1, count + 1)))
+
+    def test_untrusted_template_metadata_does_not_crash(self):
+        plan = build_layout_plan([{"body": "Matn"}], {"slides": [None, "bad", {"layout": None}]})
+        self.assertEqual(len(plan["plans"]), 1)
+        self.assertEqual(plan["plans"][0]["selected_archetype"], "single_focus")
+
+
+if __name__ == "__main__":
+    unittest.main()
