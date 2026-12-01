@@ -353,6 +353,10 @@ class TemplateAnalysisTests(unittest.TestCase):
                     [plan["source_template_slide"] for plan in mapping["layout_plan"]["plans"]],
                     expected,
                 )
+                self.assertEqual(mapping["layout_plan"]["plans"][0]["target_regions"]["visuals"], [])
+                self.assertEqual(
+                    len(mapping["layout_plan"]["plans"][3]["target_regions"]["visuals"]), 1
+                )
 
     def test_build_presentation_rejects_layout_plan_order_mismatch(self):
         source = Presentation()
