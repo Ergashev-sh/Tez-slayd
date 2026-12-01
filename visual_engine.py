@@ -127,7 +127,9 @@ def select_empty_picture_placeholder_targets(
             }
             if not all(_positive_number(region[key]) for key in region):
                 continue
-            plan = plans_by_slide.get(output_slide, {})
+            plan = plans_by_slide.get(output_slide)
+            if not isinstance(plan, dict) or plan.get("semantic_role") != "content":
+                continue
             targets.append({
                 "output_slide": output_slide,
                 "archetype": plan.get("selected_archetype", "visual_story"),
