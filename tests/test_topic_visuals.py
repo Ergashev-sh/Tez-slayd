@@ -64,5 +64,32 @@ class TopicVisualTests(unittest.TestCase):
 
 
 
+
+    def test_visual_composition_follows_selected_archetype(self):
+        region = {"region_id": "builtin_topic_visual_panel", "x": 7.25,
+                  "y": 1.85, "width": 5.25, "height": 4.65}
+        presentation = Presentation(BytesIO(build_theme_template("academic", 10)))
+        replacements = {
+            "REJA_1_MATN": "Aholi soni 25 mln. Hudud ko‘rsatkichi 40 mln. Umumiy son 60 mln."
+        }
+        plans = [
+            {"output_slide": number, "selected_archetype": "single_focus",
+             "target_regions": {"visuals": [region] if number == 4 else []}}
+            for number in range(1, 11)
+        ]
+        report = apply_topic_visuals(
+            presentation, replacements, "academic", 10, layout_plan={"plans": plans}
+        )
+        self.assertEqual(report["charts"], 0)
+        self.assertFalse(any(shape.has_table for shape in presentation.slides[3].shapes))
+
+        plans[3]["selected_archetype"] = "chart"
+        report = apply_topic_visuals(
+            presentation, replacements, "academic", 10, layout_plan={"plans": plans}
+        )
+        self.assertEqual(report["charts"], 1)
+
+
+
 if __name__ == "__main__":
     unittest.main()
