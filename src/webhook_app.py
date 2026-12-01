@@ -16,7 +16,7 @@ from typing import Any
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.types import Update, LabeledPrice
+from aiogram.types import Update
 from flask import Flask, abort, jsonify, render_template, request, send_file, session
 from io import BytesIO
 
@@ -826,84 +826,24 @@ def mini_app_admin():
 
 @app.post("/api/payments/create-invoice")
 def create_stars_invoice():
-    user = _telegram_user()
-    if not user:
-        return jsonify(ok=False, error="Telegram tasdiqlash ma’lumoti yaroqsiz. Mini App’ni bot ichidan oching."), 403
-    payload = request.get_json(silent=True) or {}
-    raw_count = payload.get("slide_count")
-    if isinstance(raw_count, bool) or not isinstance(raw_count, int):
-        return jsonify(ok=False, error="Slaydlar soni butun son bo‘lishi kerak."), 400
-    count = raw_count
-    if not 10 <= count <= 25:
-        return jsonify(ok=False, error="10 tadan 25 tagacha slayd tanlanadi."), 400
-    kind = payload.get("design_type")
-    if kind not in ("simple", "pptx"):
-        return jsonify(ok=False, error="Dizayn turi noto‘g‘ri."), 400
-    if kind == "simple":
-        theme = payload.get("theme_code")
-        if not isinstance(theme, str) or theme not in PPTX_THEMES:
-            return jsonify(ok=False, error="Dizayn topilmadi."), 400
-    else:
-        try:
-            template_id = int(payload.get("template_id"))
-        except (TypeError, ValueError):
-            return jsonify(ok=False, error="PowerPoint shabloni tanlanmagan."), 400
-        with get_db() as conn:
-            active = conn.execute("SELECT 1 FROM presentation_templates WHERE id=? AND is_active=1", (template_id,)).fetchone()
-        if not active:
-            return jsonify(ok=False, error="Tanlangan PowerPoint shabloni faol emas."), 400
-    prices = {
-        ("simple", 10): 15, ("simple", 15): 25, ("simple", 20): 35,
-        ("pptx", 10): 20, ("pptx", 15): 30, ("pptx", 20): 40,
-    }
-    stars = prices[(kind, count)]
-    import secrets
-    payment_id = secrets.token_urlsafe(18)
-    invoice_payload = "tezslayd:" + payment_id
-    with get_db() as conn:
-        conn.execute(
-            "INSERT INTO star_payments(payment_id,telegram_id,amount,currency,status,invoice_payload) "
-            "VALUES (?,?,?,'XTR','pending',?)",
-            (payment_id, user["id"], stars, invoice_payload),
-        )
-    if worker is None or worker.bot is None or worker.loop is None or not worker.loop.is_running():
-        with get_db() as conn:
-            conn.execute("DELETE FROM star_payments WHERE payment_id=? AND status='pending'", (payment_id,))
-        return jsonify(ok=False, error="Telegram to‘lov xizmati hozircha tayyor emas."), 503
-    try:
-        future = asyncio.run_coroutine_threadsafe(
-            worker.bot.create_invoice_link(
-                title=f"Tez Slayd · {count} slayd",
-                description="Taqdimot yaratish xizmati uchun Telegram Stars to‘lovi.",
-                payload=invoice_payload, provider_token="", currency="XTR",
-                prices=[LabeledPrice(label=f"{count} ta slayd", amount=stars)],
-            ),
-            worker.loop,
-        )
-        invoice_url = future.result(timeout=20)
-        return jsonify(ok=True, payment_id=payment_id, stars=stars, invoice_url=invoice_url)
-    except Exception:
-        logger.exception("Telegram Stars invoice yaratilmadi.")
-        with get_db() as conn:
-            conn.execute("DELETE FROM star_payments WHERE payment_id=? AND status='pending'", (payment_id,))
-        return jsonify(ok=False, error="Telegram Stars hisobini yaratib bo‘lmadi. Keyinroq urinib ko‘ring."), 503
+    """Retired endpoint: Tez Slayd uses manually reviewed UZS balance only."""
+    if not _telegram_user():
+        return jsonify(ok=False, error="Telegram tasdiqlash ma’lumoti yaroqsiz."), 403
+    return jsonify(
+        ok=False,
+        error="Telegram Stars to‘lovi o‘chirilgan. Balansni UZS orqali to‘ldiring.",
+    ), 410
 
 
 @app.get("/api/payments/status/<payment_id>")
 def stars_payment_status(payment_id: str):
-    user = _telegram_user()
-    if not user:
+    """Retired Telegram Stars status endpoint."""
+    if not _telegram_user():
         return jsonify(ok=False, error="Telegram tasdiqlash ma’lumoti yaroqsiz."), 403
-    if not payment_id or len(payment_id) > 80:
-        return jsonify(ok=False, error="To‘lov identifikatori noto‘g‘ri."), 400
-    with get_db() as conn:
-        row = conn.execute(
-            "SELECT status, telegram_id FROM star_payments WHERE payment_id=?",
-            (payment_id,),
-        ).fetchone()
-    if not row or int(row["telegram_id"]) != user["id"]:
-        return jsonify(ok=False, error="To‘lov topilmadi."), 404
-    return jsonify(ok=True, paid=row["status"] in ("paid", "used"), status=row["status"])
+    return jsonify(
+        ok=False,
+        error="Telegram Stars to‘lovi o‘chirilgan. To‘lovlar UZS balans orqali boshqariladi.",
+    ), 410
 
 
 @app.get("/api/admin/me")
@@ -1189,24 +1129,45 @@ def miniapp_admin_save_plans():
     plans = payload.get("plans")
     if not isinstance(plans, list) or len(plans) != 3:
         return jsonify(ok=False, error="Uchta tarif ma’lumoti yuborilishi kerak."), 400
+
     allowed = {"standard", "pro", "max"}
+    normalized = []
+    seen = set()
+    for item in plans:
+        if not isinstance(item, dict) or item.get("id") not in allowed:
+            return jsonify(ok=False, error="Tarif identifikatori noto‘g‘ri."), 400
+        plan_id = item["id"]
+        if plan_id in seen:
+            return jsonify(ok=False, error="Har bir tarif faqat bir marta yuborilishi kerak."), 400
+        seen.add(plan_id)
+        try:
+            raw_values = (item["presentations"], item["maxSlides"], item["price"], item["discount"])
+            if any(isinstance(value, bool) for value in raw_values):
+                raise ValueError("Boolean values are not valid plan numbers.")
+            presentations, max_slides, price, discount = (int(value) for value in raw_values)
+        except (KeyError, TypeError, ValueError):
+            return jsonify(ok=False, error="Tarif qiymatlari noto‘g‘ri."), 400
+        if not (
+            1 <= presentations <= 10000
+            and 1 <= max_slides <= 25
+            and 0 <= price <= 1_000_000_000_000
+            and 0 <= discount <= 100
+        ):
+            return jsonify(ok=False, error="Tarif qiymatlari ruxsat etilgan chegaradan tashqarida."), 400
+        normalized.append((presentations, max_slides, price, discount, plan_id))
+
+    if seen != allowed:
+        return jsonify(ok=False, error="Uchta tarifning har biri alohida yuborilishi kerak."), 400
+
     with get_db() as conn:
-        for item in plans:
-            if not isinstance(item, dict) or item.get("id") not in allowed:
-                return jsonify(ok=False, error="Tarif identifikatori noto‘g‘ri."), 400
-            try:
-                presentations = int(item["presentations"])
-                max_slides = int(item["maxSlides"])
-                price = int(item["price"])
-                discount = int(item["discount"])
-            except (KeyError, TypeError, ValueError):
-                return jsonify(ok=False, error="Tarif qiymatlari noto‘g‘ri."), 400
-            if not (1 <= presentations <= 10000 and 1 <= max_slides <= 25 and price >= 0 and 0 <= discount <= 100):
-                return jsonify(ok=False, error="Tarif qiymatlari ruxsat etilgan chegaradan tashqarida."), 400
-            conn.execute(
+        conn.execute("BEGIN IMMEDIATE")
+        for presentations, max_slides, price, discount, plan_id in normalized:
+            cursor = conn.execute(
                 "UPDATE miniapp_subscription_plans SET presentations=?,max_slides=?,price=?,discount=? WHERE id=?",
-                (presentations, max_slides, price, discount, item["id"]),
+                (presentations, max_slides, price, discount, plan_id),
             )
+            if cursor.rowcount != 1:
+                raise RuntimeError(f"Tarif topilmadi: {plan_id}")
     return jsonify(ok=True)
 
 
