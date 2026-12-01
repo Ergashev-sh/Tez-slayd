@@ -1,5 +1,5 @@
 import unittest
-from universal_layout_engine import build_layout_plan
+from universal_layout_engine import build_layout_plan, _global_assignment
 
 
 class UniversalLayoutEngineTests(unittest.TestCase):
@@ -181,6 +181,28 @@ class UniversalLayoutEngineTests(unittest.TestCase):
         plan = build_layout_plan([{"role": "content", "body": "Bu matnda juda ko‘p so‘z mavjud"}], template)
         self.assertGreater(plan["plans"][0]["content_metrics"]["capacity_ratio"], 1.25)
         self.assertIn("sig‘imidan katta", plan["plans"][0]["fallback"])
+
+
+
+
+    def test_hungarian_assignment_maximizes_total_deck_fit(self):
+        assignment = _global_assignment([[0.90, 0.80], [0.85, 0.10]])
+        self.assertEqual(assignment, [1, 0])
+
+    def test_weak_template_candidates_are_left_unassigned(self):
+        template = {"slide_width": 13.33, "slide_height": 7.5, "slides": [
+            {"slide": 1, "elements": [], "layout": {"text_regions": []}}
+        ]}
+        plan = build_layout_plan([{"role": "content", "body": "Oddiy matn"}], template)
+        self.assertIsNone(plan["plans"][0]["source_template_slide"])
+        self.assertEqual(plan["unassigned_slide_count"], 1)
+        self.assertIn("standart", plan["plans"][0]["fallback"])
+
+    def test_table_rows_must_have_consistent_columns(self):
+        plan = build_layout_plan([{
+            "intent": "data_table", "rows": [["A", "B"], ["C", "D", "E"]],
+        }], {"renderer": "builtin_html"})
+        self.assertEqual(plan["plans"][0]["selected_archetype"], "single_focus")
 
 
 
