@@ -30,7 +30,7 @@ from dotenv import load_dotenv
 
 from src.config import settings
 
-from presentation import build_presentation, generate_slide_content, inspect_template, generate_template_mapping, MODEL_NAME, translate_template_to_uzbek
+from presentation import build_presentation, generate_slide_content, inspect_template, generate_template_mapping, build_builtin_template_mapping, MODEL_NAME, translate_template_to_uzbek
 from src.templates.pptx_themes import THEMES as PPTX_THEMES, build_theme_template
 from pptx_validator import validate_pptx_bytes
 from src.user_errors import user_facing_generation_error
@@ -1472,7 +1472,8 @@ async def save_request(
                 )
 
             is_builtin_theme = not template_id
-            template_info = None if is_builtin_theme else await asyncio.to_thread(inspect_template, template_bytes)
+            # Inspect both built-in and uploaded PPTX files through one geometry contract.
+            template_info = await asyncio.to_thread(inspect_template, template_bytes)
             await progress(20, "PowerPoint dizayn shabloni tayyorlandi.")
             if template_info is not None:
                 if template_info["slide_count"] < int(data["slide_count"]):
@@ -1491,8 +1492,10 @@ async def save_request(
             await progress(45, "Gemini taqdimot matnlarini tayyorladi.")
     
             if is_builtin_theme:
-                template_mapping = {"slide_order": list(range(1, int(data["slide_count"]) + 1)), "placements": {}}
-                await progress(70, "Tanlangan dizaynning tayyor slayd maketlari qo‘llandi.")
+                template_mapping = await asyncio.to_thread(
+                    build_builtin_template_mapping, int(data["slide_count"]), replacements, template_info
+                )
+                await progress(70, "Universal Layout Engine ichki dizayn maketlarini tekshirdi.")
             else:
                 await progress(55, "AI mavzuga mos slayd maketlarini tanlamoqda.")
                 template_mapping = await asyncio.to_thread(
@@ -1505,6 +1508,7 @@ async def save_request(
                 build_presentation, template_bytes, replacements, int(data["slide_count"]),
                 shape_replacements, template_mapping["slide_order"],
                 theme_code=data.get("theme_code", "academic") if is_builtin_theme else None,
+                layout_plan=template_mapping.get("layout_plan"),
             )
             validation_report = await asyncio.to_thread(
                 validate_pptx_bytes, pptx_bytes, expected_slide_count=int(data["slide_count"])
