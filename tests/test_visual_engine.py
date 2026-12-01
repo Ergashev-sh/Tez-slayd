@@ -1,4 +1,5 @@
 import io
+import tempfile
 import unittest
 
 from PIL import Image
@@ -10,6 +11,9 @@ from visual_engine import (
     build_visual_prompt,
     normalize_generated_image,
     select_visual_targets,
+    _cache_key,
+    _read_cached_image,
+    _write_cached_image,
 )
 
 
@@ -102,6 +106,29 @@ class VisualEngineTests(unittest.TestCase):
     def test_generation_without_api_key_is_a_safe_noop(self):
         from visual_engine import generate_visual_assets
         self.assertEqual(generate_visual_assets("", "Mavzu", make_plan(), []), {})
+
+    def test_visual_cache_round_trip_and_prompt_key_isolation(self):
+        with tempfile.TemporaryDirectory() as cache_dir:
+            prompt_key = _cache_key("prompt A", "model-x", 1.1)
+            other_key = _cache_key("prompt B", "model-x", 1.1)
+            self.assertNotEqual(prompt_key, other_key)
+            image_bytes = normalize_generated_image(make_png(), 1.1)
+            _write_cached_image(cache_dir, prompt_key, image_bytes)
+            cached = _read_cached_image(cache_dir, prompt_key, 3600)
+            self.assertIsNotNone(cached)
+            with Image.open(io.BytesIO(cached)) as image:
+                self.assertAlmostEqual(image.width / image.height, 1.1, delta=0.01)
+            self.assertIsNone(_read_cached_image(cache_dir, other_key, 3600))
+
+    def test_visual_cache_expired_entry_is_removed(self):
+        import os
+        with tempfile.TemporaryDirectory() as cache_dir:
+            key = _cache_key("old prompt", "model-x", 1.1)
+            _write_cached_image(cache_dir, key, normalize_generated_image(make_png(), 1.1))
+            path = os.path.join(cache_dir, key + ".jpg")
+            os.utime(path, (1, 1))
+            self.assertIsNone(_read_cached_image(cache_dir, key, 60))
+            self.assertFalse(os.path.exists(path))
 
 
 if __name__ == "__main__":
