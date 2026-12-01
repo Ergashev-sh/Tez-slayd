@@ -180,7 +180,9 @@ def _cache_key(prompt: str, model: str, aspect_ratio: float) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _read_cached_image(\n    cache_dir: str | None, key: str, ttl_seconds: int, aspect_ratio: float\n) -> bytes | None:
+def _read_cached_image(
+    cache_dir: str | None, key: str, ttl_seconds: int, aspect_ratio: float
+) -> bytes | None:
     try:
         path = _cache_root(cache_dir) / f"{key}.jpg"
         if not path.is_file():
