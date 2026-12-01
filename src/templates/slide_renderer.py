@@ -40,7 +40,7 @@ def _render_bullets(items: Any) -> str:
     return "<ul>" + "".join(f"<li>{_safe_text(item)}</li>" for item in items[:8]) + "</ul>"
 
 
-def _render_slide(slide: dict, number: int, theme: str) -> str:
+def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = None) -> str:
     role = slide.get("role", "content")
     if role not in ROLES:
         role = "content"
@@ -79,8 +79,13 @@ def _render_slide(slide: dict, number: int, theme: str) -> str:
     if role == "title" and not subtitle:
         subtitle = "Ilmiy taqdimot"
     subtitle_html = f'<p class="slide-subtitle">{subtitle}</p>' if subtitle else ""
+    layout = layout if isinstance(layout, dict) else {}
+    archetype = _safe_text(layout.get("selected_archetype", ""))
+    source_slide = layout.get("source_template_slide")
+    source_attr = f' data-template-slide="{int(source_slide)}"' if isinstance(source_slide, int) and not isinstance(source_slide, bool) and source_slide > 0 else ""
+    layout_attr = f' data-layout="{archetype}"' if archetype else ""
     return (
-        f'<article class="slide theme-{theme} role-{role}" data-slide="{number}">'
+        f'<article class="slide theme-{theme} role-{role}" data-slide="{number}"{layout_attr}{source_attr}>'
         f'<div class="slide-top"><span>{eyebrow}</span><span>{number:02d}</span></div>'
         f'<div class="slide-main"><div class="slide-copy"><h1>{title}</h1>'
         f'{subtitle_html}{content}</div></div>'
@@ -89,14 +94,28 @@ def _render_slide(slide: dict, number: int, theme: str) -> str:
     )
 
 
-def render_deck_html(slides: list[dict], theme: str = "academic", title: str = "Tez Slayd") -> str:
-    """Render 1–25 slide dictionaries as safe, print-ready HTML."""
+def render_deck_html(
+    slides: list[dict],
+    theme: str = "academic",
+    title: str = "Tez Slayd",
+    layout_plan: dict | None = None,
+) -> str:
+    """Render slides and optionally consume the renderer-neutral layout plan."""
     if not isinstance(slides, list) or not 1 <= len(slides) <= MAX_SLIDES:
         raise ValueError("Taqdimot 1 tadan 25 tagacha slayd bo‘lishi kerak.")
     if theme not in THEMES:
         raise ValueError(f"Noma’lum dizayn: {theme}")
     clean = [item if isinstance(item, dict) else {} for item in slides]
-    articles = "".join(_render_slide(item, i, theme) for i, item in enumerate(clean, 1))
+    raw_plans = layout_plan.get("plans", []) if isinstance(layout_plan, dict) else []
+    plans_by_slide = {
+        plan.get("output_slide"): plan
+        for plan in raw_plans
+        if isinstance(plan, dict) and isinstance(plan.get("output_slide"), int)
+    }
+    articles = "".join(
+        _render_slide(item, i, theme, plans_by_slide.get(i))
+        for i, item in enumerate(clean, 1)
+    )
     articles = articles.replace("{total}", str(len(clean)))
     return (
         '<!doctype html><html lang="uz"><head><meta charset="utf-8">'
