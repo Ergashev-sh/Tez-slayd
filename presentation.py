@@ -249,6 +249,7 @@ def inspect_template(template_bytes: bytes) -> dict:
             has_text = bool(getattr(shape, "has_text_frame", False) and shape.text.strip())
             has_table = bool(getattr(shape, "has_table", False))
             is_picture = str(getattr(shape, "shape_type", "")) == "PICTURE (13)"
+            has_chart = bool(getattr(shape, "has_chart", False))
             x = round(shape.left / 914400, 2)
             y = round(shape.top / 914400, 2)
             width = round(shape.width / 914400, 2)
@@ -260,7 +261,7 @@ def inspect_template(template_bytes: bytes) -> dict:
                 "shape_type": str(shape.shape_type),
                 "x": x, "y": y, "width": width, "height": height,
                 "has_text": has_text, "text": text[:500],
-                "has_table": has_table, "is_picture": is_picture,
+                "has_table": has_table, "is_picture": is_picture, "has_chart": has_chart,
                 "is_placeholder": bool(getattr(shape, "is_placeholder", False)),
             })
 
