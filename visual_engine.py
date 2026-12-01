@@ -86,6 +86,26 @@ def select_visual_targets(layout_plan: dict | None, max_images: int | None = Non
 
 
 
+
+def _is_empty_picture_placeholder(shape: Any) -> bool:
+    """True only for an unfilled PowerPoint picture placeholder."""
+    try:
+        if not (
+            shape.is_placeholder
+            and shape.shape_type == MSO_SHAPE_TYPE.PLACEHOLDER
+            and shape.placeholder_format.type == PP_PLACEHOLDER.PICTURE
+        ):
+            return False
+        # python-pptx exposes .image on a picture placeholder after insert_picture().
+        try:
+            shape.image
+        except (AttributeError, ValueError):
+            return True
+        return False
+    except (AttributeError, ValueError):
+        return False
+
+
 def select_empty_picture_placeholder_targets(
     pptx_bytes: bytes,
     slide_order: list[int] | None = None,
@@ -120,11 +140,7 @@ def select_empty_picture_placeholder_targets(
         slide = presentation.slides[source_slide - 1]
         for shape in slide.shapes:
             try:
-                is_empty_picture_placeholder = (
-                    shape.is_placeholder
-                    and shape.shape_type == MSO_SHAPE_TYPE.PLACEHOLDER
-                    and shape.placeholder_format.type == PP_PLACEHOLDER.PICTURE
-                )
+                is_empty_picture_placeholder = _is_empty_picture_placeholder(shape)
             except (AttributeError, ValueError):
                 is_empty_picture_placeholder = False
             if not is_empty_picture_placeholder:
@@ -548,9 +564,7 @@ def apply_visual_assets(
                 continue
             placeholder = next((
                 shape for shape in slide.shapes
-                if shape.is_placeholder
-                and shape.shape_type == MSO_SHAPE_TYPE.PLACEHOLDER
-                and shape.placeholder_format.type == PP_PLACEHOLDER.PICTURE
+                if _is_empty_picture_placeholder(shape)
             ), None)
             if placeholder is None:
                 continue
