@@ -565,6 +565,55 @@ def _sanitize_template_placements(placements, template_info: dict, slide_order: 
     return clean
 
 
+def build_semantic_slide_sequence(replacements: dict, slide_count: int, topic: str = "") -> list[dict]:
+    """Translate Phase 1 content fields into the shared semantic slide contract."""
+    structure = get_slide_structure(slide_count)
+    semantic_slides = [
+        {"role": "title", "title": replacements.get("MAVZU", topic),
+         "body": replacements.get("MUALLIF", "")},
+        {"role": "agenda", "title": "Reja", "bullets": [
+            replacements.get(f"REJA_{number}_SARLAVHA", "")
+            for number in range(1, structure["plans_count"] + 1)
+        ]},
+        {"role": "introduction", "title": "Kirish",
+         "body": replacements.get("KIRISH_MATNI", replacements.get("KIRISH", ""))},
+    ]
+    for plan_number, part_count in enumerate(structure["plan_parts"], 1):
+        for part_number in range(1, part_count + 1):
+            field = content_field(plan_number, part_number)
+            semantic_slides.append({
+                "role": "content",
+                "title": replacements.get(f"REJA_{plan_number}_SARLAVHA", ""),
+                "body": replacements.get(field, ""),
+            })
+    semantic_slides.extend([
+        {"role": "conclusion", "title": "Xulosa", "body": replacements.get("XULOSA", "")},
+        {"role": "references", "title": "Foydalanilgan adabiyotlar", "body": replacements.get("ADABIYOTLAR", "")},
+        {"role": "thanks", "title": "E’tiboringiz uchun rahmat"},
+    ])
+    if len(semantic_slides) != slide_count:
+        raise ValueError("Semantik slaydlar soni so‘ralgan taqdimot hajmiga mos emas.")
+    return semantic_slides
+
+
+def build_builtin_template_mapping(slide_count: int, replacements: dict, template_info: dict) -> dict:
+    """Plan built-in PPTX themes against their fixed, purpose-built slide order."""
+    source_count = int(template_info.get("slide_count", 0))
+    if source_count != slide_count:
+        raise ValueError(
+            f"Ichki dizayn shabloni {source_count} ta slaydli; {slide_count} ta slayd talab qilindi."
+        )
+    semantic_slides = build_semantic_slide_sequence(replacements, slide_count)
+    fixed_template = dict(template_info)
+    fixed_template["fixed_slide_order"] = True
+    layout_plan = build_layout_plan(semantic_slides, fixed_template)
+    planned_order = [plan.get("source_template_slide") for plan in layout_plan["plans"]]
+    expected_order = list(range(1, slide_count + 1))
+    if planned_order != expected_order or layout_plan["unassigned_slide_count"]:
+        raise ValueError("Ichki dizayn maketlari Universal Layout Engine tekshiruvidan o‘tmadi.")
+    return {"slide_order": planned_order, "placements": {}, "layout_plan": layout_plan}
+
+
 def generate_template_mapping(api_key: str, topic: str, slide_count: int,
                               replacements: dict, template_info: dict) -> dict:
     """Select source layouts for the requested output and map text shapes when markers are absent."""
@@ -579,32 +628,8 @@ def generate_template_mapping(api_key: str, topic: str, slide_count: int,
             "imkoniyati keyingi bosqichda qo‘shiladi."
         )
 
-    # Build a renderer-neutral semantic plan before Gemini performs global
-    # unique source-slide assignment. The deterministic plan is advisory.
-    structure = get_slide_structure(slide_count)
-    semantic_slides = [
-        {"role": "title", "title": replacements.get("MAVZU", topic),
-         "body": replacements.get("MUALLIF", "")},
-        {"role": "agenda", "title": "Reja", "bullets": [
-            replacements.get(f"REJA_{n}_SARLAVHA", "")
-            for n in range(1, structure["plans_count"] + 1)
-        ]},
-        {"role": "introduction", "title": "Kirish",
-         "body": replacements.get("KIRISH_MATNI", replacements.get("KIRISH", ""))},
-    ]
-    for plan_no, part_count in enumerate(structure["plan_parts"], 1):
-        for part_no in range(1, part_count + 1):
-            field = content_field(plan_no, part_no)
-            semantic_slides.append({
-                "role": "content",
-                "title": replacements.get(f"REJA_{plan_no}_SARLAVHA", ""),
-                "body": replacements.get(field, ""),
-            })
-    semantic_slides.extend([
-        {"role": "conclusion", "title": "Xulosa", "body": replacements.get("XULOSA", "")},
-        {"role": "references", "title": "Foydalanilgan adabiyotlar", "body": replacements.get("ADABIYOTLAR", "")},
-        {"role": "thanks", "title": "E’tiboringiz uchun rahmat"},
-    ])
+    # Build a renderer-neutral semantic plan before global source-slide assignment.
+    semantic_slides = build_semantic_slide_sequence(replacements, slide_count, topic)
     layout_plan = build_layout_plan(semantic_slides, template_info)
     planned_order = [plan.get("source_template_slide") for plan in layout_plan.get("plans", [])]
     if (len(planned_order) != slide_count
@@ -706,7 +731,7 @@ placements markerli shablon uchun bo‘sh massiv bo‘lishi mumkin.
 
     if not template_info.get("has_markers") and not clean:
         raise ValueError("Gemini shablondagi matn joylarini aniqlay olmadi.")
-    return {"slide_order": slide_order, "placements": clean}
+    return {"slide_order": slide_order, "placements": clean, "layout_plan": layout_plan}
 
 
 
