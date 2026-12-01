@@ -1510,6 +1510,8 @@ async def save_request(
             semantic_slides = build_semantic_slide_sequence(
                 replacements, int(data["slide_count"]), data["topic"]
             )
+            if not is_builtin_theme and isinstance(template_mapping.get("layout_plan"), dict):
+                template_mapping["layout_plan"]["renderer"] = "uploaded_pptx"
             await progress(72, "Mavzuga mos vizual materiallar tayyorlanmoqda.")
             visual_assets = await asyncio.to_thread(
                 generate_visual_assets,
