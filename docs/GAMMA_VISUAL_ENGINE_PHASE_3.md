@@ -52,13 +52,28 @@ Turn Phase 2's semantic layout plan into grounded visual assets while preserving
 - Test target selection, per-deck budget, reserved-region allow-list, prompt grounding, image decoding/cropping, size limits, and PPTX insertion.
 - Add the Phase 3 branch to the existing GitHub Actions test workflow.
 
+### 3.5 — Persistent visual cache
+
+- Cache normalized images by prompt, model, cache-version and panel aspect ratio.
+- Default cache directory: `data/visual_cache`; override with `VISUAL_ENGINE_CACHE_DIR`.
+- Default expiry: 30 days; corrupt, oversized and expired entries are discarded.
+- Atomic writes prevent partially-written cache files.
+- Cache size is capped at 100 MB; oldest entries are evicted when needed.
+- Cache read failures never fail slide generation.
+
+### 3.6 — Visual quality checks and offline provider seam
+
+- Reject near-uniform blank images.
+- Use a compact difference hash to avoid inserting identical/near-identical images into the same deck.
+- Apply quality checks to cache hits as well as fresh provider results.
+- Allow a mocked image provider to exercise the generation and cache pipeline without live Gemini credentials.
+
 ## Remaining Phase 3 milestones
 
-- 3.5 — Add an image cache keyed by normalized prompt/model/version to avoid duplicate generation.
-- 3.6 — Add an optional licensed-image retrieval provider with source/attribution metadata and safe download validation.
-- 3.7 — Extend safe visual placement to uploaded templates only where an explicit empty image placeholder is detected; do not overwrite existing pictures.
-- 3.8 — Add deterministic visual fallback assets for quota/network failures and image QA checks for blank, corrupt, or near-duplicate images.
-- 3.9 — Add end-to-end tests with a mocked Gemini image response and a controlled live smoke test when credentials and quota are available.
+- 3.7 — Add an optional licensed-image retrieval provider with source/attribution metadata and safe download validation.
+- 3.8 — Extend safe visual placement to uploaded templates only where an explicit empty image placeholder is detected; do not overwrite existing pictures.
+- 3.9 — Add deterministic visual fallback assets for quota/network failures and complete mocked end-to-end PPTX tests.
+- 3.10 — Run a controlled live smoke test when credentials and quota are available.
 
 ## Operational boundary
 
