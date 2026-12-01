@@ -240,23 +240,26 @@ def generate_visual_assets(
     Provider errors are non-fatal: the PPTX renderer keeps its existing vector
     composition when image generation is unavailable, disallowed or out of quota.
     """
-    if not api_key:
+    if not api_key and image_generator is None:
         logger.info("Visual Engine skipped: GEMINI_API_KEY is not configured.")
         return {}
     targets = select_visual_targets(layout_plan, max_images=max_images)
     if not targets:
         return {}
-    try:
-        from google import genai
-        from google.genai import types
-        timeout_ms = int(os.getenv("GEMINI_IMAGE_TIMEOUT_MS", "90000"))
-        client = genai.Client(
-            api_key=api_key,
-            http_options=types.HttpOptions(timeout=max(10000, min(timeout_ms, 180000))),
-        )
-    except Exception:
-        logger.exception("Visual Engine client could not be initialized.")
-        return {}
+    client = None
+    types = None
+    if image_generator is None:
+        try:
+            from google import genai
+            from google.genai import types
+            timeout_ms = int(os.getenv("GEMINI_IMAGE_TIMEOUT_MS", "90000"))
+            client = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(timeout=max(10000, min(timeout_ms, 180000))),
+            )
+        except Exception:
+            logger.exception("Visual Engine client could not be initialized.")
+            return {}
 
     semantic_by_slide = {
         index: item for index, item in enumerate(semantic_slides or [], 1)
