@@ -38,6 +38,7 @@ from bot import (
     is_admin,
 )
 from src.config import settings
+from slide_editor import SlideEditorError, apply_presentation_edits, inspect_presentation
 
 logger = logging.getLogger("tez_slayd.webhook")
 
@@ -509,6 +510,125 @@ def design_template_preview(template_id: int):
         logger.exception("Shablon preview rasmini olishda xato: %s", template_id)
         abort(502)
     return send_file(BytesIO(image_bytes), mimetype="image/jpeg", max_age=300)
+
+
+
+
+# Online slide editor. Original archived PPTX files are immutable; every save is
+# sent as a new Telegram document and recorded as a separate archive version.
+EDITOR_MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024
+
+
+def _editor_owned_presentation(request_id: int, telegram_id: int):
+    with get_db() as conn:
+        return conn.execute(
+            "SELECT r.id, r.telegram_id, r.topic, r.slide_count, a.telegram_file_id "
+            "FROM presentation_requests r "
+            "JOIN archived_files a ON a.request_id=r.id AND a.file_type='presentation' "
+            "WHERE r.id=? AND r.telegram_id=? AND r.status='completed' "
+            "ORDER BY a.id LIMIT 1",
+            (request_id, telegram_id),
+        ).fetchone()
+
+
+def _download_editor_source(file_id: str) -> bytes:
+    if worker is None or worker.bot is None or worker.loop is None or not worker.loop.is_running():
+        raise RuntimeError("Telegram fayl xizmati hozircha tayyor emas.")
+
+    async def download():
+        remote = await worker.bot.get_file(file_id)
+        if remote.file_size and remote.file_size > EDITOR_MAX_DOWNLOAD_BYTES:
+            raise SlideEditorError("Taqdimot 25 MB dan katta. Hozircha uni muharrirda ochib bo‘lmaydi.")
+        stream = await worker.bot.download_file(remote.file_path)
+        content = stream.read(EDITOR_MAX_DOWNLOAD_BYTES + 1)
+        if len(content) > EDITOR_MAX_DOWNLOAD_BYTES:
+            raise SlideEditorError("Taqdimot 25 MB dan katta.")
+        return content
+
+    future = asyncio.run_coroutine_threadsafe(download(), worker.loop)
+    return future.result(timeout=45)
+
+
+@app.get("/miniapp/editor/<int:request_id>")
+def mini_app_editor(request_id: int):
+    return render_template("slide_editor.html", request_id=request_id)
+
+
+@app.get("/api/editor/<int:request_id>")
+def editor_load(request_id: int):
+    user = _telegram_user()
+    if not user:
+        return jsonify(ok=False, error="Telegram tasdiqlash ma’lumoti yaroqsiz. Muharrirni bot ichidan oching."), 403
+    row = _editor_owned_presentation(request_id, user["id"])
+    if not row:
+        return jsonify(ok=False, error="Taqdimot topilmadi yoki bu fayl sizga tegishli emas."), 404
+    try:
+        source = _download_editor_source(row["telegram_file_id"])
+        deck = inspect_presentation(source)
+    except SlideEditorError as exc:
+        return jsonify(ok=False, error=str(exc)), 422
+    except Exception:
+        logger.exception("Muharrir uchun PPTX yuklab olinmadi: request_id=%s", request_id)
+        return jsonify(ok=False, error="Taqdimotni yuklab bo‘lmadi. Keyinroq urinib ko‘ring."), 502
+    return jsonify(
+        ok=True,
+        request_id=request_id,
+        topic=row["topic"],
+        original_slide_count=int(row["slide_count"]),
+        deck=deck,
+    )
+
+
+@app.post("/api/editor/<int:request_id>/save")
+def editor_save(request_id: int):
+    user = _telegram_user()
+    if not user:
+        return jsonify(ok=False, error="Telegram tasdiqlash ma’lumoti yaroqsiz. Muharrirni bot ichidan oching."), 403
+    row = _editor_owned_presentation(request_id, user["id"])
+    if not row:
+        return jsonify(ok=False, error="Taqdimot topilmadi yoki bu fayl sizga tegishli emas."), 404
+    if worker is None or worker.bot is None or worker.loop is None or not worker.loop.is_running():
+        return jsonify(ok=False, error="Telegram fayl xizmati hozircha tayyor emas."), 503
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify(ok=False, error="Tahrirlash ma’lumotlari noto‘g‘ri."), 400
+    try:
+        source = _download_editor_source(row["telegram_file_id"])
+        edited = apply_presentation_edits(source, payload)
+    except SlideEditorError as exc:
+        return jsonify(ok=False, error=str(exc)), 422
+    except Exception:
+        logger.exception("PPTX tahrirlashda xato: request_id=%s", request_id)
+        return jsonify(ok=False, error="Taqdimotni tahrirlashda xatolik yuz berdi."), 422
+
+    filename = f"TezSlayd_tahrirlangan_{request_id}.pptx"
+    caption = f"✏️ Tahrirlangan taqdimot: {row['topic'] or 'Tez Slayd'}"
+    async def upload():
+        from aiogram.types import BufferedInputFile
+        return await worker.bot.send_document(
+            chat_id=user["id"],
+            document=BufferedInputFile(edited, filename=filename),
+            caption=caption[:900],
+        )
+
+    try:
+        future = asyncio.run_coroutine_threadsafe(upload(), worker.loop)
+        sent = future.result(timeout=60)
+        document = sent.document
+        if document is None or not document.file_id:
+            raise RuntimeError("Telegram yuklangan fayl identifikatorini qaytarmadi.")
+        with get_db() as conn:
+            conn.execute(
+                "INSERT INTO archived_files(telegram_id,request_id,file_type,telegram_file_id,caption) "
+                "VALUES (?,?,?,?,?)",
+                (user["id"], request_id, "presentation_edited", document.file_id, caption),
+            )
+    except Exception:
+        logger.exception("Tahrirlangan PPTX Telegramga yuborilmadi: request_id=%s", request_id)
+        return jsonify(ok=False, error="Tahrirlangan faylni Telegramga yuborib bo‘lmadi. O‘zgarishlar asl faylga ta’sir qilmadi."), 502
+
+    return jsonify(ok=True, message="Tahrirlangan fayl Telegram chatga yuborildi.", filename=filename)
 
 
 @app.get("/miniapp")
