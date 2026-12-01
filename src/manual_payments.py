@@ -368,6 +368,86 @@ def install(app):
         if not row:
             await message.answer("To‘lov buyurtmasi topilmadi yoki chek avval yuborilgan.")
             return
+
+        try:
+            order = json.loads(row["order_data"] or "{}")
+        except (TypeError, ValueError, json.JSONDecodeError):
+            order = {}
+        delivered = 0
+        for admin_id in admin_ids():
+            try:
+                await bot.send_message(
+                    admin_id,
+                    "🧾 <b>YANGI TO‘LOV CHEKI</b>\n"
+                    f"ID: <code>{html.escape(str(payment_id))}</code>\n"
+                    f"Foydalanuvchi: <code>{message.from_user.id}</code>\n"
+                    f"Summa: <b>{int(row['amount']):,} so‘m</b>\n"
+                    f"Amal: {html.escape(str(order.get('action', 'topup')))}",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                        InlineKeyboardButton(
+                            text="✅ Tasdiqlash",
+                            callback_data=f"payadmin:approve:{payment_id}",
+                        ),
+                        InlineKeyboardButton(
+                            text="❌ Rad etish",
+                            callback_data=f"payadmin:reject:{payment_id}",
+                        ),
+                    ]]),
+                )
+                await bot.copy_message(admin_id, message.chat.id, message.message_id)
+                delivered += 1
+            except Exception:
+                log.exception("To‘lov cheki admin %s ga yuborilmadi", admin_id)
+
+        if not delivered:
+            with get_db() as conn:
+                conn.execute(
+                    "UPDATE manual_payments SET status='waiting_receipt',receipt_file_id=NULL "
+                    "WHERE payment_id=? AND status='pending_review'",
+                    (payment_id,),
+                )
+            await message.answer(
+                "⚠️ Chek administratorlarga yetkazilmadi. Iltimos, birozdan keyin qayta yuboring."
+            )
+            return
+
+        await state.clear()
+        await message.answer(
+            "✅ Chekingiz administratorlarga yuborildi. Tasdiqlangach balansingiz yoki obunangiz faollashadi."
+        )
+
+    @dp.callback_query(F.data.startswith("payadmin:"))
+    async def review_payment(callback, state, bot):
+        if not is_admin(callback.from_user.id):
+            await callback.answer("Ruxsat yo‘q.", show_alert=True)
+            return
+        parts = callback.data.split(":", 2)
+        if len(parts) != 3:
+            await callback.answer("To‘lov identifikatori noto‘g‘ri.", show_alert=True)
+            return
+        action, payment_id = parts[1], parts[2]
+
+        if action == "reject":
+            with get_db() as conn:
+                row = conn.execute(
+                    "SELECT 1 FROM manual_payments WHERE payment_id=? AND status='pending_review'",
+                    (payment_id,),
+                ).fetchone()
+            if not row:
+                await callback.answer("To‘lov topilmadi yoki avval ko‘rib chiqilgan.", show_alert=True)
+                return
+            await callback.answer()
+            await state.set_state(AdminPaymentForm.reject_reason)
+            await state.update_data(reject_payment_id=payment_id)
+            await callback.message.answer(
+                f"<code>{html.escape(payment_id)}</code> to‘lovini rad etish sababini yuboring."
+            )
+            return
+
+        if action != "approve":
+            await callback.answer("Noma’lum amal.", show_alert=True)
+            return
+
         with get_db() as conn:
             result = approve_payment_transaction(conn, payment_id, callback.from_user.id)
         if not result["ok"]:
@@ -380,90 +460,46 @@ def install(app):
                 await callback.answer("Chek topilmadi yoki avval ko‘rib chiqilgan.", show_alert=True)
             return
 
-        order = result["order"]
+        try:
+            await callback.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+        await callback.answer("To‘lov tasdiqlandi.")
         telegram_id = result["telegram_id"]
         if result["action"] == "topup":
-            await callback.answer("Balans to‘ldirildi.")
-            await bot.send_message(
-                telegram_id,
+            user_message = (
                 f"✅ Balansingiz to‘ldirildi: {result['amount']:,} so‘m. "
-                f"Joriy balans: {result['balance']:,} so‘m.",
+                f"Joriy balans: {result['balance']:,} so‘m."
             )
-            await archive_text(
-                bot,
-                "reports",
-                f"BALANS TO‘LDIRILDI\\nID: {payment_id}\\nTelegram ID: {telegram_id}\\n"
-                f"Summa: {result['amount']:,} so‘m",
+            report = (
+                f"BALANS TO‘LDIRILDI\nID: {payment_id}\nTelegram ID: {telegram_id}\n"
+                f"Summa: {result['amount']:,} so‘m"
             )
-            await state.clear()
-            return
-
-        if result["action"] == "subscription":
+        elif result["action"] == "subscription":
             plan = result["plan"]
-            await callback.answer("Obuna faollashtirildi.")
-            await bot.send_message(
-                telegram_id,
+            user_message = (
                 f"✅ {plan['name']} obunasi 30 kunga faollashtirildi. "
-                f"Limit: {plan['presentations']} ta taqdimot.",
+                f"Limit: {plan['presentations']} ta taqdimot."
             )
-            await archive_text(
-                bot,
-                "reports",
-                f"OBUNA FAOLLASHTIRILDI\\nID: {payment_id}\\nTelegram ID: {telegram_id}\\n"
-                f"Tarif: {plan['name']}\\nSumma: {result['amount']:,} so‘m",
+            report = (
+                f"OBUNA FAOLLASHTIRILDI\nID: {payment_id}\nTelegram ID: {telegram_id}\n"
+                f"Tarif: {plan['name']}\nSumma: {result['amount']:,} so‘m"
             )
-            await state.clear()
-            return
-
-        # Legacy direct-presentation receipts are credited to the UZS wallet first.
-        # If generation fails, the paid amount remains available for another attempt.
-        await callback.answer("To‘lov balansga qo‘shildi.")
-        await bot.send_message(
-            telegram_id,
-            f"✅ To‘lov balansingizga qo‘shildi: {result['amount']:,} so‘m. "
-            f"Joriy balans: {result['balance']:,} so‘m.",
-        )
-        await archive_text(
-            bot,
-            "reports",
-            f"TO‘LOV BALANSGA QO‘SHILDI\\nID: {payment_id}\\nTelegram ID: {telegram_id}\\n"
-            f"Summa: {result['amount']:,} so‘m",
-        )
-        await state.clear()
-        await state.update_data(submission_source="mini_app", **order)
-
-        class UserMessage:
-            async def answer(self, text, **kwargs):
-                return await bot.send_message(chat_id=telegram_id, text=text, **kwargs)
+        else:
+            user_message = (
+                f"✅ To‘lov balansingizga qo‘shildi: {result['amount']:,} so‘m. "
+                f"Joriy balans: {result['balance']:,} so‘m. Mini App orqali taqdimot buyurtma qilishingiz mumkin."
+            )
+            report = (
+                f"TO‘LOV BALANSGA QO‘SHILDI\nID: {payment_id}\nTelegram ID: {telegram_id}\n"
+                f"Summa: {result['amount']:,} so‘m"
+            )
 
         try:
-            with get_db() as conn:
-                previous = conn.execute(
-                    "SELECT COALESCE(MAX(id),0) AS last_id FROM presentation_requests WHERE telegram_id=?",
-                    (telegram_id,),
-                ).fetchone()
-                previous_request_id = int(previous["last_id"] or 0)
-            await save_request(
-                UserMessage(), state, order.get("author"), telegram_id,
-                result["username"], bot, order.get("group"), prepaid=False,
-            )
-            with get_db() as conn:
-                request = conn.execute(
-                    "SELECT id FROM presentation_requests WHERE telegram_id=? AND id>? ORDER BY id DESC LIMIT 1",
-                    (telegram_id, previous_request_id),
-                ).fetchone()
-                if request:
-                    conn.execute(
-                        "UPDATE manual_payments SET request_id=? WHERE payment_id=?",
-                        (request["id"], payment_id),
-                    )
+            await bot.send_message(telegram_id, user_message)
         except Exception:
-            log.exception("Balansga qo‘shilgan to‘lovdan keyin taqdimot boshlanmadi: %s", payment_id)
-            await bot.send_message(
-                telegram_id,
-                f"To‘lov balansingizda saqlanib qoldi. Buyurtmani Mini App orqali qayta boshlashingiz mumkin. ID: <code>{payment_id}</code>.",
-            )
-        await state.clear()
+            log.exception("Tasdiqlangan to‘lov haqida foydalanuvchiga xabar yuborilmadi: %s", payment_id)
+        await archive_text(bot, "reports", report)
 
     @dp.message(AdminPaymentForm.reject_reason, F.text)
     async def reject_reason(message, state, bot):
