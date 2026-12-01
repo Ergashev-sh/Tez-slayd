@@ -1516,7 +1516,6 @@ async def save_request(
                     generate_visual_assets,
                     api_key,
                     data["topic"],
-                    replacements,
                     template_mapping.get("layout_plan"),
                     semantic_slides,
                 )
