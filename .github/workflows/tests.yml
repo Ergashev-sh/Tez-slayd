@@ -10,6 +10,7 @@ on:
       - main
       - sync/server-code-20261122
       - feature/gamma-universal-layout-engine
+      - feature/gamma-visual-engine
 
 permissions:
   contents: read
