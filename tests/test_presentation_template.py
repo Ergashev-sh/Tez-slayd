@@ -339,17 +339,20 @@ class TemplateAnalysisTests(unittest.TestCase):
 
 
 
-    def test_builtin_theme_uses_fixed_order_universal_layout_plan(self):
-        template_bytes = build_theme_template("academic", 10)
-        info = inspect_template(template_bytes)
-        mapping = build_builtin_template_mapping(10, {"MAVZU": "Sinov mavzusi"}, info)
-        self.assertEqual(mapping["slide_order"], list(range(1, 11)))
-        self.assertEqual(mapping["layout_plan"]["slide_count"], 10)
-        self.assertTrue(mapping["layout_plan"]["source_assignments_unique"])
-        self.assertEqual(
-            [plan["source_template_slide"] for plan in mapping["layout_plan"]["plans"]],
-            list(range(1, 11)),
-        )
+    def test_builtin_theme_uses_fixed_order_universal_layout_plan_for_all_supported_counts(self):
+        for count in range(10, 26):
+            with self.subTest(slide_count=count):
+                template_bytes = build_theme_template("academic", count)
+                info = inspect_template(template_bytes)
+                mapping = build_builtin_template_mapping(count, {"MAVZU": "Sinov mavzusi"}, info)
+                expected = list(range(1, count + 1))
+                self.assertEqual(mapping["slide_order"], expected)
+                self.assertEqual(mapping["layout_plan"]["slide_count"], count)
+                self.assertTrue(mapping["layout_plan"]["source_assignments_unique"])
+                self.assertEqual(
+                    [plan["source_template_slide"] for plan in mapping["layout_plan"]["plans"]],
+                    expected,
+                )
 
     def test_build_presentation_rejects_layout_plan_order_mismatch(self):
         source = Presentation()
