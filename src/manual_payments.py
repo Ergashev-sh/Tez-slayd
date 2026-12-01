@@ -256,11 +256,24 @@ def install(app):
                 "AND status IN ('waiting_receipt','pending_review') ORDER BY created_at DESC LIMIT 1",
                 (message.from_user.id,),
             ).fetchone()
+            subscription = conn.execute(
+                "SELECT s.presentation_limit,s.used_count,p.discount,p.max_slides "
+                "FROM miniapp_subscriptions s JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
+                "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now') "
+                "ORDER BY s.started_at DESC LIMIT 1",
+                (message.from_user.id,),
+            ).fetchone()
         if user and bool(user["is_blocked"]):
             await message.answer("Hisobingiz administrator tomonidan vaqtincha bloklangan.")
             return
         if active:
             await message.answer(f"Avvalgi buyurtmangiz #{active['id']} hali yakunlanmagan.")
+            return
+        if subscription and count > int(subscription["max_slides"] or 25):
+            await message.answer(
+                f"Sizning tarifingiz ko‘pi bilan {int(subscription['max_slides'])} ta slaydni qo‘llaydi. "
+                "Slayd sonini kamaytiring yoki boshqa tarif tanlang."
+            )
             return
         if pending_payment:
             if pending_payment["status"] == "pending_review":
@@ -302,13 +315,6 @@ def install(app):
             base_price = int(mini_settings.get("base_price", 4000))
             increment = int(mini_settings.get("increment_price", 500))
             amount = base_price + max(0, count - base_slides) * increment
-            subscription = conn.execute(
-                "SELECT s.presentation_limit,s.used_count,p.discount "
-                "FROM miniapp_subscriptions s JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
-                "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now') "
-                "ORDER BY s.started_at DESC LIMIT 1",
-                (message.from_user.id,),
-            ).fetchone()
             charge = amount
             use_subscription_slot = False
             if subscription and int(subscription["used_count"] or 0) < int(subscription["presentation_limit"] or 0):
