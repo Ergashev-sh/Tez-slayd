@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import logging
 import os
 import tempfile
@@ -25,6 +26,15 @@ DEFAULT_IMAGE_MODEL = "gemini-3.1-flash-image"
 DEFAULT_MAX_IMAGES = 2
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
 MAX_IMAGE_EDGE = 1600
+
+
+
+class VisualAssetCollection(dict):
+    """Byte-compatible asset mapping with optional per-slide attribution."""
+
+    def __init__(self):
+        super().__init__()
+        self.attributions: dict[int, dict] = {}
 
 
 def _plans(layout_plan: dict | None) -> list[dict]:
@@ -314,6 +324,36 @@ def _write_cached_image(
                 pass
 
 
+
+def _read_cached_attribution(cache_dir: str | None, key: str) -> dict | None:
+    try:
+        path = _cache_root(cache_dir) / f"{key}.json"
+        data = json.loads(path.read_text("utf-8"))
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _write_cached_attribution(cache_dir: str | None, key: str, attribution: dict) -> None:
+    root = _cache_root(cache_dir)
+    temporary = None
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=root, suffix=".tmp", delete=False
+        ) as stream:
+            temporary = Path(stream.name)
+            json.dump(attribution, stream, ensure_ascii=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, root / f"{key}.json")
+    except Exception:
+        logger.debug("Visual Engine attribution cache write skipped.", exc_info=True)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def _generate_image_with_gemini(client: Any, model: str, prompt: str, types: Any) -> bytes | None:
     response = client.models.generate_content(
         model=model,
@@ -377,7 +417,7 @@ def generate_visual_assets(
         index: item for index, item in enumerate(semantic_slides or [], 1)
         if isinstance(item, dict)
     }
-    output: dict[int, bytes] = {}
+    output: dict[int, bytes] = VisualAssetCollection()
     fingerprints: list[int] = []
     model = os.getenv("GEMINI_IMAGE_MODEL", DEFAULT_IMAGE_MODEL).strip() or DEFAULT_IMAGE_MODEL
     for target in targets:
@@ -394,14 +434,34 @@ def generate_visual_assets(
             ratio = float(region["width"]) / float(region["height"])
             key = _cache_key(prompt, model, ratio)
             cached = _read_cached_image(cache_dir, key, cache_ttl_seconds, ratio)
+            attribution = None
             if cached:
                 normalized = normalize_generated_image(cached, aspect_ratio=ratio)
+                attribution = _read_cached_attribution(cache_dir, key)
                 logger.info("Visual Engine cache hit for slide %s.", slide_number)
             else:
                 if image_generator is not None:
                     raw = image_generator(prompt=prompt, model=model, slide_number=slide_number)
                 else:
-                    raw = _generate_image_with_gemini(client, model, prompt, types)
+                    try:
+                        raw = _generate_image_with_gemini(client, model, prompt, types)
+                    except Exception as provider_error:
+                        logger.warning("Gemini image provider failed for slide %s: %s", slide_number, provider_error)
+                        raw = None
+                if not raw:
+                    try:
+                        from licensed_image_provider import configured_pexels_image
+                        licensed = configured_pexels_image(f"{topic} {title}".strip())
+                    except Exception:
+                        licensed = None
+                    if licensed:
+                        raw = licensed.image_bytes
+                        attribution = {
+                            "provider": "Pexels",
+                            "photographer": licensed.photographer,
+                            "photographer_url": licensed.photographer_url,
+                            "source_url": licensed.source_url,
+                        }
                 if not raw:
                     logger.warning("Visual Engine returned no image for slide %s.", slide_number)
                     continue
@@ -414,7 +474,11 @@ def generate_visual_assets(
                 continue
             if not cached:
                 _write_cached_image(cache_dir, key, normalized)
+                if attribution:
+                    _write_cached_attribution(cache_dir, key, attribution)
             output[slide_number] = normalized
+            if attribution:
+                output.attributions[slide_number] = attribution
             fingerprints.append(_visual_fingerprint(normalized))
             logger.info("Visual Engine visual ready for slide %s.", slide_number)
         except Exception as exc:
@@ -424,6 +488,26 @@ def generate_visual_assets(
             )
     return output
 
+
+
+def _add_visual_attribution(slide, visual_assets: dict, slide_number: int) -> None:
+    attribution = getattr(visual_assets, "attributions", {}).get(slide_number)
+    if not isinstance(attribution, dict):
+        return
+    photographer = str(attribution.get("photographer") or "Pexels contributor")
+    photographer_url = str(attribution.get("photographer_url") or "")
+    source_url = str(attribution.get("source_url") or "")
+    credit = f"Visual source: Pexels — {photographer}"
+    if photographer_url:
+        credit += f" ({photographer_url})"
+    if source_url:
+        credit += f" | Photo: {source_url}"
+    try:
+        notes = slide.notes_slide.notes_text_frame
+        existing = notes.text.strip()
+        notes.text = (existing + "\\n" + credit).strip() if existing else credit
+    except Exception:
+        logger.warning("Could not attach image source credit to slide %s notes.", slide_number)
 
 def apply_visual_assets(
     pptx_bytes: bytes,
@@ -473,6 +557,7 @@ def apply_visual_assets(
             ratio = float(placeholder.width) / float(placeholder.height)
             safe_bytes = normalize_generated_image(image_bytes, ratio)
             placeholder.insert_picture(io.BytesIO(safe_bytes))
+            _add_visual_attribution(slide, visual_assets, slide_number)
             inserted += 1
             continue
         # Built-in themes use a deliberately reserved panel with an inner image well.
@@ -500,6 +585,7 @@ def apply_visual_assets(
             width=Inches(inner["width"]),
             height=Inches(inner["height"]),
         )
+        _add_visual_attribution(slide, visual_assets, slide_number)
         inserted += 1
     if not inserted:
         return pptx_bytes
