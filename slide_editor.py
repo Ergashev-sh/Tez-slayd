@@ -109,11 +109,16 @@ def _set_shape_text(shape: Any, value: str) -> None:
     anchor.text = value
 
 
-def _reorder_slides(prs: Presentation, order: list[int]) -> None:
+def _reorder_slides(prs: Presentation, order: list[int], original_slide_count: int | None = None) -> None:
     current = list(prs.slides._sldIdLst)
-    if len(order) != len(current) or sorted(order) != list(range(len(current))):
+    original_count = len(current) if original_slide_count is None else original_slide_count
+    if original_count < 0 or original_count > len(current):
         raise SlideEditorError("Slaydlar tartibi noto‘g‘ri.")
-    nodes = [current[index] for index in order]
+    if len(order) != original_count or sorted(order) != list(range(original_count)):
+        raise SlideEditorError("Slaydlar tartibi noto‘g‘ri.")
+    # New slides are appended after the original slides. Reorder only the
+    # original survivors, leaving newly inserted slides at the end.
+    nodes = [current[index] for index in order] + current[original_count:]
     slide_id_list = prs.slides._sldIdLst
     for node in list(slide_id_list):
         slide_id_list.remove(node)
@@ -213,12 +218,9 @@ def apply_presentation_edits(data: bytes, payload: dict[str, Any]) -> bytes:
             raise SlideEditorError("Tahrirlanadigan matn maydoni topilmadi.")
         _set_shape_text(shape, value)
 
-    if deletes:
-        _delete_slides(prs, deletes)
-
-    if order is not None:
-        _reorder_slides(prs, order)
-
+    # Add first so python-pptx allocates fresh slide part names before any
+    # original slide relationship is dropped. Deleting first can cause duplicate
+    # ppt/slides/slideN.xml ZIP entries when a new slide reuses a removed part name.
     for item in new_slides:
         if not isinstance(item, dict):
             raise SlideEditorError("Yangi slayd ma’lumoti noto‘g‘ri.")
@@ -227,6 +229,12 @@ def apply_presentation_edits(data: bytes, payload: dict[str, Any]) -> bytes:
         if not isinstance(title, str) or not isinstance(body, str) or not title.strip():
             raise SlideEditorError("Yangi slayd sarlavhasi kiritilishi shart.")
         _add_slide(prs, title.strip(), body)
+
+    if deletes:
+        _delete_slides(prs, deletes)
+
+    if order is not None:
+        _reorder_slides(prs, order, original_slide_count=len(prs.slides) - len(new_slides))
 
     if not 1 <= len(prs.slides) <= MAX_EDITOR_SLIDES:
         raise SlideEditorError(f"Yakuniy taqdimot 1–{MAX_EDITOR_SLIDES} slayd oralig‘ida bo‘lishi kerak.")
