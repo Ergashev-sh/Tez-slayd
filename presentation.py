@@ -565,6 +565,29 @@ def _sanitize_template_placements(placements, template_info: dict, slide_order: 
     return clean
 
 
+def _extract_grounded_chart_values(text: str) -> list[dict]:
+    """Extract only two or more positive values that explicitly share one unit."""
+    pattern = re.compile(
+        r"(?<![\w])(?P<value>\d{1,4}(?:[.,]\d+)?)\s*(?P<unit>%|foiz|ta|mln|million|milliard|km|kg|tonna|soat)(?=$|[^\w])",
+        re.IGNORECASE,
+    )
+    metrics = []
+    for match in pattern.finditer(str(text or "")):
+        value = float(match.group("value").replace(",", "."))
+        if value <= 0:
+            continue
+        unit = match.group("unit").casefold()
+        before = str(text)[:match.start()]
+        label = re.split(r"[.!?;,:]\s*", before)[-1].strip()
+        label = " ".join(label.split()[-4:]) or f"Ko‘rsatkich {len(metrics) + 1}"
+        metrics.append({"label": label[:28], "value": value, "unit": unit})
+        if len(metrics) >= 4:
+            break
+    if len(metrics) < 2 or len({item["unit"] for item in metrics}) != 1:
+        return []
+    return metrics
+
+
 def build_semantic_slide_sequence(replacements: dict, slide_count: int, topic: str = "") -> list[dict]:
     """Translate Phase 1 content fields into the shared semantic slide contract."""
     structure = get_slide_structure(slide_count)
@@ -581,11 +604,16 @@ def build_semantic_slide_sequence(replacements: dict, slide_count: int, topic: s
     for plan_number, part_count in enumerate(structure["plan_parts"], 1):
         for part_number in range(1, part_count + 1):
             field = content_field(plan_number, part_number)
-            semantic_slides.append({
+            body = replacements.get(field, "")
+            semantic_slide = {
                 "role": "content",
                 "title": replacements.get(f"REJA_{plan_number}_SARLAVHA", ""),
-                "body": replacements.get(field, ""),
-            })
+                "body": body,
+            }
+            chart_values = _extract_grounded_chart_values(body)
+            if chart_values:
+                semantic_slide["values"] = chart_values
+            semantic_slides.append(semantic_slide)
     semantic_slides.extend([
         {"role": "conclusion", "title": "Xulosa", "body": replacements.get("XULOSA", "")},
         {"role": "references", "title": "Foydalanilgan adabiyotlar", "body": replacements.get("ADABIYOTLAR", "")},
