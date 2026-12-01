@@ -606,13 +606,13 @@ def editor_save(request_id: int):
     try:
         source = _download_editor_source(row["telegram_file_id"])
         edited = apply_presentation_edits(source, payload)
-        from quality_engine import finalize_pptx_quality
+        from pptx import Presentation
+        from quality_engine import analyze_presentation_quality
+        from pptx_validator import validate_pptx_bytes
         edited_count = inspect_presentation(edited)["slide_count"]
-        edited, quality_report = finalize_pptx_quality(
-            edited,
-            expected_slide_count=edited_count,
-        )
-        if not quality_report.get("ready_for_delivery"):
+        quality_report = analyze_presentation_quality(Presentation(BytesIO(edited)))
+        structure_report = validate_pptx_bytes(edited, expected_slide_count=edited_count)
+        if quality_report.get("critical_issues") or not structure_report.get("valid"):
             raise SlideEditorError(
                 "Tahrirdan keyingi taqdimot sifat tekshiruvidan o‘tmadi. "
                 "Matnni qisqartiring yoki ayrim o‘zgarishlarni bekor qiling."
