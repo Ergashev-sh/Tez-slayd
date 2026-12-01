@@ -417,14 +417,20 @@ def install(app):
                 return await bot.send_message(chat_id=telegram_id, text=text, **kwargs)
 
         try:
+            with get_db() as conn:
+                previous = conn.execute(
+                    "SELECT COALESCE(MAX(id),0) AS last_id FROM presentation_requests WHERE telegram_id=?",
+                    (telegram_id,),
+                ).fetchone()
+                previous_request_id = int(previous["last_id"] or 0)
             await save_request(
                 UserMessage(), state, order.get("author"), telegram_id,
                 result["username"], bot, order.get("group"), prepaid=False,
             )
             with get_db() as conn:
                 request = conn.execute(
-                    "SELECT id FROM presentation_requests WHERE telegram_id=? ORDER BY id DESC LIMIT 1",
-                    (telegram_id,),
+                    "SELECT id FROM presentation_requests WHERE telegram_id=? AND id>? ORDER BY id DESC LIMIT 1",
+                    (telegram_id, previous_request_id),
                 ).fetchone()
                 if request:
                     conn.execute(
