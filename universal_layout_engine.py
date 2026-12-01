@@ -119,6 +119,19 @@ def _supported_intent(intent: str, item: dict) -> bool:
     return True
 
 
+def _valid_comparison_sides(sides: Any) -> bool:
+    values = _list(sides)
+    if len(values) != 2:
+        return False
+    for value in values:
+        if isinstance(value, dict):
+            if not any(str(value.get(key) or "").strip() for key in ("title", "body", "text")):
+                return False
+        elif not str(value).strip():
+            return False
+    return True
+
+
 def _intent(item: dict) -> tuple[str, float, list[str]]:
     explicit = str(item.get("intent") or item.get("archetype") or "").strip().lower()
     aliases = {"data": "data_table", "table": "data_table", "steps": "process",
