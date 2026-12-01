@@ -14,6 +14,7 @@ from src.gemini_retry import call_with_retry, _is_retryable, generate_content_wi
 from content_quality import validate_slide_content
 from design_system import build_design_system
 from slide_structure import content_field, get_slide_structure
+from universal_layout_engine import build_layout_plan
 from src.templates.pptx_themes import apply_topic_visuals
 
 logger = logging.getLogger("tez-slayd.presentation")
@@ -548,6 +549,34 @@ def generate_template_mapping(api_key: str, topic: str, slide_count: int,
             "imkoniyati keyingi bosqichda qo‘shiladi."
         )
 
+    # Build a renderer-neutral semantic plan before Gemini performs global
+    # unique source-slide assignment. The deterministic plan is advisory.
+    structure = get_slide_structure(slide_count)
+    semantic_slides = [
+        {"role": "title", "title": replacements.get("MAVZU", topic),
+         "body": replacements.get("MUALLIF", "")},
+        {"role": "agenda", "title": "Reja", "bullets": [
+            replacements.get(f"REJA_{n}_SARLAVHA", "")
+            for n in range(1, structure["plans_count"] + 1)
+        ]},
+        {"role": "introduction", "title": "Kirish",
+         "body": replacements.get("KIRISH_MATNI", replacements.get("KIRISH", ""))},
+    ]
+    for plan_no, part_count in enumerate(structure["plan_parts"], 1):
+        for part_no in range(1, part_count + 1):
+            field = content_field(plan_no, part_no)
+            semantic_slides.append({
+                "role": "content",
+                "title": replacements.get(f"REJA_{plan_no}_SARLAVHA", ""),
+                "body": replacements.get(field, ""),
+            })
+    semantic_slides.extend([
+        {"role": "conclusion", "title": "Xulosa", "body": replacements.get("XULOSA", "")},
+        {"role": "references", "title": "Foydalanilgan adabiyotlar", "body": replacements.get("ADABIYOTLAR", "")},
+        {"role": "thanks", "title": "E’tiboringiz uchun rahmat"},
+    ])
+    layout_plan = build_layout_plan(semantic_slides, template_info)
+
     client = genai.Client(api_key=api_key)
     prompt = f"""
 Sen professional PowerPoint dizayn tahlilchisisan.
@@ -563,6 +592,16 @@ Shablonning har bir slaydi, barcha obyektlari, layout rollari va matn sig‘imla
 
 Taqdimot dizayn tizimi va slayd arxetiplari:
 {json.dumps(build_design_system(template_info, slide_count), ensure_ascii=False)}
+
+Universal Layout Engine tavsiyalari (renderer-neutral, deterministik):
+{json.dumps(layout_plan, ensure_ascii=False)}
+
+Layout rejasidan foydalanish qoidalari:
+- selected_archetype va selection_reason tavsiyalarini hisobga ol.
+- source_template_slide faqat boshlang‘ich tavsiya; yakuniy slide_order ichida slaydlar noyob bo‘lishi shart.
+- target_regions ichidagi hududlardan tashqariga matn joylashtirma.
+- fallback mavjud bo‘lsa, jadval/diagramma/taqqoslashni majburlama; xavfsiz sodda maket tanla.
+- Layout tavsiyasi shablonning asl dizaynini o‘zgartirishga ruxsat bermaydi.
 
 Dizayn tizimi bo‘yicha qo‘shimcha qoidalar:
 - Har bir slaydning vazifasiga mos arxetipni tanla: title, agenda, introduction,
