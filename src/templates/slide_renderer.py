@@ -133,14 +133,15 @@ def render_deck_html(
         raise ValueError("Taqdimot 1 tadan 25 tagacha slayd bo‘lishi kerak.")
     if theme not in THEMES:
         raise ValueError(f"Noma’lum dizayn: {theme}")
-    clean = [item if isinstance(item, dict) else {} for item in slides]
+    clean = []
     semantic_slides = []
     role_aliases = {"plan": "agenda", "intro": "introduction"}
-    for item in clean:
-        semantic = dict(item)
+    for raw_item in slides:
+        item = dict(raw_item) if isinstance(raw_item, dict) else {}
         raw_role = str(item.get("role") or item.get("kind") or "content")
-        semantic["role"] = role_aliases.get(raw_role, raw_role)
-        semantic_slides.append(semantic)
+        item["role"] = role_aliases.get(raw_role, raw_role)
+        clean.append(item)
+        semantic_slides.append(dict(item))
     generated_plan = build_layout_plan(semantic_slides, {"renderer": "builtin_html"})
     raw_plans = layout_plan.get("plans", []) if isinstance(layout_plan, dict) else []
     if len(raw_plans) != len(clean) or any(not isinstance(plan, dict) for plan in raw_plans):
