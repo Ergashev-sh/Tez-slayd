@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageStat
 from pptx import Presentation
 from pptx.util import Inches
 
@@ -123,6 +123,31 @@ def normalize_generated_image(image_bytes: bytes, aspect_ratio: float = 1.13) ->
     image.save(output, format="JPEG", quality=88, optimize=True)
     return output.getvalue()
 
+
+
+def _visual_fingerprint(image_bytes: bytes) -> int:
+    """Return a compact difference hash for conservative near-duplicate detection."""
+    with Image.open(io.BytesIO(image_bytes)) as source:
+        gray = source.convert("L").resize((9, 8), Image.Resampling.LANCZOS)
+    pixels = list(gray.getdata())
+    value = 0
+    for row in range(8):
+        offset = row * 9
+        for column in range(8):
+            value = (value << 1) | int(pixels[offset + column] > pixels[offset + column + 1])
+    return value
+
+
+def _is_visually_empty(image_bytes: bytes) -> bool:
+    """Reject completely blank or nearly uniform image payloads."""
+    with Image.open(io.BytesIO(image_bytes)) as source:
+        stats = ImageStat.Stat(source.convert("RGB"))
+    return max(stats.stddev or [0.0]) < 2.0
+
+
+def _is_near_duplicate(image_bytes: bytes, existing: list[int], max_distance: int = 4) -> bool:
+    fingerprint = _visual_fingerprint(image_bytes)
+    return any((fingerprint ^ other).bit_count() <= max_distance for other in existing)
 
 def _image_part_bytes(response: Any) -> bytes | None:
     candidates = getattr(response, "candidates", None) or []
@@ -266,6 +291,7 @@ def generate_visual_assets(
         if isinstance(item, dict)
     }
     output: dict[int, bytes] = {}
+    fingerprints: list[int] = []
     model = os.getenv("GEMINI_IMAGE_MODEL", DEFAULT_IMAGE_MODEL).strip() or DEFAULT_IMAGE_MODEL
     for target in targets:
         slide_number = target.get("output_slide")
@@ -293,8 +319,15 @@ def generate_visual_assets(
                 logger.warning("Visual Engine returned no image for slide %s.", slide_number)
                 continue
             normalized = normalize_generated_image(raw, aspect_ratio=ratio)
+            if _is_visually_empty(normalized):
+                logger.warning("Visual Engine rejected a near-blank image for slide %s.", slide_number)
+                continue
+            if _is_near_duplicate(normalized, fingerprints):
+                logger.info("Visual Engine skipped a near-duplicate image for slide %s.", slide_number)
+                continue
             _write_cached_image(cache_dir, key, normalized)
             output[slide_number] = normalized
+            fingerprints.append(_visual_fingerprint(normalized))
             logger.info("Visual Engine generated an image for slide %s.", slide_number)
         except Exception as exc:
             logger.warning(
