@@ -101,12 +101,12 @@ Test malformed input, missing regions, dense/sparse layouts, image/table availab
 
 The phase implementation now includes:
 
-- A renderer-neutral semantic contract with confidence, evidence, archetype, source slide, target text/image/table/chart regions, capacity ratio, overlap diagnostics and fallback reason.
+- A renderer-neutral semantic contract with confidence, evidence, archetype, source slide, target text/image/table/chart/virtual-visual regions, capacity ratio, overlap diagnostics and fallback reason.
 - Deterministic semantic classification for structured tables, numeric chart series with consistent units, ordered steps, timeline events, attributed quotations and comparison sides.
 - A rectangular Hungarian assignment that maximizes total deck fit and leaves weak or unsafe candidates unassigned instead of forcing a bad match.
 - Geometry validation that rejects out-of-bounds and overlapping content regions, excludes footer regions, and reports capacity pressure.
 - An authoritative placement allow-list: uploaded-template AI placements can only target the text/table regions selected by the layout plan; text and table-cell word capacities are enforced.
-- A built-in PPTX adapter that inspects the generated theme template and uses a fixed-order layout plan, preserving the designed title/agenda/content/conclusion/reference/thanks sequence.
+- A built-in PPTX adapter that inspects the generated theme template and uses a fixed-order layout plan, preserving the designed title/agenda/content/conclusion/reference/thanks sequence. The reserved right-side topic-visual panel is declared as a virtual target region and the visual renderer is gated by that region.
 - An HTML adapter that generates the same semantic plan and renders supported comparison, process/timeline, table, quote, image and numeric-chart archetypes without inventing chart bars.
 - Regression coverage for all requested slide counts 10–25, deterministic planning, global assignment, safe fallbacks, native chart inspection, geometry, capacity, HTML rendering and PPTX placement restrictions.
 
