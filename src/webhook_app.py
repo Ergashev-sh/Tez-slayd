@@ -1109,7 +1109,7 @@ def miniapp_admin_save_pricing():
         }
     except (TypeError, ValueError):
         return jsonify(ok=False, error="Narx qiymatlari noto‘g‘ri."), 400
-    if not (1 <= values["base_slides"] <= values["max_slides"] <= 25
+    if not (10 <= values["base_slides"] <= values["max_slides"] <= 25
             and values["base_price"] >= 0 and values["increment_price"] >= 0):
         return jsonify(ok=False, error="Narx yoki slayd chegarasi noto‘g‘ri."), 400
     with get_db() as conn:
@@ -1150,7 +1150,7 @@ def miniapp_admin_save_plans():
             return jsonify(ok=False, error="Tarif qiymatlari noto‘g‘ri."), 400
         if not (
             1 <= presentations <= 10000
-            and 1 <= max_slides <= 25
+            and 10 <= max_slides <= 25
             and 0 <= price <= 1_000_000_000_000
             and 0 <= discount <= 100
         ):
