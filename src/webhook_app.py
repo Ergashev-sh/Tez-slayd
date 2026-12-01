@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import html
 import hmac
 import logging
 import threading
@@ -605,7 +606,7 @@ def editor_save(request_id: int):
         return jsonify(ok=False, error="Taqdimotni tahrirlashda xatolik yuz berdi."), 422
 
     filename = f"TezSlayd_tahrirlangan_{request_id}.pptx"
-    caption = f"✏️ Tahrirlangan taqdimot: {row['topic'] or 'Tez Slayd'}"
+    caption = f"✏️ Tahrirlangan taqdimot: {html.escape(row['topic'] or 'Tez Slayd')}"
     async def upload():
         from aiogram.types import BufferedInputFile
         return await worker.bot.send_document(
