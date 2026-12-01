@@ -431,7 +431,10 @@ def apply_visual_assets(
     layout_plan: dict | None,
 ) -> bytes:
     """Place generated images only inside declared built-in reserved visual panels."""
-    if not visual_assets or not isinstance(layout_plan, dict) or layout_plan.get("renderer") != "builtin_pptx":
+    if not visual_assets or not isinstance(layout_plan, dict):
+        return pptx_bytes
+    renderer = layout_plan.get("renderer")
+    if renderer not in {"builtin_pptx", "uploaded_pptx"}:
         return pptx_bytes
     plans = {plan.get("output_slide"): plan for plan in _plans(layout_plan)}
     presentation = Presentation(io.BytesIO(pptx_bytes))
@@ -443,7 +446,7 @@ def apply_visual_assets(
         plan = plans.get(slide_number)
         if isinstance(plan, dict) and plan.get("semantic_role") != "content":
             continue
-        regions = ((plan or {}).get("target_regions") or {}).get("visuals", [])
+        regions = ((plan or {}).get("target_regions") or {}).get("visuals", []) if renderer == "builtin_pptx" else []
         if not isinstance(regions, list):
             continue
         region = next((
