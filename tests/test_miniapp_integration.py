@@ -24,6 +24,7 @@ def pending_order_db(connection=None):
 class MiniAppIntegrationTests(unittest.TestCase):
     def test_imported_mini_app_handler_uses_current_source(self):
         import inspect
+        from pathlib import Path
         import bot
         source = inspect.getsource(handle_mini_app_data)
         self.assertEqual(handle_mini_app_data.__module__, "bot")
