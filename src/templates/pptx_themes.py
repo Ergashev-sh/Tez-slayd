@@ -176,7 +176,8 @@ def _visual_phrases(text):
  return [re.sub(r"\s+", " ", item)[:76] for item in parts[:3] if item]
 
 
-def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
+def _draw_visual_panel(slide, text, theme, fg, accent, panel, font,
+                       allow_chart=True, allow_comparison=True):
  """Add editable vector infographic or a chart only when real numeric data exists."""
  from pptx.enum.text import PP_ALIGN
 
@@ -217,7 +218,7 @@ def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
    break
 
  same_unit = len(metrics) >= 2 and len({item[2] for item in metrics}) == 1
- if same_unit:
+ if same_unit and allow_chart:
   maximum = max(item[1] for item in metrics)
   for index, (label, value, unit) in enumerate(metrics):
    row_y = Inches(2.85 + index * .78)
@@ -245,7 +246,7 @@ def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
   return "empty"
  # Topic-specific diagrams use only the generated slide's own phrases.
  topic = str(text or "").casefold()
- if any(word in topic for word in ("taqqos", "farq", "afzallik", "kamchilik")):
+ if allow_comparison and any(word in topic for word in ("taqqos", "farq", "afzallik", "kamchilik")):
   labels = phrases[:2]
   table_shape = slide.shapes.add_table(
    2, 2, Inches(7.62), Inches(3.0), Inches(4.55), Inches(2.2)
@@ -324,8 +325,10 @@ def apply_topic_visuals(presentation, replacements, theme, slide_count, layout_p
  for slide_number, (plan, part) in enumerate(mapping, 4):
   if slide_number > len(presentation.slides) - 3:
    break
+  selected_archetype = None
   if isinstance(layout_plan, dict):
    slide_plan = planned.get(slide_number, {})
+   selected_archetype = slide_plan.get("selected_archetype") if isinstance(slide_plan, dict) else None
    regions = slide_plan.get("target_regions", {}) if isinstance(slide_plan, dict) else {}
    if not isinstance(regions, dict) or not regions.get("visuals"):
     continue
@@ -340,6 +343,8 @@ def apply_topic_visuals(presentation, replacements, theme, slide_count, layout_p
   visual_type = _draw_visual_panel(
    presentation.slides[slide_number - 1], replacements.get(key, ""),
    theme, fg, accent, panel, font,
+   allow_chart=(selected_archetype == "chart") if isinstance(layout_plan, dict) else True,
+   allow_comparison=(selected_archetype == "comparison") if isinstance(layout_plan, dict) else True,
   )
   if visual_type != "empty":
    stats["added"] += 1
