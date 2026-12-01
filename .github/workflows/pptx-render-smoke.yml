@@ -5,8 +5,12 @@ on:
   pull_request:
     branches:
       - main
+      - sync/server-code-20261122
+      - sync/server-code-20261122
       - feature/gamma-visual-engine
       - feature/gamma-quality-control
+      - feature/gamma-online-slide-editor
+      - feature/gamma-online-slide-editor
   push:
     branches:
       - feature/gamma-visual-engine
