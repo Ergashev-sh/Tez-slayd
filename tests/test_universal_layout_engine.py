@@ -115,7 +115,7 @@ class UniversalLayoutEngineTests(unittest.TestCase):
         plan = build_layout_plan(slides, {"renderer": "builtin_html"})
         self.assertEqual(
             [item["selected_archetype"] for item in plan["plans"]],
-            ["title", "comparison", "single_focus"],
+            ["title", "comparison", "chart"],
         )
         self.assertEqual(plan["unassigned_slide_count"], 3)
         self.assertTrue(plan["source_assignments_unique"])
