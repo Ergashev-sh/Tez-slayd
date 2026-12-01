@@ -144,7 +144,7 @@ class VisualEngineTests(unittest.TestCase):
         template = self._make_picture_placeholder_pptx()
         before = Presentation(io.BytesIO(template))
         original_count = len(before.slides[0].shapes)
-        output = apply_visual_assets(template, {1: make_png(900, 600)}, {"plans": [{
+        output = apply_visual_assets(template, {1: make_png(900, 600)}, {"renderer": "uploaded_pptx", "plans": [{
             "output_slide": 1, "semantic_role": "content", "target_regions": {"visuals": []},
         }]})
         after = Presentation(io.BytesIO(output))
@@ -182,7 +182,7 @@ class VisualEngineTests(unittest.TestCase):
 
     def test_uploaded_template_does_not_replace_existing_picture(self):
         template = self._make_picture_placeholder_pptx()
-        plan = {"plans": [{
+        plan = {"renderer": "uploaded_pptx", "plans": [{
             "output_slide": 1, "semantic_role": "content", "target_regions": {"visuals": []},
         }]}
         filled = apply_visual_assets(template, {1: make_png()}, plan)
