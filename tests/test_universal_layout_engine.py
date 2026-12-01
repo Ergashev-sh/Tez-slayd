@@ -87,5 +87,19 @@ class UniversalLayoutEngineTests(unittest.TestCase):
 
 
 
+    def test_out_of_bounds_regions_are_not_used(self):
+        template = {"slide_width": 13.33, "slide_height": 7.5, "slides": [
+            {"slide": 1, "elements": [], "layout": {"text_regions": [
+                {"shape_id": 9, "role": "main_content", "word_capacity": 100,
+                 "x": 12, "y": 1, "width": 5, "height": 4}
+            ], "image_regions": []}}
+        ]}
+        plan = build_layout_plan([{"role": "content", "body": "Matn"}], template)
+        self.assertEqual(plan["plans"][0]["target_regions"]["text"], [])
+        self.assertEqual(plan["plans"][0]["content_metrics"]["invalid_region_count"], 1)
+        self.assertEqual(plan["plans"][0]["selected_archetype"], "single_focus")
+
+
+
 if __name__ == "__main__":
     unittest.main()
