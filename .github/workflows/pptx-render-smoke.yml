@@ -6,6 +6,11 @@ on:
     branches:
       - main
       - feature/gamma-visual-engine
+      - feature/gamma-quality-control
+  push:
+    branches:
+      - feature/gamma-visual-engine
+      - feature/gamma-quality-control
 
 permissions:
   contents: read
