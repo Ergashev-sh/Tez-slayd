@@ -38,10 +38,10 @@ intact wherever the user has not explicitly changed them.
 
 ## Not yet implemented
 
-The first increment is the reusable editing engine only. The authenticated web routes,
-archived-file loading, editor Mini App UI, save/version history and Telegram delivery are
-next increments in Phase 5. No production route or menu button is exposed until those pieces
-are integrated and tested together.
+- Rendered thumbnail previews of the exact PPTX appearance (the current canvas is a geometry-aware editing preview; original design is preserved in exported PPTX).
+- Undo/redo history within an editing session.
+- Cross-device edit conflict handling and formal version restore UI.
+- Full browser/Telegram end-to-end test with a real bot account and generated presentation.
 
 ## Compatibility and safety
 
