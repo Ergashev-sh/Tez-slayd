@@ -246,7 +246,8 @@ def render_deck_html(
     if (len(raw_plans) != len(clean)
             or len(plan_numbers) != len(clean)
             or any(not isinstance(number, int) or isinstance(number, bool) for number in plan_numbers)
-            or set(plan_numbers) != set(range(1, len(clean) + 1))):
+            or set(plan_numbers) != set(range(1, len(clean) + 1))
+            or any(plan.get("selected_archetype") not in ARCHETYPES for plan in raw_plans)):
         raw_plans = generated_plan["plans"]
 
     plans_by_slide = {
