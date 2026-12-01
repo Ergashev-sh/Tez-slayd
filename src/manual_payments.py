@@ -88,8 +88,12 @@ def approve_payment_transaction(conn, payment_id: str, admin_id: int) -> dict:
         conn.execute(
             "INSERT INTO miniapp_subscriptions(telegram_id,plan_id,started_at,expires_at,presentation_limit,used_count,status) "
             "VALUES (?,?,date('now'),date('now','+30 days'),?,0,'active') "
-            "ON CONFLICT(telegram_id) DO UPDATE SET plan_id=excluded.plan_id,started_at=excluded.started_at,"
-            "expires_at=excluded.expires_at,presentation_limit=excluded.presentation_limit,used_count=0,status='active'",
+            "ON CONFLICT(telegram_id) DO UPDATE SET plan_id=excluded.plan_id,"
+            "started_at=CASE WHEN miniapp_subscriptions.expires_at>date('now') "
+            "THEN miniapp_subscriptions.started_at ELSE excluded.started_at END,"
+            "expires_at=CASE WHEN miniapp_subscriptions.expires_at>date('now') "
+            "THEN date(miniapp_subscriptions.expires_at,'+30 days') ELSE excluded.expires_at END,"
+            "presentation_limit=excluded.presentation_limit,used_count=0,status='active'",
             (row["telegram_id"], order["plan_id"], plan["presentations"]),
         )
         return {
