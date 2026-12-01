@@ -104,12 +104,25 @@ def _region_metrics(slide: dict, template: dict) -> dict:
     density = str(visual.get("classification") or "unknown")
     width = _number(template.get("slide_width"), 13.333)
     height = _number(template.get("slide_height"), 7.5)
-    valid_text = [r for r in text_regions if _number(r.get("width")) > 0 and _number(r.get("height")) > 0]
-    valid_images = [r for r in image_regions if _number(r.get("width")) > 0 and _number(r.get("height")) > 0]
+    def inside_slide(region):
+        x, y = _number(region.get("x"), -1), _number(region.get("y"), -1)
+        w, h = _number(region.get("width")), _number(region.get("height"))
+        return (
+            x >= 0 and y >= 0 and w > 0 and h > 0
+            and x + w <= width + 0.05 and y + h <= height + 0.05
+        )
+
+    valid_text = [r for r in text_regions if inside_slide(r)]
+    valid_images = [r for r in image_regions if inside_slide(r)]
+    invalid_region_count = (
+        sum(1 for r in text_regions if not inside_slide(r))
+        + sum(1 for r in image_regions if not inside_slide(r))
+    )
     free_space = max(0.0, 1.0 - _number(layout.get("occupied_area_ratio_estimate"), 0.5))
     return {
         "text_regions": valid_text, "image_regions": valid_images,
         "table_count": table_count, "overlap_count": len(overlaps),
+        "invalid_region_count": invalid_region_count,
         "density": density, "free_space_ratio": round(free_space, 3),
         "slide_width": width, "slide_height": height,
     }
