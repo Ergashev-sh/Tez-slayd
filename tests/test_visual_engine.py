@@ -159,12 +159,17 @@ class VisualEngineTests(unittest.TestCase):
         after = Presentation(io.BytesIO(output))
         self.assertEqual(len(after.slides), 1)
         self.assertEqual(len(after.slides[0].shapes), original_count)
-        self.assertTrue(any(
-            shape.is_placeholder
-            and shape.placeholder_format.type == PP_PLACEHOLDER.PICTURE
-            and hasattr(shape, "image")
-            for shape in after.slides[0].shapes
-        ))
+        inserted_placeholder = False
+        for shape in after.slides[0].shapes:
+            if not (shape.is_placeholder and shape.placeholder_format.type == PP_PLACEHOLDER.PICTURE):
+                continue
+            try:
+                inserted_placeholder = bool(shape.image.blob)
+            except (AttributeError, ValueError):
+                inserted_placeholder = False
+            if inserted_placeholder:
+                break
+        self.assertTrue(inserted_placeholder)
         self.assertTrue(validate_pptx_bytes(output, expected_slide_count=1))
 
     def test_uploaded_template_skips_title_picture_placeholders(self):
