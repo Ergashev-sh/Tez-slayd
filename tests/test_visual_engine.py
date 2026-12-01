@@ -130,6 +130,32 @@ class VisualEngineTests(unittest.TestCase):
             self.assertIsNone(_read_cached_image(cache_dir, key, 60, 1.1))
             self.assertFalse(os.path.exists(path))
 
+    def test_mocked_visual_provider_generates_then_uses_cache(self):
+        from visual_engine import generate_visual_assets
+        calls = []
+
+        def fake_generator(**kwargs):
+            calls.append(kwargs)
+            return make_png(900, 600)
+
+        semantic = [
+            {"title": f"Slayd {index}", "body": "Mavzuga oid tushuntirish"}
+            for index in range(1, 8)
+        ]
+        with tempfile.TemporaryDirectory() as cache_dir:
+            first = generate_visual_assets(
+                "", "Sun’iy intellekt", make_plan(), semantic,
+                max_images=1, image_generator=fake_generator, cache_dir=cache_dir,
+            )
+            second = generate_visual_assets(
+                "", "Sun’iy intellekt", make_plan(), semantic,
+                max_images=1, image_generator=fake_generator, cache_dir=cache_dir,
+            )
+        self.assertEqual(list(first), [5])
+        self.assertEqual(list(second), [5])
+        self.assertEqual(len(calls), 1)
+        self.assertIn("Sun’iy intellekt", calls[0]["prompt"])
+
 
 if __name__ == "__main__":
     unittest.main()
