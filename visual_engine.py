@@ -155,7 +155,7 @@ def _cache_key(prompt: str, model: str, aspect_ratio: float) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _read_cached_image(cache_dir: str | None, key: str, ttl_seconds: int) -> bytes | None:
+def _read_cached_image(\n    cache_dir: str | None, key: str, ttl_seconds: int, aspect_ratio: float\n) -> bytes | None:
     try:
         path = _cache_root(cache_dir) / f"{key}.jpg"
         if not path.is_file():
@@ -168,7 +168,7 @@ def _read_cached_image(cache_dir: str | None, key: str, ttl_seconds: int) -> byt
         if not data or len(data) > MAX_IMAGE_BYTES:
             path.unlink(missing_ok=True)
             return None
-        return normalize_generated_image(data)
+        return normalize_generated_image(data, aspect_ratio=aspect_ratio)
     except Exception:
         logger.debug("Visual Engine cache read skipped.", exc_info=True)
         return None
@@ -277,7 +277,7 @@ def generate_visual_assets(
             region = target["region"]
             ratio = float(region["width"]) / float(region["height"])
             key = _cache_key(prompt, model, ratio)
-            cached = _read_cached_image(cache_dir, key, cache_ttl_seconds)
+            cached = _read_cached_image(cache_dir, key, cache_ttl_seconds, ratio)
             if cached:
                 output[slide_number] = normalize_generated_image(cached, aspect_ratio=ratio)
                 logger.info("Visual Engine cache hit for slide %s.", slide_number)
