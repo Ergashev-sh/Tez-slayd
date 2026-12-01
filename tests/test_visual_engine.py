@@ -7,6 +7,7 @@ from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
 
 from src.templates.pptx_themes import build_theme_template
+from pptx_validator import validate_pptx_bytes
 from visual_engine import (
     apply_visual_assets,
     build_visual_prompt,
@@ -154,6 +155,7 @@ class VisualEngineTests(unittest.TestCase):
             shape.shape_type == MSO_SHAPE_TYPE.PICTURE
             for shape in after.slides[0].shapes
         ))
+        self.assertTrue(validate_pptx_bytes(output, expected_slide_count=1))
 
     def test_uploaded_template_skips_title_picture_placeholders(self):
         presentation = Presentation()
@@ -213,6 +215,11 @@ class VisualEngineTests(unittest.TestCase):
             )
         self.assertEqual(list(assets), [1])
         self.assertEqual(len(calls), 1)
+        uploaded_plan = {"renderer": "uploaded_pptx", "plans": [{
+            "output_slide": 1, "semantic_role": "content",
+        }]}
+        completed = apply_visual_assets(template, assets, uploaded_plan)
+        self.assertTrue(validate_pptx_bytes(completed, expected_slide_count=1))
 
     def test_apply_visual_assets_skips_out_of_bounds_regions(self):
         template = build_theme_template("academic", 10)
