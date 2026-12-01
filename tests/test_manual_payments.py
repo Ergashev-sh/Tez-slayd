@@ -114,6 +114,39 @@ class ManualPaymentApprovalTests(unittest.TestCase):
             6000,
         )
 
+
+    def test_channel_check_requires_membership_in_every_required_channel(self):
+        import asyncio
+        from types import SimpleNamespace
+        from src.manual_payments import all_required_channels_joined
+
+        class FakeBot:
+            async def get_chat_member(self, chat_id, user_id):
+                return SimpleNamespace(status="member" if chat_id == "@one" else "left")
+
+        channels = [
+            {"chat_id": "@one", "title": "Birinchi kanal"},
+            {"chat_id": "@two", "title": "Ikkinchi kanal"},
+        ]
+        joined, missing = asyncio.run(all_required_channels_joined(FakeBot(), 7001, channels))
+        self.assertFalse(joined)
+        self.assertEqual(missing, ["Ikkinchi kanal"])
+
+    def test_channel_check_does_not_grant_membership_when_telegram_api_fails(self):
+        import asyncio
+        from types import SimpleNamespace
+        from src.manual_payments import all_required_channels_joined
+
+        class FakeBot:
+            async def get_chat_member(self, chat_id, user_id):
+                raise RuntimeError("Telegram API unavailable")
+
+        joined, missing = asyncio.run(all_required_channels_joined(
+            FakeBot(), 7001, [{"chat_id": "@private", "title": "Yopiq kanal"}]
+        ))
+        self.assertFalse(joined)
+        self.assertEqual(missing, ["Yopiq kanal"])
+
     def test_legacy_presentation_payment_is_credited_to_wallet(self):
         self._payment("presentation-1", 4000, {"action": "presentation", "topic": "Test"})
         result = approve_payment_transaction(self.conn, "presentation-1", 99)
