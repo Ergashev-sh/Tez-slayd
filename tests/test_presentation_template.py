@@ -6,11 +6,12 @@ from zipfile import ZipFile
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE
+from src.templates.pptx_themes import build_theme_template
 from pptx.util import Inches
 
 from presentation import (
     _apply_shape_replacements, _sanitize_template_placements,
-    build_presentation, inspect_template,
+    build_builtin_template_mapping, build_presentation, inspect_template,
 )
 
 
@@ -334,6 +335,39 @@ class TemplateAnalysisTests(unittest.TestCase):
         element = next(item for item in info["slides"][0]["elements"] if item["shape_id"] == chart.shape_id)
         self.assertTrue(element["has_chart"])
         self.assertEqual(info["slides"][0]["layout"]["chart_regions"][0]["shape_id"], chart.shape_id)
+
+
+
+
+    def test_builtin_theme_uses_fixed_order_universal_layout_plan(self):
+        template_bytes = build_theme_template("academic", 10)
+        info = inspect_template(template_bytes)
+        mapping = build_builtin_template_mapping(10, {"MAVZU": "Sinov mavzusi"}, info)
+        self.assertEqual(mapping["slide_order"], list(range(1, 11)))
+        self.assertEqual(mapping["layout_plan"]["slide_count"], 10)
+        self.assertTrue(mapping["layout_plan"]["source_assignments_unique"])
+        self.assertEqual(
+            [plan["source_template_slide"] for plan in mapping["layout_plan"]["plans"]],
+            list(range(1, 11)),
+        )
+
+    def test_build_presentation_rejects_layout_plan_order_mismatch(self):
+        source = Presentation()
+        for _ in range(10):
+            source.slides.add_slide(source.slide_layouts[6])
+        output = BytesIO()
+        source.save(output)
+        invalid_plan = {
+            "plans": [
+                {"output_slide": index, "source_template_slide": 10 - index + 1}
+                for index in range(1, 11)
+            ]
+        }
+        with self.assertRaisesRegex(ValueError, "rejasiga mos emas"):
+            build_presentation(
+                output.getvalue(), {}, 10,
+                slide_order=list(range(1, 11)), layout_plan=invalid_plan,
+            )
 
 
 
