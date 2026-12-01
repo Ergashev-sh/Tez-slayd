@@ -103,6 +103,28 @@ class ManualPaymentApprovalTests(unittest.TestCase):
         self.assertEqual(row["status"], "approved")
         self.assertEqual(tuple(subscription), ("standard", 10, "active"))
 
+    def test_subscription_renewal_preserves_remaining_days(self):
+        self._payment("sub-renew", 35000, {"action": "subscription", "plan_id": "standard"})
+        self.conn.execute(
+            "INSERT INTO miniapp_subscription_plans(id,name,presentations,price) "
+            "VALUES ('standard','Standart',10,35000)"
+        )
+        self.conn.execute(
+            "INSERT INTO miniapp_subscriptions(telegram_id,plan_id,started_at,expires_at,presentation_limit,used_count,status) "
+            "VALUES (7001,'standard',date('now','-20 days'),date('now','+10 days'),10,6,'active')"
+        )
+        result = approve_payment_transaction(self.conn, "sub-renew", 99)
+        self.assertTrue(result["ok"])
+        row = self.conn.execute(
+            "SELECT started_at,expires_at,presentation_limit,used_count FROM miniapp_subscriptions WHERE telegram_id=7001"
+        ).fetchone()
+        expected_start = self.conn.execute("SELECT date('now','-20 days')").fetchone()[0]
+        expected_expiry = self.conn.execute("SELECT date('now','+40 days')").fetchone()[0]
+        self.assertEqual(row["started_at"], expected_start)
+        self.assertEqual(row["expires_at"], expected_expiry)
+        self.assertEqual(row["presentation_limit"], 10)
+        self.assertEqual(row["used_count"], 0)
+
     def test_duplicate_approval_cannot_credit_balance_twice(self):
         self._payment("topup-2", 5000, {"action": "topup"})
         first = approve_payment_transaction(self.conn, "topup-2", 99)
