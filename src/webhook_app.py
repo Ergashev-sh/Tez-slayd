@@ -516,7 +516,7 @@ def design_template_preview(template_id: int):
 
 # Online slide editor. Original archived PPTX files are immutable; every save is
 # sent as a new Telegram document and recorded as a separate archive version.
-EDITOR_MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024
+EDITOR_MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024
 
 
 def _editor_owned_presentation(request_id: int, telegram_id: int):
@@ -540,11 +540,11 @@ def _download_editor_source(file_id: str) -> bytes:
     async def download():
         remote = await worker.bot.get_file(file_id)
         if remote.file_size and remote.file_size > EDITOR_MAX_DOWNLOAD_BYTES:
-            raise SlideEditorError("Taqdimot 25 MB dan katta. Hozircha uni muharrirda ochib bo‘lmaydi.")
+            raise SlideEditorError("Taqdimot 20 MB dan katta. Telegram yuklab olish cheklovi sabab muharrirda ochib bo‘lmaydi.")
         stream = await worker.bot.download_file(remote.file_path)
         content = stream.read(EDITOR_MAX_DOWNLOAD_BYTES + 1)
         if len(content) > EDITOR_MAX_DOWNLOAD_BYTES:
-            raise SlideEditorError("Taqdimot 25 MB dan katta.")
+            raise SlideEditorError("Taqdimot 20 MB dan katta.")
         return content
 
     future = asyncio.run_coroutine_threadsafe(download(), worker.loop)
