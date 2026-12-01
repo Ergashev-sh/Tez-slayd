@@ -18,8 +18,11 @@ class UniversalLayoutEngineTests(unittest.TestCase):
                 "image_regions": [{"shape_id": 3, "x": 8, "y": 1.5, "width": 4, "height": 4}],
                 "visual_balance": {"classification": "balanced", "overlap_count": 0},
                 "occupied_area_ratio_estimate": .5}},
-            {"slide": 2, "elements": [], "layout": {"roles": {"table": 1},
-             "text_regions": [{"shape_id": 4, "role": "content", "word_capacity": 50, "x": 1, "y": 1, "width": 10, "height": 4}],
+            {"slide": 2, "elements": [
+                {"shape_id": 4, "has_text": False, "has_table": True, "x": 1, "y": 1,
+                 "width": 10, "height": 4, "word_capacity": 50}
+             ], "layout": {"roles": {"table": 1},
+             "text_regions": [{"shape_id": 5, "role": "content", "word_capacity": 50, "x": 1, "y": 1, "width": 10, "height": 4}],
              "image_regions": [], "visual_balance": {"classification": "balanced", "overlap_count": 0}}}
         ]}
 
@@ -48,7 +51,7 @@ class UniversalLayoutEngineTests(unittest.TestCase):
         self.assertIn("standart", plan["plans"][0]["fallback"])
 
     def test_table_intent_selects_table_template_when_available(self):
-        plan = build_layout_plan([{"intent": "data_table", "rows": [["A", "B"]], "body": "Jadval"}], self.template())
+        plan = build_layout_plan([{"intent": "data_table", "rows": [["Ustun", "Qiymat"], ["A", "B"]], "body": "Jadval"}], self.template())
         self.assertEqual(plan["plans"][0]["source_template_slide"], 2)
         self.assertEqual(plan["plans"][0]["selected_archetype"], "data_table")
 
@@ -98,6 +101,86 @@ class UniversalLayoutEngineTests(unittest.TestCase):
         self.assertEqual(plan["plans"][0]["target_regions"]["text"], [])
         self.assertEqual(plan["plans"][0]["content_metrics"]["invalid_region_count"], 1)
         self.assertEqual(plan["plans"][0]["selected_archetype"], "single_focus")
+
+
+
+
+    def test_builtin_html_plan_uses_semantic_archetypes_without_template_geometry(self):
+        slides = [
+            {"role": "title", "title": "Mavzu"},
+            {"role": "content", "intent": "comparison",
+             "comparison_sides": [{"title": "A"}, {"title": "B"}]},
+            {"role": "content", "intent": "chart", "values": [12, 18, 25]},
+        ]
+        plan = build_layout_plan(slides, {"renderer": "builtin_html"})
+        self.assertEqual(
+            [item["selected_archetype"] for item in plan["plans"]],
+            ["title", "comparison", "single_focus"],
+        )
+        self.assertEqual(plan["unassigned_slide_count"], 3)
+        self.assertTrue(plan["source_assignments_unique"])
+
+    def test_chart_requires_numeric_values_and_native_chart_region(self):
+        template = {"slide_width": 13.33, "slide_height": 7.5, "slides": [
+            {"slide": 1, "elements": [
+                {"shape_id": 8, "has_chart": True, "x": 1, "y": 1, "width": 8, "height": 4}
+            ], "layout": {"text_regions": [
+                {"shape_id": 9, "role": "main_content", "word_capacity": 30,
+                 "x": 1, "y": 5.5, "width": 8, "height": 1}
+            ]}}
+        ]}
+        plan = build_layout_plan(
+            [{"intent": "chart", "values": [{"value": 10, "unit": "kg"}, {"value": 15, "unit": "kg"}]}],
+            template,
+        )
+        self.assertEqual(plan["plans"][0]["selected_archetype"], "chart")
+        self.assertEqual(len(plan["plans"][0]["target_regions"]["charts"]), 1)
+        invalid = build_layout_plan(
+            [{"intent": "chart", "values": [{"value": 10, "unit": "kg"}, {"value": 15, "unit": "m"}]}],
+            template,
+        )
+        self.assertEqual(invalid["plans"][0]["selected_archetype"], "single_focus")
+
+    def test_overlapping_text_region_is_excluded_from_safe_targets(self):
+        template = {"slide_width": 13.33, "slide_height": 7.5, "slides": [
+            {"slide": 1, "elements": [
+                {"shape_id": 1, "has_text": True, "role": "main_content",
+                 "x": 1, "y": 1, "width": 5, "height": 4},
+                {"shape_id": 2, "is_picture": True,
+                 "x": 2, "y": 2, "width": 4, "height": 3},
+            ], "layout": {
+                "text_regions": [{"shape_id": 1, "role": "main_content", "word_capacity": 50,
+                                  "x": 1, "y": 1, "width": 5, "height": 4}],
+                "image_regions": [{"shape_id": 2, "x": 2, "y": 2, "width": 4, "height": 3}],
+                "overlaps": [{"first_shape_id": 1, "second_shape_id": 2}],
+            }}
+        ]}
+        plan = build_layout_plan([{"role": "content", "body": "Matn"}], template)
+        self.assertEqual(plan["plans"][0]["target_regions"]["text"], [])
+        self.assertEqual(plan["plans"][0]["content_metrics"]["overlap_count"], 1)
+        self.assertEqual(plan["plans"][0]["source_template_slide"], None)
+
+    def test_footer_regions_are_never_used_for_content(self):
+        template = {"slide_width": 13.33, "slide_height": 7.5, "slides": [
+            {"slide": 1, "elements": [], "layout": {"text_regions": [
+                {"shape_id": 1, "role": "footer", "word_capacity": 20,
+                 "x": 1, "y": 7, "width": 10, "height": .3}
+            ]}}
+        ]}
+        plan = build_layout_plan([{"role": "content", "body": "Matn"}], template)
+        self.assertEqual(plan["plans"][0]["target_regions"]["text"], [])
+        self.assertEqual(plan["plans"][0]["source_template_slide"], None)
+
+    def test_text_capacity_overflow_is_reported(self):
+        template = {"slide_width": 13.33, "slide_height": 7.5, "slides": [
+            {"slide": 1, "elements": [], "layout": {"text_regions": [
+                {"shape_id": 1, "role": "main_content", "word_capacity": 4,
+                 "x": 1, "y": 1, "width": 5, "height": 2}
+            ]}}
+        ]}
+        plan = build_layout_plan([{"role": "content", "body": "Bu matnda juda ko‘p so‘z mavjud"}], template)
+        self.assertGreater(plan["plans"][0]["content_metrics"]["capacity_ratio"], 1.25)
+        self.assertIn("sig‘imidan katta", plan["plans"][0]["fallback"])
 
 
 
