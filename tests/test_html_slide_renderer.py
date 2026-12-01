@@ -81,5 +81,31 @@ class HtmlSlideRendererTests(unittest.TestCase):
 
 
 
+
+    def test_invalid_table_rows_fall_back_without_rendering_table(self):
+        html = render_deck_html([{
+            "role": "table", "title": "Jadval",
+            "rows": [["A", "B"], ["C"]],
+        }])
+        self.assertNotIn("<table>", html)
+
+    def test_empty_comparison_sides_do_not_render_comparison_layout(self):
+        html = render_deck_html([{
+            "role": "content", "intent": "comparison",
+            "comparison_sides": ["", {}],
+        }])
+        self.assertNotIn("comparison-grid", html)
+        self.assertIn('data-layout="single_focus"', html)
+
+    def test_empty_timeline_events_do_not_render_sequence_layout(self):
+        html = render_deck_html([{
+            "role": "content", "intent": "timeline",
+            "events": ["", {}],
+        }])
+        self.assertNotIn("sequence-list", html)
+        self.assertIn('data-layout="single_focus"', html)
+
+
+
 if __name__ == "__main__":
     unittest.main()
