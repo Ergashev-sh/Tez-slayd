@@ -401,6 +401,7 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             if capacity_ratio is not None and capacity_ratio > 1.25:
                 fallback = "Matn hajmi tanlangan maket sig‘imidan katta; mazmunni qisqartirish yoki boshqa maket tanlash kerak."
         else:
+            metrics = candidates[0]["metrics"] if candidates else {}
             score, source_slide = 0.0, None
             builtin = template.get("renderer") == "builtin_html"
             selected = intent if builtin and _supported_intent(intent, item) else "single_focus"
@@ -429,7 +430,7 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             "content_metrics": {"word_count": word_count, "text_region_count": len(text_regions),
                                 "image_region_count": len(image_regions), "table_region_count": len(table_regions),
                                 "chart_region_count": len(chart_regions), "overlap_count": overlap_count,
-                                "invalid_region_count": metrics["invalid_region_count"] if chosen else 0,
+                                "invalid_region_count": metrics.get("invalid_region_count", 0),
                                 "text_capacity_words": capacity, "capacity_ratio": round(capacity_ratio, 3) if capacity_ratio is not None else None,
                                 "visual_density": density},
             "fallback": fallback,
