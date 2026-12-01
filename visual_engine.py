@@ -343,9 +343,14 @@ def generate_visual_assets(
         return {}
     targets = select_visual_targets(layout_plan, max_images=max_images)
     if template_bytes:
-        remaining_budget = max(0, min(4, max_images if max_images is not None else int(
-            os.getenv("VISUAL_ENGINE_MAX_IMAGES", DEFAULT_MAX_IMAGES)
-        )) - len(targets))
+        if max_images is None:
+            try:
+                total_budget = int(os.getenv("VISUAL_ENGINE_MAX_IMAGES", DEFAULT_MAX_IMAGES))
+            except (TypeError, ValueError):
+                total_budget = DEFAULT_MAX_IMAGES
+        else:
+            total_budget = max_images
+        remaining_budget = max(0, min(4, total_budget) - len(targets))
         targets.extend(select_empty_picture_placeholder_targets(
             template_bytes, slide_order, remaining_budget, layout_plan
         ))
@@ -434,9 +439,9 @@ def apply_visual_assets(
                 or slide_number < 1 or slide_number > len(presentation.slides)):
             continue
         plan = plans.get(slide_number)
-        if not isinstance(plan, dict) or plan.get("semantic_role") != "content":
+        if isinstance(plan, dict) and plan.get("semantic_role") != "content":
             continue
-        regions = (plan.get("target_regions") or {}).get("visuals", [])
+        regions = ((plan or {}).get("target_regions") or {}).get("visuals", [])
         if not isinstance(regions, list):
             continue
         region = next((
