@@ -1,5 +1,6 @@
 """Regression tests for the non-destructive online PowerPoint editor."""
 import unittest
+import zipfile
 from io import BytesIO
 
 from pptx import Presentation
@@ -69,6 +70,9 @@ class SlideEditorTests(unittest.TestCase):
         })
         result = inspect_presentation(updated)
         self.assertEqual(result["slide_count"], 3)
+        with zipfile.ZipFile(BytesIO(updated)) as package:
+            names = package.namelist()
+            self.assertEqual(len(names), len(set(names)), "PPTX ZIP contains duplicate package entries")
         all_text = [shape["text"] for slide in result["slides"] for shape in slide["shapes"]]
         self.assertIn("Yangi slayd", all_text)
         self.assertIn("Yangi matn", all_text)
