@@ -39,5 +39,30 @@ class TopicVisualTests(unittest.TestCase):
         self.assertEqual(report, {"added": 0, "charts": 0, "diagrams": 0})
 
 
+
+    def test_visual_engine_only_draws_inside_layout_plan_reserved_regions(self):
+        presentation = Presentation(BytesIO(build_theme_template("academic", 10)))
+        replacements = {"REJA_1_MATN": "Birinchi fikr. Ikkinchi fikr. Uchinchi fikr."}
+        plans = [
+            {"output_slide": number, "target_regions": {"visuals": []}}
+            for number in range(1, 11)
+        ]
+        report = apply_topic_visuals(
+            presentation, replacements, "academic", 10,
+            layout_plan={"plans": plans},
+        )
+        self.assertEqual(report["added"], 0)
+
+        region = {"region_id": "builtin_topic_visual_panel", "x": 7.25,
+                  "y": 1.85, "width": 5.25, "height": 4.65}
+        plans[3]["target_regions"]["visuals"] = [region]
+        report = apply_topic_visuals(
+            presentation, replacements, "academic", 10,
+            layout_plan={"plans": plans},
+        )
+        self.assertEqual(report["added"], 1)
+
+
+
 if __name__ == "__main__":
     unittest.main()
