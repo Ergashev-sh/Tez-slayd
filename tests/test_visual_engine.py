@@ -14,6 +14,9 @@ from visual_engine import (
     _cache_key,
     _read_cached_image,
     _write_cached_image,
+    _is_visually_empty,
+    _is_near_duplicate,
+    _visual_fingerprint,
 )
 
 
@@ -129,6 +132,18 @@ class VisualEngineTests(unittest.TestCase):
             os.utime(path, (1, 1))
             self.assertIsNone(_read_cached_image(cache_dir, key, 60, 1.1))
             self.assertFalse(os.path.exists(path))
+
+    def test_visual_quality_checks_reject_blank_and_identical_images(self):
+        blank = io.BytesIO()
+        Image.new("RGB", (320, 240), "white").save(blank, format="PNG")
+        blank_bytes = blank.getvalue()
+        self.assertTrue(_is_visually_empty(blank_bytes))
+
+        detailed = make_png(800, 600)
+        self.assertFalse(_is_visually_empty(detailed))
+        fingerprint = _visual_fingerprint(detailed)
+        self.assertTrue(_is_near_duplicate(detailed, [fingerprint]))
+        self.assertFalse(_is_near_duplicate(detailed, []))
 
     def test_mocked_visual_provider_generates_then_uses_cache(self):
         from visual_engine import generate_visual_assets
