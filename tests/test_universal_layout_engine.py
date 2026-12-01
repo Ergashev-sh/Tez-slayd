@@ -65,5 +65,27 @@ class UniversalLayoutEngineTests(unittest.TestCase):
         self.assertEqual(plan["plans"][0]["selected_archetype"], "single_focus")
 
 
+    def test_global_assignment_never_reuses_a_source_slide(self):
+        slides = [{"role": "content", "intent": "single_focus", "body": "Matn " * 20}
+                  for _ in range(5)]
+        template = {"slide_width": 13.33, "slide_height": 7.5, "slides": [
+            {"slide": i, "elements": [
+                {"shape_id": i, "has_text": True, "role": "main_content",
+                 "x": 1, "y": 1, "width": 10, "height": 5, "word_capacity": 60}
+            ], "layout": {"text_regions": [
+                {"shape_id": i, "role": "main_content", "x": 1, "y": 1,
+                 "width": 10, "height": 5, "word_capacity": 60}
+            ]}} for i in range(1, 4)
+        ]}
+        plan = build_layout_plan(slides, template)
+        assigned = [p["source_template_slide"] for p in plan["plans"]
+                    if p["source_template_slide"] is not None]
+        self.assertEqual(len(assigned), len(set(assigned)))
+        self.assertEqual(len(assigned), 3)
+        self.assertTrue(plan["source_assignments_unique"])
+        self.assertEqual(sum(p["source_template_slide"] is None for p in plan["plans"]), 2)
+
+
+
 if __name__ == "__main__":
     unittest.main()
