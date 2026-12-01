@@ -118,3 +118,51 @@ def test_admin_api_rejects_launch_token_when_bot_token_is_missing():
             "/api/admin/me", headers={"X-Telegram-Launch-Token": launch_token}
         )
     assert response.status_code == 403
+
+
+def test_subscription_plan_save_rejects_partial_invalid_payload_atomically():
+    import tempfile
+    from pathlib import Path
+    import bot
+    from src.webhook_app import _ensure_miniapp_schema
+
+    with tempfile.TemporaryDirectory() as directory:
+        with patch.object(bot, "DB_PATH", Path(directory) / "admin-plans.sqlite3"):
+            bot.init_db()
+            _ensure_miniapp_schema()
+            with bot.get_db() as conn:
+                before = {
+                    row["id"]: (row["price"], row["discount"])
+                    for row in conn.execute(
+                        "SELECT id,price,discount FROM miniapp_subscription_plans"
+                    ).fetchall()
+                }
+
+            payload = {"plans": [
+                {"id": "standard", "presentations": 10, "maxSlides": 15, "price": 99999, "discount": 5},
+                {"id": "pro", "presentations": 30, "maxSlides": 20, "price": 75000, "discount": 101},
+                {"id": "max", "presentations": 100, "maxSlides": 25, "price": 150000, "discount": 20},
+            ]}
+            with patch("src.webhook_app._telegram_admin_id", return_value=123456):
+                response = app.test_client().post("/api/admin/miniapp/plans", json=payload)
+
+            with bot.get_db() as conn:
+                after = {
+                    row["id"]: (row["price"], row["discount"])
+                    for row in conn.execute(
+                        "SELECT id,price,discount FROM miniapp_subscription_plans"
+                    ).fetchall()
+                }
+
+    assert response.status_code == 400
+    assert after == before
+
+
+def test_subscription_plan_save_rejects_duplicate_plan_ids():
+    with patch("src.webhook_app._telegram_admin_id", return_value=123456):
+        response = app.test_client().post("/api/admin/miniapp/plans", json={"plans": [
+            {"id": "standard", "presentations": 10, "maxSlides": 15, "price": 10000, "discount": 5},
+            {"id": "standard", "presentations": 20, "maxSlides": 20, "price": 20000, "discount": 10},
+            {"id": "max", "presentations": 100, "maxSlides": 25, "price": 150000, "discount": 20},
+        ]})
+    assert response.status_code == 400
