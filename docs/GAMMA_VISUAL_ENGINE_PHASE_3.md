@@ -83,7 +83,7 @@ Turn Phase 2's semantic layout plan into grounded visual assets while preserving
 
 ### 3.8 — Deterministic fallback and failure behavior
 
-- If Gemini is unavailable, times out, returns malformed bytes, exceeds limits, returns a blank image, or produces a duplicate, no generated image is inserted.
+- If Gemini is unavailable, times out, or returns no image, the optional Pexels provider may be used when configured. Malformed, oversized, blank or duplicate results are rejected without breaking PPTX generation.
 - Built-in themes retain their editable vector visual composition.
 - Uploaded templates retain their original empty picture placeholder; no shape or artwork is overwritten.
 - Image generation is optional and never blocks the presentation's normal PPTX build path.
@@ -103,5 +103,5 @@ Turn Phase 2's semantic layout plan into grounded visual assets while preserving
 - Phase 3 implementation is complete on its feature branch, pending the latest CI run.
 - No merge or Alwaysdata deployment has been performed.
 - Gemini image generation remains optional; provider failures preserve the original PPTX and the existing editable visual fallback.
-- Third-party stock-image retrieval is intentionally excluded: generated images come from the configured Gemini provider, so no unverified source/licensing metadata is introduced.
+- Optional Pexels fallback is disabled unless PEXELS_API_KEY is configured. Only HTTPS images from images.pexels.com are accepted; downloads are size- and content-type-limited, normalized, cached with attribution, and credited in slide speaker notes.
 - Built-in themes use explicitly reserved visual panels. Uploaded PPTX templates are modified only when an empty picture placeholder is explicitly present on a semantic content slide.
