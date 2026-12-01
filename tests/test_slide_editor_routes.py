@@ -19,10 +19,11 @@ def make_deck():
     prs = Presentation()
     prs.slide_width = Inches(13.333)
     prs.slide_height = Inches(7.5)
-    slide = prs.slides.add_slide(prs.slide_layouts[5])
-    slide.shapes.title.text = "Asl sarlavha"
-    box = slide.shapes.add_textbox(Inches(1), Inches(2), Inches(8), Inches(1))
-    box.text_frame.text = "Asl matn"
+    for index in range(10):
+        slide = prs.slides.add_slide(prs.slide_layouts[5])
+        slide.shapes.title.text = "Asl sarlavha" if index == 0 else f"{index + 1}-slayd"
+        box = slide.shapes.add_textbox(Inches(1), Inches(2), Inches(8), Inches(1))
+        box.text_frame.text = "Asl matn" if index == 0 else f"Matn {index + 1}"
     out = BytesIO()
     prs.save(out)
     return out.getvalue()
@@ -52,7 +53,7 @@ class SlideEditorRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
 
     def test_editor_api_returns_owned_deck_structure(self):
-        row = {"id": 41, "telegram_id": 42, "topic": "Sinov mavzusi", "slide_count": 1, "telegram_file_id": "source-id"}
+        row = {"id": 41, "telegram_id": 42, "topic": "Sinov mavzusi", "slide_count": 10, "telegram_file_id": "source-id"}
         with patch.object(webhook_app, "_telegram_user", return_value={"id": 42}), patch.object(
             webhook_app, "_editor_owned_presentation", return_value=row
         ), patch.object(webhook_app, "_download_editor_source", return_value=self.source):
@@ -60,7 +61,7 @@ class SlideEditorRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         payload = response.get_json()
         self.assertEqual(payload["topic"], "Sinov mavzusi")
-        self.assertEqual(payload["deck"]["slide_count"], 1)
+        self.assertEqual(payload["deck"]["slide_count"], 10)
 
     def test_save_sends_new_version_and_keeps_it_separate_in_archive(self):
         row = {"id": 41, "telegram_id": 42, "topic": "Sinov mavzusi", "slide_count": 1, "telegram_file_id": "source-id"}
