@@ -79,15 +79,29 @@ Turn Phase 2's semantic layout plan into grounded visual assets while preserving
 - If no eligible placeholder exists, the uploaded template remains unchanged.
 - Share the same per-deck image budget with built-in visual panels.
 
-## Remaining Phase 3 milestones
+## Finalized implementation scope
 
-- 3.8 — Add an optional licensed-image retrieval provider with source/attribution metadata and safe download validation.
-- 3.9 — Add deterministic visual fallback assets for quota/network failures and complete mocked end-to-end PPTX tests.
-- 3.10 — Run a controlled live smoke test when credentials and quota are available.
+### 3.8 — Deterministic fallback and failure behavior
+
+- If Gemini is unavailable, times out, returns malformed bytes, exceeds limits, returns a blank image, or produces a duplicate, no generated image is inserted.
+- Built-in themes retain their editable vector visual composition.
+- Uploaded templates retain their original empty picture placeholder; no shape or artwork is overwritten.
+- Image generation is optional and never blocks the presentation's normal PPTX build path.
+
+### 3.9 — Mocked end-to-end validation
+
+- Mock-provider tests cover built-in theme generation, cache reuse, uploaded picture-placeholder selection/insertion, and provider failure.
+- Resulting PPTX files are reopened and passed through the PPTX validator.
+- Built-in panels require renderer=builtin_pptx; uploaded images require renderer=uploaded_pptx and a real empty picture placeholder.
+
+### 3.10 — Live provider smoke test
+
+- A live Gemini image-generation smoke test is an environment-dependent release check, not a unit-test prerequisite. It requires a valid Gemini key, image-model access and available quota. No credentials are stored in the repository or test fixtures.
 
 ## Operational boundary
 
-- Phase 3 is in progress on its feature branch.
+- Phase 3 implementation is complete on its feature branch, pending the latest CI run.
 - No merge or Alwaysdata deployment has been performed.
-- Image generation depends on the Gemini project having access to the configured image model and sufficient quota. Provider errors are caught and the existing vector visual path is retained.
+- Gemini image generation remains optional; provider failures preserve the original PPTX and the existing editable visual fallback.
+- Third-party stock-image retrieval is intentionally excluded: generated images come from the configured Gemini provider, so no unverified source/licensing metadata is introduced.
 - Built-in themes use explicitly reserved visual panels. Uploaded PPTX templates are modified only when an empty picture placeholder is explicitly present on a semantic content slide.
