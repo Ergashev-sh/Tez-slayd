@@ -49,6 +49,23 @@ class VisualEngineTests(unittest.TestCase):
         targets = select_visual_targets(make_plan(), max_images=2)
         self.assertEqual([item["output_slide"] for item in targets], [5, 6])
 
+    def test_uploaded_template_cannot_opt_into_builtin_visual_panel(self):
+        untrusted_uploaded_plan = {
+            "plans": [{
+                "output_slide": 4, "semantic_role": "content",
+                "target_regions": {"visuals": [{
+                    "kind": "reserved_visual_panel", "x": 7.25, "y": 1.85,
+                    "width": 5.25, "height": 4.65,
+                }]},
+            }]
+        }
+        self.assertEqual(select_visual_targets(untrusted_uploaded_plan), [])
+        template = build_theme_template("academic", 10)
+        self.assertEqual(
+            apply_visual_assets(template, {4: make_png()}, untrusted_uploaded_plan),
+            template,
+        )
+
     def test_visual_targets_require_explicit_reserved_panel(self):
         plan = {"plans": [{
             "output_slide": 4, "semantic_role": "content",
@@ -77,7 +94,7 @@ class VisualEngineTests(unittest.TestCase):
 
     def test_apply_visual_assets_only_uses_reserved_panel(self):
         template = build_theme_template("academic", 10)
-        plan = {"plans": [
+        plan = {"renderer": "builtin_pptx", "plans": [
             {"output_slide": 1, "semantic_role": "title", "target_regions": {"visuals": []}},
             {"output_slide": 4, "semantic_role": "content",
              "target_regions": {"visuals": [{"kind": "reserved_visual_panel", "x": 7.25, "y": 1.85, "width": 5.25, "height": 4.65}]}},
@@ -98,7 +115,7 @@ class VisualEngineTests(unittest.TestCase):
 
     def test_apply_visual_assets_skips_out_of_bounds_regions(self):
         template = build_theme_template("academic", 10)
-        plan = {"plans": [{
+        plan = {"renderer": "builtin_pptx", "plans": [{
             "output_slide": 4, "semantic_role": "content",
             "target_regions": {"visuals": [{
                 "kind": "reserved_visual_panel", "x": 11.8, "y": 6.2,
