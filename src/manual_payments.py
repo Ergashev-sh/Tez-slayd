@@ -115,6 +115,25 @@ class AdminPaymentForm(StatesGroup):
     channel = State()
     reject_reason = State()
     broadcast = State()
+    support_reply = State()
+
+
+async def all_required_channels_joined(bot, user_id: int, channels) -> tuple[bool, list[str]]:
+    """Check every required channel without treating Telegram API failures as membership."""
+    missing = []
+    for channel in channels:
+        try:
+            member = await bot.get_chat_member(channel["chat_id"], user_id)
+            status = getattr(member, "status", "")
+            is_member = status in {"member", "administrator", "creator"} or (
+                status == "restricted" and bool(getattr(member, "is_member", False))
+            )
+            if not is_member:
+                missing.append(str(channel["title"]))
+        except Exception:
+            log.exception("Obuna holatini tekshirib bo‘lmadi: %s", channel["chat_id"])
+            missing.append(str(channel["title"]))
+    return not missing, missing
 
 
 def install(app):
@@ -506,30 +525,157 @@ def install(app):
             "Xabaringiz administratorlarga yetkaziladi.\n\nBekor qilish: /cancel"
         )
 
+    @dp.message(F.text == "ℹ️ Yordam")
+    async def start_general_support(message, state):
+        await state.clear()
+        await state.set_state(PaymentForm.support_message)
+        await state.update_data(support_payment_id=None)
+        await message.answer(
+            "🆘 <b>YORDAM XIZMATI</b>\n\n"
+            "Savol yoki muammoingizni yozing, rasm yoki fayl ham yuborishingiz mumkin. "
+            "Murojaatingiz administratorlarga yetkaziladi.\n\nBekor qilish: /cancel"
+        )
+
     @dp.message(PaymentForm.support_message)
     async def send_payment_support(message, state, bot):
         data = await state.get_data()
-        payment_id = data.get("support_payment_id", "Noma’lum")
+        payment_id = data.get("support_payment_id")
+        payment_line = (
+            f"To‘lov ID: <code>{html.escape(str(payment_id))}</code>\n"
+            if payment_id else "Murojaat turi: umumiy yordam\n"
+        )
         user_line = (
             "🆘 <b>SUPPORT MUROJAATI</b>\n"
-            f"To‘lov ID: <code>{html.escape(str(payment_id))}</code>\n"
-            f"Foydalanuvchi: <code>{message.from_user.id}</code>\n"
+            + payment_line
+            + f"Foydalanuvchi: <code>{message.from_user.id}</code>\n"
             f"Ism: {html.escape(message.from_user.full_name)}\n"
             f"Username: @{html.escape(message.from_user.username or 'yo‘q')}"
         )
         delivered = 0
         for admin_id in admin_ids():
             try:
-                await bot.send_message(admin_id, user_line)
+                await bot.send_message(
+                    admin_id,
+                    user_line,
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                        InlineKeyboardButton(
+                            text="✉️ Javob berish",
+                            callback_data=f"support:reply:{message.from_user.id}",
+                        )
+                    ]]),
+                )
                 await bot.copy_message(admin_id, message.chat.id, message.message_id)
                 delivered += 1
             except Exception:
                 log.exception("Support murojaati admin %s ga yuborilmadi", admin_id)
         await state.clear()
         if delivered:
-            await message.answer("✅ Murojaatingiz supportga yuborildi. Javobni kuting.")
+            await message.answer("✅ Murojaatingiz supportga yuborildi. Administrator javobini shu bot orqali olasiz.")
         else:
             await message.answer("⚠️ Hozircha supportga yetkazib bo‘lmadi. Keyinroq qayta urinib ko‘ring.")
+
+    @dp.callback_query(F.data.startswith("support:reply:"))
+    async def start_support_reply(callback, state):
+        if not is_admin(callback.from_user.id):
+            await callback.answer("Ruxsat yo‘q.", show_alert=True)
+            return
+        try:
+            target_id = int(callback.data.rsplit(":", 1)[1])
+        except (TypeError, ValueError):
+            await callback.answer("Foydalanuvchi identifikatori noto‘g‘ri.", show_alert=True)
+            return
+        await state.clear()
+        await state.set_state(AdminPaymentForm.support_reply)
+        await state.update_data(support_reply_user_id=target_id)
+        await callback.answer()
+        await callback.message.answer(
+            f"<code>{target_id}</code> foydalanuvchiga yuboriladigan javobni yozing. Bekor qilish: /cancel"
+        )
+
+    @dp.message(AdminPaymentForm.support_reply, F.text)
+    async def send_support_reply(message, state, bot):
+        if not is_admin(message.from_user.id):
+            await state.clear()
+            return
+        data = await state.get_data()
+        target_id = data.get("support_reply_user_id")
+        text = message.text.strip()
+        if not target_id or not text or len(text) > 4000:
+            await message.answer("Javob matni 1–4 000 belgi oralig‘ida bo‘lsin.")
+            return
+        try:
+            await bot.send_message(
+                int(target_id),
+                "📩 <b>ADMINISTRATOR JAVOBI</b>\n\n" + html.escape(text),
+            )
+        except Exception:
+            log.exception("Support javobi foydalanuvchiga yuborilmadi: %s", target_id)
+            await message.answer("⚠️ Javob yuborilmadi. Foydalanuvchi botni bloklagan bo‘lishi mumkin.")
+            return
+        await state.clear()
+        await message.answer("✅ Javob foydalanuvchiga yuborildi.")
+
+    @dp.callback_query(F.data == "channel:check")
+    async def check_channel_subscription(callback, bot):
+        with get_db() as conn:
+            user = conn.execute(
+                "SELECT free_trial_eligible,free_trial_used,is_blocked FROM users WHERE telegram_id=?",
+                (callback.from_user.id,),
+            ).fetchone()
+            channels = conn.execute(
+                "SELECT chat_id,title FROM subscription_channels WHERE is_active=1 ORDER BY id"
+            ).fetchall()
+        if not user or bool(user["is_blocked"]):
+            await callback.answer("Hisob topilmadi yoki bloklangan.", show_alert=True)
+            return
+        if int(user["free_trial_used"] or 0):
+            await callback.answer("Bepul imkoniyat avval ishlatilgan.", show_alert=True)
+            return
+        if not channels:
+            await callback.answer("Hozircha tekshiriladigan kanal yo‘q.", show_alert=True)
+            return
+        joined, missing = await all_required_channels_joined(bot, callback.from_user.id, channels)
+        if not joined:
+            names = ", ".join(missing[:3])
+            await callback.answer(
+                "Hamma kanallarga obuna bo‘ling: " + names,
+                show_alert=True,
+            )
+            return
+        with get_db() as conn:
+            conn.execute(
+                "UPDATE users SET free_trial_eligible=1,channel_prompt_skipped=0 "
+                "WHERE telegram_id=? AND free_trial_used=0 AND COALESCE(is_blocked,0)=0",
+                (callback.from_user.id,),
+            )
+        try:
+            await callback.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+        await callback.answer("Obuna tasdiqlandi!")
+        await callback.message.answer(
+            "🎁 <b>BEPUL TAQDIMOT OCHILDI!</b>\n\n"
+            "Barcha kanallarga obuna bo‘lganingiz tasdiqlandi. Siz bir marta bepul taqdimot yaratishingiz mumkin.",
+            reply_markup=main_menu(callback.from_user.id),
+        )
+
+    @dp.callback_query(F.data == "channel:skip")
+    async def skip_channel_subscription(callback):
+        with get_db() as conn:
+            conn.execute(
+                "UPDATE users SET channel_prompt_skipped=1 "
+                "WHERE telegram_id=? AND COALESCE(free_trial_used,0)=0",
+                (callback.from_user.id,),
+            )
+        try:
+            await callback.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+        await callback.answer("O‘tkazib yuborildi.")
+        await callback.message.answer(
+            "Pullik taqdimot yaratishingiz mumkin. Balansni to‘ldirib, Mini App orqali buyurtma bering.",
+            reply_markup=main_menu(callback.from_user.id),
+        )
 
     @dp.callback_query(F.data.startswith("paysettings:"))
     async def payment_settings(callback, state):
