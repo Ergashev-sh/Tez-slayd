@@ -172,6 +172,7 @@ def _region_metrics(slide: dict, template: dict) -> dict:
          "width": e.get("width", 0), "height": e.get("height", 0)}
         for e in elements if e.get("has_chart") or e.get("role") == "chart"
     ]
+    visual_regions = _list(layout.get("visual_regions"))
     overlaps = _list(layout.get("overlaps"))
     overlap_ids = set()
     for overlap in overlaps:
@@ -192,7 +193,7 @@ def _region_metrics(slide: dict, template: dict) -> dict:
 
     footer_count = sum(1 for region in text_regions if str(region.get("role") or "").lower() == "footer")
     overlap_excluded_count = sum(
-        1 for region in text_regions + image_regions + table_regions + chart_regions
+        1 for region in text_regions + image_regions + table_regions + chart_regions + visual_regions
         if region.get("shape_id") in overlap_ids
     )
     valid_text = [
@@ -213,8 +214,12 @@ def _region_metrics(slide: dict, template: dict) -> dict:
         region for region in chart_regions
         if inside_slide(region) and region.get("shape_id") not in overlap_ids
     ]
+    valid_visuals = [
+        region for region in visual_regions
+        if inside_slide(region) and region.get("shape_id") not in overlap_ids
+    ]
     invalid_region_count = (
-        sum(1 for region in text_regions + image_regions + table_regions + chart_regions
+        sum(1 for region in text_regions + image_regions + table_regions + chart_regions + visual_regions
             if not inside_slide(region))
     )
     occupied = _number(layout.get("occupied_area_ratio_estimate"), 0.5)
@@ -222,6 +227,7 @@ def _region_metrics(slide: dict, template: dict) -> dict:
     return {
         "text_regions": valid_text, "image_regions": valid_images,
         "table_regions": valid_tables, "chart_regions": valid_charts,
+        "visual_regions": valid_visuals,
         "table_count": len(valid_tables), "overlap_count": len(overlaps),
         "overlap_excluded_count": overlap_excluded_count,
         "footer_excluded_count": footer_count,
@@ -238,11 +244,13 @@ def _score(intent: str, metrics: dict, word_count: int, item: dict) -> tuple[flo
         score += 0.62 if metrics["table_regions"] else 0.0
         evidence.append("table_region" if metrics["table_regions"] else "no_table_region")
     elif intent == "chart":
-        score += 0.62 if metrics["chart_regions"] else 0.0
-        evidence.append("chart_placeholder" if metrics["chart_regions"] else "no_chart_placeholder")
+        chart_available = bool(metrics["chart_regions"] or metrics["visual_regions"])
+        score += 0.62 if chart_available else 0.0
+        evidence.append("chart_or_reserved_visual_region" if chart_available else "no_chart_placeholder")
     elif intent == "visual_story":
-        score += 0.55 if images else 0.0
-        evidence.append("image_region" if images else "no_image_region")
+        visual_available = bool(images or metrics["visual_regions"])
+        score += 0.55 if visual_available else 0.0
+        evidence.append("image_or_reserved_visual_region" if visual_available else "no_image_region")
     elif intent in {"comparison", "two_column"}:
         score += 0.42 if len(texts) >= 2 else 0.0
         score += 0.12 if len(texts) >= 3 else 0.0
@@ -386,9 +394,9 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             source, metrics = chosen["source"], chosen["metrics"]
             score, evidence = chosen["score"], chosen["evidence"]
             safe_text = bool(metrics["text_regions"])
-            safe_visual = bool(metrics["image_regions"])
+            safe_visual = bool(metrics["image_regions"] or metrics["visual_regions"])
             safe_table = bool(metrics["table_regions"])
-            safe_chart = bool(metrics["chart_regions"])
+            safe_chart = bool(metrics["chart_regions"] or metrics["visual_regions"])
             fallback = None
             selected = intent
             if not (safe_text or (intent == "data_table" and safe_table)
@@ -399,9 +407,9 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             elif intent == "data_table" and not metrics["table_count"]:
                 selected = "single_focus"
                 fallback = "Shablonda jadval yo‘q; matnli fallback ishlatiladi."
-            elif intent == "chart" and not metrics["chart_regions"]:
+            elif intent == "chart" and not (metrics["chart_regions"] or metrics["visual_regions"]):
                 selected = "single_focus"
-                fallback = "Shablonda haqiqiy diagramma hududi yo‘q; matnli fallback ishlatiladi."
+                fallback = "Shablonda haqiqiy diagramma yoki maxsus vizual hudud yo‘q; matnli fallback ishlatiladi."
             elif intent in {"comparison", "two_column"} and len(metrics["text_regions"]) < 2:
                 selected = "single_focus"
                 fallback = "Taqqoslash uchun ikkita alohida matn hududi yo‘q; bir ustunli fallback ishlatiladi."
@@ -415,6 +423,7 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             image_regions = deepcopy(metrics["image_regions"])
             table_regions = deepcopy(metrics["table_regions"])
             chart_regions = deepcopy(metrics["chart_regions"])
+            visual_regions = deepcopy(metrics["visual_regions"])
             overlap_count = metrics["overlap_count"]
             density = metrics["density"]
             capacity = sum(_number(region.get("word_capacity")) for region in text_regions)
@@ -428,7 +437,7 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             density = metrics.get("density", "unknown")
             builtin = template.get("renderer") == "builtin_html"
             selected = intent if builtin and _supported_intent(intent, item) else "single_focus"
-            text_regions, image_regions, table_regions, chart_regions = [], [], [], []
+            text_regions, image_regions, table_regions, chart_regions, visual_regions = [], [], [], [], []
             density, capacity, capacity_ratio = metrics.get("density", "unknown"), 0, None
             fallback = (
                 "HTML ichki arxetipi ishlatiladi; yuklangan PPTX geometriyasi talab qilinmaydi."
@@ -449,10 +458,12 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             "selection_reason": intent_evidence + evidence + (["global_unique_assignment"] if chosen else []),
             "source_template_slide": source_slide,
             "target_regions": {"text": text_regions, "images": image_regions,
-                               "tables": table_regions, "charts": chart_regions},
+                               "tables": table_regions, "charts": chart_regions,
+                               "visuals": visual_regions},
             "content_metrics": {"word_count": word_count, "text_region_count": len(text_regions),
                                 "image_region_count": len(image_regions), "table_region_count": len(table_regions),
-                                "chart_region_count": len(chart_regions), "overlap_count": overlap_count,
+                                "chart_region_count": len(chart_regions), "visual_region_count": len(visual_regions),
+                                "overlap_count": overlap_count,
                                 "invalid_region_count": metrics.get("invalid_region_count", 0),
                                 "overlap_excluded_count": metrics.get("overlap_excluded_count", 0),
                                 "footer_excluded_count": metrics.get("footer_excluded_count", 0),
