@@ -52,7 +52,9 @@ class AdminMiniAppTests(unittest.TestCase):
         token = "test-bot-token"
         settings_stub = SimpleNamespace(bot_token=token, admin_id=123456)
         init_data = signed_init_data(token, 123456)
-        with patch("src.webhook_app.settings", settings_stub):
+        with patch("src.webhook_app.settings", settings_stub), patch(
+            "src.webhook_app.is_admin", side_effect=lambda user_id: user_id == 123456
+        ):
             response = app.test_client().get(
                 "/api/admin/me", headers={"X-Telegram-Init-Data": init_data}
             )
