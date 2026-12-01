@@ -137,7 +137,13 @@ class VisualEngineTests(unittest.TestCase):
 
     def test_uploaded_template_targets_only_explicit_empty_picture_placeholder(self):
         template = self._make_picture_placeholder_pptx()
-        targets = select_empty_picture_placeholder_targets(template, [1], max_images=2)
+        targets = select_empty_picture_placeholder_targets(
+            template, [1], max_images=2,
+            layout_plan={"renderer": "uploaded_pptx", "plans": [{
+                "output_slide": 1, "semantic_role": "content",
+                "selected_archetype": "visual_story",
+            }]},
+        )
         self.assertEqual(len(targets), 1)
         self.assertEqual(targets[0]["output_slide"], 1)
         self.assertTrue(targets[0]["placeholder"])
@@ -154,7 +160,9 @@ class VisualEngineTests(unittest.TestCase):
         self.assertEqual(len(after.slides), 1)
         self.assertEqual(len(after.slides[0].shapes), original_count)
         self.assertTrue(any(
-            shape.shape_type == MSO_SHAPE_TYPE.PICTURE
+            shape.is_placeholder
+            and shape.placeholder_format.type == PP_PLACEHOLDER.PICTURE
+            and hasattr(shape, "image")
             for shape in after.slides[0].shapes
         ))
         self.assertTrue(validate_pptx_bytes(output, expected_slide_count=1))
@@ -202,8 +210,10 @@ class VisualEngineTests(unittest.TestCase):
             "output_slide": 1, "semantic_role": "content",
             "selected_archetype": "visual_story",
         }]}
+        image_stream = io.BytesIO()
+        Image.effect_noise((900, 600), 80).convert("RGB").save(image_stream, format="PNG")
         licensed = LicensedImage(
-            image_bytes=make_png(900, 600),
+            image_bytes=image_stream.getvalue(),
             photographer="Example Photographer",
             photographer_url="https://www.pexels.com/@example",
             source_url="https://www.pexels.com/photo/example-123/",
