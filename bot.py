@@ -1507,18 +1507,19 @@ async def save_request(
             shape_replacements = template_mapping["placements"]
     
             visual_assets = {}
-            if is_builtin_theme:
-                semantic_slides = build_semantic_slide_sequence(
-                    replacements, int(data["slide_count"]), data["topic"]
-                )
-                await progress(72, "Mavzuga mos vizual materiallar tayyorlanmoqda.")
-                visual_assets = await asyncio.to_thread(
-                    generate_visual_assets,
-                    api_key,
-                    data["topic"],
-                    template_mapping.get("layout_plan"),
-                    semantic_slides,
-                )
+            semantic_slides = build_semantic_slide_sequence(
+                replacements, int(data["slide_count"]), data["topic"]
+            )
+            await progress(72, "Mavzuga mos vizual materiallar tayyorlanmoqda.")
+            visual_assets = await asyncio.to_thread(
+                generate_visual_assets,
+                api_key,
+                data["topic"],
+                template_mapping.get("layout_plan"),
+                semantic_slides,
+                template_bytes=None if is_builtin_theme else template_bytes,
+                slide_order=None if is_builtin_theme else template_mapping.get("slide_order"),
+            )
 
             pptx_bytes = await asyncio.to_thread(
                 build_presentation, template_bytes, replacements, int(data["slide_count"]),
