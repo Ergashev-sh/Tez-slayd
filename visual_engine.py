@@ -35,7 +35,9 @@ def _plans(layout_plan: dict | None) -> list[dict]:
 
 
 def select_visual_targets(layout_plan: dict | None, max_images: int | None = None) -> list[dict]:
-    """Return content slides with an explicit reserved visual panel, within budget."""
+    """Return content slides with an explicit built-in reserved panel, within budget."""
+    if not isinstance(layout_plan, dict) or layout_plan.get("renderer") != "builtin_pptx":
+        return []
     if max_images is None:
         try:
             max_images = int(os.getenv("VISUAL_ENGINE_MAX_IMAGES", DEFAULT_MAX_IMAGES))
@@ -422,7 +424,7 @@ def apply_visual_assets(
     layout_plan: dict | None,
 ) -> bytes:
     """Place generated images only inside declared built-in reserved visual panels."""
-    if not visual_assets:
+    if not visual_assets or not isinstance(layout_plan, dict) or layout_plan.get("renderer") != "builtin_pptx":
         return pptx_bytes
     plans = {plan.get("output_slide"): plan for plan in _plans(layout_plan)}
     presentation = Presentation(io.BytesIO(pptx_bytes))
