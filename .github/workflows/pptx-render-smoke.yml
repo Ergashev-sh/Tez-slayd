@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/gamma-visual-engine
 
 permissions:
   contents: read
