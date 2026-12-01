@@ -302,8 +302,8 @@ def _draw_visual_panel(slide, text, theme, fg, accent, panel, font):
  return "process"
 
 
-def apply_topic_visuals(presentation, replacements, theme, slide_count):
- """Add editable, topic-aware maximalist visuals to built-in themes."""
+def apply_topic_visuals(presentation, replacements, theme, slide_count, layout_plan=None):
+ """Add editable topic visuals only inside regions reserved by the layout plan."""
  if theme not in THEMES:
   return {"added": 0, "charts": 0, "diagrams": 0}
  font = MAXIMALISM_FONT
@@ -314,9 +314,27 @@ def apply_topic_visuals(presentation, replacements, theme, slide_count):
   for part in range(1, part_count + 1)
  ]
  stats = {"added": 0, "charts": 0, "diagrams": 0}
+ planned = {}
+ if isinstance(layout_plan, dict):
+  planned = {
+   item.get("output_slide"): item
+   for item in layout_plan.get("plans", [])
+   if isinstance(item, dict) and isinstance(item.get("output_slide"), int)
+  }
  for slide_number, (plan, part) in enumerate(mapping, 4):
   if slide_number > len(presentation.slides) - 3:
    break
+  if isinstance(layout_plan, dict):
+   slide_plan = planned.get(slide_number, {})
+   regions = slide_plan.get("target_regions", {}) if isinstance(slide_plan, dict) else {}
+   if not isinstance(regions, dict) or not regions.get("visuals"):
+    continue
+   # Keep the drawing code inside the geometry declared by the built-in adapter.
+   region = regions["visuals"][0]
+   expected_region = (7.25, 1.85, 5.25, 4.65)
+   actual_region = tuple(round(float(region.get(key, 0)), 2) for key in ("x", "y", "width", "height"))
+   if actual_region != expected_region:
+    continue
   key = f"REJA_{plan}_MATN{part}"
   _bg, fg, accent, panel = _slide_palette(slide_number, theme)
   visual_type = _draw_visual_panel(
