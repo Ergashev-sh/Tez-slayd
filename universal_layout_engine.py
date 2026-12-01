@@ -410,7 +410,7 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             fallback = (
                 "HTML ichki arxetipi ishlatiladi; yuklangan PPTX geometriyasi talab qilinmaydi."
                 if builtin else
-                "Mos va xavfsiz noyob manba maketi topilmadi; renderer fallback layoutidan foydalanadi."
+                "Mos va xavfsiz noyob manba maketi topilmadi; renderer standart fallback layoutidan foydalanadi."
             )
             evidence = ["builtin_renderer_archetype" if builtin else "no_unique_template_assignment"]
         if not _supported_intent(intent, item):
