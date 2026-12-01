@@ -4,6 +4,7 @@ import unittest
 
 from PIL import Image
 from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
 
 from src.templates.pptx_themes import build_theme_template
 from visual_engine import (
@@ -17,6 +18,7 @@ from visual_engine import (
     _is_visually_empty,
     _is_near_duplicate,
     _visual_fingerprint,
+    select_empty_picture_placeholder_targets,
 )
 
 
@@ -112,6 +114,65 @@ class VisualEngineTests(unittest.TestCase):
             "target_regions": {"images": [{"x": 1, "y": 1, "width": 3, "height": 2}], "visuals": []},
         }]}
         self.assertEqual(apply_visual_assets(template, {4: make_png()}, plan), template)
+
+    def _make_picture_placeholder_pptx(self):
+        presentation = Presentation()
+        picture_layout = next((
+            layout for layout in presentation.slide_layouts
+            if any(
+                shape.is_placeholder
+                and shape.placeholder_format.type == PP_PLACEHOLDER.PICTURE
+                for shape in layout.placeholders
+            )
+        ), None)
+        if picture_layout is None:
+            self.skipTest("Default PowerPoint theme has no picture-placeholder layout.")
+        presentation.slides.add_slide(picture_layout)
+        output = io.BytesIO()
+        presentation.save(output)
+        return output.getvalue()
+
+    def test_uploaded_template_targets_only_explicit_empty_picture_placeholder(self):
+        template = self._make_picture_placeholder_pptx()
+        targets = select_empty_picture_placeholder_targets(template, [1], max_images=2)
+        self.assertEqual(len(targets), 1)
+        self.assertEqual(targets[0]["output_slide"], 1)
+        self.assertTrue(targets[0]["placeholder"])
+        self.assertGreater(targets[0]["region"]["width"], 0)
+
+    def test_uploaded_picture_placeholder_is_filled_without_overlaying_other_shapes(self):
+        template = self._make_picture_placeholder_pptx()
+        before = Presentation(io.BytesIO(template))
+        original_count = len(before.slides[0].shapes)
+        output = apply_visual_assets(template, {1: make_png(900, 600)}, {"plans": []})
+        after = Presentation(io.BytesIO(output))
+        self.assertEqual(len(after.slides), 1)
+        self.assertEqual(len(after.slides[0].shapes), original_count)
+        self.assertTrue(any(
+            shape.shape_type == MSO_SHAPE_TYPE.PICTURE
+            for shape in after.slides[0].shapes
+        ))
+
+    def test_uploaded_template_generation_uses_only_picture_placeholder(self):
+        from visual_engine import generate_visual_assets
+        template = self._make_picture_placeholder_pptx()
+        calls = []
+
+        def fake_generator(**kwargs):
+            calls.append(kwargs)
+            image_stream = io.BytesIO()
+            Image.effect_noise((900, 600), 80).convert("RGB").save(image_stream, format="PNG")
+            return image_stream.getvalue()
+
+        with tempfile.TemporaryDirectory() as cache_dir:
+            assets = generate_visual_assets(
+                "", "Ekologiya", {"plans": []},
+                [{"title": "Ekotizim", "body": "Tabiat muvozanati"}],
+                max_images=1, image_generator=fake_generator, cache_dir=cache_dir,
+                template_bytes=template, slide_order=[1],
+            )
+        self.assertEqual(list(assets), [1])
+        self.assertEqual(len(calls), 1)
 
     def test_apply_visual_assets_skips_out_of_bounds_regions(self):
         template = build_theme_template("academic", 10)
