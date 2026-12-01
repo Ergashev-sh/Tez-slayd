@@ -1,0 +1,44 @@
+(function(){
+"use strict";
+var tg=window.Telegram&&window.Telegram.WebApp?window.Telegram.WebApp:null;
+var launchToken=new URLSearchParams(location.search).get("launch_token")||"";
+var requestId=Number(window.TEZ_SLIDE_EDITOR_REQUEST_ID||0);
+var S={deck:null,topic:"",slides:[],selected:0,deleted:[],changed:false,loading:false};
+function el(id){return document.getElementById(id);}
+function headers(){var h={"Content-Type":"application/json"};if(tg&&tg.initData)h["X-Telegram-Init-Data"]=tg.initData;if(launchToken)h["X-Telegram-Launch-Token"]=launchToken;return h;}
+async function api(url,opts){opts=opts||{};opts.credentials="same-origin";opts.headers=Object.assign(headers(),opts.headers||{});var r=await fetch(url,opts);var d=await r.json().catch(function(){return{};});if(!r.ok||d.ok===false)throw new Error(d.error||("Server xatosi "+r.status));return d;}
+function toast(message){var t=el("toast");t.textContent=message;t.classList.add("show");setTimeout(function(){t.classList.remove("show");},2600);}
+function error(message){el("errorPanel").textContent=message;el("errorPanel").classList.remove("hidden");}
+function markDirty(){S.changed=true;el("saveState").textContent="Saqlanmagan o‘zgarishlar";el("saveBtn").disabled=false;}
+function clean(){S.changed=false;el("saveState").textContent="Barcha o‘zgarishlar saqlangan";el("saveBtn").disabled=true;}
+function current(){return S.slides[S.selected]||null;}
+function titleOf(slide){if(slide.isNew)return slide.title||"Yangi slayd";var t=(slide.shapes||[]).find(function(x){return x.text&&x.text.trim();});return t?t.text.split("\n")[0].slice(0,55):"Bo‘sh slayd";}
+function renderList(){var list=el("slideList");list.innerHTML="";S.slides.forEach(function(slide,index){var b=document.createElement("button");b.type="button";b.className="slide-item"+(index===S.selected?" active":"");b.innerHTML='<div class="slide-thumb"></div><div class="slide-caption"><span></span><small></small></div>';b.querySelector(".slide-thumb").textContent=titleOf(slide);b.querySelector(".slide-caption span").textContent=(index+1)+". "+(slide.isNew?"Yangi":"Slayd");b.querySelector(".slide-caption small").textContent=slide.isNew?"Yangi":"PPTX";b.addEventListener("click",function(){S.selected=index;render();});list.appendChild(b);});el("slideCount").textContent=S.slides.length;}
+function renderCanvas(){var slide=current(),canvas=el("slideCanvas");canvas.innerHTML="";if(!slide)return;
+ if(slide.isNew){canvas.style.background="#fff";var title=document.createElement("div");title.className="canvas-shape text-shape";title.style.cssText="left:6%;top:8%;width:88%;height:18%;font-size:clamp(13px,2vw,28px);font-weight:750";title.textContent=slide.title||"Yangi slayd";canvas.appendChild(title);var body=document.createElement("div");body.className="canvas-shape text-shape";body.style.cssText="left:7%;top:31%;width:86%;height:60%;font-size:clamp(9px,1.2vw,17px)";body.textContent=slide.body||"Asosiy matn";canvas.appendChild(body);return;}
+ var d=S.deck;slide.shapes.forEach(function(shape){var node=document.createElement("div");node.className="canvas-shape "+(shape.kind==="text"?"text-shape":"placeholder-shape");node.style.left=(shape.left/d.width*100)+"%";node.style.top=(shape.top/d.height*100)+"%";node.style.width=Math.max(.5,shape.width/d.width*100)+"%";node.style.height=Math.max(.5,shape.height/d.height*100)+"%";node.textContent=shape.kind==="text"?(shape.text||""):(shape.kind==="image"?"RASM":shape.kind==="chart"?"DIAGRAMMA":shape.kind==="table"?"JADVAL":"");if(shape.editable){node.title="Matnni tahrirlash";node.addEventListener("click",function(){var f=document.querySelector('[data-shape-id="'+shape.id+'"]');if(f){f.focus();f.scrollIntoView({behavior:"smooth",block:"center"});}});}canvas.appendChild(node);});
+}
+function renderFields(){var slide=current(),fields=el("textFields"),newFields=el("newSlideFields");fields.innerHTML="";newFields.classList.toggle("hidden",!slide||!slide.isNew);
+ if(!slide){fields.innerHTML='<p class="muted">Slayd tanlang.</p>';return;}
+ if(slide.isNew){el("newSlideTitle").value=slide.title;el("newSlideBody").value=slide.body;return;}
+ var editable=slide.shapes.filter(function(x){return x.editable;});
+ if(!editable.length){fields.innerHTML='<p class="muted">Bu slaydda tahrirlanadigan matn topilmadi.</p>';return;}
+ editable.forEach(function(shape){var wrap=document.createElement("div");wrap.className="text-field";var label=document.createElement("label");label.textContent=shape.name||"Matn";var area=document.createElement("textarea");area.value=shape.text;area.maxLength=5000;area.dataset.shapeId=shape.id;area.addEventListener("input",function(){shape.text=area.value;markDirty();renderCanvas();});label.appendChild(area);wrap.appendChild(label);fields.appendChild(wrap);});
+}
+function render(){renderList();renderCanvas();renderFields();var s=current();el("currentSlideLabel").textContent=(S.selected+1)+"-slayd";el("moveUpBtn").disabled=!s||s.isNew||S.selected===0;el("moveDownBtn").disabled=!s||s.isNew||S.selected===S.slides.filter(function(x){return !x.isNew;}).length-1;el("deleteSlideBtn").disabled=S.slides.length<=1;el("deckMeta").textContent=S.slides.length+" ta slayd • 16:9 • PPTX";el("deckTitle").textContent=S.topic||"Taqdimot tahriri";}
+async function load(){if(tg){tg.ready();tg.expand();}try{el("saveState").textContent="Yuklanmoqda…";var d=await api("/api/editor/"+requestId);S.deck=d.deck;S.topic=d.topic||"Tez Slayd";S.slides=d.deck.slides.map(function(s){return{originalIndex:s.index,shapes:s.shapes.map(function(x){return Object.assign({},x,{initialText:x.text});})};});S.selected=0;S.deleted=[];render();clean();}catch(e){error(e.message);el("saveState").textContent="Yuklanmadi";}}
+function move(delta){var index=S.selected,next=index+delta;if(next<0||next>=S.slides.length)return;var item=S.slides[index];if(item.isNew||S.slides[next].isNew)return;S.slides.splice(index,1);S.slides.splice(next,0,item);S.selected=next;markDirty();render();}
+function addSlide(){if(S.slides.length>=25){toast("Eng ko‘pi bilan 25 ta slayd bo‘lishi mumkin.");return;}S.slides.push({isNew:true,title:"Yangi slayd",body:"Asosiy matn"});S.selected=S.slides.length-1;markDirty();render();}
+function deleteSlide(){if(S.slides.length<=1)return;var slide=current();if(!slide)return;if(!slide.isNew)S.deleted.push(slide.originalIndex);S.slides.splice(S.selected,1);S.selected=Math.max(0,S.selected-1);markDirty();render();}
+function savePayload(){var updates=[];S.slides.forEach(function(slide){if(slide.isNew)return;slide.shapes.forEach(function(shape){if(shape.editable&&shape.text!==shape.initialText)updates.push({slide_index:slide.originalIndex,shape_id:shape.id,text:shape.text});});});
+ var deleted=S.deleted.slice().sort(function(a,b){return a-b;});var originalRemaining=S.slides.filter(function(s){return !s.isNew;}).map(function(s){return s.originalIndex;}).sort(function(a,b){return a-b;});
+ var visualOrder=S.slides.filter(function(s){return !s.isNew;}).map(function(s){return originalRemaining.indexOf(s.originalIndex);});var natural=originalRemaining.map(function(_,i){return i;});
+ var payload={text_updates:updates,delete_slide_indices:deleted,new_slides:S.slides.filter(function(s){return s.isNew;}).map(function(s){return{title:s.title,body:s.body};})};
+ if(visualOrder.some(function(v,i){return v!==natural[i];}))payload.slide_order=visualOrder;
+ return payload;}
+async function save(){if(!S.changed||S.loading)return;S.loading=true;el("saveBtn").disabled=true;el("saveBtn").textContent="Saqlanmoqda…";el("saveState").textContent="PPTX tayyorlanmoqda…";
+ var active=current();if(active&&active.isNew){active.title=el("newSlideTitle").value.trim();active.body=el("newSlideBody").value;}
+ try{var d=await api("/api/editor/"+requestId+"/save",{method:"POST",body:JSON.stringify(savePayload())});toast(d.message||"Fayl Telegramga yuborildi.");await load();}catch(e){error(e.message);el("saveState").textContent="Saqlash amalga oshmadi";el("saveBtn").disabled=false;}finally{S.loading=false;el("saveBtn").textContent="Saqlash va yuborish";}}
+function bind(){el("saveBtn").addEventListener("click",save);el("addSlideBtn").addEventListener("click",addSlide);el("deleteSlideBtn").addEventListener("click",deleteSlide);el("moveUpBtn").addEventListener("click",function(){move(-1);});el("moveDownBtn").addEventListener("click",function(){move(1);});el("newSlideTitle").addEventListener("input",function(){var s=current();if(s&&s.isNew){s.title=this.value;markDirty();renderCanvas();renderList();}});el("newSlideBody").addEventListener("input",function(){var s=current();if(s&&s.isNew){s.body=this.value;markDirty();renderCanvas();}});el("backBtn").addEventListener("click",function(){if(tg&&tg.close)tg.close();else location.href="/miniapp";});}
+document.addEventListener("DOMContentLoaded",function(){bind();load();});
+})();
