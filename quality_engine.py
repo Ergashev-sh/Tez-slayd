@@ -338,6 +338,18 @@ def analyze_presentation_quality(presentation, layout_plan: dict | None = None) 
         visible_content = False
 
         for shape in slide.shapes:
+            if (
+                shape.width > 0 and shape.height > 0
+                and (
+                    shape.left < 0 or shape.top < 0
+                    or shape.left + shape.width > presentation.slide_width
+                    or shape.top + shape.height > presentation.slide_height
+                )
+            ):
+                add_issue(
+                    "out_of_bounds", "warning", slide_no,
+                    f"{shape.name}: obyekt slayd chegarasidan tashqariga chiqqan.",
+                )
             if getattr(shape, "has_text_frame", False):
                 text = _frame_text(shape.text_frame)
                 if text:
@@ -478,6 +490,12 @@ def finalize_pptx_quality(
 
     repair_report = apply_quality_pass(presentation)
     audit_report = analyze_presentation_quality(presentation, layout_plan=layout_plan)
+    if audit_report["critical_issues"]:
+        details = " | ".join(
+            item["message"] for item in audit_report["issues"]
+            if item["severity"] == "critical"
+        )
+        raise ValueError("PowerPoint sifat nazorati kritik xato topdi: " + details)
     output = BytesIO()
     presentation.save(output)
     finalized = output.getvalue()
