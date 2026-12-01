@@ -3,7 +3,10 @@ import unittest
 from pptx import Presentation
 from pptx.util import Inches, Pt
 
-from quality_engine import (\n    analyze_design_consistency, analyze_presentation_quality, apply_quality_pass,\n    estimate_word_capacity, finalize_pptx_quality,\n)
+from quality_engine import (
+    analyze_design_consistency, analyze_presentation_quality, apply_quality_pass,
+    estimate_word_capacity, finalize_pptx_quality,
+)
 
 
 class QualityEngineTests(unittest.TestCase):
