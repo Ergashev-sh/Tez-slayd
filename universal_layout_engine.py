@@ -421,6 +421,8 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
         else:
             metrics = candidates[0]["metrics"] if candidates else {}
             score, source_slide = 0.0, None
+            overlap_count = metrics.get("overlap_count", 0)
+            density = metrics.get("density", "unknown")
             builtin = template.get("renderer") == "builtin_html"
             selected = intent if builtin and _supported_intent(intent, item) else "single_focus"
             text_regions, image_regions, table_regions, chart_regions = [], [], [], []
