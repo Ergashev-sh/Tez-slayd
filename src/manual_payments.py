@@ -23,7 +23,8 @@ def calculate_discounted_price(amount: int, discount: int) -> int:
 
 def approve_payment_transaction(conn, payment_id: str, admin_id: int) -> dict:
     """Approve one manual payment and apply its financial effect atomically."""
-    conn.execute("BEGIN IMMEDIATE")
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
     row = conn.execute(
         "SELECT telegram_id,amount,order_data,status FROM manual_payments WHERE payment_id=?",
         (payment_id,),
