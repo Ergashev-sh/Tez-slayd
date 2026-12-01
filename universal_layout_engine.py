@@ -374,7 +374,10 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
         prepared.append((item, intent, confidence, intent_evidence, word_count, candidates))
         score_matrix.append([candidate["score"] for candidate in candidates])
 
-    assignments = _global_assignment(score_matrix)
+    if template.get("fixed_slide_order") is True:
+        assignments = [index if index < len(source_slides) else None for index in range(len(slides))]
+    else:
+        assignments = _global_assignment(score_matrix)
     plans = []
     for index, (item, intent, confidence, intent_evidence, word_count, candidates) in enumerate(prepared, 1):
         chosen_index = assignments[index - 1]
