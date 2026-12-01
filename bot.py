@@ -35,6 +35,7 @@ from presentation import build_semantic_slide_sequence
 from visual_engine import generate_visual_assets, apply_visual_assets
 from src.templates.pptx_themes import THEMES as PPTX_THEMES, build_theme_template
 from pptx_validator import validate_pptx_bytes
+from quality_engine import finalize_pptx_quality
 from src.user_errors import user_facing_generation_error
 
 from storage import (
@@ -1534,11 +1535,23 @@ async def save_request(
                     apply_visual_assets, pptx_bytes, visual_assets,
                     template_mapping.get("layout_plan"),
                 )
+            pptx_bytes, quality_report = await asyncio.to_thread(
+                finalize_pptx_quality,
+                pptx_bytes,
+                expected_slide_count=int(data["slide_count"]),
+                layout_plan=template_mapping.get("layout_plan"),
+            )
             validation_report = await asyncio.to_thread(
                 validate_pptx_bytes, pptx_bytes, expected_slide_count=int(data["slide_count"])
             )
-            logger.info("PPTX yakuniy tekshiruvdan o‘tdi: %s", validation_report)
-            await progress(84, "PowerPoint fayli yaxlitlik va slaydlar soni bo‘yicha tekshirildi.")
+            logger.info("PPTX yakuniy sifat auditi: %s", quality_report)
+            logger.info("PPTX strukturaviy tekshiruvdan o‘tdi: %s", validation_report)
+            if not quality_report.get("ready_for_delivery"):
+                logger.warning(
+                    "PPTX quality audit requires review: %s",
+                    quality_report.get("audit", {}).get("issues", []),
+                )
+            await progress(84, "Slaydlar matn sig‘imi, joylashuvi va PowerPoint yaxlitligi tekshirildi.")
     
             with get_db() as conn:
                 storage_group = get_setting(conn, "storage_chat_id")
