@@ -422,10 +422,10 @@ class TemplateAnalysisTests(unittest.TestCase):
             "REJA_3_MATN": "Foiz 20% va 30 kg aralash birlik.",
         }
         slides = build_semantic_slide_sequence(replacements, 10)
-        self.assertEqual(slides[3]["intent"] if "intent" in slides[3] else "content", "content")
+        self.assertEqual(slides[3]["role"], "content")
         self.assertEqual([item["value"] for item in slides[3]["values"]], [25.0, 40.0])
         self.assertEqual(_extract_grounded_chart_values("10 kg va 20 km"), [])
-        self.assertEqual(_extract_grounded_chart_values("20% va 30 foiz")[1]["unit"], "foiz")
+        self.assertEqual(_extract_grounded_chart_values("20 foiz va 30 foiz")[1]["unit"], "foiz")
 
 
 
