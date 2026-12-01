@@ -576,6 +576,11 @@ def generate_template_mapping(api_key: str, topic: str, slide_count: int,
         {"role": "thanks", "title": "E’tiboringiz uchun rahmat"},
     ])
     layout_plan = build_layout_plan(semantic_slides, template_info)
+    planned_order = [plan.get("source_template_slide") for plan in layout_plan.get("plans", [])]
+    if (len(planned_order) != slide_count
+            or any(not isinstance(value, int) or isinstance(value, bool) for value in planned_order)
+            or len(set(planned_order)) != slide_count):
+        raise ValueError("Universal Layout Engine shablon slaydlarini noyob tarzda taqsimlay olmadi.")
 
     client = genai.Client(api_key=api_key)
     prompt = f"""
@@ -598,7 +603,7 @@ Universal Layout Engine tavsiyalari (renderer-neutral, deterministik):
 
 Layout rejasidan foydalanish qoidalari:
 - selected_archetype va selection_reason tavsiyalarini hisobga ol.
-- source_template_slide faqat boshlang‘ich tavsiya; yakuniy slide_order ichida slaydlar noyob bo‘lishi shart.
+- slide_order Universal Layout Engine bergan manba tartibiga aynan teng bo‘lishi shart: {json.dumps(planned_order)}. Uni o‘zgartirma.
 - target_regions ichidagi hududlardan tashqariga matn joylashtirma.
 - fallback mavjud bo‘lsa, jadval/diagramma/taqqoslashni majburlama; xavfsiz sodda maket tanla.
 - Layout tavsiyasi shablonning asl dizaynini o‘zgartirishga ruxsat bermaydi.
@@ -615,7 +620,7 @@ Dizayn tizimi bo‘yicha qo‘shimcha qoidalar:
   ko‘chirma, o‘lchamini yoki rangini o‘zgartirma, yangi element qo‘shma.
 
 VAZIFA:
-1. Yakuniy taqdimot uchun aynan {slide_count} ta manba slaydni tanla.
+1. slide_order uchun Universal Layout Engine belgilagan aynan shu manba tartibini qaytar: {json.dumps(planned_order)}. Boshqa slayd tanlama.
 2. Ularni quyidagi tartibga mosla:
    - 1: titul
    - 2: reja
@@ -659,6 +664,8 @@ placements markerli shablon uchun bo‘sh massiv bo‘lishi mumkin.
     if (not all(isinstance(value, int) and not isinstance(value, bool) for value in raw_order)):
         raise ValueError("Gemini slayd raqamlarini noto‘g‘ri qaytardi.")
     slide_order = list(raw_order)
+    if (slide_order != planned_order):
+        raise ValueError("Gemini Universal Layout Engine belgilagan slayd tartibini o‘zgartirdi; xavfsizlik uchun davom etilmadi.")
     if (len(slide_order) != slide_count or len(set(slide_order)) != slide_count
             or any(value < 1 or value > source_count for value in slide_order)):
         raise ValueError("Shablondan kerakli slayd maketlarini ishonchli tanlab bo‘lmadi.")
