@@ -287,10 +287,12 @@ def _read_cached_image(
         age = time.time() - path.stat().st_mtime
         if age < 0 or age > max(0, ttl_seconds):
             path.unlink(missing_ok=True)
+            path.with_suffix(".json").unlink(missing_ok=True)
             return None
         data = path.read_bytes()
         if not data or len(data) > MAX_IMAGE_BYTES:
             path.unlink(missing_ok=True)
+            path.with_suffix(".json").unlink(missing_ok=True)
             return None
         return normalize_generated_image(data, aspect_ratio=aspect_ratio)
     except Exception:
@@ -320,6 +322,7 @@ def _write_cached_image(
             try:
                 current_size -= entry.stat().st_size
                 entry.unlink(missing_ok=True)
+                entry.with_suffix(".json").unlink(missing_ok=True)
             except OSError:
                 continue
         if len(image_bytes) > max(0, max_cache_bytes):
@@ -330,6 +333,8 @@ def _write_cached_image(
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, target)
+        # Remove stale provider credits when replacing an expired/evicted entry.
+        (root / f"{key}.json").unlink(missing_ok=True)
     except Exception:
         logger.debug("Visual Engine cache write skipped.", exc_info=True)
     finally:
