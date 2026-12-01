@@ -4,6 +4,8 @@ from io import BytesIO
 from zipfile import ZipFile
 
 from pptx import Presentation
+from pptx.chart.data import CategoryChartData
+from pptx.enum.chart import XL_CHART_TYPE
 from pptx.util import Inches
 
 from presentation import (
@@ -312,6 +314,26 @@ class TemplateAnalysisTests(unittest.TestCase):
         }]}
         clean_with_table = _sanitize_template_placements(placements, info, [1], table_plan)
         self.assertIn(f"1:{table_id}:1:1", clean_with_table)
+
+
+
+
+    def test_inspection_detects_native_chart_shape_and_geometry(self):
+        presentation = Presentation()
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        data = CategoryChartData()
+        data.categories = ["A", "B"]
+        data.add_series("Qiymat", (10, 20))
+        chart = slide.shapes.add_chart(
+            XL_CHART_TYPE.COLUMN_CLUSTERED,
+            Inches(1), Inches(1), Inches(8), Inches(4), data,
+        )
+        output = BytesIO()
+        presentation.save(output)
+        info = inspect_template(output.getvalue())
+        element = next(item for item in info["slides"][0]["elements"] if item["shape_id"] == chart.shape_id)
+        self.assertTrue(element["has_chart"])
+        self.assertEqual(info["slides"][0]["layout"]["chart_regions"][0]["shape_id"], chart.shape_id)
 
 
 
