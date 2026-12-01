@@ -460,6 +460,8 @@ def apply_visual_assets(
         # placeholder. Existing pictures and arbitrary image-shaped regions are
         # never replaced or covered.
         if region is None:
+            if renderer != "uploaded_pptx":
+                continue
             placeholder = next((
                 shape for shape in slide.shapes
                 if shape.is_placeholder
