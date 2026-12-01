@@ -244,6 +244,15 @@ def create_request_if_idle(
         if not user_row:
             return -2
         balance = int(user_row["balance_uzs"] or 0)
+        subscription = conn.execute(
+            "SELECT s.plan_id,s.presentation_limit,s.used_count,p.discount,p.max_slides "
+            "FROM miniapp_subscriptions s JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
+            "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now') "
+            "ORDER BY s.started_at DESC LIMIT 1",
+            (telegram_id,),
+        ).fetchone()
+        if subscription and slide_count > int(subscription["max_slides"] or 25):
+            return -4
         if not prepaid:
             free_trial = bool(user_row["free_trial_eligible"]) and not bool(user_row["free_trial_used"])
             if free_trial:
@@ -266,13 +275,6 @@ def create_request_if_idle(
                 except (TypeError, ValueError):
                     base_slides, base_price, increment = 10, 4000, 500
                 gross_price = max(0, base_price + max(0, slide_count - base_slides) * increment)
-                subscription = conn.execute(
-                    "SELECT s.plan_id,s.presentation_limit,s.used_count,p.discount "
-                    "FROM miniapp_subscriptions s JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
-                    "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now') "
-                    "ORDER BY s.started_at DESC LIMIT 1",
-                    (telegram_id,),
-                ).fetchone()
                 if subscription and int(subscription["used_count"] or 0) < int(subscription["presentation_limit"] or 0):
                     quota_used = 1
                 else:
@@ -1523,6 +1525,22 @@ async def save_request(
     if request_id == -2:
         await state.clear()
         await message.answer("Foydalanuvchi hisobi topilmadi. Botga /start yuboring.")
+        return
+    if request_id == -4:
+        with get_db() as conn:
+            subscription = conn.execute(
+                "SELECT p.max_slides FROM miniapp_subscriptions s "
+                "JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
+                "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now') "
+                "ORDER BY s.started_at DESC LIMIT 1",
+                (user_id,),
+            ).fetchone()
+        limit = int(subscription["max_slides"]) if subscription else 25
+        await state.clear()
+        await message.answer(
+            f"Tanlangan tarifingizda ko‘pi bilan {limit} ta slayd yaratish mumkin. "
+            "Slayd sonini tarif chegarasiga moslang yoki boshqa tarif tanlang."
+        )
         return
     if request_id is None:
         await state.clear()
