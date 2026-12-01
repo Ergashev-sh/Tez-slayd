@@ -1,6 +1,7 @@
 import io
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from PIL import Image
 from pptx import Presentation
@@ -19,6 +20,7 @@ from visual_engine import (
     _is_visually_empty,
     _is_near_duplicate,
     _visual_fingerprint,
+    VisualAssetCollection,
     select_empty_picture_placeholder_targets,
 )
 
@@ -191,6 +193,34 @@ class VisualEngineTests(unittest.TestCase):
         self.assertEqual(select_empty_picture_placeholder_targets(filled, [1], 1, plan), [])
         unchanged = apply_visual_assets(filled, {1: make_png(900, 600)}, plan)
         self.assertEqual(unchanged, filled)
+
+    def test_pexels_fallback_retains_credit_in_pptx_speaker_notes(self):
+        from licensed_image_provider import LicensedImage
+        from visual_engine import generate_visual_assets
+        template = self._make_picture_placeholder_pptx()
+        plan = {"renderer": "uploaded_pptx", "plans": [{
+            "output_slide": 1, "semantic_role": "content",
+            "selected_archetype": "visual_story",
+        }]}
+        licensed = LicensedImage(
+            image_bytes=make_png(900, 600),
+            photographer="Example Photographer",
+            photographer_url="https://www.pexels.com/@example",
+            source_url="https://www.pexels.com/photo/example-123/",
+        )
+        with tempfile.TemporaryDirectory() as cache_dir:
+            with patch("licensed_image_provider.configured_pexels_image", return_value=licensed):
+                assets = generate_visual_assets(
+                    "", "Biologiya", plan, [{"title": "Hujayra", "body": "Tiriklik birligi"}],
+                    max_images=1, image_generator=lambda **kwargs: None,
+                    cache_dir=cache_dir, template_bytes=template, slide_order=[1],
+                )
+        self.assertEqual(list(assets), [1])
+        self.assertEqual(assets.attributions[1]["photographer"], "Example Photographer")
+        output = apply_visual_assets(template, assets, plan)
+        result = Presentation(io.BytesIO(output))
+        self.assertIn("Pexels", result.slides[0].notes_slide.notes_text_frame.text)
+        self.assertIn("Example Photographer", result.slides[0].notes_slide.notes_text_frame.text)
 
     def test_uploaded_template_generation_uses_only_picture_placeholder(self):
         from visual_engine import generate_visual_assets
