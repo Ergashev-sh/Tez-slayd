@@ -968,10 +968,18 @@ def user_presentations_keyboard(rows, page: int = 0, has_next: bool = False) -> 
         caption = row["caption"] or f"Taqdimot #{row['request_id'] or row['id']}"
         topic = caption.splitlines()[2] if len(caption.splitlines()) > 2 else caption
         topic = topic.replace("Mavzu: ", "")[:32]
-        buttons.append([InlineKeyboardButton(
+        row_buttons = [InlineKeyboardButton(
             text=f"📄 #{row['request_id'] or row['id']} · {topic}",
             callback_data=f"myfile:{row['id']}",
-        )])
+        )]
+        if row["request_id"]:
+            row_buttons.append(InlineKeyboardButton(
+                text="✏️ Tahrirlash",
+                web_app=WebAppInfo(
+                    url=f"https://tez-slayd-bot.alwaysdata.net/miniapp/editor/{int(row['request_id'])}"
+                ),
+            ))
+        buttons.append(row_buttons)
     navigation = []
     if page > 0:
         navigation.append(InlineKeyboardButton(
