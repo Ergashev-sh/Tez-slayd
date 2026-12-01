@@ -606,8 +606,25 @@ def editor_save(request_id: int):
     try:
         source = _download_editor_source(row["telegram_file_id"])
         edited = apply_presentation_edits(source, payload)
+        from quality_engine import finalize_pptx_quality
+        edited_count = inspect_presentation(edited)["slide_count"]
+        edited, quality_report = finalize_pptx_quality(
+            edited,
+            expected_slide_count=edited_count,
+        )
+        if not quality_report.get("ready_for_delivery"):
+            raise SlideEditorError(
+                "Tahrirdan keyingi taqdimot sifat tekshiruvidan o‘tmadi. "
+                "Matnni qisqartiring yoki ayrim o‘zgarishlarni bekor qiling."
+            )
     except SlideEditorError as exc:
         return jsonify(ok=False, error=str(exc)), 422
+    except ValueError as exc:
+        logger.warning("Edited PPTX quality check failed: request_id=%s error=%s", request_id, exc)
+        return jsonify(
+            ok=False,
+            error="Tahrirdan keyingi slayd sifati tekshiruvdan o‘tmadi. Matnni qisqartiring va qayta urinib ko‘ring.",
+        ), 422
     except Exception:
         logger.exception("PPTX tahrirlashda xato: request_id=%s", request_id)
         return jsonify(ok=False, error="Taqdimotni tahrirlashda xatolik yuz berdi."), 422
