@@ -175,3 +175,28 @@ def test_subscription_plan_save_rejects_duplicate_plan_ids():
                     {"id": "max", "presentations": 100, "maxSlides": 25, "price": 150000, "discount": 20},
                 ]})
     assert response.status_code == 400
+
+def test_admin_panel_inline_javascript_is_valid_and_wires_management_apis():
+    import re
+    import subprocess
+    from pathlib import Path
+
+    html = Path("src/templates/admin.html").read_text(encoding="utf-8")
+    scripts = re.findall(r"<script>(.*?)</script>", html, flags=re.DOTALL)
+    assert scripts
+    for script in scripts:
+        checked = subprocess.run(
+            ["node", "--check", "-"],
+            input=script,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert checked.returncode == 0, checked.stderr
+
+    for endpoint in (
+        "/api/admin/miniapp/pricing",
+        "/api/admin/miniapp/plans",
+        "/api/admin/miniapp/users/",
+    ):
+        assert endpoint in html
