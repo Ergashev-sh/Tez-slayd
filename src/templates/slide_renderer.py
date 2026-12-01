@@ -79,6 +79,42 @@ def _chart_numbers(values: Any) -> list[tuple[float, str]]:
     return result
 
 
+def _valid_table_rows(rows: Any) -> bool:
+    if not isinstance(rows, list) or len(rows) < 2:
+        return False
+    if not all(isinstance(row, (list, tuple)) for row in rows):
+        return False
+    columns = len(rows[0])
+    return columns >= 2 and all(
+        len(row) == columns and any(str(cell).strip() for cell in row if cell is not None)
+        for row in rows
+    )
+
+
+def _valid_comparison_sides(sides: Any) -> bool:
+    if not isinstance(sides, list) or len(sides) != 2:
+        return False
+    for side in sides:
+        if isinstance(side, dict):
+            if not any(str(side.get(key) or "").strip() for key in ("title", "body", "text")):
+                return False
+        elif not str(side).strip():
+            return False
+    return True
+
+
+def _valid_sequence(items: Any) -> bool:
+    if not isinstance(items, list) or len(items) < 2:
+        return False
+    for item in items:
+        if isinstance(item, dict):
+            if not any(str(item.get(key) or "").strip() for key in ("date", "year", "title", "label", "body", "text")):
+                return False
+        elif not str(item).strip():
+            return False
+    return True
+
+
 def _render_sequence(items: Any) -> str:
     if not isinstance(items, (list, tuple)):
         return ""
@@ -114,11 +150,13 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     if role in {"agenda", "references"}:
         content += _render_bullets(bullets)
     elif role == "table" or (isinstance(rows, list) and rows):
-        if isinstance(rows, list) and rows:
+        if _valid_table_rows(rows):
             content += '<div class="table-wrap"><table>' + "".join(
                 "<tr>" + "".join(f"<td>{_safe_text(cell)}</td>" for cell in row[:6])
-                + "</tr>" for row in rows[:12] if isinstance(row, (list, tuple))
+                + "</tr>" for row in rows[:12]
             ) + "</table></div>"
+        else:
+            content += _render_bullets(bullets)
     elif role == "image" or slide.get("intent") == "visual_story" or slide.get("image_url"):
         image_url = str(slide.get("image_url") or "").strip()
         alt = _safe_text(slide.get("image_alt", "Illustration"))
@@ -126,7 +164,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
             content += f'<figure class="slide-image"><img src="{_safe_text(image_url)}" alt="{alt}" loading="lazy"></figure>'
         else:
             content += f'<div class="image-placeholder" role="img" aria-label="{alt}">IMAGE / VISUAL</div>'
-    elif isinstance(sides, list) and len(sides) == 2:
+    elif _valid_comparison_sides(sides):
         content += '<div class="comparison-grid">' + "".join(
             '<section class="comparison-side"><h2>' + _safe_text(side.get("title", ""))
             + '</h2><p>' + _safe_text(side.get("body", side.get("text", "")))
@@ -135,7 +173,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
             '<section class="comparison-side"><p>' + _safe_text(side) + '</p></section>'
             for side in sides
         ) + '</div>'
-    elif isinstance(steps, list) and len(steps) >= 2:
+    elif _valid_sequence(steps):
         content += _render_sequence(steps)
     elif quote and attribution:
         content += f'<blockquote class="slide-quote"><p>{_safe_text(quote)}</p><cite>{_safe_text(attribution)}</cite></blockquote>'
