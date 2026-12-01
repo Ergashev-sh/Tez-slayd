@@ -190,6 +190,7 @@ tr:last-child td{border-bottom:0}
     '<td>'+esc(x.telegram_id)+'</td><td>'+esc(x.presentations_count)+'</td>'+
     '<td><b>'+Number(x.balance_uzs||0).toLocaleString("uz-UZ")+' so‘m</b></td>'+
     '<td><small>'+esc(x.last_seen_at||x.first_seen_at||"—")+'</small><div class="user-actions">'+
+    '<input type="number" min="1" step="1000" inputmode="numeric" placeholder="So‘m" data-balance-amount="'+id+'" style="width:110px">'+
     '<button class="btn secondary" data-user-action="add" data-user-id="'+id+'">+ Balans</button>'+
     '<button class="btn secondary" data-user-action="subtract" data-user-id="'+id+'">− Balans</button>'+
     '<button class="btn '+(blocked?'danger':'secondary')+'" data-user-action="block" data-user-id="'+id+'" data-blocked="'+(blocked?'1':'0')+'">'+(blocked?'Blokdan chiqarish':'Bloklash')+'</button></div>'+
@@ -203,8 +204,9 @@ tr:last-child td{border-bottom:0}
    const id=button.dataset.userId,action=button.dataset.userAction;
    try{
     if(action==="add"||action==="subtract"){
-     const amount=Number(prompt("So‘m miqdorini kiriting:"));
-     if(!Number.isSafeInteger(amount)||amount<=0)return;
+     const amountInput=$("users-table").querySelector('[data-balance-amount="'+id+'"]');
+     const amount=Number(amountInput&&amountInput.value);
+     if(!Number.isSafeInteger(amount)||amount<=0){toast("Balans summasini kiriting");return;}
      await api("/api/admin/miniapp/users/"+encodeURIComponent(id)+"/balance",{method:"POST",body:JSON.stringify({amount,direction:action})});
      toast("Foydalanuvchi balansi yangilandi");
     }else if(action==="block"){
