@@ -358,7 +358,7 @@ def design_catalog():
     ]
     with get_db() as conn:
         rows = conn.execute(
-            "SELECT id, name, description, preview_file_id "
+            "SELECT id, name, description, preview_file_id, slide_count "
             "FROM presentation_templates WHERE is_active=1 ORDER BY id DESC"
         ).fetchall()
     templates = [
@@ -366,6 +366,7 @@ def design_catalog():
             "id": int(row["id"]),
             "name": row["name"],
             "description": row["description"] or "Administrator yuklagan PowerPoint shabloni",
+            "slide_count": int(row["slide_count"] or 0),
             "preview_url": f"/api/design-catalog/templates/{int(row['id'])}/preview" if row["preview_file_id"] else None,
         }
         for row in rows
