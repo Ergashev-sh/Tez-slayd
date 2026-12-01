@@ -127,9 +127,16 @@ def _intent(item: dict) -> tuple[str, float, list[str]]:
     if explicit in ARCHETYPES:
         return explicit, 1.0, ["explicit_intent"]
 
-    role = str(item.get("role") or "").lower()
+    role = str(item.get("role") or "").strip().lower()
+    role_aliases = {"plan": "agenda", "intro": "introduction", "table": "data_table", "image": "visual_story"}
+    role = role_aliases.get(role, role)
     if role in ROLE_DEFAULTS:
         return ROLE_DEFAULTS[role], 1.0, ["semantic_role"]
+    if role in ARCHETYPES:
+        return role, 0.95, ["semantic_role_archetype"]
+
+    if _valid_comparison_sides(item.get("comparison_sides")):
+        return "comparison", 0.92, ["structured_comparison_sides"]
 
     text = _text(item).lower()
     if _valid_rows(item.get("rows")):
