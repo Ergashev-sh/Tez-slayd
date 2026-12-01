@@ -1537,13 +1537,13 @@ async def save_request(
         order_details.append(f"Muallif: {author}")
     if group:
         order_details.append(f"Guruh: {group}")
-    await archive_text(bot, "orders", "\n".join(order_details))
-    status_message = await message.answer(
-        "⚙️ <b>TAQDIMOT TAYYORLANMOQDA</b>\n"
-        f"🆔 Buyurtma: <code>#{request_id}</code>\n<code>▰▱▱▱▱▱▱▱▱▱</code> 5%\nBuyurtma qabul qilindi..."
-    )
+    started_clock = time.monotonic()
+    archived_file_id = None
+    status_message = None
 
     async def progress(percent: int, label: str) -> None:
+        if status_message is None:
+            return
         bar = "▰" * (percent // 10) + "▱" * (10 - percent // 10)
         try:
             await status_message.edit_text(
@@ -1553,9 +1553,12 @@ async def save_request(
         except TelegramBadRequest:
             pass
 
-    started_clock = time.monotonic()
-    archived_file_id = None
     try:
+        await archive_text(bot, "orders", "\n".join(order_details))
+        status_message = await message.answer(
+            "⚙️ <b>TAQDIMOT TAYYORLANMOQDA</b>\n"
+            f"🆔 Buyurtma: <code>#{request_id}</code>\n<code>▰▱▱▱▱▱▱▱▱▱</code> 5%\nBuyurtma qabul qilindi..."
+        )
         await status_message.edit_text(
             "⏳ <b>Navbatga qo‘yildi.</b>\n"
             "Server yuklamasini boshqarish uchun bir vaqtda ko‘pi bilan 2 ta taqdimot tayyorlanadi."
@@ -1739,8 +1742,7 @@ async def save_request(
                 exc, archived_file_id=archived_file_id,
             )
             if failure_recorded:
-                if failure_recorded:
-                    refund_failed_request(conn, request_id)
+                refund_failed_request(conn, request_id)
         if failure_recorded:
             safe_message = user_facing_generation_error(exc)
             # Send the administrator the real exception immediately; keep the
@@ -1802,10 +1804,16 @@ async def save_request(
                 "Uni «📁 Mening taqdimotlarim» bo‘limidan qayta olishingiz mumkin."
             )
         try:
-            await status_message.edit_text(
-                response,
-                reply_markup=retry_markup if failure_recorded else None,
-            )
+            if status_message is not None:
+                await status_message.edit_text(
+                    response,
+                    reply_markup=retry_markup if failure_recorded else None,
+                )
+            else:
+                await message.answer(
+                    response,
+                    reply_markup=retry_markup if failure_recorded else None,
+                )
         except Exception:
             logger.exception("Buyurtma holati xabarini yangilab bo‘lmadi: #%s", request_id)
     await message.answer("Bosh menyu:", reply_markup=main_menu(user_id))
