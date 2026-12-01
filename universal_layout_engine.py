@@ -82,16 +82,27 @@ def _valid_chart_values(values: Any) -> bool:
     return len(units) <= 1 and (not units or missing_units == 0)
 
 
+def _valid_sequence(items: Any) -> bool:
+    values = _list(items)
+    if len(values) < 2:
+        return False
+    for value in values:
+        if isinstance(value, dict):
+            if not any(str(value.get(key) or "").strip()
+                       for key in ("date", "year", "title", "label", "body", "text")):
+                return False
+        elif not str(value).strip():
+            return False
+    return True
+
+
 def _supported_intent(intent: str, item: dict) -> bool:
     if intent == "chart":
         return _valid_chart_values(item.get("values"))
     if intent == "timeline":
-        events = _list(item.get("events"))
-        dates = _list(item.get("dates"))
-        return len(events) >= 2 or len(dates) >= 2
+        return _valid_sequence(item.get("events")) or _valid_sequence(item.get("dates"))
     if intent == "process":
-        steps = _list(item.get("steps"))
-        return len(steps) >= 2 and all(bool(str(step).strip()) for step in steps)
+        return _valid_sequence(item.get("steps"))
     if intent in {"comparison", "two_column"}:
         sides = _list(item.get("comparison_sides"))
         if len(sides) == 2:
