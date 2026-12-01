@@ -92,7 +92,7 @@ def _supported_intent(intent: str, item: dict) -> bool:
     if intent == "process":
         steps = _list(item.get("steps"))
         return len(steps) >= 2 and all(bool(str(step).strip()) for step in steps)
-    if intent == "comparison":
+    if intent in {"comparison", "two_column"}:
         sides = _list(item.get("comparison_sides"))
         if len(sides) == 2:
             return all(
