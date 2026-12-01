@@ -88,6 +88,21 @@ class VisualEngineTests(unittest.TestCase):
         }]}
         self.assertEqual(apply_visual_assets(template, {4: make_png()}, plan), template)
 
+    def test_apply_visual_assets_skips_out_of_bounds_regions(self):
+        template = build_theme_template("academic", 10)
+        plan = {"plans": [{
+            "output_slide": 4, "semantic_role": "content",
+            "target_regions": {"visuals": [{
+                "kind": "reserved_visual_panel", "x": 11.8, "y": 6.2,
+                "width": 2.0, "height": 1.0,
+            }]},
+        }]}
+        self.assertEqual(apply_visual_assets(template, {4: make_png()}, plan), template)
+
+    def test_generation_without_api_key_is_a_safe_noop(self):
+        from visual_engine import generate_visual_assets
+        self.assertEqual(generate_visual_assets("", "Mavzu", make_plan(), []), {})
+
 
 if __name__ == "__main__":
     unittest.main()
