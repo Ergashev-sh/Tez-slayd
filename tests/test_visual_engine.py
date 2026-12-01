@@ -153,7 +153,9 @@ class VisualEngineTests(unittest.TestCase):
 
         def fake_generator(**kwargs):
             calls.append(kwargs)
-            return make_png(900, 600)
+            image_stream = io.BytesIO()
+            Image.effect_noise((900, 600), 80).convert("RGB").save(image_stream, format="PNG")
+            return image_stream.getvalue()
 
         semantic = [
             {"title": f"Slayd {index}", "body": "Mavzuga oid tushuntirish"}
