@@ -100,7 +100,7 @@ Turn Phase 2's semantic layout plan into grounded visual assets while preserving
 
 ## Operational boundary
 
-- Phase 3 implementation and automated CI verification are complete on its feature branch. Latest verified run: #741 — 298 tests passed in 22.485 seconds; Python compilation and Mini App JavaScript checks passed.
+- Phase 3 implementation and automated CI verification are complete on its feature branch. Latest verified run: #749 — 299 tests passed in 20.267 seconds; Python compilation and Mini App JavaScript checks passed.
 - No merge or Alwaysdata deployment has been performed.
 - Gemini image generation remains optional; provider failures preserve the original PPTX and the existing editable visual fallback. A live Gemini smoke test remains a release-environment check because it requires a configured API key, model access and quota.
 - Optional Pexels fallback is disabled unless PEXELS_API_KEY is configured. Only HTTPS images from images.pexels.com are accepted; downloads are size- and content-type-limited, normalized, cached with attribution, and credited in slide speaker notes.
