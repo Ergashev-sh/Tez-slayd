@@ -159,10 +159,19 @@ def test_subscription_plan_save_rejects_partial_invalid_payload_atomically():
 
 
 def test_subscription_plan_save_rejects_duplicate_plan_ids():
-    with patch("src.webhook_app._telegram_admin_id", return_value=123456):
-        response = app.test_client().post("/api/admin/miniapp/plans", json={"plans": [
-            {"id": "standard", "presentations": 10, "maxSlides": 15, "price": 10000, "discount": 5},
-            {"id": "standard", "presentations": 20, "maxSlides": 20, "price": 20000, "discount": 10},
-            {"id": "max", "presentations": 100, "maxSlides": 25, "price": 150000, "discount": 20},
-        ]})
+    import tempfile
+    from pathlib import Path
+    import bot
+    from src.webhook_app import _ensure_miniapp_schema
+
+    with tempfile.TemporaryDirectory() as directory:
+        with patch.object(bot, "DB_PATH", Path(directory) / "duplicate-plans.sqlite3"):
+            bot.init_db()
+            _ensure_miniapp_schema()
+            with patch("src.webhook_app._telegram_admin_id", return_value=123456):
+                response = app.test_client().post("/api/admin/miniapp/plans", json={"plans": [
+                    {"id": "standard", "presentations": 10, "maxSlides": 15, "price": 10000, "discount": 5},
+                    {"id": "standard", "presentations": 20, "maxSlides": 20, "price": 20000, "discount": 10},
+                    {"id": "max", "presentations": 100, "maxSlides": 25, "price": 150000, "discount": 20},
+                ]})
     assert response.status_code == 400
