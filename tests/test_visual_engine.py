@@ -1,0 +1,93 @@
+import io
+import unittest
+
+from PIL import Image
+from pptx import Presentation
+
+from src.templates.pptx_themes import build_theme_template
+from visual_engine import (
+    apply_visual_assets,
+    build_visual_prompt,
+    normalize_generated_image,
+    select_visual_targets,
+)
+
+
+def make_png(width=800, height=600):
+    output = io.BytesIO()
+    Image.new("RGB", (width, height), "navy").save(output, format="PNG")
+    return output.getvalue()
+
+
+def make_plan():
+    return {
+        "plans": [
+            {"output_slide": 1, "semantic_role": "title", "selected_archetype": "title",
+             "target_regions": {"visuals": [{"kind": "reserved_visual_panel", "x": 7.25, "y": 1.85, "width": 5.25, "height": 4.65}]}},
+            {"output_slide": 4, "semantic_role": "content", "selected_archetype": "single_focus",
+             "target_regions": {"visuals": [{"kind": "reserved_visual_panel", "x": 7.25, "y": 1.85, "width": 5.25, "height": 4.65}]}},
+            {"output_slide": 5, "semantic_role": "content", "selected_archetype": "visual_story",
+             "target_regions": {"visuals": [{"kind": "reserved_visual_panel", "x": 7.25, "y": 1.85, "width": 5.25, "height": 4.65}]}},
+            {"output_slide": 6, "semantic_role": "content", "selected_archetype": "process",
+             "target_regions": {"visuals": [{"kind": "reserved_visual_panel", "x": 7.25, "y": 1.85, "width": 5.25, "height": 4.65}]}},
+            {"output_slide": 7, "semantic_role": "content", "selected_archetype": "single_focus",
+             "target_regions": {"visuals": [{"kind": "reserved_visual_panel", "x": 7.25, "y": 1.85, "width": 5.25, "height": 4.65}]}},
+        ]
+    }
+
+
+class VisualEngineTests(unittest.TestCase):
+    def test_visual_targets_are_content_only_and_budgeted(self):
+        targets = select_visual_targets(make_plan(), max_images=2)
+        self.assertEqual([item["output_slide"] for item in targets], [5, 6])
+
+    def test_visual_targets_require_explicit_reserved_panel(self):
+        plan = {"plans": [{
+            "output_slide": 4, "semantic_role": "content",
+            "target_regions": {"visuals": [{"kind": "generic", "x": 1, "y": 1, "width": 2, "height": 2}]},
+        }]}
+        self.assertEqual(select_visual_targets(plan), [])
+
+    def test_visual_prompt_is_grounded_and_forbids_rendered_text(self):
+        prompt = build_visual_prompt("Sun’iy intellekt", "Neyron tarmoqlar", "Model ma’lumotlarni o‘rganadi.")
+        self.assertIn("Sun’iy intellekt", prompt)
+        self.assertIn("Neyron tarmoqlar", prompt)
+        self.assertIn("No words", prompt)
+
+    def test_normalize_generated_image_crops_to_panel_ratio(self):
+        normalized = normalize_generated_image(make_png(1200, 600), aspect_ratio=1.1)
+        with Image.open(io.BytesIO(normalized)) as image:
+            self.assertEqual(image.format, "JPEG")
+            self.assertAlmostEqual(image.width / image.height, 1.1, delta=0.01)
+            self.assertLessEqual(max(image.size), 1600)
+
+    def test_normalize_rejects_invalid_or_oversized_data(self):
+        with self.assertRaises(ValueError):
+            normalize_generated_image(b"not an image")
+        with self.assertRaises(ValueError):
+            normalize_generated_image(b"x" * (12 * 1024 * 1024 + 1))
+
+    def test_apply_visual_assets_only_uses_reserved_panel(self):
+        template = build_theme_template("academic", 10)
+        plan = {"plans": [
+            {"output_slide": 1, "semantic_role": "title", "target_regions": {"visuals": []}},
+            {"output_slide": 4, "semantic_role": "content",
+             "target_regions": {"visuals": [{"kind": "reserved_visual_panel", "x": 7.25, "y": 1.85, "width": 5.25, "height": 4.65}]}},
+        ]}
+        output = apply_visual_assets(template, {1: make_png(), 4: make_png()}, plan)
+        result = Presentation(io.BytesIO(output))
+        self.assertEqual(len(result.slides), 10)
+        self.assertFalse(any(shape.shape_type == 13 for shape in result.slides[0].shapes))
+        self.assertTrue(any(shape.shape_type == 13 for shape in result.slides[3].shapes))
+
+    def test_apply_visual_assets_noop_for_uploaded_template_regions(self):
+        template = build_theme_template("academic", 10)
+        plan = {"plans": [{
+            "output_slide": 4, "semantic_role": "content",
+            "target_regions": {"images": [{"x": 1, "y": 1, "width": 3, "height": 2}], "visuals": []},
+        }]}
+        self.assertEqual(apply_visual_assets(template, {4: make_png()}, plan), template)
+
+
+if __name__ == "__main__":
+    unittest.main()
