@@ -144,7 +144,9 @@ class VisualEngineTests(unittest.TestCase):
         template = self._make_picture_placeholder_pptx()
         before = Presentation(io.BytesIO(template))
         original_count = len(before.slides[0].shapes)
-        output = apply_visual_assets(template, {1: make_png(900, 600)}, {"plans": []})
+        output = apply_visual_assets(template, {1: make_png(900, 600)}, {"plans": [{
+            "output_slide": 1, "semantic_role": "content", "target_regions": {"visuals": []},
+        }]})
         after = Presentation(io.BytesIO(output))
         self.assertEqual(len(after.slides), 1)
         self.assertEqual(len(after.slides[0].shapes), original_count)
@@ -166,7 +168,10 @@ class VisualEngineTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as cache_dir:
             assets = generate_visual_assets(
-                "", "Ekologiya", {"plans": []},
+                "", "Ekologiya", {"plans": [{
+                    "output_slide": 1, "semantic_role": "content",
+                    "selected_archetype": "visual_story", "target_regions": {"visuals": []},
+                }]},
                 [{"title": "Ekotizim", "body": "Tabiat muvozanati"}],
                 max_images=1, image_generator=fake_generator, cache_dir=cache_dir,
                 template_bytes=template, slide_order=[1],
