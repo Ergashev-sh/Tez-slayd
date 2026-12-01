@@ -42,7 +42,7 @@ def _render_bullets(items: Any) -> str:
 
 def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = None) -> str:
     role = slide.get("role", "content")
-    if role not in ROLES:
+    if not isinstance(role, str) or role not in ROLES:
         role = "content"
     title = _safe_text(slide.get("title", ""))
     subtitle = _safe_text(slide.get("subtitle", ""))
@@ -108,7 +108,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
                   "comparison", "process", "timeline", "data_table", "chart",
                   "visual_story", "quote", "conclusion", "references", "thanks"}
     raw_archetype = layout.get("selected_archetype", "")
-    archetype = _safe_text(raw_archetype if raw_archetype in archetypes else "")
+    archetype = _safe_text(raw_archetype if isinstance(raw_archetype, str) and raw_archetype in archetypes else "")
     source_slide = layout.get("source_template_slide")
     source_attr = f' data-template-slide="{int(source_slide)}"' if isinstance(source_slide, int) and not isinstance(source_slide, bool) and source_slide > 0 else ""
     layout_attr = f' data-layout="{archetype}"' if archetype else ""
@@ -144,7 +144,13 @@ def render_deck_html(
         semantic_slides.append(dict(item))
     generated_plan = build_layout_plan(semantic_slides, {"renderer": "builtin_html"})
     raw_plans = layout_plan.get("plans", []) if isinstance(layout_plan, dict) else []
-    if len(raw_plans) != len(clean) or any(not isinstance(plan, dict) for plan in raw_plans):
+    plan_numbers = [
+        plan.get("output_slide") for plan in raw_plans if isinstance(plan, dict)
+    ]
+    if (len(raw_plans) != len(clean)
+            or len(plan_numbers) != len(clean)
+            or any(not isinstance(number, int) or isinstance(number, bool) for number in plan_numbers)
+            or set(plan_numbers) != set(range(1, len(clean) + 1))):
         raw_plans = generated_plan["plans"]
     plans_by_slide = {
         plan.get("output_slide"): plan
