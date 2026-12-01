@@ -308,27 +308,28 @@ def generate_visual_assets(
             key = _cache_key(prompt, model, ratio)
             cached = _read_cached_image(cache_dir, key, cache_ttl_seconds, ratio)
             if cached:
-                output[slide_number] = normalize_generated_image(cached, aspect_ratio=ratio)
+                normalized = normalize_generated_image(cached, aspect_ratio=ratio)
                 logger.info("Visual Engine cache hit for slide %s.", slide_number)
-                continue
-            if image_generator is not None:
-                raw = image_generator(prompt=prompt, model=model, slide_number=slide_number)
             else:
-                raw = _generate_image_with_gemini(client, model, prompt, types)
-            if not raw:
-                logger.warning("Visual Engine returned no image for slide %s.", slide_number)
-                continue
-            normalized = normalize_generated_image(raw, aspect_ratio=ratio)
+                if image_generator is not None:
+                    raw = image_generator(prompt=prompt, model=model, slide_number=slide_number)
+                else:
+                    raw = _generate_image_with_gemini(client, model, prompt, types)
+                if not raw:
+                    logger.warning("Visual Engine returned no image for slide %s.", slide_number)
+                    continue
+                normalized = normalize_generated_image(raw, aspect_ratio=ratio)
             if _is_visually_empty(normalized):
                 logger.warning("Visual Engine rejected a near-blank image for slide %s.", slide_number)
                 continue
             if _is_near_duplicate(normalized, fingerprints):
                 logger.info("Visual Engine skipped a near-duplicate image for slide %s.", slide_number)
                 continue
-            _write_cached_image(cache_dir, key, normalized)
+            if not cached:
+                _write_cached_image(cache_dir, key, normalized)
             output[slide_number] = normalized
             fingerprints.append(_visual_fingerprint(normalized))
-            logger.info("Visual Engine generated an image for slide %s.", slide_number)
+            logger.info("Visual Engine visual ready for slide %s.", slide_number)
         except Exception as exc:
             logger.warning(
                 "Visual Engine image generation skipped for slide %s: %s",
