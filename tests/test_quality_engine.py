@@ -3,7 +3,7 @@ import unittest
 from pptx import Presentation
 from pptx.util import Inches, Pt
 
-from quality_engine import analyze_design_consistency, apply_quality_pass, estimate_word_capacity
+from quality_engine import (\n    analyze_design_consistency, analyze_presentation_quality, apply_quality_pass,\n    estimate_word_capacity, finalize_pptx_quality,\n)
 
 
 class QualityEngineTests(unittest.TestCase):
@@ -99,6 +99,81 @@ class QualityEngineTests(unittest.TestCase):
         self.assertGreater(len(design["warnings"]), 0)
         self.assertGreater(len(design["font_families"]), 2)
         self.assertEqual(len(design["font_size_levels"]), 6)
+
+
+    def test_audit_reports_slide_density_and_empty_slides(self):
+        presentation = Presentation()
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(2), Inches(0.55))
+        box.text = " ".join(["Mazmun"] * 100)
+        presentation.slides.add_slide(presentation.slide_layouts[6])
+
+        report = analyze_presentation_quality(presentation)
+
+        codes = {item["code"] for item in report["issues"]}
+        self.assertIn("text_density", codes)
+        self.assertIn("dense_slide", codes)
+        self.assertIn("empty_slide", codes)
+        self.assertEqual(report["slide_count"], 2)
+        self.assertFalse(report["ready_for_delivery"] is False)
+
+    def test_audit_detects_near_total_text_box_collision(self):
+        presentation = Presentation()
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        first = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(3), Inches(1))
+        first.text = "Birinchi matn bloki"
+        second = slide.shapes.add_textbox(Inches(1.1), Inches(1.05), Inches(3), Inches(1))
+        second.text = "Ikkinchi matn bloki"
+
+        report = analyze_presentation_quality(presentation)
+
+        self.assertIn("text_overlap", {item["code"] for item in report["issues"]})
+
+    def test_layout_plan_mismatch_is_a_critical_issue(self):
+        presentation = Presentation()
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        slide.shapes.add_textbox(Inches(1), Inches(1), Inches(4), Inches(1)).text = "Mavzu mazmuni"
+
+        report = analyze_presentation_quality(
+            presentation,
+            layout_plan={"plans": [{"output_slide": 2}]},
+        )
+
+        self.assertEqual(report["critical_issues"], 1)
+        self.assertFalse(report["ready_for_delivery"])
+        self.assertIn("layout_plan_order", {item["code"] for item in report["issues"]})
+
+    def test_finalizer_returns_valid_pptx_and_quality_report(self):
+        presentation = Presentation()
+        for index in range(2):
+            slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+            box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(5), Inches(1))
+            box.text = f"{index + 1}-slayd mazmuni va tushuntiruvchi matn."
+        source = BytesIO()
+        presentation.save(source)
+        plan = {"plans": [
+            {"output_slide": 1, "semantic_role": "introduction"},
+            {"output_slide": 2, "semantic_role": "content"},
+        ]}
+
+        finalized, report = finalize_pptx_quality(
+            source.getvalue(), expected_slide_count=2, layout_plan=plan
+        )
+
+        self.assertGreater(len(finalized), 128)
+        self.assertTrue(report["structure"]["valid"])
+        self.assertTrue(report["ready_for_delivery"])
+        self.assertEqual(report["audit"]["slide_count"], 2)
+        self.assertEqual(report["audit"]["grade"], "A")
+
+    def test_finalizer_rejects_wrong_expected_slide_count(self):
+        presentation = Presentation()
+        presentation.slides.add_slide(presentation.slide_layouts[6])
+        source = BytesIO()
+        presentation.save(source)
+
+        with self.assertRaisesRegex(ValueError, "Slaydlar soni mos emas"):
+            finalize_pptx_quality(source.getvalue(), expected_slide_count=2)
 
 
 if __name__ == "__main__":
