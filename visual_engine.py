@@ -17,6 +17,7 @@ from typing import Any
 from PIL import Image, ImageOps, ImageStat
 from pptx import Presentation
 from pptx.util import Inches
+from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
 
 logger = logging.getLogger("tez-slayd.visual_engine")
 
@@ -69,6 +70,72 @@ def select_visual_targets(layout_plan: dict | None, max_images: int | None = Non
     for item in result:
         item.pop("_priority", None)
     return result
+
+
+
+
+def select_empty_picture_placeholder_targets(
+    pptx_bytes: bytes,
+    slide_order: list[int] | None = None,
+    max_images: int | None = None,
+    layout_plan: dict | None = None,
+) -> list[dict]:
+    """Find only explicit, still-empty picture placeholders in an uploaded PPTX."""
+    if max_images is None:
+        try:
+            max_images = int(os.getenv("VISUAL_ENGINE_MAX_IMAGES", DEFAULT_MAX_IMAGES))
+        except (TypeError, ValueError):
+            max_images = DEFAULT_MAX_IMAGES
+    budget = max(0, min(4, max_images))
+    if budget == 0 or not pptx_bytes:
+        return []
+    try:
+        presentation = Presentation(io.BytesIO(pptx_bytes))
+    except Exception:
+        logger.warning("Visual Engine could not inspect uploaded PPTX placeholders.")
+        return []
+    order = slide_order or list(range(1, len(presentation.slides) + 1))
+    plans_by_slide = {
+        item.get("output_slide"): item for item in _plans(layout_plan)
+        if isinstance(item.get("output_slide"), int)
+    }
+    targets = []
+    for output_slide, source_slide in enumerate(order, 1):
+        if not isinstance(source_slide, int) or isinstance(source_slide, bool):
+            continue
+        if source_slide < 1 or source_slide > len(presentation.slides):
+            continue
+        slide = presentation.slides[source_slide - 1]
+        for shape in slide.shapes:
+            try:
+                is_empty_picture_placeholder = (
+                    shape.is_placeholder
+                    and shape.shape_type == MSO_SHAPE_TYPE.PLACEHOLDER
+                    and shape.placeholder_format.type == PP_PLACEHOLDER.PICTURE
+                )
+            except (AttributeError, ValueError):
+                is_empty_picture_placeholder = False
+            if not is_empty_picture_placeholder:
+                continue
+            region = {
+                "x": shape.left / 914400,
+                "y": shape.top / 914400,
+                "width": shape.width / 914400,
+                "height": shape.height / 914400,
+            }
+            if not all(_positive_number(region[key]) for key in region):
+                continue
+            plan = plans_by_slide.get(output_slide, {})
+            targets.append({
+                "output_slide": output_slide,
+                "archetype": plan.get("selected_archetype", "visual_story"),
+                "region": region,
+                "placeholder": True,
+            })
+            break
+        if len(targets) >= budget:
+            break
+    return targets
 
 
 def _positive_number(value: Any) -> bool:
@@ -261,6 +328,8 @@ def generate_visual_assets(
     image_generator: Any = None,
     cache_dir: str | None = None,
     cache_ttl_seconds: int = DEFAULT_CACHE_TTL_SECONDS,
+    template_bytes: bytes | None = None,
+    slide_order: list[int] | None = None,
 ) -> dict[int, bytes]:
     """Generate at most a small number of images for explicit built-in visual panels.
 
@@ -271,6 +340,13 @@ def generate_visual_assets(
         logger.info("Visual Engine skipped: GEMINI_API_KEY is not configured.")
         return {}
     targets = select_visual_targets(layout_plan, max_images=max_images)
+    if template_bytes:
+        remaining_budget = max(0, min(4, max_images if max_images is not None else int(
+            os.getenv("VISUAL_ENGINE_MAX_IMAGES", DEFAULT_MAX_IMAGES)
+        )) - len(targets))
+        targets.extend(select_empty_picture_placeholder_targets(
+            template_bytes, slide_order, remaining_budget, layout_plan
+        ))
     if not targets:
         return {}
     client = None
@@ -367,12 +443,25 @@ def apply_visual_assets(
             and item.get("kind") == "reserved_visual_panel"
             and all(_positive_number(item.get(key)) for key in ("x", "y", "width", "height"))
         ), None)
+        slide = presentation.slides[slide_number - 1]
+        # Uploaded templates are touched only through an explicit empty picture
+        # placeholder. Existing pictures and arbitrary image-shaped regions are
+        # never replaced or covered.
         if region is None:
+            placeholder = next((
+                shape for shape in slide.shapes
+                if shape.is_placeholder
+                and shape.shape_type == MSO_SHAPE_TYPE.PLACEHOLDER
+                and shape.placeholder_format.type == PP_PLACEHOLDER.PICTURE
+            ), None)
+            if placeholder is None:
+                continue
+            ratio = float(placeholder.width) / float(placeholder.height)
+            safe_bytes = normalize_generated_image(image_bytes, ratio)
+            placeholder.insert_picture(io.BytesIO(safe_bytes))
+            inserted += 1
             continue
-        # Validate image bytes again at the point of use. The target is a
-        # purpose-built panel in the built-in theme, not an uploaded template.
-        # Keep the built-in panel heading visible; generated artwork occupies
-        # only the reserved image well below it, leaving the source design intact.
+        # Built-in themes use a deliberately reserved panel with an inner image well.
         inner = {
             "x": float(region["x"]) + 0.37,
             "y": float(region["y"]) + 0.78,
@@ -390,7 +479,6 @@ def apply_visual_assets(
         safe_bytes = normalize_generated_image(
             image_bytes, inner["width"] / inner["height"]
         )
-        slide = presentation.slides[slide_number - 1]
         slide.shapes.add_picture(
             io.BytesIO(safe_bytes),
             Inches(inner["x"]),
