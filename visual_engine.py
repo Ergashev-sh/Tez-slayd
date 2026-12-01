@@ -96,9 +96,12 @@ def normalize_generated_image(image_bytes: bytes, aspect_ratio: float = 1.13) ->
         raise ValueError("Generated image exceeds the 12 MB safety limit.")
     if not _positive_number(aspect_ratio):
         raise ValueError("Invalid target image aspect ratio.")
-    with Image.open(io.BytesIO(image_bytes)) as source:
-        source.load()
-        image = ImageOps.exif_transpose(source).convert("RGB")
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as source:
+            source.load()
+            image = ImageOps.exif_transpose(source).convert("RGB")
+    except Exception as exc:
+        raise ValueError("Generated image is not a valid decodable image.") from exc
     width, height = image.size
     current_ratio = width / height
     if current_ratio > aspect_ratio:
