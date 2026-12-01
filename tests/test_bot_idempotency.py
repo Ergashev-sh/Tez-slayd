@@ -362,3 +362,114 @@ class DeliveryRecoveryTests(TestCase):
         self.assertEqual([kind for kind, _ in calls], ["sleep", "retry", "sleep"])
         self.assertEqual(calls[0][1], 30)
 
+
+
+class BillingRecoveryTests(TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.db_patch = patch.object(bot, "DB_PATH", Path(self.temp.name) / "billing.sqlite3")
+        self.db_patch.start()
+        self.addCleanup(self.db_patch.stop)
+        bot.init_db()
+        from src.webhook_app import _ensure_miniapp_schema
+        _ensure_miniapp_schema()
+
+    def _add_user(self, telegram_id, balance=0, free_trial_eligible=0):
+        with bot.get_db() as conn:
+            conn.execute(
+                "INSERT INTO users(telegram_id,balance_uzs,free_trial_eligible,free_trial_used) "
+                "VALUES (?,?,?,0)",
+                (telegram_id, balance, free_trial_eligible),
+            )
+
+    def _create_order(self, telegram_id):
+        with bot.get_db() as conn:
+            return bot.create_request_if_idle(
+                conn, telegram_id=telegram_id, username=None, slide_count=10,
+                template_code="academic", template_name="Akademik",
+                topic="Billing recovery test", author=None,
+            )
+
+    def test_restart_recovery_refunds_paid_order_exactly_once(self):
+        self._add_user(9001, balance=10000)
+        request_id = self._create_order(9001)
+        self.assertIsNotNone(request_id)
+        with bot.get_db() as conn:
+            self.assertEqual(
+                conn.execute("SELECT balance_uzs FROM users WHERE telegram_id=9001").fetchone()[0],
+                6000,
+            )
+
+        self.assertEqual(bot.recover_interrupted_requests(), 1)
+        with bot.get_db() as conn:
+            user = conn.execute(
+                "SELECT balance_uzs FROM users WHERE telegram_id=9001"
+            ).fetchone()
+            order = conn.execute(
+                "SELECT status,refund_processed FROM presentation_requests WHERE id=?",
+                (request_id,),
+            ).fetchone()
+        self.assertEqual(user["balance_uzs"], 10000)
+        self.assertEqual(order["status"], "failed")
+        self.assertEqual(order["refund_processed"], 1)
+
+        self.assertEqual(bot.recover_interrupted_requests(), 0)
+        with bot.get_db() as conn:
+            balance = conn.execute(
+                "SELECT balance_uzs FROM users WHERE telegram_id=9001"
+            ).fetchone()[0]
+        self.assertEqual(balance, 10000)
+
+    def test_restart_recovery_restores_failed_free_trial(self):
+        self._add_user(9002, free_trial_eligible=1)
+        request_id = self._create_order(9002)
+        self.assertIsNotNone(request_id)
+        with bot.get_db() as conn:
+            used = conn.execute(
+                "SELECT free_trial_used FROM users WHERE telegram_id=9002"
+            ).fetchone()[0]
+        self.assertEqual(used, 1)
+
+        bot.recover_interrupted_requests()
+        with bot.get_db() as conn:
+            user = conn.execute(
+                "SELECT free_trial_used FROM users WHERE telegram_id=9002"
+            ).fetchone()
+            order = conn.execute(
+                "SELECT free_trial_used,refund_processed FROM presentation_requests WHERE id=?",
+                (request_id,),
+            ).fetchone()
+        self.assertEqual(user["free_trial_used"], 0)
+        self.assertEqual(order["free_trial_used"], 1)
+        self.assertEqual(order["refund_processed"], 1)
+
+        retry_id = self._create_order(9002)
+        self.assertIsNotNone(retry_id)
+        with bot.get_db() as conn:
+            used_after_retry = conn.execute(
+                "SELECT free_trial_used FROM users WHERE telegram_id=9002"
+            ).fetchone()[0]
+        self.assertEqual(used_after_retry, 1)
+
+    def test_recovered_order_notifies_user_with_retry_button(self):
+        self._add_user(9003, balance=10000)
+        request_id = self._create_order(9003)
+        bot.recover_interrupted_requests()
+
+        class FakeBot:
+            def __init__(self):
+                self.sent = []
+            async def send_message(self, **kwargs):
+                self.sent.append(kwargs)
+
+        import asyncio
+        fake = FakeBot()
+        self.assertEqual(asyncio.run(bot.notify_recovered_requests(fake)), 1)
+        self.assertEqual(fake.sent[0]["chat_id"], 9003)
+        self.assertIn("qayta", fake.sent[0]["text"].casefold())
+        self.assertEqual(
+            fake.sent[0]["reply_markup"].inline_keyboard[0][0].callback_data,
+            f"retry_order:{request_id}",
+        )
+        self.assertEqual(asyncio.run(bot.notify_recovered_requests(fake)), 0)
