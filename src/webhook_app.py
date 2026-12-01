@@ -37,6 +37,7 @@ from bot import (
     set_setting,
     retry_failed_webhook_updates,
     is_admin,
+    notify_recovered_requests,
 )
 from src.config import settings
 from slide_editor import SlideEditorError, apply_presentation_edits, inspect_presentation
@@ -145,6 +146,7 @@ class TelegramWorker:
             default=DefaultBotProperties(parse_mode=ParseMode.HTML),
         )
 
+        await notify_recovered_requests(self.bot)
         await self.bot.delete_my_commands()
         await configure_bot_commands(self.bot)
         recovered_deliveries = await retry_pending_deliveries(self.bot)
