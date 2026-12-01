@@ -464,13 +464,29 @@ Faqat quyidagi JSON formatida javob ber:
 
 
 
-def _sanitize_template_placements(placements, template_info: dict, slide_order: list[int]) -> dict:
+def _sanitize_template_placements(placements, template_info: dict, slide_order: list[int], layout_plan: dict | None = None) -> dict:
     """Keep AI text only in real text regions and valid table cells."""
     if not isinstance(placements, list):
         return {}
 
     allowed_slides = set(slide_order)
     slide_lookup = {slide.get("slide"): slide for slide in template_info.get("slides", [])}
+    planned_text_regions = {}
+    planned_table_regions = {}
+    if isinstance(layout_plan, dict):
+        for plan in layout_plan.get("plans", []):
+            if not isinstance(plan, dict):
+                continue
+            source_slide = plan.get("source_template_slide")
+            regions = plan.get("target_regions") if isinstance(plan.get("target_regions"), dict) else {}
+            planned_text_regions[source_slide] = {
+                region.get("shape_id") for region in regions.get("text", [])
+                if isinstance(region, dict) and isinstance(region.get("shape_id"), int)
+            }
+            planned_table_regions[source_slide] = {
+                region.get("shape_id") for region in regions.get("tables", [])
+                if isinstance(region, dict) and isinstance(region.get("shape_id"), int)
+            }
     clean = {}
     allowed_text_roles = {"title", "main_content", "content", "small_text", "label"}
 
@@ -507,6 +523,8 @@ def _sanitize_template_placements(placements, template_info: dict, slide_order: 
             continue
 
         if "cell_row" in item or "cell_column" in item:
+            if isinstance(layout_plan, dict) and shape_id not in planned_table_regions.get(slide_no, set()):
+                continue
             row_index, col_index = item.get("cell_row"), item.get("cell_column")
             if (not isinstance(row_index, int) or isinstance(row_index, bool)
                     or not isinstance(col_index, int) or isinstance(col_index, bool)
@@ -521,6 +539,9 @@ def _sanitize_template_placements(placements, template_info: dict, slide_order: 
             clean[f"{slide_no}:{shape_id}:{row_index}:{col_index}"] = value[:1500]
             continue
 
+        # The selected layout plan is the authoritative allow-list for content regions.
+        if isinstance(layout_plan, dict) and shape_id not in planned_text_regions.get(slide_no, set()):
+            continue
         # Never allow AI to overwrite footers, logos, images, decoration or tables.
         if (shape_info.get("has_table")
                 or not element_info.get("has_text")
@@ -671,7 +692,7 @@ placements markerli shablon uchun bo‘sh massiv bo‘lishi mumkin.
         raise ValueError("Shablondan kerakli slayd maketlarini ishonchli tanlab bo‘lmadi.")
 
     clean = _sanitize_template_placements(
-        data.get("placements", []), template_info, slide_order
+        data.get("placements", []), template_info, slide_order, layout_plan
     )
 
     if not template_info.get("has_markers") and not clean:
