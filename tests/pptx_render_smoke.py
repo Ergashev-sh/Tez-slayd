@@ -13,6 +13,9 @@ from pptx import Presentation
 # Add the repository root so the src package is importable in CI.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from PIL import Image, ImageOps, ImageStat
+
+from slide_structure import content_field, get_slide_structure
 from src.templates.pptx_themes import THEMES, apply_topic_visuals, build_theme_template
 
 
@@ -25,22 +28,17 @@ def main() -> None:
         output.mkdir()
 
         expected: dict[str, int] = {}
+        render_counts = {10, 17, 25}
         for theme in THEMES:
-            for count in (10, 15, 20):
+            for count in range(10, 26):
                 name = f"{theme}-{count}.pptx"
                 presentation = Presentation(BytesIO(build_theme_template(theme, count)))
-                if count == 10:
-                    visual_keys = ["REJA_1_MATN", "REJA_2_MATN", "REJA_3_MATN", "REJA_3_MATN_2"]
-                elif count == 15:
-                    visual_keys = [
-                        f"REJA_{plan}_MATN{part}"
-                        for plan in range(1, 5) for part in ("", "_2")
-                    ] + ["REJA_5_MATN"]
-                else:
-                    visual_keys = [
-                        f"REJA_{plan}_MATN{part}"
-                        for plan in range(1, 5) for part in ("", "_2", "_3")
-                    ] + ["REJA_5_MATN", "REJA_5_MATN_2"]
+                structure = get_slide_structure(count)
+                visual_keys = [
+                    content_field(plan_no, part_no)
+                    for plan_no, part_count in enumerate(structure["plan_parts"], 1)
+                    for part_no in range(1, part_count + 1)
+                ]
                 replacements = {}
                 for index, key in enumerate(visual_keys):
                     if index == 0:
@@ -62,19 +60,16 @@ def main() -> None:
                 expected_visuals = count - 6
                 if report["added"] != expected_visuals or report["charts"] < 1 or report["diagrams"] < 1:
                     raise AssertionError(f"{theme}-{count}: visual report is incomplete: {report}")
-                # Exercise every theme/size combination above, but only render
-                # three representative decks through LibreOffice. Rendering all
-                # 45 combinations made CI needlessly slow and could stall deploys.
-                if (theme, count) in {
-                    ("minimal", 10),
-                    ("professional", 15),
-                    ("academic", 20),
-                }:
+                if count in render_counts:
                     target = source / name
                     presentation.save(target)
                     expected[f"{theme}-{count}.pdf"] = count
 
-        print(f"Validated all {len(THEMES) * 3} theme/size combinations; rendering {len(expected)} representative PowerPoint files.", flush=True)
+        print(
+            f"Validated all {len(THEMES) * 16} theme/slide-count combinations "
+            f"(10–25); rendering {len(expected)} representative PowerPoint files.",
+            flush=True,
+        )
         profile = root / "libreoffice-profile"
         command = [
             "soffice",
@@ -92,26 +87,28 @@ def main() -> None:
         ]
         try:
             completed = subprocess.run(
-                command, check=False, capture_output=True, text=True, timeout=360
+                command, check=False, capture_output=True, text=True, timeout=480
             )
         except subprocess.TimeoutExpired as exc:
             raise TimeoutError(
-                "LibreOffice did not finish rendering the 10/15/20-slide smoke-test decks within 6 minutes."
+                "LibreOffice did not finish rendering the representative 10/17/25-slide decks within 8 minutes."
             ) from exc
         if completed.returncode:
             raise RuntimeError(
                 "LibreOffice PPTX render failed: "
                 + (completed.stderr or completed.stdout)[-4000:]
             )
-        print("LibreOffice conversion finished; validating PDF files.", flush=True)
+        print("LibreOffice conversion finished; validating PDF files and rendered pages.", flush=True)
 
         missing = sorted(set(expected) - {path.name for path in output.glob("*.pdf")})
         if missing:
             raise AssertionError(f"PDF render missing for: {', '.join(missing)}")
 
+        rendered_pages = 0
         for filename, pages in expected.items():
+            pdf_path = output / filename
             result = subprocess.run(
-                ["pdfinfo", str(output / filename)],
+                ["pdfinfo", str(pdf_path)],
                 check=True,
                 capture_output=True,
                 text=True,
@@ -126,9 +123,44 @@ def main() -> None:
                     f"{filename}: expected {pages} pages, got {actual}"
                 )
 
+            page_prefix = output / (pdf_path.stem + "-render")
+            subprocess.run(
+                [
+                    "pdftoppm", "-jpeg", "-scale-to-x", "900", "-scale-to-y", "-1",
+                    str(pdf_path), str(page_prefix),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+            images = sorted(output.glob(page_prefix.name + "-*.jpg"))
+            if len(images) != pages:
+                raise AssertionError(
+                    f"{filename}: expected {pages} rendered page images, got {len(images)}"
+                )
+            for image_path in images:
+                with Image.open(image_path) as rendered:
+                    image = ImageOps.grayscale(rendered.convert("RGB"))
+                    width, height = image.size
+                    if width < 600 or height < 300 or not 1.55 <= width / height <= 1.9:
+                        raise AssertionError(
+                            f"{filename}/{image_path.name}: invalid rendered page geometry {width}x{height}"
+                        )
+                    histogram = image.histogram()
+                    total_pixels = max(1, width * height)
+                    non_white_ratio = sum(histogram[:246]) / total_pixels
+                    deviation = ImageStat.Stat(image).stddev[0]
+                    if non_white_ratio < 0.001 or deviation < 1.0:
+                        raise AssertionError(
+                            f"{filename}/{image_path.name}: page appears visually blank "
+                            f"(non-white={non_white_ratio:.4f}, stddev={deviation:.2f})"
+                        )
+                rendered_pages += 1
+
         print(
-            f"LibreOffice render smoke test passed: "
-            f"{len(expected)} PPTX files, {sum(expected.values())} PDF pages."
+            f"PowerPoint visual QA passed: {len(expected)} rendered decks, "
+            f"{rendered_pages} non-blank pages. All 10–25 slide combinations validated."
         )
 
 
