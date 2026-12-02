@@ -1129,7 +1129,7 @@ async def admin_reject(callback: CallbackQuery, bot: Bot) -> None:
 # ESKI POLLING ENTRYPOINT — ATAYLAB O'CHIRILGAN
 # ============================================================
 
-async def run_bot() -> None:
+def run_bot() -> None:
     raise RuntimeError(
         "Production polling o'chirilgan. Alwaysdata'da wsgi.py:application "
         "WSGI ilovasidan foydalaning."
