@@ -1,0 +1,900 @@
+# TEZ SLAYD — YAKUNIY TEXNIK TOPSHIRIQ VA TO‘LIQ TAKOMILLASHTIRISH REJASI
+
+> **Hujjat turi:** loyiha arxitekturasi, texnik audit, ishlab chiqish topshirig‘i va release mezonlari  
+> **Audit sanasi:** 2026-12-02  
+> **Repo:** `Ergashev-sh/Tez-slayd`  
+> **Audit qilingan production bazasi:** `main` — `75d680d58c99e48da7db9690da24767e522e1db4`  
+> **Gamma/AI arxitekturasining ko‘rilgan eng so‘nggi bosqichi:** `feature/gamma-online-slide-editor` — `d1823c7b1fcebc3593e31848480f72913a2a9a16`  
+> **Hujjat joylashuvi:** `YAKUNIY_TEXNIK_TOPSHIRIQ.md`
+
+---
+
+## 0. Ushbu hujjatning vazifasi
+
+Ushbu hujjat Tez Slayd loyihasini noldan qayta yozish uchun emas. Maqsad — GitHub’dagi mavjud kod, alohida feature branch’lar, dizayn prototiplari, bot oqimlari, ma’lumotlar bazasi, to‘lov va deploy mexanizmlarini tekshirib, ularni yagona, izchil va production’ga tayyor mahsulotga aylantirish.
+
+Ushbu hujjatni bajaradigan dasturchi yoki AI agent quyidagi qoidalarga qat’iy amal qilishi kerak:
+
+1. Avval mavjud kodni to‘liq tushunadi, keyin o‘zgartiradi. Ishlayotgan qismlarni sababsiz o‘chirib, qayta yozmaydi.
+2. Har bir bosqichni alohida branch/commit bilan bajaradi. Testdan o‘tmagan bosqich keyingisiga o‘tmaydi.
+3. `main` branch’ni production manbasi deb hisoblaydi. Alohida Gamma branch’larini to‘g‘ridan-to‘g‘ri `main` ustiga merge qilmaydi.
+4. Eski foydalanuvchi, buyurtma, balans, to‘lov, shablon va arxiv ma’lumotlarini yo‘qotmaydi.
+5. Foydalanuvchiga ko‘rinadigan har bir tugma haqiqiy backend amalini bajarishi kerak. Ishlamaydigan yoki faqat bezak uchun turgan tugma qolmasin.
+6. Har bir muhim xususiyat uchun avtomatik test va kerak bo‘lsa vizual tekshiruv bo‘lsin.
+7. Ishlab chiqish davomida production botni ikki nusxada ishga tushirib yubormaslik kerak.
+8. Yakuniy natija faqat kod yozilgani bilan “tayyor” hisoblanmaydi. Test, render, to‘lov, Telegram yetkazib berish, backup va real smoke-testlardan o‘tishi shart.
+
+**Yakuniy maqsad:** foydalanuvchi Telegram Mini App’da mavzu, slayd soni va HTML/CSS dizaynini tanlaydi; AI mazmunni tayyorlaydi; mavzuga mos layoutlarni dinamik tanlaydi; HTML/CSS orqali slaydlarni render qiladi; foydalanuvchiga bir xil dizayndagi PPTX va PDF fayllari yuboriladi; balans va to‘lovlar to‘g‘ri hisoblanadi; xatolik bo‘lsa buyurtma yo‘qolmaydi va foydalanuvchi qayta urina oladi.
+
+---
+
+## 1. Mahsulotning qat’iy talablari
+
+### 1.1. Mahsulot mohiyati
+
+Tez Slayd — talabalar va taqdimot tayyorlovchilar uchun Telegram bot + Telegram Mini App ko‘rinishidagi AI taqdimot platformasi. U oddiy matnni slaydlarga bo‘lib beruvchi generator emas. U mavzuni tushunishi, mantiqiy kontent tuzishi, har bir slayd uchun eng mos kompozitsiyani tanlashi va professional vizual natija chiqarishi kerak.
+
+### 1.2. Dizayn va render bo‘yicha qat’iy qaror
+
+**Production’da asosiy dizayn formati — HTML/CSS.**
+
+- HTML/CSS template package — yagona asosiy dizayn manbasi.
+- PPTX/POTX fayllari production’da to‘g‘ridan-to‘g‘ri slayd shabloni sifatida ishlatilmaydi. Ular faqat import manbasi bo‘lishi mumkin: dizayni tahlil qilinadi, kerakli kompozitsiyalar HTML/CSS layout’lariga ko‘chiriladi va alohida QA’dan o‘tkaziladi.
+- Tashqi saytlardan olingan dizaynlar faqat litsenziyasi foydalanish va tijoratda qo‘llashga ruxsat bergan bo‘lsa qo‘shiladi. Har bir template uchun source/license qaydi saqlanadi.
+- Yakuniy foydalanuvchi fayllari: **PPTX va PDF**.
+- Birinchi production versiyada PPTX vizual aniqlik uchun har bir slaydni 16:9 rasm sifatida joylashtiradigan image-based PPTX bo‘lishi mumkin. PDF ham aynan shu HTML render’dan olinadi. Bu ikki formatning ko‘rinishi bir-biriga mos bo‘lishi shart.
+- Keyingi bosqichda kerak bo‘lsa alohida editable PPTX renderer ishlab chiqiladi. Editable PPTX va pixel-perfect PPTX bir xil narsa emas; birinchi release’da bu farq foydalanuvchiga ochiq tushuntiriladi.
+
+### 1.3. Template va layout farqi
+
+Bu loyiha uchun eng muhim arxitektura qoidasi:
+
+- **Template/theme** — butun taqdimotning vizual tili: ranglar, shriftlar, fon, spacing, radius, dekor, animatsiyasiz statik vizual qoidalar.
+- **Layout** — bitta slaydning kompozitsiyasi: sarlavha + ikki ustun, timeline, diagramma, rasmli izoh, katta raqam, taqqoslash, jadval va hokazo.
+- **Content** — AI yaratgan real sarlavha, matn, faktlar, rasm tavsifi, jadval qatorlari, chart ma’lumotlari.
+- **Slide plan** — har bir slayd uchun content + tanlangan layout + render parametrlarini birlashtiradigan yakuniy reja.
+
+Template ichida ko‘plab layoutlar bo‘ladi. AI har bir slaydga layoutni mustaqil tanlaydi. Bitta layoutni bir necha marta ishlatish mumkin, agar u mavzu va kontentga mos bo‘lsa. Lekin aynan bir xil ko‘rinishni ketma-ket takrorlash cheklanadi.
+
+Masalan, 10 slayd uchun layout ketma-ketligi quyidagicha bo‘lishi mumkin: `cover, agenda, split-text, image-story, comparison, timeline, statistic, split-text-variant, conclusion, references`. Bu faqat misol; tanlov mazmunga bog‘liq.
+
+### 1.4. Slaydlar soni
+
+- Barcha butun qiymatlar qo‘llab-quvvatlanadi: **10, 11, 12, ... 24, 25**.
+- Faqat 10/15/20 kabi oldindan belgilangan variantlar bilan cheklanmasin.
+- Backend ham, Mini App ham 10–25 oralig‘ini tekshiradi.
+- So‘ralgan va yakuniy slaydlar soni aynan teng bo‘lishi shart.
+- Slaydlar sonini to‘ldirish uchun mazmunsiz yoki takroriy slayd qo‘shish taqiqlanadi.
+
+### 1.5. Foydalanuvchi oqimi
+
+1. Foydalanuvchi botni ochadi va Mini App’ga kiradi.
+2. Dizayn katalogidan HTML/CSS template tanlaydi va preview ko‘radi.
+3. 10–25 oralig‘ida slayd sonini belgilaydi.
+4. Mavzuni kiritadi; zarur bo‘lsa muallif va guruhni kiritadi.
+5. Narx oldindan ko‘rsatiladi.
+6. Balans yetarli bo‘lsa buyurtma bir marta yaratiladi va summa bir marta yechiladi. Balans yetarli bo‘lmasa foydalanuvchi balansni to‘ldirish oqimiga yo‘naltiriladi.
+7. Buyurtma holati ko‘rsatiladi: qabul qilindi → mazmun tayyorlanmoqda → layout tanlanmoqda → render → sifat tekshiruvi → fayllar yuborildi.
+8. Foydalanuvchiga PPTX va PDF yuboriladi.
+9. Buyurtma tarixi, fayllar va sarflangan mablag‘ qayd etiladi.
+10. Xatolik yuz bersa, foydalanuvchi buyurtmani qayta urinish imkoniga ega bo‘ladi; pul ikki marta yechilmaydi.
+
+---
+
+## 2. GitHub auditi: hozirgi holat
+
+### 2.1. Tekshirilgan repository
+
+Repository xususiy va ulanish orqali o‘qildi. Default branch — `main`. Audit uchun yuqorida ko‘rsatilgan commit SHA asos qilib olindi. Bu audit 2026-12-02 holatidagi GitHub tarkibiga tegishli; keyingi commitlar alohida tekshirilishi kerak.
+
+### 2.2. Aniqlangan asosiy muammolar
+
+| Daraja | Aniqlangan holat | Nima uchun muammo | Talab qilinadigan yechim |
+|---|---|---|---|
+| CRITICAL | `main` va Gamma feature branch’lari birlashtirilmagan | Production’da ishlayotgan kod bilan yangi AI/layout arxitekturasi turli joyda | Bitta integratsiya branch yaratish, funksiyalarni tekshirib ko‘chirish |
+| CRITICAL | `main_bot.py` va `src/main.py` alohida bot entrypoint’lari | Turli oqimlar, turli konfiguratsiya va polling jarayonlari bir-biriga zid kelishi mumkin | Bitta canonical bot runtime va bitta deployment entrypoint |
+| CRITICAL | `main` dagi generator oddiy bullet-list PPTX yaratadi | HTML/CSS layout engine va PDF eksport mavjud production oqimiga ulanmagan | HTML/CSS-first generation pipeline |
+| CRITICAL | Gamma layout planner’da source layout’larni global unique assignment qilish qoidasi bor | Bitta mos layoutni qayta ishlatish talabiga zid; layoutlar faqat bir martadan tanlanishi mumkin | Layout catalog’dan controlled reuse + variant rotation |
+| HIGH | `slide_templates/README.md` HTML/CSS prototip production generatorga ulanmaganini aytadi | Dizayn prototipi real buyurtma yaratish oqimida ishlamaydi | Template manifest, renderer adapter, end-to-end integratsiya |
+| HIGH | `New dizayn` va `Hozirgi dizayn` Git tree SHA bir xil; README/blob va asset’lar ham bir xil | Yangi dizayn papkasi alohida yangi versiya emas, nusxa | Qaysi biri haqiqiy source-of-truth ekanini belgilash; nusxani ko‘paytirmaslik |
+| HIGH | `main` README’da 8–20 slayd, boshqa branch’da 10–25 slayd va turli narx/to‘lov qoidalari bor | Hujjat va kod bir-biriga mos emas | Yagona mahsulot qoidalari va konfiguratsiya |
+| HIGH | `main` dagi Gemini model ID hardcode qilingan | Model eskirishi, quota va servis xatosida generation to‘xtashi mumkin | Config orqali model tanlash, retry/fallback/quota guard |
+| HIGH | `main` dagi modular DB faqat users jadvalini yaratadi | Buyurtma, balans, ledger, to‘lov, subscription, template va archive uchun to‘liq source-of-truth emas | Migratsiyalar bilan yagona DB schema |
+| HIGH | Main README PDF natijasini va HTML/CSS-first oqimini tasdiqlamaydi | Mahsulot talabi bilan hujjat farq qiladi | README va admin help’ni yakuniy arxitekturaga mos yangilash |
+| HIGH | Deploy workflow `main` branch’ga push’da ishlaydi, lekin webhook/polling runtime tanlovi bir xil emas | Ikki xil bot ishga tushishi, webhook 502/503 yoki polling conflict xavfi | Bitta runtime, health check va release rollback |
+| MEDIUM | Main’dagi test katalogi juda kichik; Gamma branch’larda keng testlar bor | Production main’dagi haqiqiy regressiyalarni CI to‘liq ushlamaydi | Gamma testlarini tekshirib integratsiya qilish, coverage va smoke-test |
+| MEDIUM | HTML/CSS preview va final render o‘rtasidagi bir xil ko‘rinish kafolati yo‘q | Preview’da chiroyli, PPTX/PDF’da buzilgan natija chiqishi mumkin | Preview va export bir xil renderer/asset pipeline’dan foydalansin |
+
+### 2.3. Main branch’dagi aniq texnik holat
+
+Auditda quyidagi fayllar ko‘rildi:
+
+- `main_bot.py` — taxminan 40 KB hajmdagi monolit bot va alohida payment flow.
+- `src/main.py` — aiogram Dispatcher’ni `MemoryStorage` bilan polling orqali ishga tushiradi.
+- `src/bot/handlers/presentation.py` — mavzu va slayd sonini oladi, Gemini outline yaratadi va PPTX yuboradi.
+- `src/generator/gemini.py` — `gemini-2.0-flash` modelini kod ichida belgilaydi; JSON parse qiladi, lekin yangi universal layout pipeline emas.
+- `src/generator/builder.py` — asosan bitta qoramtir fonli, sarlavha va bullet’lardan iborat PowerPoint kompozitsiyalarini quradi.
+- `src/database/db.py` — users jadvali va user count funksiyasi.
+- `requirements.txt` — aiogram, Flask, google-genai, python-pptx, Pillow va dotenv; HTML render/PDF export uchun alohida production dependency ko‘rinmaydi.
+- `.github/workflows/deploy.yml` — Alwaysdata’ga SSH orqali deploy, Python compile va unittest bajaradi; deploy runtime’ning yagona entrypoint ekanini o‘zi kafolatlamaydi.
+
+**Xulosa:** `main` branch’dagi kodni hozirgi Gamma darajasidagi mahsulot deb bo‘lmaydi. U eski/oddiy generator asosidir. Gamma arxitekturasi alohida feature branch’larda rivojlangan.
+
+### 2.4. Gamma feature branch’lari bo‘yicha topilmalar
+
+GitHub’da quyidagi ishchi branch’lar topildi:
+
+- `feature/ai-content-engine-10-25`
+- `feature/gamma-universal-layout-engine`
+- `feature/gamma-visual-engine`
+- `feature/gamma-quality-control`
+- `feature/gamma-online-slide-editor`
+- qo‘shimcha ravishda balance, checkout, visual update va Mini App branch’lari.
+
+Hujjatlar ketma-ketligiga ko‘ra:
+
+1. **Phase 1 — AI Content Engine:** 10–25 slayd uchun strukturali kontent, JSON validatsiya va Gemini retry.
+2. **Phase 2 — Universal Layout Engine:** kontent semantikasini layout arxetipiga moslash, geometriya va target region tekshiruvi.
+3. **Phase 3 — Visual Engine:** cheklangan rasm yaratish/olish, image cache, rasmni tekshirish va layoutdagi ruxsat etilgan joyga qo‘yish.
+4. **Phase 4 — Quality Control:** yakuniy PPTX tekshiruvi, xavfsiz text-fit, render regression. Phase 4 hujjatida ish hali davom etayotgani yozilgan.
+5. **Phase 5 — Online Slide Editor:** PPTX’ni ko‘rish/tahrirlash uchun boshlang‘ich editor. Hujjatda thumbnail’lar, undo/redo, conflict handling va real Telegram E2E testlari hali yo‘qligi ko‘rsatilgan.
+
+Phase 2/3/4/5 hujjatlarining o‘zida bu ishlar feature branch’da ekanligi, production’ga merge/deploy qilinmagani qayd etilgan. Phase 3 hujjati 299 ta test o‘tganini bildiradi, lekin bu hujjatdagi qayd; release vaqtida aynan integratsiya commit’ida CI qayta ishga tushirilishi shart.
+
+### 2.5. Branch integratsiyasi bo‘yicha xavf
+
+`main` va Phase 5 branch taqqoslanganda GitHub compare natijasi `diverged` ko‘rsatdi: Phase 5 branch `main` dan 795 commit oldinda va 16 commit ortda deb qaytdi. Bu branch tarixlari to‘g‘ridan-to‘g‘ri merge qilish uchun xavfsiz emasligini anglatadi.
+
+**Majburiy qoida:**
+- Phase 5 branch’ni `main` ustiga to‘liq merge qilish taqiqlanadi.
+- Har bir kerakli feature alohida ko‘rib chiqiladi.
+- Avval backup va integration branch yaratiladi.
+- DB migration, bot entrypoint, Mini App route, payment va deployment kodlari alohida moslashtiriladi.
+- Conflict’larni ko‘r-ko‘rona “ours/theirs” bilan yechish taqiqlanadi.
+- Barcha integratsiya testlari o‘tmaguncha `main` o‘zgartirilmaydi.
+
+### 2.6. Dizayn prototipi bo‘yicha muhim xulosa
+
+`slide_templates/README.md` ichida 15 ta HTML/CSS tema prototipi borligi, lekin u PPTX generatoriga ulanmagani ochiq yozilgan. Demak, bu dizaynlarni production template deb hisoblash mumkin emas.
+
+`New dizayn` va `Hozirgi dizayn` papkalari ayni Git tree SHA’ga ega. Ularni ikki xil mustaqil dizayn deb qabul qilmaslik kerak. Mavjud asset’lar o‘chirib yuborilmasin; ular audit qilinib, bitta canonical design source sifatida saqlansin.
+
+---
+
+## 3. Maqsadli arxitektura
+
+### 3.1. Umumiy pipeline
+
+```text
+Telegram Bot / Mini App
+        |
+        v
+Auth + User + Order API
+        |
+        v
+Order Validation + Price Quote
+        |
+        v
+Wallet / Payment Transaction
+        |
+        v
+Durable Job Queue
+        |
+        v
+Topic Analyzer
+        |
+        v
+Research / Fact Validation
+        |
+        v
+Content Planner + Slide Content JSON
+        |
+        v
+Semantic Layout Planner
+        |
+        v
+Template Layout Catalog (HTML/CSS)
+        |
+        v
+HTML/CSS Slide Renderer (Chromium)
+        |
+        +----------------------+
+        |                      |
+        v                      v
+  PPTX Export              PDF Export
+        |                      |
+        +----------+-----------+
+                   |
+                   v
+          Quality Control Gate
+                   |
+                   v
+       Archive + Delivery Retry
+                   |
+                   v
+         Telegram: PPTX + PDF
+```
+
+### 3.2. Tavsiya etiladigan modul chegaralari
+
+Mavjud fayllar va Gamma branch’lardagi modullarni birdan ko‘chirib tashlamasdan, quyidagi aniq mas’uliyatlarga ajratish kerak:
+
+| Modul | Mas’uliyati |
+|---|---|
+| `bot/` | Telegram command, keyboard, callback, user-facing notification |
+| `web/` | Flask/WSGI webhook, Mini App API, admin API, health endpoint |
+| `auth/` | Telegram initData tekshiruvi, signed session, role checks |
+| `orders/` | Buyurtma yaratish, status transition, cancel/retry |
+| `billing/` | Narx hisoblash, wallet, ledger, manual payment review, refund |
+| `database/` | SQLite schema, migrations, transaction helpers, repositories |
+| `ai/topic_analyzer.py` | Mavzu turi, maqsad, til, auditoriya va kontent talabini aniqlash |
+| `ai/research.py` | Faktlarni manbalar bilan tekshirish; manba topilmasa uydirma citation bermaslik |
+| `ai/content_planner.py` | Slaydlar ketma-ketligi va mazmun JSON’ini yaratish |
+| `layout/catalog.py` | HTML/CSS template va layout manifestlarini yuklash/validatsiya |
+| `layout/planner.py` | Har slayd uchun layout tanlash, repeat va variant nazorati |
+| `render/html_renderer.py` | HTML/CSS’ni 16:9 sahifaga render qilish |
+| `export/pptx.py` | Render qilingan slayd rasmlaridan PPTX yig‘ish |
+| `export/pdf.py` | Xuddi shu render’dan PDF chiqarish |
+| `quality/` | Content, geometry, image, font, overflow, slide count va file integrity QA |
+| `storage/archive.py` | Original/final fayllar, Telegram file_id va version history |
+| `jobs/worker.py` | Navbat, concurrency, retry, timeout va crash recovery |
+| `admin/` | User/order/payment/template/system boshqaruvi va audit log |
+
+Yakuniy papka nomlari hozirgi kodga moslashtirilishi mumkin. Muhimi — har bir modulning yagona vazifasi va import yo‘nalishi bo‘lsin. Circular import va bitta faylga hamma biznes logikasini yig‘ish taqiqlanadi.
+
+### 3.3. HTML/CSS template package formati
+
+Har bir dizayn alohida package bo‘lsin. Masalan:
+
+```text
+templates/
+  arctic-academic/
+    manifest.json
+    theme.css
+    assets/
+      logo.svg
+      background.webp
+      icons/
+    layouts/
+      cover.html
+      agenda.html
+      section-intro.html
+      split-text.html
+      image-story.html
+      comparison.html
+      timeline.html
+      process.html
+      statistic.html
+      chart.html
+      table.html
+      quote.html
+      conclusion.html
+      references.html
+      thanks.html
+    preview/
+      preview-01.webp
+      preview-02.webp
+```
+
+`manifest.json` har bir layout uchun quyidagi ma’lumotlarni saqlashi kerak:
+
+- `template_id`, `template_version`, `name`, `description`, `license`, `source`.
+- `aspect_ratio: 16:9`, render width/height.
+- Theme token’lar: ranglar, shriftlar, spacing, border, shadow.
+- Har layout uchun `layout_id`, `archetype`, `tags`, `compatible_intents`.
+- Qabul qiladigan content schema: title, subtitle, paragraphs, bullets, image, chart, table, steps, events.
+- Har content region uchun maksimal so‘z/harf, minimum font, maximum font, overflow policy.
+- `repeat_policy`: `allowed`, `max_per_deck`, `min_gap`, `variant_group`.
+- Rasm, chart, table uchun reserved region va fallback.
+- Accessibility va contrast qoidalari.
+- Preview rasmlari va template aktivligi.
+
+Template katalogini admin paneldan qo‘shish mumkin bo‘lsin. Upload qilingan package avval validate qilinadi: HTML/CSS syntax, mavjud asset path, manifest schema, ruxsat etilgan file size, layout preview va license maydoni. Xato package katalogga publish qilinmasin.
+
+### 3.4. Dinamik layout tanlash algoritmi
+
+Mavjud `universal_layout_engine.py` foydali asos: u semantic archetype, fit score, region, capacity va fallback tushunchalarini beradi. Lekin undagi global unique source assignment va ayrim fixed-order cheklovlar HTML/CSS layout kutubxonasiga to‘g‘ridan-to‘g‘ri ko‘chirilmasin.
+
+Yangi planner quyidagi tartibda ishlasin:
+
+1. Har slaydning intent’ini aniqlash: `title`, `agenda`, `introduction`, `single_focus`, `two_column`, `comparison`, `process`, `timeline`, `data_table`, `chart`, `visual_story`, `quote`, `conclusion`, `references`, `thanks`.
+2. Faqat kerakli intent’ni qo‘llab-quvvatlaydigan layoutlarni candidate sifatida olish.
+3. Content hajmi, image mavjudligi, chart data sifati, table qatorlari, layout capacity va template’ning vizual balansini hisoblash.
+4. Har candidate’ga score berish: semantic match, capacity fit, visual fit, asset fit, recent repetition penalty.
+5. Eng yaxshi layoutni tanlash; bir xil layoutni qayta ishlatishga ruxsat berish, lekin `max_per_deck` va `min_gap` qoidalariga amal qilish.
+6. Agar layout takrorlansa, shu `variant_group` ichidan boshqa HTML/CSS variantini tanlash.
+7. Cover, agenda, conclusion, references, thanks kabi maxsus rollar uchun template’da mos layout bo‘lishi kerak. Agar foydalanuvchi boshqa taqdimot profilini tanlasa, ketma-ketlik moslashtirilishi mumkin.
+8. Har bir tanlovning sababi, score’i va fallback’i `layout_plan.json` ga yoziladi.
+9. Planner bir xil input va template versiyasida deterministik natija berishi kerak.
+
+**Takrorlanish qoidalari:**
+- Bir xil layout ketma-ket ikki marta kelmasin, agar template manifest buni alohida ruxsat qilmasa.
+- Bir xil layout bir deck’da qayta ishlatilishi mumkin; default limit 2–3, ammo manifest bo‘yicha o‘zgaradi.
+- Agar faqat bitta mos layout bo‘lsa, tizim sifatsiz layoutni majburan tanlamaydi; layout variantini generatsiya qiladi yoki xavfsiz fallback ishlatadi.
+- Layout raqami emas, barqaror `layout_id` ishlatilsin.
+- AI layout ID’ni o‘zi to‘qib chiqarmasin; faqat catalog’dan tanlasin.
+
+### 3.5. Render va eksport
+
+- HTML renderer har slaydni mustaqil 16:9 viewport’da render qiladi.
+- Render jarayoni serverda Chromium/Playwright orqali bajariladi.
+- Har bir slaydning fontlari va asset’lari render boshlanishidan oldin yuklangan bo‘lishi shart.
+- Animatsiya, video, tashqi network resource va runtime JavaScript final export’da o‘chirib qo‘yiladi yoki statik holatga keltiriladi.
+- Har bir slide render PNG/WebP sifatida saqlanadi; rasm sifati PPTX’da matnni o‘qish mumkin bo‘ladigan darajada bo‘lsin.
+- PPTX 16:9 o‘lchamda yaratiladi; har slaydga mos render rasm full-bleed joylanadi.
+- PDF aynan shu HTML render’lardan, bir slayd = bir sahifa tartibida yaratiladi.
+- PPTX va PDF page count/slayd count bir xil bo‘lishi kerak.
+- Temporary fayllar job tugagach tozalanadi; final fayllar arxivga olinadi.
+- Renderer timeout va memory limit bilan ishlaydi. Bitta job butun serverni band qilib qo‘ymasligi kerak.
+
+### 3.6. Rasm va vizual aktivlar
+
+Gamma Phase 3’dagi Visual Engine’dan qayta foydalanish mumkin, lekin HTML/CSS layout regionlariga mos adapter yozilishi shart.
+
+- Rasm faqat manifest’da belgilangan `reserved_visual_panel` ichiga joylanadi.
+- Rasm matnni o‘z ichiga olmasin; slayd sarlavhasi va izoh HTML text bo‘lib qolsin.
+- Rasm mavzuga bevosita mos bo‘lsin; faqat bezak uchun tasodifiy stock rasm qo‘yilmasin.
+- Rasm byte size, content type, dimension, decode, blank image va duplicate image tekshiruvlaridan o‘tsin.
+- Pexels kabi provider ishlatilsa attribution va license shartlari saqlansin.
+- AI image provider ishlamasa, rasm bo‘lmasa ham deck to‘liq chiqishi uchun layout fallback bo‘lsin.
+- Rasm generation soni va provider xarajati admin sozlamasidan boshqarilsin. Boshlang‘ich limit 0–2, zarur bo‘lsa oshiriladi.
+- Cache key prompt, model, layout region, aspect ratio va cache version’dan tuzilsin.
+
+---
+
+## 4. AI kontent va fakt sifati
+
+### 4.1. Topic Analyzer
+
+Mavzu matnidan quyidagilar aniqlansin:
+
+- Taqdimot sohasi: texnologiya, tarix, iqtisod, tibbiyot, pedagogika, adabiyot va boshqalar.
+- Auditoriya: maktab, kollej, universitet, mutaxassis yoki umumiy.
+- Maqsad: tushuntirish, tahlil, taqqoslash, jarayon, loyiha himoyasi.
+- Til va yozuv: o‘zbek lotin, o‘zbek kirill, rus, ingliz va boshqalar.
+- Kerakli chuqurlik va terminologiya.
+- Qaysi slaydlar uchun rasm, chart, timeline, comparison yoki table kerakligi.
+
+### 4.2. Content Planner
+
+- Avval umumiy outline tuziladi.
+- Keyin har bir slayd uchun bitta asosiy g‘oya belgilanadi.
+- Slaydlar bir-birini takrorlamasligi va mantiqiy bog‘lanishi kerak.
+- Har slaydda title, key message, supporting content, speaker notes va visual brief bo‘lsin.
+- Kontent JSON schema orqali validatsiya qilinsin.
+- AI’dan qaytgan noto‘g‘ri JSON tuzatiladi; takroriy xato bo‘lsa job aniq xato holatiga o‘tadi.
+- 10–25 slaydning har birida content bo‘lishi, bo‘sh slayd bo‘lmasligi shart.
+- Taqdimot profili akademik bo‘lsa reja/kirish/xulosa/manbalar talab qilinishi mumkin; lekin har qanday mavzu uchun bitta rigid slayd ketma-ketligi majburiy qilinmasin.
+
+### 4.3. Fakt, statistika va manbalar
+
+- Statistik raqam, sana, iqtibos va bibliografiya to‘qib chiqarilmasin.
+- Chart faqat haqiqiy numeric values va bir xil o‘lchov birligi mavjud bo‘lsa yaratiladi.
+- Timeline faqat ishonchli sana/yil yoki aniq ketma-ketlik bo‘lsa ishlatiladi.
+- Quote faqat manbasi/atributsiyasi aniq bo‘lsa ishlatiladi.
+- Research provider ulanmagan yoki internet manbasi topilmagan bo‘lsa, tizim tekshirilmagan faktni “aniq fakt” deb ko‘rsatmasin.
+- Manbalar ro‘yxati haqiqiy va tekshiriladigan bo‘lsin; mavjud bo‘lmagan URL yoki muallif o‘ylab topilmasin.
+- Manba URL’lari speaker notes yoki reference metadata’da ham saqlansin.
+
+### 4.4. Gemini reliability
+
+Gamma branch’dagi retry va quota guard modullarini tekshirib, yagona AI client qatlamiga birlashtiring.
+
+- Model ID `.env`/config orqali boshqarilsin; kodda hardcode qilinmasin.
+- Model mavjudligi release smoke-test’da tekshirilsin.
+- 429/500/502/503/504 va timeout uchun cheklangan exponential backoff.
+- Daily quota tugasa har buyurtmada qayta-qayta urinish bo‘lmasin; quota guard vaqtincha bloklasin.
+- JSON parse xatosi uchun alohida content repair; API/network xatosi uchun boshqa retry siyosati.
+- AI provider ishlamasa, foydalanuvchiga texnik sababni soddalashtirib ko‘rsatish va “Qayta urinish” tugmasi berish.
+- API key logga yozilmasin. Prompt va javob loglari shaxsiy ma’lumotlarni oshkor qilmasin.
+- Bir buyurtma uchun token va provider xarajati qayd etilsin.
+
+---
+
+## 5. Ma’lumotlar bazasi, buyurtma va balans
+
+### 5.1. Yagona source of truth
+
+Production’da bitta SQLite database ishlatilsa, barcha bot va web worker’lar aynan shu DB path’dan foydalansin. WAL, foreign key, busy timeout va transaction qo‘llansin. DB schema faqat migration orqali o‘zgarsin.
+
+Telegram ombor guruhi fayl va xizmat yozuvlarini arxivlash uchun yordamchi bo‘lishi mumkin, lekin balans, buyurtma statusi va payment truth Telegram xabarlaridan hisoblanmasin.
+
+### 5.2. Zarur jadvallar
+
+Kamida quyidagi logical jadvallar bo‘lishi kerak (hozirgi mavjud jadvallar audit qilinib, additive migration orqali moslashtiriladi):
+
+- `users`: telegram_id, username, full_name, first_seen_at, last_seen_at, is_blocked, presentations_count.
+- `wallet_accounts` yoki users.balance_uzs: UZS balans.
+- `wallet_ledger`: har bir kredit/debit/refund uchun immutable yozuv; amount, direction, reason, order_id/payment_id, created_at, idempotency_key.
+- `presentation_requests`: user, topic, slide_count, template_id/version, price, status, progress, error, created_at, started_at, finished_at.
+- `manual_payments`: payment_id, telegram_id, amount, order_data, receipt_file_id, status, reviewed_by, reviewed_at, rejection_reason.
+- `subscriptions`: plan, start/end, quota, used_count, status.
+- `templates`: template_id, version, name, manifest, package hash, preview, license, active.
+- `template_upload_jobs`: upload progress, stage, status, error.
+- `archived_files`: request_id, user_id, file_type (pptx/pdf/preview/source), Telegram file_id, storage path/hash, version.
+- `admins`: telegram_id, role, added_by, created_at.
+- `app_settings`: admin-managed configuration.
+- `audit_logs`: admin action, actor, target, timestamp, sanitized details.
+- `job_queue` yoki durable jobs: status, attempts, next_run_at, locked_at, last_error.
+
+### 5.3. Pul hisobining qat’iy qoidalari
+
+1. Narx backend’da hisoblanadi; Mini App yuborgan narxga ishonilmaydi.
+2. Buyurtma yaratilganda narx serverda quote qilinadi va order snapshot’iga yoziladi.
+3. Balansdan pul yechish va buyurtmani yaratish bitta DB transaction ichida bajariladi.
+4. Har bir order uchun debit bir marta bo‘lishi uchun unique idempotency key ishlatiladi.
+5. AI/render xatosida avtomatik refund yoki qayta urinish siyosati aniq bo‘lsin. Birinchi urinishda pul yechilib, retry’da yana yechilmasin.
+6. Admin payment tasdiqlashi transaction ichida payment status’ni tekshiradi va wallet ledger’ga bir marta kredit yozadi.
+7. Takroriy callback yoki admin tugmasi bosilishi balansni ikki marta oshirmasin.
+8. Har qanday manual adjustment ledger’da admin ID va sabab bilan qayd etilsin.
+9. Balans hech qachon manfiy bo‘lmasin.
+10. Balans ko‘rsatkichini faqat ledger’dan yoki transaction bilan yangilanadigan balance snapshot’dan olish mumkin.
+
+### 5.4. Manual UZS payment
+
+Birinchi release uchun foydalanuvchi belgilagan manual UZS balance flow saqlansin:
+
+- Foydalanuvchi balansni to‘ldirish summasini kiritadi (minimal limit admin sozlamasida; hozirgi talab bo‘yicha kamida 5 000 so‘m).
+- To‘lov rekvizitlari va unikal payment ID ko‘rsatiladi.
+- Chek yuborilgach status `pending_review` bo‘ladi.
+- Admin tasdiqlasa, ledger’ga kredit yoziladi; rad etsa, sabab kiritiladi.
+- Bir payment faqat bir marta approve qilinadi.
+- Balans yetarli bo‘lganda presentation order avtomatik yoki foydalanuvchi qayta tasdiqlagan holda boshlanadi.
+- Click/Payme yoki boshqa provayder keyingi bosqichda alohida integratsiya qilinishi mumkin; hozir manual flow bilan bir vaqtda ikki xil checkout modelini aralashtirmang.
+- Telegram va to‘lov provayderlarining amaldagi raqamli mahsulot/to‘lov qoidalarini release oldidan tekshiring; platforma qoidalarini chetlab o‘tadigan yechim qilmang.
+
+---
+
+## 6. Bot, Mini App va Admin panel
+
+### 6.1. Bitta runtime
+
+- Bitta canonical bot dispatcher bo‘lsin.
+- Production’da webhook yoki polling’dan bittasi tanlanadi; ikkalasi bir token bilan bir vaqtda ishlamasin.
+- Alwaysdata WSGI webhook ishlatilsa, `wsgi.py` → Flask app → TelegramWorker yo‘li yagona bo‘lsin.
+- Polling faqat local development/test uchun ishlatilishi mumkin.
+- Worker restart bo‘lganda processing holatidagi order/update’lar recovery qilinsin.
+- Telegram update queue persist qilinsin; duplicate update idempotent qayta ishlansin.
+- Delivery retry alohida queue bo‘lsin; fayl yaratish va Telegram’ga yuborish statuslari ajratilsin.
+
+### 6.2. Mini App
+
+- Telegram initData serverda HMAC orqali tekshiriladi. Client yuborgan telegram_id yoki admin flag’ga ishonilmaydi.
+- Admin route har bir request’da server-side role tekshiruvdan o‘tsin.
+- UI trust blue + white, green money accent, yengil va minimal ko‘rinishda bo‘lsin.
+- Mobil ekranlarda asosiy oqim qulay; kichik matn va ortiqcha yozuvlar kamaytirilsin.
+- Dizayn tanlash, preview, slide count, topic, author/group, price, wallet, orders va support bo‘limlari ishlasin.
+- Tanlangan dizayn va slayd soni ko‘rinadigan selected state bilan belgilansin.
+- “Bot ichidan oching” kabi noto‘g‘ri auth xabarlari valid Telegram launch’dan keyin chiqmasin.
+- Loading, empty, error, retry, success holatlari alohida bo‘lsin.
+- Tugmalar real API endpoint’ga ulangan bo‘lsin; API xatosida UI foydalanuvchini to‘g‘ri xabardor qilsin.
+- Preview va final render bir xil HTML/CSS layout package’dan foydalansin.
+
+### 6.3. Admin panel
+
+Quyidagi sahifalar va amallar ishlashi shart:
+
+- **Overview:** bugungi/haftalik/oylik buyurtma, daromad, foydalanuvchi, xatolik va queue statistikasi.
+- **Orders:** order list, status, user, template, slide count, price, duration, retry/cancel/refund.
+- **Users:** qidirish, user detail, balans, order history, block/unblock, admin role.
+- **Payments:** receipt, approve/reject, reject reason, duplicate approval protection.
+- **Templates:** HTML/CSS package upload, validation, preview, publish/unpublish, versioning, license.
+- **System:** Gemini model, concurrency, image budget, price settings, maintenance mode, health, webhook/queue state.
+- **Support:** foydalanuvchi xabarlari va admin javobi.
+- **Audit:** admin harakati va balans o‘zgarishlari.
+
+Admin paneldagi barcha mutatsiyalar server-side permission, CSRF/auth va audit log bilan himoyalansin. Admin ID’lar kodga qattiq yozilmasin; DB’dagi admin roli va boshlang‘ich ADMIN_ID bootstrap mexanizmi ishlasin.
+
+---
+
+## 7. Xavfsizlik va ma’lumotlarni himoyalash
+
+1. `.env`, bot token, Gemini API key, APP_SECRET_KEY, payment secret va SSH key Git’ga kiritilmasin.
+2. GitHub Actions secret nomi `SSH_PRIVATE_KEY` bo‘lib qolsin; `SSH_PRIVATE_KEY_B64` ishlatilmasin.
+3. `APP_SECRET_KEY` production’da kamida 32 random belgidan iborat bo‘lsin. Bot token’dan deterministik session secret yasash production uchun afzal yechim emas.
+4. Webhook secret alohida random config bo‘lsin; bot token’dan oddiy hash qilib hosil qilinmasin.
+5. `WEBHOOK_URL` environment/config orqali boshqarilsin; hardcode public URL bo‘lmasin.
+6. Telegram initData hash, auth_date va user payload tekshirilsin; eskirgan initData rad qilinsin.
+7. Admin API va user API role-based access control’dan o‘tsin.
+8. Fayl upload’da MIME, extension, size, zip bomb, path traversal va HTML script xavfi tekshirilsin.
+9. HTML/CSS template package serverda sandbox/allowlist bilan render qilinsin; template ichidagi arbitrary Python/JS execution taqiqlansin.
+10. External image URL’lar SSRF xavfini oldini oladigan host allowlist’dan o‘tsin.
+11. Loglarda token, to‘liq receipt yoki shaxsiy ma’lumotlar yozilmasin.
+12. Backup shifrlangan va restore test’dan o‘tgan bo‘lsin.
+13. User fayllari va template’lar uchun retention/delete policy bo‘lsin.
+
+---
+
+## 8. Quality Control — yakuniy sifat darvozasi
+
+Har bir taqdimot Telegram’ga yuborilishidan oldin quyidagi tekshiruvlardan o‘tsin.
+
+### 8.1. Content QA
+
+- Mavzu bilan aloqadorlik.
+- Mantiqiy ketma-ketlik.
+- Takroriy slayd va takroriy paragraf.
+- Sarlavha va body mosligi.
+- Fakt, sana, chart va manba haqiqiyligi.
+- Til, imlo, lotin/kirill izchilligi.
+- Slaydlar soni aynan so‘ralgan miqdorda.
+
+### 8.2. Layout QA
+
+- Har slaydga valid layout_id tanlangan.
+- Layout intent bilan mos.
+- Layout takrorlanish limiti buzilmagan.
+- Text capacity va line count chegaradan oshmagan.
+- Rasm reserved region ichida.
+- Chart faqat valid data bilan.
+- Text/image overlap yo‘q.
+- Elementlar canvas tashqarisiga chiqmagan.
+- Theme token’lar barcha slaydlarda izchil.
+
+### 8.3. Render QA
+
+- Har bir slayd PNG/WebP render qilingan.
+- Fontlar yuklangan; fallback font buzilish bermagan.
+- Matn kesilmagan, ustma-ust tushmagan.
+- Rasm deformatsiyalanmagan.
+- PDF sahifalar soni deck soniga teng.
+- PPTX ochiladi va sahifalar soni deck soniga teng.
+- Blank page, missing asset yoki corrupted ZIP bo‘lmasin.
+
+### 8.4. Avtomatik repair va blocker
+
+- Xavfsiz text-fit (fontni biroz kichraytirish yoki matnni qisqartirish) mumkin.
+- Template geometriyasini avtomatik buzish, tasodifiy obyektni o‘chirish yoki ranglarni o‘zgartirish mumkin emas.
+- Kritik xato: corrupted PPTX/PDF, noto‘g‘ri page count, yo‘q layout, bo‘sh slide, missing critical asset — delivery bloklanadi.
+- Non-critical warning log qilinadi, lekin fayl foydalanuvchiga yuborilishidan oldin belgilangan threshold’dan o‘tishi shart.
+- QA natijasi order detail’da saqlansin.
+
+---
+
+## 9. Ishlab chiqishning bosqichma-bosqich yakuniy rejasi
+
+Har bir bosqich quyidagi formatda bajarilsin: **audit → implement → unit test → integration test → render/manual QA → commit → bosqichni yopish**. Bosqich tugamasa keyingisi boshlanmaydi.
+
+### 0-bosqich — xavfsiz tayyorgarlik va source-of-truth
+
+- [ ] Production `main` commit SHA va Alwaysdata deploy qilingan commit SHA solishtirilsin.
+- [ ] DB, `.env`, uploads, archive va template asset’lar backup qilinsin.
+- [ ] Production database’dan restore test uchun nusxa olinsin.
+- [ ] `main` dan `integration/production-unification` branch ochilsin.
+- [ ] Barcha feature branch’lar va ularning base/commit’lari ro‘yxatga olinsin.
+- [ ] Qaysi kod `main` dan, qaysi kod Gamma branch’dan olinishi file-level mapping’da yozilsin.
+- [ ] `New dizayn` / `Hozirgi dizayn` papkalarining bir xil ekanligi hisobga olinib canonical asset source tanlansin.
+- [ ] Secrets hech qachon log yoki markdown’ga chiqarilmasin.
+
+**Qabul mezoni:** backup mavjud, restore tekshirilgan, integration branch ochilgan, production `main` o‘zgarmagan.
+
+### 1-bosqich — kod va branch’larni integratsiya qilish
+
+- [ ] `main_bot.py` va `src/main.py` oqimlari solishtirilsin.
+- [ ] Bitta canonical runtime tanlansin.
+- [ ] Gamma `bot.py`, `presentation.py`, `src/webhook_app.py`, `storage.py` modullari production kod bilan moslashtirilsin.
+- [ ] Bot router’lari, command’lar, callback’lar va FSM bir joydan ro‘yxatdan o‘tsin.
+- [ ] SQLite schema migration’lari eski users/payment/order ma’lumotlarini saqlab o‘tsin.
+- [ ] Balance/payment/checkout branch’laridagi kerakli xususiyatlar bir xil billing modelga birlashtirilsin.
+- [ ] Circular import va parallel duplicate implementation yo‘qotilsin.
+- [ ] Import smoke test va app startup test qo‘shilsin.
+
+**Qabul mezoni:** bitta entrypoint, bitta DB schema, eski ma’lumotlar saqlangan, bot local’da bitta jarayon sifatida ishga tushadi.
+
+### 2-bosqich — database, order state va billing’ni mustahkamlash
+
+- [ ] Zarur jadvallar va migration versiyalari tayyorlansin.
+- [ ] Wallet ledger va idempotency key qo‘shilsin.
+- [ ] Order state machine aniq belgilang: `created → paid/authorized → queued → processing → rendering → quality_check → completed → delivered`; xato/cancel/refund holatlari alohida.
+- [ ] Bir user’da parallel active order siyosati belgilang.
+- [ ] Narx serverda hisoblanadi va order snapshot’iga yoziladi.
+- [ ] Debit va order yaratish bitta transaction’da bajarilsin.
+- [ ] Manual payment approval va wallet credit atomic bo‘lsin.
+- [ ] Generation failure retry/refund policy yozilsin.
+- [ ] Subscription quota bo‘lsa atomic decrement bo‘lsin.
+- [ ] Admin adjustment audit log’ga yozilsin.
+
+**Qabul mezoni:** duplicate payment, duplicate callback, parallel order, failed generation, retry va refund testlarining barchasi o‘tadi; balans hech qachon ikki marta yechilmaydi yoki ikki marta to‘ldirilmaydi.
+
+### 3-bosqich — HTML/CSS template catalog
+
+- [ ] Manifest JSON schema yaratiladi.
+- [ ] Har template uchun theme token va layout catalog tayyorlanadi.
+- [ ] Har layout semantic archetype va content schema bilan belgilanadi.
+- [ ] Repeat policy, max_per_deck, min_gap va variant_group qo‘shiladi.
+- [ ] Asset path’lar xavfsiz tekshiriladi.
+- [ ] Template version/hash/license/source saqlanadi.
+- [ ] 3–5 ta sifatli boshlang‘ich HTML/CSS template to‘liq tayyorlanadi; ko‘p, lekin sifatsiz dizayn qo‘shish shart emas.
+- [ ] Har template’da cover, agenda, content variantlari, comparison, timeline/process, image, data/chart, conclusion, references, thanks layout’lari bo‘lsin yoki tegishli fallback belgilang.
+- [ ] Preview asset’lari final renderer’dan olinadi.
+- [ ] Admin upload/publish/unpublish funksiyalari ishlaydi.
+
+**Qabul mezoni:** admin template package qo‘sha oladi; noto‘g‘ri package rad etiladi; katalog va preview’da faqat valid/active template ko‘rinadi.
+
+### 4-bosqich — AI Topic Analyzer va Content Engine
+
+- [ ] Gemini client config’dan model oladi.
+- [ ] Quota guard, timeout, bounded retry va model fallback ishlaydi.
+- [ ] Topic Analyzer mavzu sohasi, maqsad, auditoriya va tilni aniqlaydi.
+- [ ] Content Planner outline va slide content JSON yaratadi.
+- [ ] JSON schema va business validation ishlaydi.
+- [ ] Takroriy kontent aniqlanadi.
+- [ ] Akademik profil uchun reja, kirish, xulosa va manbalar qoidalari configurable bo‘ladi.
+- [ ] Fakt, raqam, quote va manba to‘qib chiqarilmaydi.
+- [ ] Speaker notes va visual brief saqlanadi.
+- [ ] Barcha 10–25 slide count uchun content generation test qilinadi.
+
+**Qabul mezoni:** har bir slide count uchun exact count, non-empty content, no duplicate slide, valid JSON; provider xatosida user-friendly error va retry mavjud.
+
+### 5-bosqich — Universal Dynamic Layout Planner
+
+- [ ] Mavjud `universal_layout_engine.py` audit qilinadi va HTML/CSS layout catalog’ga moslashtiriladi.
+- [ ] PPTX source slide index’iga bog‘liqlik production HTML pipeline’dan chiqariladi.
+- [ ] Layout tanlovi source slide’lar bo‘yicha unique bo‘lishga majbur qilinmaydi.
+- [ ] AI faqat catalog’dagi layout_id’lardan tanlaydi.
+- [ ] Semantic match + capacity + visual balance + asset fit + repetition penalty hisoblanadi.
+- [ ] Layout reuse va variant rotation ishlaydi.
+- [ ] Har slayd uchun explainable plan JSON yaratiladi.
+- [ ] Planner deterministic bo‘ladi.
+- [ ] Mos layout topilmasa xavfsiz fallback ishlaydi; noto‘g‘ri layout majburan tanlanmaydi.
+- [ ] 10–25 slide count va ko‘p turdagi mavzular uchun layout-plan testlar yoziladi.
+
+**Qabul mezoni:** bitta template’dagi layoutlar turli tartibda tanlanadi; zarur bo‘lsa layout qayta ishlatiladi; ketma-ket monotony kamayadi; layout plan har bir slayd uchun to‘liq va valid.
+
+### 6-bosqich — Visual Engine va media
+
+- [ ] Rasm faqat layout manifest’dagi reserved region’ga joylanadi.
+- [ ] Gemini image provider optional bo‘ladi.
+- [ ] Pexels yoki boshqa licensed provider faqat key va license sharti mavjud bo‘lsa ishlaydi.
+- [ ] Attribution metadata saqlanadi.
+- [ ] Rasm decode/size/ratio/blank/duplicate tekshiruvlari ishlaydi.
+- [ ] Image cache ishlaydi va limit bilan boshqariladi.
+- [ ] Rasm provider ishlamasa presentation generation davom etadi.
+- [ ] Chart/table faqat valid structured data asosida render qilinadi.
+
+**Qabul mezoni:** provider o‘chirilganida ham taqdimot chiqadi; rasm mavjud bo‘lsa mos joyga tushadi; noto‘g‘ri rasm deck’ni buzmaydi.
+
+### 7-bosqich — HTML/CSS render va PPTX/PDF eksport
+
+- [ ] Playwright/Chromium server dependency Alwaysdata muhitida sinovdan o‘tkaziladi.
+- [ ] Har slayd mustaqil 16:9 render qilinadi.
+- [ ] Font va asset readiness tekshiriladi.
+- [ ] HTML/CSS preview va export bir xil renderer’dan foydalanadi.
+- [ ] PNG/WebP render fayllari temporary directory’da saqlanadi.
+- [ ] PPTX image-based export qo‘shiladi.
+- [ ] PDF export aynan shu HTML render’dan olinadi.
+- [ ] PPTX/PDF metadata va filename sanitization qilinadi.
+- [ ] Temporary fayllar job yakunida tozalanadi.
+- [ ] Renderer timeout/memory/concurrency limit qo‘llanadi.
+
+**Qabul mezoni:** 10, 17 va 25 slaydli test deck’lar PPTX/PDF’da bir xil ko‘rinadi; fayllar ochiladi; page count to‘g‘ri; preview bilan final export farq qilmaydi.
+
+### 8-bosqich — Quality Control va automatic repair
+
+- [ ] Content QA, layout QA, render QA va file integrity QA yagona final gate’ga ulanadi.
+- [ ] Overflow, clipping, overlap, blank slide, missing image/font aniqlanadi.
+- [ ] Safe text-fit repair ishlaydi.
+- [ ] Structural error bo‘lsa delivery bloklanadi.
+- [ ] Har deck uchun QA report saqlanadi.
+- [ ] Golden test deck’lar bilan vizual regression bajariladi.
+- [ ] Har bir theme va barcha slide count 10–25 uchun test matritsasi ishlaydi.
+
+**Qabul mezoni:** corrupted yoki sifatsiz fayl yuborilmaydi; non-critical warning’lar kuzatiladi; final file validation o‘tadi.
+
+### 9-bosqich — Mini App, bot va admin panel integratsiyasi
+
+- [ ] Mini App API’lar haqiqiy DB/order/payment/template bilan ulanadi.
+- [ ] Telegram initData tekshiruvi production’da ishlaydi.
+- [ ] Dizayn katalogi, preview va selected state to‘liq ishlaydi.
+- [ ] Topic, author/group, slide count va price backend’da tekshiriladi.
+- [ ] Balans ko‘rish/to‘ldirish, order history va support ishlaydi.
+- [ ] Admin panel overview/orders/users/payments/templates/system/support sahifalari ishlaydi.
+- [ ] Admin-only elementlar server-side permission bilan himoyalanadi.
+- [ ] Barcha tugma va callback’lar uchun integration test bor.
+- [ ] Mobil Android Telegram ichida real qurilmada tekshiriladi.
+
+**Qabul mezoni:** foydalanuvchi va admin uchun barcha ko‘rinadigan funksiyalar ishlaydi; noto‘g‘ri auth, bo‘sh ekran va inert tugma qolmaydi.
+
+### 10-bosqich — durable queue, retry va arxiv
+
+- [ ] Generation job’lar DB queue’da saqlanadi.
+- [ ] Server restart bo‘lsa processing job’lar recovery qilinadi.
+- [ ] Retry attempts va next retry time saqlanadi.
+- [ ] AI generation, render, quality, archive va Telegram delivery status’lari alohida yuritiladi.
+- [ ] Telegram sendDocument xatosi bo‘lsa tayyor fayl yo‘qolmaydi.
+- [ ] Delivery retry faylni qayta yaratmasdan arxivdagi tayyor faylni yuboradi.
+- [ ] Failed order user-facing retry tugmasiga ega bo‘ladi.
+- [ ] Bir order qayta uringanda duplicate charge bo‘lmaydi.
+- [ ] Archive metadata, file hash va Telegram file_id saqlanadi.
+
+**Qabul mezoni:** worker crash, Telegram API timeout, Gemini quota va delivery failure testlarida buyurtma yo‘qolmaydi; user pulini ikki marta yo‘qotmaydi.
+
+### 11-bosqich — deploy va production monitoring
+
+- [ ] Alwaysdata uchun bitta WSGI entrypoint va bitta webhook URL belgilanadi.
+- [ ] Polling process production’da o‘chiriladi.
+- [ ] `WEBHOOK_URL`, webhook secret va APP_SECRET_KEY config’dan olinadi.
+- [ ] GitHub Actions’da compile, unit, integration, Mini App JS check, PPTX/PDF render smoke test ishlaydi.
+- [ ] Deploy oldidan backup olinadi.
+- [ ] Deploy’dan keyin health endpoint tekshiriladi.
+- [ ] Telegram webhook info/status tekshiriladi.
+- [ ] Test muvaffaqiyatsiz bo‘lsa deploy to‘xtaydi.
+- [ ] Rollback uchun oxirgi stable commit va DB backup mavjud bo‘ladi.
+- [ ] `SSH_PRIVATE_KEY` GitHub secret nomi saqlanadi.
+- [ ] Log rotation, disk usage va queue monitoring yoqiladi.
+
+**Qabul mezoni:** deploy avtomatik, tekshiriladigan va rollback qilinadigan bo‘ladi; 502/503 va polling conflict qaytalanmaydi.
+
+### 12-bosqich — to‘liq end-to-end va tijoriy ishga tushirish
+
+Quyidagi ssenariylar real Telegram test akkauntlari bilan bajarilsin:
+
+- [ ] Yangi foydalanuvchi /start va Mini App’ni ochadi.
+- [ ] Template tanlaydi, preview ko‘radi.
+- [ ] 10 slaydli buyurtma beradi.
+- [ ] 11, 12, 13 ... 25 slaydli buyurtmalar ham alohida sinovdan o‘tadi.
+- [ ] Balans yetarli bo‘lsa bir marta debit bo‘ladi.
+- [ ] Balans yetarli bo‘lmasa top-up oqimi ochiladi.
+- [ ] Admin chekni tasdiqlaydi va balans bir marta to‘ldiriladi.
+- [ ] Noto‘g‘ri chek rad etiladi va sabab foydalanuvchiga yuboriladi.
+- [ ] Gemini muvaffaqiyatli javob beradi.
+- [ ] Gemini quota/503/timeout simulyatsiya qilinadi.
+- [ ] Layout planner turli layout tanlaydi va takrorlanishni cheklaydi.
+- [ ] HTML render, PPTX export va PDF export tugaydi.
+- [ ] Quality gate o‘tadi.
+- [ ] PPTX va PDF Telegram’ga yuboriladi.
+- [ ] Telegram delivery failure’dan keyin retry ishlaydi.
+- [ ] Generation failure’da retry/refund qoidasi to‘g‘ri ishlaydi.
+- [ ] Admin panel order, payment va user balansini to‘g‘ri ko‘rsatadi.
+- [ ] Server restart’dan keyin order/queue tiklanadi.
+- [ ] Backup’dan DB restore qilinadi.
+
+**Qabul mezoni:** barcha critical E2E testlar muvaffaqiyatli. Faqat shundan keyin bot pullik trafik uchun ochiladi.
+
+---
+
+## 10. Release uchun majburiy test matritsasi
+
+### 10.1. Slide count
+
+Barcha butun sonlar sinovdan o‘tsin:
+
+`10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25`
+
+Har birida:
+- kontent soni to‘g‘ri;
+- layout plan soni to‘g‘ri;
+- HTML render soni to‘g‘ri;
+- PPTX slide count to‘g‘ri;
+- PDF page count to‘g‘ri;
+- bo‘sh yoki takroriy slayd yo‘q.
+
+### 10.2. Mavzu turlari
+
+Kamida quyidagilar sinovdan o‘tsin:
+
+- tarixiy mavzu — timeline;
+- ikki tushunchani solishtirish — comparison;
+- jarayon/algoritm — process;
+- raqamli ma’lumot — chart/table;
+- biologiya/geografiya — image/story;
+- dasturlash — code/architecture;
+- iqtisod — statistik va taqqoslash;
+- adabiyot — quote faqat manbasi bor bo‘lsa;
+- umumiy nazariy mavzu — text/image/split layout.
+
+### 10.3. Xatolik ssenariylari
+
+- Gemini 429/503/504.
+- Gemini invalid JSON.
+- Rasm provider timeout.
+- Chromium crash/timeout.
+- PDF export error.
+- Disk full yoki temporary file error.
+- Telegram sendDocument error.
+- Duplicate callback/payment approval.
+- Concurrent user orders.
+- Webhook duplicate update.
+- Worker restart during generation.
+- Database locked.
+- Invalid template package.
+- Unauthorized admin API call.
+
+---
+
+## 11. Performance, xarajat va foyda nazorati
+
+- Har order uchun generation time, render time, total time, Gemini request count va image provider count o‘lchansin.
+- Bir vaqtning o‘zida ishlaydigan generation soni admin sozlamasidan boshqarilsin.
+- Har bir deck uchun image generation default 0–2; faqat haqiqatan kerakli slaydlarga ishlatilsin.
+- HTML/CSS template’lar optimallashtirilsin; bir xil asset qayta yuklanmasin.
+- Cache faqat version/hash bilan invalidation qilinsin.
+- Foydalanuvchi narxi admin paneldan o‘zgartiriladi; frontend narxni hisoblamaydi.
+- Har order’da real cost va revenue qayd qilinadi.
+- Bepul taqdimot limiti va referral reward abuse’dan himoyalansin.
+- Birinchi release’da keraksiz pullik servislar qo‘shilmasin. Avval mavjud Gemini quota, Alwaysdata imkoniyati va cache’dan foydalanib, real cost o‘lchansin.
+- Minimal foydali monitoring: muvaffaqiyatli order foizi, failed order foizi, o‘rtacha generation vaqti, bir deck cost, refund, active users, repeat purchase.
+
+---
+
+## 12. Ishga tushirishdan oldingi final checklist
+
+Quyidagi bandlardan bittasi ham bajarilmagan bo‘lsa, release “tayyor” deb belgilanmaydi.
+
+### Kod va arxitektura
+- [ ] Bitta canonical entrypoint.
+- [ ] Bitta database schema va migration tizimi.
+- [ ] HTML/CSS template catalog production’da ishlaydi.
+- [ ] Dynamic layout reuse va variant rotation ishlaydi.
+- [ ] AI content pipeline 10–25 diapazonini to‘liq qo‘llaydi.
+- [ ] PPTX va PDF bir xil HTML render’dan chiqadi.
+- [ ] Quality Control delivery’dan oldin ishlaydi.
+
+### Pul va buyurtma
+- [ ] Narx backend’da hisoblanadi.
+- [ ] Balans transaction bilan yechiladi.
+- [ ] Manual payment approval bir marta kredit beradi.
+- [ ] Retry’da qayta pul yechilmaydi.
+- [ ] Failure refund/retry siyosati sinovdan o‘tgan.
+- [ ] Admin action audit log’da.
+
+### Telegram va UI
+- [ ] Mini App auth validatsiyasi.
+- [ ] User/Admin permission checks.
+- [ ] Barcha tugmalar ishlaydi.
+- [ ] Android Telegram’da real tekshiruv.
+- [ ] PPTX va PDF bot orqali yetkaziladi.
+- [ ] Support va error messaging ishlaydi.
+
+### Sifat va xavfsizlik
+- [ ] Unit/integration testlar o‘tgan.
+- [ ] 10–25 slide count testlari o‘tgan.
+- [ ] Render regression o‘tgan.
+- [ ] PPTX/PDF integrity o‘tgan.
+- [ ] Secrets GitHub’da yo‘q.
+- [ ] Backup va restore sinovdan o‘tgan.
+- [ ] Webhook/polling conflict yo‘q.
+
+### Tijoriy release
+- [ ] Kamida 5–10 ta real test buyurtma muvaffaqiyatli yakunlangan.
+- [ ] Kamida bir nechta turli template va mavzu sinovdan o‘tgan.
+- [ ] Foydalanuvchi olgan PPTX va PDF qo‘lda ko‘rilgan.
+- [ ] Narx va xarajatlar solishtirilgan.
+- [ ] Admin failed order’ni tiklay oladi.
+- [ ] Production monitoring va rollback tayyor.
+
+---
+
+## 13. Yakuniy texnik qarorlar
+
+1. **HTML/CSS — yagona production dizayn manbasi.**
+2. **PPTX/PDF — HTML/CSS render’dan eksport qilinadigan natijalar.**
+3. PPTX/POTX import faqat HTML/CSS layout yaratish uchun yordamchi manba; runtime template emas.
+4. AI har slaydga layoutni semantik moslik, kontent sig‘imi va vizual balans bo‘yicha tanlaydi.
+5. Layout reuse ruxsat etiladi, lekin takrorlanish nazorat qilinadi.
+6. 10–25 slayd oralig‘idagi barcha butun sonlar qo‘llab-quvvatlanadi.
+7. Birinchi release’da image-based PPTX + PDF vizual aniqlik uchun qabul qilinadi; editable PPTX alohida keyingi bosqich.
+8. Billing va order status DB transaction/idempotency bilan himoyalanadi.
+9. Production’da bitta webhook runtime ishlaydi; polling bilan parallel ishlamaydi.
+10. Gamma feature branch’lari bevosita merge qilinmaydi; tekshirilgan kod integration branch’da birlashtiriladi.
+11. Har bosqich test va QA bilan yopiladi.
+12. “Mukammal” degan subyektiv baho o‘rniga yuqoridagi acceptance criteria va release checklist asosida tayyorlik belgilanadi.
+
+---
+
+## 14. Dasturchi/AI agent uchun bajarish buyrug‘i
+
+Ushbu hujjatni loyiha uchun yagona texnik yo‘riqnoma sifatida qabul qil.
+
+- Avval 0-bosqich audit va backup’ni bajar.
+- Keyin 1-bosqichdan boshlab ketma-ket ishlagin.
+- Har bosqich tugagach: o‘zgargan fayllar, arxitektura qarori, bajarilgan testlar, test natijalari, qolgan muammolar va commit SHA’ni hisobot qil.
+- Testdan o‘tmagan kodni keyingi bosqichga ko‘chirma.
+- Production ma’lumotlarini o‘chirma va production deploy’ni foydalanuvchi roziligisiz bajarma.
+- Feature branch’larni ko‘r-ko‘rona merge qilma.
+- Dizayn asset’larini sababsiz almashtirma.
+- HTML/CSS template’larni PPTX template bilan almashtirma.
+- PDF eksportni keyinga surib yuborma: PPTX va PDF birinchi tijoriy release talabidir.
+- Ishni tugatdim deyishdan oldin 12-bosqich E2E va final checklist’ni to‘liq yop.
+
+**Yakuniy natija:** Tez Slayd foydalanuvchi uchun ishonchli, tez, vizual jihatdan sifatli, 10–25 slaydli PPTX + PDF yaratadigan, balans/to‘lovni to‘g‘ri boshqaradigan va xatoliklardan tiklana oladigan pullik Telegram AI taqdimot xizmati bo‘lishi kerak.
