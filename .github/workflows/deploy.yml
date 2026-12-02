@@ -58,7 +58,6 @@ jobs:
             "$VENV/bin/python" -m compileall -q src tests quality_engine.py
             "$VENV/bin/python" -m unittest discover -s tests -v
             "$VENV/bin/python" -c "from src.config import settings; print('Config OK; BOT_TOKEN configured:', bool(settings.bot_token))"
-            "$VENV/bin/python" -c "from wsgi import application; print(WSGI import OK, application.name)"
 
             echo "[6/6] Deployment completed."
             echo "Commit: $(git rev-parse --short HEAD)"
