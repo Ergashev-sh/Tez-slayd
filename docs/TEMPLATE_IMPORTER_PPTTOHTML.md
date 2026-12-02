@@ -340,3 +340,47 @@ Tez Slayd’da template’lar uchun yagona yo‘l:
 Admin Mini App yangi template’larni shu oqim orqali qo‘shadi. Tizim original dizaynning vizual tilini saqlaydi, lekin texnik boshqaruvni yagona schema, yagona katalog va yagona renderer orqali bajaradi.
 
 Bu qo‘shimcha asosiy texnik topshiriqdagi **3-bosqich — HTML/CSS Template Catalog** tarkibida bajariladi. Importer va uning xavfsizlik/preview testlari tugamasdan admin template publish funksiyasi production’da yoqilmasin.
+
+
+## 13. O‘zbek tilidagi namunaviy taqdimot (majburiy talab)
+
+Tez Slayd’ning asosiy auditoriyasi o‘zbek tilida ta’lim oladigan talabalar bo‘lgani uchun katalogdagi birinchi namuna faqat inglizcha matn bilan qoldirilmasin. Template’ning vizual dizayni saqlangan holda, foydalanuvchiga ko‘rinadigan demo matnlar tabiiy, imloviy jihatdan to‘g‘ri o‘zbek tilida bo‘lsin.
+
+### 13.1. Birinchi demo mavzusi
+
+**Mavzu: “Sun’iy intellekt va uning ta’limdagi qo‘llanilishi”.**
+
+Bu mavzu tanlanishining sababi — u talabalarga tanish, zamonaviy va turli slayd kompozitsiyalarini namoyish qilishga qulay. Demo quyidagi mazmuniy turlarni ko‘rsatsin:
+
+- titul va taqdimot rejasi;
+- mavzuga kirish va asosiy tushunchalar;
+- sun’iy intellektning ishlash tamoyillari;
+- ta’limdagi amaliy qo‘llanishlar;
+- afzalliklar va xavf/xatarlarni taqqoslash;
+- jarayon yoki vaqt jadvali;
+- statistik ma’lumot/diagramma (faqat manbasi aniq bo‘lsa);
+- amaliy misol;
+- xulosa va foydalanilgan adabiyotlar.
+
+### 13.2. Til va matn sifati
+
+- Demo slaydlarning asosiy tili — o‘zbek lotin yozuvi.
+- Atamalar birinchi qo‘llanganda sodda o‘zbekcha izoh bilan berilsin; zarur bo‘lsa xalqaro atama qavs ichida saqlansin.
+- Matnlar talaba taqdimotida og‘zaki tushuntirishga qulay, tabiiy va akademik uslubda yozilsin.
+- Inglizcha lorem ipsum, tasodifiy placeholder yoki mazmunsiz matn qolmasin.
+- Shaxs, universitet, guruh va muallif ma’lumotlari soxta haqiqiy ma’lumot sifatida ko‘rsatilmasin; kerak bo‘lsa “Talaba F.I.Sh.” va “Guruh” kabi aniq to‘ldiriladigan maydonlar ishlatilsin.
+- Imlo va tinish belgilari tekshirilsin; o‘zbekcha apostrof belgilarining yagona yozilishi saqlansin.
+- Matn hajmi original layout sig‘imiga moslashtirilsin. Dizaynni saqlash uchun matnni ko‘r-ko‘rona kichraytirish yoki kesish mumkin emas.
+- Ilmiy da’vo, raqam va statistik ma’lumotlar manbasiz kiritilmasin. Demo uchun tekshirilmagan raqamlar o‘rniga sifatli izoh yoki manbali ma’lumot ishlatilsin.
+
+### 13.3. Inglizcha manbadan o‘zbekcha demo yaratish tartibi
+
+- Original inglizcha HTML fayl `source/original.html` sifatida o‘zgarmas saqlansin.
+- Uning ustidan bevosita yozib yuborilmasin.
+- Importer layout, text region va locked dekorativ elementlarni ajratgandan keyin, o‘zbekcha demo matnlar faqat ruxsat etilgan text binding’larga joylashtirilsin.
+- O‘zbekcha matn bilan yangi localized variant/package yaratiladi; original source bilan alohida version/hash bog‘lanadi.
+- Preview’da o‘zbekcha apostrof, o‘/g‘ harflari, shrift glyph’lari, satrga bo‘linish va matn sig‘imi alohida tekshirilsin.
+- Admin original va o‘zbekcha preview’ni yonma-yon ko‘ra olsin.
+- Birinchi release’da o‘zbekcha lotin majburiy; keyinchalik o‘zbek kirill va boshqa tillar alohida localization sifatida qo‘shilishi mumkin.
+
+**Qabul mezoni:** birinchi demo template’da foydalanuvchiga ko‘rinadigan barcha asosiy matnlar o‘zbek lotin yozuvida, mazmunli va imloviy tekshirilgan bo‘lishi; original dizayn buzilmasligi; source HTML esa o‘zgarmas saqlanishi shart.
