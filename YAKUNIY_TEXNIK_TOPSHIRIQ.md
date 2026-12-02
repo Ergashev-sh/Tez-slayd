@@ -1015,3 +1015,152 @@ Ushbu hujjatni loyiha uchun yagona texnik yo‘riqnoma sifatida qabul qil.
 - Ishni tugatdim deyishdan oldin 12-bosqich E2E va final checklist’ni to‘liq yop.
 
 **Yakuniy natija:** Tez Slayd foydalanuvchi uchun ishonchli, tez, vizual jihatdan sifatli, 10–25 slaydli PPTX + PDF yaratadigan, balans/to‘lovni to‘g‘ri boshqaradigan va xatoliklardan tiklana oladigan pullik Telegram AI taqdimot xizmati bo‘lishi kerak.
+
+---
+
+## 15. 2026-12-03: Production webhook 502 xatosi — yangi majburiy tuzatish
+
+Ushbu bo‘lim 2026-12-03 kuni Alwaysdata server terminalidan olingan haqiqiy natijalar asosida qo‘shildi. U yuqoridagi umumiy webhook talablarini aniq production holatiga bog‘laydi.
+
+### 15.1. Tekshiruvda tasdiqlangan holat
+
+Alwaysdata serverdagi loyiha papkasi:
+
+`/home/tez-slayd-bot/app`
+
+Terminal tekshiruvi quyidagilarni ko‘rsatdi:
+
+- Git branch: `main`.
+- Git holati: `main...origin/main` — server GitHub’dagi `origin/main` bilan sinxron, ishchi katalog toza.
+- Serverdagi commit: `39c4b97` — `docs: define webhook-only production and deployment requirements`.
+- `webhook_app.py` mavjud emas.
+- `wsgi.py` mavjud emas.
+
+Alohida webhook implementatsiyasi `feature/webhook-production-runtime` branch’idagi Draft PR #19 ichida turibdi: https://github.com/Ergashev-sh/Tez-slayd/pull/19. Draft PR’dagi fayllar `main` branch’ga qo‘shilmagani uchun ular Alwaysdata serverga ham kelmagan. Demak, serverda `git pull` qilishning o‘zi bu fayllarni olib kelmaydi; avval implementatsiya tekshirilib, sinovdan o‘tishi va keyin `main` ga xavfsiz integratsiya qilinishi kerak.
+
+Qo‘shimcha runtime diagnostikasida:
+
+- `/health` endpoint 502 (upstream connection failure) qaytargan.
+- Telegram webhook URL faol bo‘lgan, lekin oxirgi xato 502 va navbatda kutilayotgan update’lar borligi qayd etilgan.
+- Python bot process’i ishlamayotgani aniqlangan.
+
+**Sababning amaliy izohi:** Telegram update’larni webhook URL’ga yuboryapti, ammo Alwaysdata tomonda bu so‘rovlarni qabul qiladigan va qayta ishlaydigan ishlayotgan WSGI ilovasi yo‘q yoki sayt unga to‘g‘ri bog‘lanmagan. Shu sabab Telegram serverdan muvaffaqiyatli HTTP javob ololmayapti. Bu Gemini yoki slayd generatorining xatosi emas; birinchi navbatda production web entrypoint va runtime ishga tushishi kerak.
+
+### 15.2. Majburiy arxitektura qarori: faqat Webhook + WSGI
+
+Production’da bot **bitta usulda — Telegram Webhook orqali** ishlaydi. Alwaysdata Python WSGI ilovasi HTTP update’larni qabul qiladi; aiogram Dispatcher shu update’larni qayta ishlaydi.
+
+Ishlash zanjiri:
+
+```text
+Telegram
+   |
+   | HTTPS POST /telegram/webhook
+   v
+Alwaysdata HTTPS / WSGI
+   |
+   v
+wsgi.py : application
+   |
+   v
+webhook_app.py : Flask app
+   |
+   +--> Secret token tekshiruvi
+   |
+   +--> Update'ni durable SQLite queue'ga yozish
+   |
+   +--> HTTP 200 (faqat queue'ga yozilgandan keyin)
+   |
+   v
+Aiogram Dispatcher / yagona bot runtime
+   |
+   v
+Bot handlerlari -> buyurtma -> AI -> render -> PPTX/PDF -> Telegram
+```
+
+Qat’iy taqiqlar:
+
+- Production’da `python main_bot.py` bilan polling ishga tushirilmasin.
+- Production’da `python -m src.main` yoki boshqa polling entrypoint ishga tushirilmasin.
+- Webhook va polling bir vaqtda ishlamasin. Aks holda Telegram `409 Conflict` va update’larning ikki marta qayta ishlanishi yuz berishi mumkin.
+- Ikkinchi bot process’i yoki qo‘lda doimiy ishlatiladigan terminal session yaratilmasin.
+- WSGI ilova o‘rniga oddiy Flask development serveri production’da ishlatilmasin.
+
+### 15.3. Alwaysdata konfiguratsiyasi
+
+Production sayt quyidagi WSGI sozlamasiga ega bo‘lishi shart:
+
+| Sozlama | Qiymat |
+|---|---|
+| Sayt turi | Python WSGI |
+| Application path | `/home/tez-slayd-bot/app/wsgi.py` |
+| Callable | `application` |
+| Health endpoint | `https://tez-slayd-bot.alwaysdata.net/health` |
+| Telegram webhook endpoint | `https://tez-slayd-bot.alwaysdata.net/telegram/webhook` |
+| WSGI worker/process | Dastlab bitta process/worker |
+
+`wsgi.py` quyidagi obyektni eksport qilishi kerak: `application = app`. U `webhook_app.py` dagi Flask ilovasiga ulanadi. WSGI sayt sozlamasini GitHub commit’i avtomatik o‘zgartirmaydi; Alwaysdata panelidagi Application path va callable qiymatlari alohida tekshiriladi.
+
+### 15.4. PR #19 bo‘yicha xavfsizlik va integratsiya talablari
+
+PR #19 hozircha tayyor production release deb hisoblanmaydi. Uni merge qilishdan oldin quyidagilar bajarilsin:
+
+1. `webhook_app.py` ning importlari va routerlari yakuniy tanlangan bot arxitekturasi bilan moslashtirilsin. Hozirgi PR `main_bot.py` dagi `basic_router`, `presentation_router`, `admin_router` ga tayanadi. Agar production’da Gamma modullari tanlansa, webhook Dispatcher aynan shu canonical routerlarni ulashi shart; eski va yangi handlerlar ikki marta ulanmasin.
+2. Runtime initialization faqat to‘g‘ri secret bilan kelgan webhook request uchun kerak bo‘ladigan joyda ishga tushsin. Noto‘g‘ri secret yuborilgan so‘rov bot runtime’ni ishga tushirmasligi kerak. Health endpoint esa runtime va DB holatini tekshirsin, lekin har qanday noma’lum request botni ishga tushirib yubormasin.
+3. WSGI serverning haqiqiy worker/thread modelida event loop va background queue worker barqaror ishlashi sinovdan o‘tkazilsin. Dastlab bitta process/worker ishlatilsin; ko‘p workerga o‘tish alohida arxitektura va test talab qiladi.
+4. SQLite queue’da update ID unique bo‘lsin; update Telegram’ga HTTP 200 qaytarishdan oldin durable saqlansin. Restart’dan keyin processing holatidagi yozuvlar tiklansin.
+5. Queue at-least-once ishlashi mumkin. Shuning uchun order yaratish, balans yechish, refund, chek tasdiqlash va fayl yuborish kabi biznes amallari alohida idempotency kalitlari va DB transaction bilan himoyalansin.
+6. FSM holatlari hozirgi `MemoryStorage` bilan process restart’da yo‘qolishi mumkin. Production uchun persistent FSM storage’ga ko‘chirish yoki FSM yo‘qolishiga chidamli buyurtma oqimini yaratish majburiy.
+7. `/health` faqat Flask javob berayotganini emas, bot runtime, DB va queue holatini ham xavfsiz ko‘rsatsin. Secret, bot token yoki foydalanuvchi ma’lumotlari health response/log’ga chiqmasin.
+8. CI’da compile, unit test, webhook auth test, duplicate update test, queue recovery test, dispatcher integration test va WSGI import test muvaffaqiyatli o‘tsin. Faqat test yozilgani yetarli emas — GitHub Actions natijasi muvaffaqiyatli bo‘lishi shart.
+9. `BOT_TOKEN`, `GEMINI_API_KEY`, `ADMIN_ID` va boshqa maxfiy qiymatlar faqat serverdagi `.env`/GitHub Secrets’da saqlansin. `.env` GitHub’ga yuborilmasin.
+10. PR #19 ni Gamma arxitekturasi bilan ko‘r-ko‘rona merge qilish mumkin emas. Avval canonical production bot runtime tanlanadi, kerakli handlerlar moslashtiriladi, keyin integration branch’da test qilinadi.
+
+### 15.5. Deploy va tekshirish ketma-ketligi
+
+Quyidagi tartib o‘zgartirilmasin:
+
+1. GitHub’da webhook kodini integration branch’ga olib kirish va Gamma/bot arxitekturasi bilan moslashtirish.
+2. CI va testlarni ishga tushirish; barcha critical testlar yashil bo‘lmaguncha merge qilmaslik.
+3. PR review’dan keyin tayyor integratsiyani `main` ga merge qilish.
+4. GitHub Actions deploy natijasini tekshirish. Deploy workflow faqat kodni serverga olib kelgan bo‘lishi mumkin; WSGI sayt sozlamasi va restart alohida tekshiriladi.
+5. Alwaysdata panelida Python WSGI Application path `/home/tez-slayd-bot/app/wsgi.py`, callable `application` ekanini tasdiqlash.
+6. Alwaysdata saytni Restart qilish.
+7. SSH’da quyidagilarni tekshirish:
+
+```bash
+cd /home/tez-slayd-bot/app
+git status --short --branch
+git log -1 --oneline
+ls -la webhook_app.py wsgi.py
+.venv/bin/python -m compileall -q webhook_app.py wsgi.py
+curl -i --max-time 30 https://tez-slayd-bot.alwaysdata.net/health
+```
+
+8. `/health` HTTP 200 va `ok=true` qaytarishi kerak. 502, 503 yoki 500 bo‘lsa, release muvaffaqiyatli hisoblanmaydi.
+9. Telegram webhook ma’lumotini tokenni ko‘rsatmasdan tekshirish: webhook URL to‘g‘ri, pending update soni kamaymoqda, oxirgi xato yo‘q.
+10. Telegram’dan `/start` yuborish, Mini App ochish, test buyurtma yaratish, AI generation, PPTX/PDF delivery va retry oqimini real test akkauntida tekshirish.
+11. Botni qayta ishga tushirish/restart qilish va queue/order tiklanishini tekshirish.
+12. Xatolik bo‘lsa rollback qilish; foydalanuvchi ma’lumotlari va balans yozuvlarini o‘chirmaslik.
+
+### 15.6. Yangi critical release checklist
+
+- [ ] `main` ichida `webhook_app.py` mavjud.
+- [ ] `main` ichida `wsgi.py` mavjud va `application` obyektini eksport qiladi.
+- [ ] WSGI ilova to‘g‘ri canonical Dispatcher/routerlarni ulaydi.
+- [ ] Polling entrypoint production’da ishga tushmaydi.
+- [ ] Telegram webhook URL to‘g‘ri endpoint’ga o‘rnatilgan.
+- [ ] Secret token tekshiruvi ishlaydi; noto‘g‘ri secret 403 oladi.
+- [ ] Update durable queue’ga yozilmasdan Telegram’ga 200 qaytarilmaydi.
+- [ ] Duplicate update biznes amallarini takrorlamaydi.
+- [ ] WSGI restart’dan keyin runtime va queue tiklanadi.
+- [ ] Persistent FSM yoki restart-safe suhbat/buyurtma oqimi bor.
+- [ ] CI va integration testlar muvaffaqiyatli.
+- [ ] Alwaysdata Python WSGI path/callable to‘g‘ri.
+- [ ] `/health` HTTP 200 va `ok=true`.
+- [ ] Telegram `/start` ga javob beradi.
+- [ ] Pending update’lar qayta ishlanadi va Telegram’dagi oxirgi webhook xatosi yo‘q.
+- [ ] Haqiqiy test buyurtmasi PPTX va PDF bilan yakunlanadi.
+
+**Release blokeri:** ushbu bo‘limdagi barcha critical bandlar yopilmaguncha Tez Slayd production’da ishlayapti yoki pul ishlashga tayyor deb e’lon qilinmasin. Hozirgi tekshiruv holatida server main bilan sinxron, ammo webhook fayllari yo‘q; demak, webhook deploy va real Telegram smoke-test hali bajarilmagan.
+
