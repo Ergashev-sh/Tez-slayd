@@ -1,9 +1,8 @@
 """
 Tez Slayd Bot — bitta faylda to'liq amalga oshirish.
 
-Ishga tushirish:
-    pip install aiogram python-dotenv google-genai python-pptx Pillow --break-system-packages
-    python main_bot.py
+Production: Alwaysdata Python WSGI orqali wsgi.py:application.
+Polling production uchun o'chirilgan.
 
 .env fayli (loyiha papkasida):
     BOT_TOKEN=...
@@ -1127,38 +1126,19 @@ async def admin_reject(callback: CallbackQuery, bot: Bot) -> None:
 
 
 # ============================================================
-# ISHGA TUSHIRISH
+# ESKI POLLING ENTRYPOINT — ATAYLAB O'CHIRILGAN
 # ============================================================
 
 async def run_bot() -> None:
-    settings.validate()
-    init_db()
-
-    bot = Bot(
-        token=settings.bot_token,
-        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+    raise RuntimeError(
+        "Production polling o'chirilgan. Alwaysdata'da wsgi.py:application "
+        "WSGI ilovasidan foydalaning."
     )
-    dp = Dispatcher(storage=MemoryStorage())
-    dp.include_router(basic_router)
-    dp.include_router(presentation_router)
-    dp.include_router(admin_router)
-
-    log = logging.getLogger(__name__)
-    try:
-        bot_info = await bot.get_me()
-        log.info("Bot ishga tushdi: @%s (id=%s)", bot_info.username, bot_info.id)
-        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
-    finally:
-        await bot.session.close()
-        log.info("Bot sessiyasi yopildi.")
 
 
 def main() -> None:
     configure_logging()
-    try:
-        asyncio.run(run_bot())
-    except KeyboardInterrupt:
-        logging.getLogger(__name__).info("Bot to'xtatildi.")
+    run_bot()
 
 
 if __name__ == "__main__":
