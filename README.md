@@ -298,3 +298,120 @@ Haqiqiy qiymatlar repozitoriyga yozilmaydi. `.env` fayli Git orqali ommaga yubor
 ---
 
 **TEZ SLAYD BOT — g‘oyadan tayyor taqdimotgacha.**
+
+
+---
+
+## 🌐 Production server va Telegram webhook arxitekturasi
+
+> **Majburiy talab:** Tez Slayd production muhitida faqat Telegram **Webhook** rejimida ishlaydi. Polling (getUpdates / start_polling) production ishga tushirish usuli sifatida ishlatilmaydi.
+
+### 1. Ishlash sxemasi
+
+1. Telegram foydalanuvchi xabarini qabul qiladi.
+2. Telegram HTTPS POST so‘rovini Alwaysdata’dagi webhook endpointiga yuboradi.
+3. Alwaysdata’da doimiy ishlayotgan web-ilova so‘rovni qabul qiladi va webhook maxfiy tokenini tekshiradi.
+4. Tekshiruvdan o‘tgan update aiogram dispatcher’iga uzatiladi.
+5. Handlerlar buyruqni bajaradi, zarur bo‘lsa Gemini, ma’lumotlar bazasi va Telegram Bot API bilan ishlaydi.
+6. Web-ilova Telegram’ga HTTP 2xx javob qaytaradi.
+7. Uzoq davom etadigan taqdimot yaratish ishlari webhook HTTP so‘rovini uzoq ushlab turmasligi kerak: ular ishonchli fon vazifasi/navbatiga topshiriladi va natija tayyor bo‘lgach foydalanuvchiga yuboriladi.
+
+Webhook endpoint HTTPS orqali ochiq bo‘lishi shart. Domen, yo‘l va port Alwaysdata’dagi haqiqiy web-ilova konfiguratsiyasiga mos keladi. Webhook URL va maxfiy token kodga qattiq yozilmaydi.
+
+### 2. Webhook endpoint talablari
+
+- Bitta aniq endpoint ishlatiladi, masalan **/telegram/webhook**.
+- Endpoint faqat POST so‘rovlarini qabul qiladi.
+- Telegram secret_token qiymati server konfiguratsiyasida saqlanadi; kelgan so‘rovdagi X-Telegram-Bot-Api-Secret-Token headeri bilan xavfsiz taqqoslanadi.
+- Noto‘g‘ri yoki yo‘q maxfiy tokenli so‘rovlar rad etiladi.
+- JSON update aiogram webhook update ishlov berish mexanizmiga uzatiladi.
+- **GET /health** yengil health-check endpoint bo‘ladi. U bot tokeni, maxfiy ma’lumotlar yoki foydalanuvchi ma’lumotlarini oshkor qilmaydi.
+- Health-check ilova jarayoni ishlayotganini va kerakli konfiguratsiya yuklanganini ko‘rsatadi. Telegram webhook holati alohida tekshiriladi.
+- Xatolar logga yoziladi, lekin BOT_TOKEN, webhook secret, Gemini kaliti va boshqa maxfiy qiymatlar hech qachon logga chiqarilmaydi.
+
+### 3. Webhookni ro‘yxatdan o‘tkazish va tekshirish
+
+Webhookni ro‘yxatdan o‘tkazish faqat bitta nazorat qilinadigan deploy/startup bosqichida bajariladi:
+
+1. Web-ilova yangi versiyada muvaffaqiyatli ishga tushadi.
+2. getMe orqali bot tokeni tekshiriladi.
+3. Kutilgan HTTPS webhook URL va maxfiy token bilan setWebhook chaqiriladi.
+4. getWebhookInfo orqali URL, pending update soni va oxirgi xato tekshiriladi.
+5. /health tashqi HTTPS so‘rovi bilan tekshiriladi.
+6. Telegram’dan kelgan sinov /start update’i bot tomonidan qayta ishlangani tasdiqlanadi.
+
+Webhookni har bir foydalanuvchi so‘rovida qayta o‘rnatish mumkin emas. Webhook URL o‘zgarmagan bo‘lsa, deployda keraksiz deleteWebhook / setWebhook sikli bajarilmaydi. drop_pending_updates=true ishlatilmaydi, chunki u navbatdagi foydalanuvchi xabarlarini o‘chirib yuborishi mumkin. Pending update’lar faqat alohida tasdiqlangan migratsiya qarori bilan tozalanadi.
+
+### 4. Polling bilan aralashtirish taqiqlanadi
+
+- Production’da Dispatcher.start_polling(), getUpdates yoki polling loop ishga tushirilmaydi.
+- Webhook faol bo‘lgan paytda boshqa jarayon polling boshlamasligi kerak.
+- Bitta bot tokeni uchun faqat bitta production webhook ilovasi ishlaydi.
+- Eski va yangi deploy jarayonlari bir vaqtda update qabul qiladigan holatga kelmasligi kerak.
+- Test muhitida polling ishlatilsa, u alohida test bot tokeni bilan bajariladi.
+- main_bot.py va src/main.py ichida parallel production entrypointlar saqlanmaydi. Bitta rasmiy entrypoint belgilanadi; qolgan eski yoki tajriba kodi production start konfiguratsiyasidan chiqariladi.
+
+### 5. Alwaysdata va deploy talablari
+
+Alwaysdata’da Telegram webhook endpointiga xizmat qiladigan web-ilova doimiy ishlashi va domenning HTTPS so‘rovlarini shu ilovaga yo‘naltirishi kerak. Faqat GitHub’dan fayllarni yuklash yetarli emas.
+
+GitHub Actions deploy ketma-ketligi:
+
+1. To‘g‘ri loyiha katalogiga kirish: /home/tez-slayd-bot/app.
+2. .env va virtual muhit mavjudligini tekshirish; ularni o‘chirib yubormaslik.
+3. GitHub main branch’ining yangi commitini olish.
+4. Dependency’larni virtual muhitga o‘rnatish.
+5. Syntax, import, unit va webhook integratsiya testlarini bajarish.
+6. Yangi versiyani production’ga xavfsiz chiqarish.
+7. Alwaysdata’dagi web-ilovani hujjatlashtirilgan usulda qayta ishga tushirish yoki reload qilish.
+8. /health endpointini tashqi HTTPS orqali tekshirish.
+9. getWebhookInfo orqali Telegram webhook URL va oxirgi xatolarni tekshirish.
+10. Sinov update’i yoki nazorat qilinadigan /start orqali bot javobini tasdiqlash.
+
+Deploy muvaffaqiyatli deb faqat Git checkout yoki testlar o‘tgani uchun hisoblanmaydi. Ilova qayta ishga tushib, health-check muvaffaqiyatli o‘tishi va webhook update’ni qabul qilishi shart. Deploy workflow Alwaysdata’dagi haqiqiy restart/reload mexanizmini ishlatishi kerak; mavjud bo‘lmagan service nomi yoki buyruqni taxmin qilib yozish mumkin emas. Restart usuli Alwaysdata panelida tasdiqlangandan keyingina workflow’ga kiritiladi.
+
+Deploy vaqtida eski ilova to‘xtatilishi va yangi ilova yagona faol instansiya bo‘lishi kerak. Xatolik bo‘lsa, oxirgi sog‘lom versiyaga qaytish tartibi va loglarni ko‘rish yo‘li hujjatlashtiriladi. .env, .venv, data/ va zarur arxivlar deploy paytida saqlanadi.
+
+### 6. Monitoring va nosozliklarni aniqlash
+
+| Belgisi | Ehtimoliy sabab | Tekshirish |
+|---|---|---|
+| /health — 502 | Web-ilova ishlamayapti, noto‘g‘ri upstream yoki start konfiguratsiyasi | Alwaysdata web-ilova loglari va start sozlamasi |
+| Telegram webhook — 502 | Telegram webhook URL’iga ulangan server javob bermayapti | Tashqi /health, web-server loglari, webhook route |
+| pending_update_count oshib bormoqda | Update’lar qabul qilinmayapti yoki ishlov berilmayapti | Ilova jarayoni, webhook loglari, handler xatolari |
+| Wrong response from the webhook | Endpoint 2xx o‘rniga xato yoki noto‘g‘ri javob qaytaryapti | HTTP status, route va server loglari |
+| TelegramConflictError | Webhook va polling bir token bilan aralashtirilgan | Polling jarayonlarini to‘xtatish, faqat webhookni qoldirish |
+| Bot javob bermaydi, health 200 | Web-ilova ishlaydi, lekin update handler yoki Telegram API xatosi bor | Aiogram loglari, update ID va handler xatolari |
+
+Loglarda vaqt, xato turi, update ID va buyurtma ID kabi diagnostika ma’lumotlari bo‘lishi mumkin; tokenlar, chek rasmlari va maxfiy foydalanuvchi ma’lumotlari yozilmaydi.
+
+### 7. Har bir yangilanish uchun majburiy QA ro‘yxati
+
+- [ ] Production entrypoint yagona va webhook rejimida.
+- [ ] Polling chaqiruvi production yo‘lida mavjud emas.
+- [ ] Webhook route POST update’ni qabul qiladi va secret tokenni tekshiradi.
+- [ ] GET /health 200 qaytaradi.
+- [ ] getMe va getWebhookInfo muvaffaqiyatli.
+- [ ] Database migratsiyalari mavjud ma’lumotlarni yo‘qotmaydi.
+- [ ] Handlerlar va Mini App API testlari o‘tadi.
+- [ ] Deploy jarayoni ilovani restart/reload qiladi.
+- [ ] Deploydan keyin faqat bitta production instansiya ishlaydi.
+- [ ] Telegram’dan /start sinovi muvaffaqiyatli.
+- [ ] Buyurtma yaratish, xato holati va qayta urinish oqimlari tekshiriladi.
+- [ ] Loglarda maxfiy kalitlar yo‘q.
+- [ ] Rollback tartibi mavjud.
+
+### 8. Joriy holat — bajarilishi kerak bo‘lgan ishlar
+
+Quyidagi holat README yangilangan paytdagi kod auditi asosida qayd etilgan; bu ishlar bajarilgan degani emas:
+
+| Qism | Auditda aniqlangan holat | Kerakli ish |
+|---|---|---|
+| main_bot.py | start_polling() ishlatadi | Webhook arxitekturasiga almashtirish yoki production’dan chiqarish |
+| src/main.py | start_polling() ishlatadi | Yagona webhook entrypoint bilan almashtirish |
+| deploy.yml | Kodni yangilaydi va test qiladi, lekin ilovani restart/reload qilmaydi | Alwaysdata tasdiqlangan restart mexanizmini qo‘shish |
+| Webhook HTTP endpoint | Audit paytida loyiha kodida topilmadi | POST webhook va health endpointini ishlab chiqish |
+| Production health | 2026-12-02 tekshiruvida /health 502 qaytargan | Alwaysdata web-ilova/upstream sozlamasini tuzatish |
+| Telegram webhook | 2026-12-02 tekshiruvida faol, oxirgi xato 502; 5 ta pending update bo‘lgan | Endpointni tiklash va update qabul qilishni sinash |
+
+**Muhim:** ushbu hujjat webhook bo‘yicha majburiy arxitektura va ishlab chiqish talablarini belgilaydi. README’ga talablarni yozishning o‘zi botni webhook rejimiga o‘tkazmaydi. Kod, Alwaysdata web-ilova konfiguratsiyasi va deploy workflow alohida moslashtirilib, real testdan o‘tkazilishi kerak.
