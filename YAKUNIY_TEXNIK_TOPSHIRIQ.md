@@ -356,16 +356,41 @@ Har slayd uchun visual_balance_score, text_density_score, image_placement_score,
 
 ### 3.5. Render va eksport
 
-- HTML renderer har slaydni mustaqil 16:9 viewport’da render qiladi.
-- Render jarayoni serverda Chromium/Playwright orqali bajariladi.
-- Har bir slaydning fontlari va asset’lari render boshlanishidan oldin yuklangan bo‘lishi shart.
-- Animatsiya, video, tashqi network resource va runtime JavaScript final export’da o‘chirib qo‘yiladi yoki statik holatga keltiriladi.
-- Har bir slide render PNG/WebP sifatida saqlanadi; rasm sifati PPTX’da matnni o‘qish mumkin bo‘ladigan darajada bo‘lsin.
+**Umumiy render qoidalari**
+
+- HTML renderer har slaydni mustaqil 16:9 viewport’da render qiladi; bitta slayd bitta eksport sahifasiga mos keladi.
+- Render jarayoni serverda pinned versiyadagi Chromium/Playwright orqali bajariladi. Browser versiyasi, viewport, device scale factor va fontlar versiyasi qayd etiladi.
+- Har bir slaydning fontlari va asset’lari render boshlanishidan oldin yuklangan bo‘lishi shart; `document.fonts.ready` va image decode tugashi kutiladi.
+- Animatsiya, video, tashqi network resource va runtime JavaScript final export’da o‘chirib qo‘yiladi yoki deterministik statik holatga keltiriladi.
+- Renderer faqat ruxsat etilgan local asset’lardan foydalanadi; arbitrary URL, file path traversal va SSRF bloklanadi.
+- HTML/CSS preview, PPTX va PDF bir xil canonical slide DOM/CSS va bir xil content/layout version’dan foydalanadi. Preview/export farqi regression test bilan tekshiriladi.
+
+**PPTX eksporti**
+
+- Har bir slide render PNG/WebP sifatida saqlanadi; rasm sifati 16:9 ekranda matnni o‘qish mumkin bo‘ladigan darajada bo‘lsin.
 - PPTX 16:9 o‘lchamda yaratiladi; har slaydga mos render rasm full-bleed joylanadi.
-- PPTX ichidagi slaydlar soni so‘ralgan slide_count bilan aynan teng bo‘lsin.
-- Export yakunida ZIP/PPTX integrity, media relationship va slide XML tekshirilsin.
-- Temporary fayllar job tugagach tozalanadi; final fayllar arxivga olinadi.
-- Renderer timeout va memory limit bilan ishlaydi. Bitta job butun serverni band qilib qo‘ymasligi kerak.
+- PPTX ichidagi slaydlar soni so‘ralgan `slide_count` bilan aynan teng bo‘lsin.
+- Export yakunida ZIP/PPTX integrity, media relationship, slide XML, fayl hajmi va MIME/signature tekshirilsin.
+- PPTX image-based bo‘lsa, bu cheklov (PowerPoint ichida matn va obyektlar alohida tahrirlanmasligi) mahsulot tavsifida yashirilmasin.
+
+**PDF eksporti — birinchi tijoriy release uchun majburiy**
+
+- PDF PPTX’dan konvertatsiya qilinmaydi; canonical HTML/CSS slayd manbasidan bevosita Chromium print-to-PDF orqali yaratiladi.
+- PDF landscape 16:9 sahifa o‘lchamida bo‘ladi. Har bir slayd alohida bitta PDF sahifasiga joylanadi; sahifalar soni `slide_count` bilan aynan teng bo‘ladi.
+- Print CSS’da `@page` size 16:9 landscape, margin 0; `print-color-adjust: exact` / `-webkit-print-color-adjust: exact`; background graphics yoqilgan, browser header/footer o‘chirilgan bo‘lishi shart.
+- Har sahifa viewport bilan bir xil kompozitsiya, fon, rang, rasm, jadval, diagramma va typography’ni saqlaydi; clipping, blank page, avtomatik qo‘shimcha page-break va elementlarning sahifalar orasiga bo‘linishi taqiqlanadi.
+- PDF’da matn imkon qadar selectable/searchable bo‘lib qoladi; fontlar embed qilinadi yoki ruxsat etilgan fallback bilan almashtiriladi. Emoji va maxsus belgilar uchun font fallback sinovdan o‘tadi.
+- PDF metadata’da title, author (mavjud bo‘lsa), subject, creation time va generator versiyasi yoziladi; fayl nomi sanitizatsiya qilinadi.
+- PDF yakunida header/signature, page count, page dimensions, file size va PDF parser orqali open/integrity tekshiriladi. PDF ochilmasa yoki sahifalar soni mos kelmasa order failed/repair holatiga o‘tadi.
+- PDF/A talab qilinmaydi, agar keyinchalik alohida biznes yoki arxiv talabi tasdiqlanmasa; oddiy PDF sifati va mosligi birinchi release mezonidir.
+
+**Dual-export va resurs boshqaruvi**
+
+- PPTX va PDF bir xil `render_version`, `template_version`, `content_hash` va `slide_count` bilan bitta order’ga bog‘lanadi.
+- Ikkala eksport mustaqil bajarilishi va retry qilinishi mumkin; mavjud muvaffaqiyatli artifact qayta generatsiya qilinmasin.
+- Order faqat PPTX ham, PDF ham integrity/QA’dan o‘tib, ikkalasi yetkazilgandan keyin completed bo‘ladi.
+- Temporary fayllar job tugagach tozalanadi; final PPTX/PDF arxivda checksum va metadata bilan saqlanadi.
+- Renderer timeout, memory, concurrency va disk quota limit bilan ishlaydi. Bitta job butun serverni band qilib qo‘ymasligi kerak.
 
 ### 3.6. Rasm va vizual aktivlar
 
@@ -774,7 +799,11 @@ Har bir bosqich quyidagi formatda bajarilsin: **audit → implement → unit tes
 - [ ] Preview versiyasi template hash va slide version bilan bog‘lanadi.
 - [ ] PNG/WebP render fayllari temporary directory’da saqlanadi.
 - [ ] PPTX image-based export qo‘shiladi.
-- [ ] PPTX metadata va filename sanitization qilinadi.
+- [ ] PDF HTML/CSS’dan bevosita Chromium print-to-PDF orqali eksport qilinadi; PDF PPTX’dan konvertatsiya qilinmaydi.
+- [ ] PDF page count slide_count’ga teng, har sahifa landscape 16:9, bir slayd = bir sahifa.
+- [ ] PDF font embed/fallback, selectable text, print background, metadata va integrity testlaridan o‘tadi.
+- [ ] Order faqat ikkala format ham eksport, QA va delivery’dan o‘tganda completed bo‘ladi.
+- [ ] PPTX va PDF metadata hamda filename sanitization qilinadi.
 - [ ] Temporary fayllar job yakunida tozalanadi.
 - [ ] Renderer timeout/memory/concurrency limit qo‘llanadi.
 
@@ -948,7 +977,9 @@ Quyidagi bandlardan bittasi ham bajarilmagan bo‘lsa, release “tayyor” deb 
 - [ ] HTML/CSS template catalog production’da ishlaydi.
 - [ ] Dynamic layout reuse va variant rotation ishlaydi.
 - [ ] AI content pipeline 10–25 diapazonini to‘liq qo‘llaydi.
-- [ ] PPTX bir xil HTML render’dan chiqadi.
+- [ ] PPTX va PDF bir xil canonical HTML/CSS render’dan alohida eksport qilinadi; PDF PPTX’dan konvertatsiya qilinmaydi.
+- [ ] PDF print CSS: 16:9 landscape, zero margin, background graphics, header/footer off, bir slayd = bir sahifa.
+- [ ] PDF’da font fallback/embed, searchable text, metadata, page dimensions, page count va integrity tekshiriladi.
 - [ ] Quality Control delivery’dan oldin ishlaydi.
 - [ ] Intelligent Slide Designer vizual balans, matn zichligi va rasm joylashuvini tekshiradi.
 - [ ] Visual Quality Scoring har bir slaydga izohlanadigan score beradi.
@@ -969,7 +1000,7 @@ Quyidagi bandlardan bittasi ham bajarilmagan bo‘lsa, release “tayyor” deb 
 - [ ] User/Admin permission checks.
 - [ ] Barcha tugmalar ishlaydi.
 - [ ] Android Telegram’da real tekshiruv.
-- [ ] PPTX bot orqali yetkaziladi.
+- [ ] PPTX va PDF ikkalasi bot orqali yetkaziladi; ikkalasi muvaffaqiyatli yuborilmaguncha order completed bo‘lmaydi.
 - [ ] Support va error messaging ishlaydi.
 
 ### Sifat va xavfsizlik
@@ -984,7 +1015,7 @@ Quyidagi bandlardan bittasi ham bajarilmagan bo‘lsa, release “tayyor” deb 
 ### Tijoriy release
 - [ ] Kamida 5–10 ta real test buyurtma muvaffaqiyatli yakunlangan.
 - [ ] Kamida bir nechta turli template va mavzu sinovdan o‘tgan.
-- [ ] Foydalanuvchi olgan PPTX qo‘lda ko‘rilgan.
+- [ ] Foydalanuvchi olgan PPTX va PDF ikkalasi qo‘lda ko‘rilgan.
 - [ ] Narx va xarajatlar solishtirilgan.
 - [ ] Admin failed order’ni tiklay oladi.
 - [ ] Production monitoring va rollback tayyor.
@@ -1089,7 +1120,7 @@ webhook_app.py : Flask app
 Aiogram Dispatcher / yagona bot runtime
    |
    v
-Bot handlerlari -> buyurtma -> AI -> render -> PPTX -> Telegram
+Bot handlerlari -> buyurtma -> AI/research -> HTML/CSS render -> { PPTX + PDF } -> QA -> arxiv -> Telegram
 ```
 
 Qat’iy taqiqlar:
@@ -1419,7 +1450,7 @@ Har bir 10–25 slide count uchun valid content JSON, layout plan, HTML render, 
 | 4. Content engine | schema-valid content, research policy, provider retry test |
 | 5. Layout planner | deterministic plan, repeat policy, fallback test |
 | 6. Visual engine | safe asset pipeline, license metadata, provider-off fallback |
-| 7. Render/PPTX | 16:9 PPTX, open/integrity, exact slide count, preview parity |
+| 7. Render/dual export | Canonical HTML/CSS’dan 16:9 PPTX + PDF; ikkala fayl open/integrity; exact slide/page count; PDF landscape 16:9; font/searchable-text test; preview parity; artifact hash/order binding |
 | 8. QA | blockers, scoring report, golden regression, delivery gate |
 | 9. UI/admin | real API integration, role test, Android Mini App QA |
 | 10. Queue/archive | crash recovery, delivery retry, archive integrity |
