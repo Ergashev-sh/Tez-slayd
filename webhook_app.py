@@ -66,23 +66,93 @@ def _queue_connection():
 
 
 def _init_webhook_queue() -> None:
+    """Create the queue and safely migrate the earlier queue schema if present.
+
+    The legacy table is retained as webhook_updates_legacy so no stored updates
+    or legacy timestamps are discarded during the migration.
+    """
     with _queue_connection() as connection:
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS webhook_updates (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                update_id INTEGER NOT NULL UNIQUE,
-                payload TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending',
-                attempts INTEGER NOT NULL DEFAULT 0,
-                last_error TEXT,
-                received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                processed_at TEXT
+        connection.execute("BEGIN IMMEDIATE")
+        table = connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='webhook_updates'"
+        ).fetchone()
+
+        if table is None:
+            connection.execute(
+                """
+                CREATE TABLE webhook_updates (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    update_id INTEGER NOT NULL UNIQUE,
+                    payload TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    last_error TEXT,
+                    received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    processed_at TEXT
+                )
+                """
             )
-            """
-        )
+        else:
+            columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(webhook_updates)")
+            }
+            if "id" not in columns:
+                legacy = connection.execute(
+                    "SELECT name FROM sqlite_master "
+                    "WHERE type='table' AND name='webhook_updates_legacy'"
+                ).fetchone()
+                if legacy is not None:
+                    raise RuntimeError(
+                        "Legacy webhook queue backup already exists; refusing an unsafe migration."
+                    )
+                required = {"update_id", "payload"}
+                if not required.issubset(columns):
+                    raise RuntimeError(
+                        "Unrecognized webhook_updates schema; refusing to modify existing data."
+                    )
+
+                connection.execute(
+                    "ALTER TABLE webhook_updates RENAME TO webhook_updates_legacy"
+                )
+                connection.execute(
+                    """
+                    CREATE TABLE webhook_updates (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        update_id INTEGER NOT NULL UNIQUE,
+                        payload TEXT NOT NULL,
+                        status TEXT NOT NULL DEFAULT 'pending',
+                        attempts INTEGER NOT NULL DEFAULT 0,
+                        last_error TEXT,
+                        received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        processed_at TEXT
+                    )
+                    """
+                )
+                status_expr = "status" if "status" in columns else "'pending'"
+                attempts_expr = "attempts" if "attempts" in columns else "0"
+                error_expr = "last_error" if "last_error" in columns else "NULL"
+                received_expr = (
+                    "created_at" if "created_at" in columns
+                    else "received_at" if "received_at" in columns
+                    else "CURRENT_TIMESTAMP"
+                )
+                processed_expr = "processed_at" if "processed_at" in columns else "NULL"
+                connection.execute(
+                    f"""
+                    INSERT INTO webhook_updates
+                        (id, update_id, payload, status, attempts, last_error,
+                         received_at, processed_at)
+                    SELECT rowid, update_id, payload, {status_expr}, {attempts_expr},
+                           {error_expr}, {received_expr}, {processed_expr}
+                    FROM webhook_updates_legacy
+                    """
+                )
+
+        # Use a new index name so an index retained by the legacy backup cannot
+        # prevent the active queue from receiving its own index.
         connection.execute(
-            "CREATE INDEX IF NOT EXISTS idx_webhook_updates_status "
+            "CREATE INDEX IF NOT EXISTS idx_webhook_updates_status_id_v2 "
             "ON webhook_updates(status, id)"
         )
         # Recover updates interrupted by a process restart.
