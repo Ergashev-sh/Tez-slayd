@@ -66,7 +66,7 @@ jobs:
 
             if [ -n "${ALWAYSDATA_API_KEY:-}" ] && [ -n "${ALWAYSDATA_SITE_ID:-}" ]; then
               echo "Restarting Alwaysdata site through its API..."
-              curl --fail --silent --show-error --user "$ALWAYSDATA_API_KEY:" --request POST "https://api.alwaysdata.com/v1/site/$ALWAYSDATA_SITE_ID/restart/"
+              curl --fail --silent --show-error --user "$ALWAYSDATA_API_KEY account=tez-slayd-bot:" --request POST "https://api.alwaysdata.com/v1/site/$ALWAYSDATA_SITE_ID/restart/"
               echo
             else
               echo "WARNING: ALWAYSDATA_API_KEY / ALWAYSDATA_SITE_ID secrets missing; restart the Python WSGI site manually in Alwaysdata."
