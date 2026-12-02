@@ -134,7 +134,7 @@ Auditda quyidagi fayllar ko‘rildi:
 - `src/generator/gemini.py` — `gemini-2.0-flash` modelini kod ichida belgilaydi; JSON parse qiladi, lekin yangi universal layout pipeline emas.
 - `src/generator/builder.py` — asosan bitta qoramtir fonli, sarlavha va bullet’lardan iborat PowerPoint kompozitsiyalarini quradi.
 - `src/database/db.py` — users jadvali va user count funksiyasi.
-- `requirements.txt` — aiogram, Flask, google-genai, python-pptx, Pillow va dotenv; HTML render/optional PDF export uchun alohida production dependency ko‘rinmaydi.
+- `requirements.txt` — aiogram, Flask, google-genai, python-pptx, Pillow va dotenv; HTML/CSS render va PDF eksport uchun kerakli Chromium/Playwright yoki ekvivalent production dependency ko‘rinmaydi.
 - `.github/workflows/deploy.yml` — Alwaysdata’ga SSH orqali deploy, Python compile va unittest bajaradi; deploy runtime’ning yagona entrypoint ekanini o‘zi kafolatlamaydi.
 
 **Xulosa:** `main` branch’dagi kodni hozirgi Gamma darajasidagi mahsulot deb bo‘lmaydi. U eski/oddiy generator asosidir. Gamma arxitekturasi alohida feature branch’larda rivojlangan.
@@ -217,8 +217,12 @@ Template Layout Catalog (HTML/CSS)
         v
 HTML/CSS Slide Renderer (Chromium)
         |
-             PPTX Export
-                  |
+       +----------+-----------+
+       |                      |
+       v                      v
+  PPTX Export             PDF Export
+       |                      |
+       +----------+-----------+
                   v
           Quality Control Gate
                    |
@@ -226,7 +230,7 @@ HTML/CSS Slide Renderer (Chromium)
        Archive + Delivery Retry
                    |
                    v
-         Telegram: PPTX
+      Telegram: PPTX + PDF
 ```
 
 ### 3.2. Tavsiya etiladigan modul chegaralari
@@ -252,7 +256,6 @@ Mavjud fayllar va Gamma branch’lardagi modullarni birdan ko‘chirib tashlamas
 | `export/` | Faqat format adapterlari, artifact metadata va eksport natijasi; research/layout/render logikasi bu modulga kirmaydi |
 | `quality/` | Content, geometry, image, font, overflow, slide count va file integrity QA |
 | `design/` | Matn zichligi, vizual balans, rasm joylashuvi, typography va safe reflow tahlili |
-
 | `preview/` | Slide thumbnail, per-slide preview, regenerate va version history |
 | `analytics/` | Per-order cost/revenue/margin, template popularity va failure metrics |
 | `storage/archive.py` | Original/final fayllar, Telegram file_id va version history |
@@ -1391,7 +1394,7 @@ Test yozilgani test o‘tdi degani emas. Har bir test CI’da real bajarilib, na
 
 ### 19.3. Release test matritsasi
 
-Har bir 10–25 slide count uchun valid content JSON, layout plan, HTML render, PPTX export/open/integrity, exact slide count, preview parity va QA report tekshiriladi. Har bir template uchun cover, agenda, content, comparison, process, timeline, image, data/chart, conclusion va references role’lari yoki hujjatlashtirilgan fallback’lar tekshiriladi.
+Har bir 10–25 slide count uchun valid content JSON, layout plan, HTML render, PPTX export/open/integrity, PDF export/open/integrity, exact slide/page count, 16:9 geometriya, preview parity va QA report tekshiriladi. Har bir template uchun cover, agenda, content, comparison, process, timeline, image, data/chart, conclusion va references role’lari yoki hujjatlashtirilgan fallback’lar tekshiriladi.
 
 ### 19.4. Coverage va test dalillari
 
