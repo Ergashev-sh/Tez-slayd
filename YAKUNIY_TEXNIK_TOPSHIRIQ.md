@@ -236,6 +236,10 @@ Mavjud fayllar va Gamma branch’lardagi modullarni birdan ko‘chirib tashlamas
 | `export/pptx.py` | Render qilingan slayd rasmlaridan PPTX yig‘ish |
 | `export/pdf.py` | Xuddi shu render’dan PDF chiqarish |
 | `quality/` | Content, geometry, image, font, overflow, slide count va file integrity QA |
+| `design/` | Matn zichligi, vizual balans, rasm joylashuvi, typography va safe reflow tahlili |
+| `research/` | Fan sohasi bo‘yicha source discovery, verification, claim-to-source mapping va bibliography |
+| `preview/` | Slide thumbnail, per-slide preview, regenerate va version history |
+| `analytics/` | Per-order cost/revenue/margin, template popularity va failure metrics |
 | `storage/archive.py` | Original/final fayllar, Telegram file_id va version history |
 | `jobs/worker.py` | Navbat, concurrency, retry, timeout va crash recovery |
 | `admin/` | User/order/payment/template/system boshqaruvi va audit log |
@@ -314,6 +318,24 @@ Yangi planner quyidagi tartibda ishlasin:
 - Layout raqami emas, barqaror `layout_id` ishlatilsin.
 - AI layout ID’ni o‘zi to‘qib chiqarmasin; faqat catalog’dan tanlasin.
 
+### 3.4.1. Intelligent Slide Designer — slayd kompozitsiyasini aqlli loyihalash
+
+AI faqat layout_id tanlash bilan cheklanmasin. Har bir slaydning real kontenti joylashtirilgandan keyin vizual kompozitsiyani tahlil qilib, kerak bo‘lsa xavfsiz qayta joylashtirish yoki mos variantni tanlash imkoniga ega bo‘lsin.
+
+**Tekshiriladigan mezonlar:** vizual balans (chap/o‘ng, yuqori/pastki og‘irlik va negative space); matn zichligi (so‘z/qator soni, blok maydoni, sarlavha/body nisbati); o‘qish ierarxiyasi; rasmning reserved region’ga mosligi, crop/focal point va aspect ratio; tipografika va minimal shrift o‘lchami; rang kontrasti; safe-area, clipping va overlap.
+
+**Ishlash tartibi:**
+1. Layout Planner semantik jihatdan mos layoutni tanlaydi.
+2. Content Fit Engine real matn/rasm/jadval hajmini region’larga joylab, sig‘imni tekshiradi.
+3. Visual Balance Analyzer kompozitsiya, zichlik, kontrast va rasm joylashuvini o‘lchaydi.
+4. Muammo bo‘lsa, avval layout variantini almashtiradi yoki elementlarni manifest’da ruxsat etilgan grid/region ichida qayta joylaydi.
+5. Keyin xavfsiz text-fit ishlatiladi. Ma’noni yo‘qotib matn kesish, shriftni o‘qib bo‘lmaydigan darajagacha kichraytirish yoki dizayn geometriyasini buzish taqiqlanadi.
+6. Har bir tuzatish design_decisions.json yoki QA report’da sabab va oldingi/keyingi qiymatlar bilan qayd etiladi.
+
+Har slayd uchun visual_balance_score, text_density_score, image_placement_score, readability_score va qo‘llangan tuzatishlar saqlanadi. Faqat AI’ning subyektiv “chiroyli” bahosiga tayanilmaydi.
+
+**Qabul mezoni:** uzun matnli, rasmli, jadval/chartli va qisqa kontentli golden test’larda overflow/overlap kamayadi; tuzatishdan keyin ma’no va template uslubi saqlanadi.
+
 ### 3.5. Render va eksport
 
 - HTML renderer har slaydni mustaqil 16:9 viewport’da render qiladi.
@@ -376,6 +398,26 @@ Mavzu matnidan quyidagilar aniqlansin:
 - Manbalar ro‘yxati haqiqiy va tekshiriladigan bo‘lsin; mavjud bo‘lmagan URL yoki muallif o‘ylab topilmasin.
 - Manba URL’lari speaker notes yoki reference metadata’da ham saqlansin.
 
+### 4.3.1. Smart Content Research — tekshiriladigan akademik izlanish
+
+Research moduli tarix, iqtisod, IT, biologiya, pedagogika, geografiya, tibbiyot, adabiyot va boshqa fanlarda mavzuga mos, tekshiriladigan ma’lumot topishi kerak; faqat AI xotirasidan matn yozish bilan cheklanmasin.
+
+**Research pipeline:**
+1. Topic Analyzer fan sohasi, mavzu, vaqt doirasi, auditoriya va chuqurlikni belgilaydi.
+2. Mavzuga mos kalit so‘zlar va sinonimlar bilan research query tuziladi; sohaga mos manba turlari tanlanadi.
+3. Birlamchi manbalar (rasmiy statistika, qonun, ilmiy maqola, standart, rasmiy hujjat, loyiha hujjati) ustuvor bo‘ladi; zarur bo‘lsa ishonchli ikkilamchi manbalar qo‘shiladi.
+4. Muhim fakt, sana, raqam va xulosalar imkon qadar ikki mustaqil ishonchli manba bilan solishtiriladi. Birlamchi manbaning o‘zi yetarli bo‘lgan holat qayd etiladi.
+5. Har bir claim source ID’ga bog‘lanadi; bibliografiya faqat topilgan va tekshirilgan manbalardan tuziladi.
+6. Sahifa sarlavhasi, muallif/tashkilot, nashr sanasi, canonical URL va kirilgan sana saqlanadi. URL tekshirib bo‘lmasa, tekshirilgan manba sifatida ko‘rsatilmaydi.
+7. Qarama-qarshi manbalar bo‘lsa, farq yashirilmaydi; ishonch darajasi pasaytiriladi yoki izoh beriladi.
+8. Manba topilmasa/provider ishlamasa, citation, muallif, jurnal, DOI yoki URL to‘qib chiqarilmaydi.
+
+**Saqlanadigan metadata:** source_id, title, author/organization, publisher, published_at, accessed_at, canonical_url, source_type, reliability notes, claim-to-source mapping va slide ID’lari. Bibliografiya formati (APA yoki oddiy akademik ro‘yxat) konfiguratsiya qilinadi.
+
+**Fan bo‘yicha tekshiruvlar:** tarixda sana/davr/voqea; iqtisodda statistik ko‘rsatkich, valyuta, davr va o‘lchov birligi; IT’da rasmiy texnik hujjat, repository va versiya; biologiya/tibbiyotda ilmiy maqola va rasmiy sog‘liq manbalari; pedagogikada tadqiqot metodologiyasi va sanasi; adabiyotda asar, muallif, nashr va iqtibos atributsiyasi.
+
+**Qabul mezoni:** asosiy faktlar manbaga bog‘langan; bibliografiyadagi yozuvlar tekshiriladi; uydirma URL/DOI/iqtibos yo‘q; manba topilmagan holat yashirilmaydi.
+
 ### 4.4. Gemini reliability
 
 Gamma branch’dagi retry va quota guard modullarini tekshirib, yagona AI client qatlamiga birlashtiring.
@@ -430,6 +472,18 @@ Kamida quyidagi logical jadvallar bo‘lishi kerak (hozirgi mavjud jadvallar aud
 9. Balans hech qachon manfiy bo‘lmasin.
 10. Balans ko‘rsatkichini faqat ledger’dan yoki transaction bilan yangilanadigan balance snapshot’dan olish mumkin.
 
+### 5.3.1. Business Intelligence — buyurtma iqtisodiyoti va analitika
+
+Har bir buyurtma bo‘yicha xarajat, tushum, foyda/marja, ishlash vaqti va xatoliklar hisoblanadi. Bu ma’lumotlar admin qarorlari uchun; foydalanuvchining keraksiz shaxsiy ma’lumotlari analitikaga ko‘chirilmaydi.
+
+**Order metrikalari:** order_id, sana/status, slide_count, template_id/version; narx, chegirma/refund va sof tushum; Gemini model/token usage/request soni va AI xarajati; image provider usage/xarajati; render/PDF/PPTX resurs xarajati; generation/render/delivery vaqti; retry soni, failure stage/error code; hisoblangan tannarx, gross margin va margin foizi. Cost ma’lumoti yetarli bo‘lmasa qiymat “taxminiy” deb belgilanadi.
+
+**Admin dashboard:** kunlik/haftalik/oylik buyurtma, tushum, xarajat va marja; mashhur template’lar, yakunlash foizi va qayta buyurtma ulushi; mavzu/fan toifalari bo‘yicha talab; AI/research/image/render/export/Telegram xatoliklari; failed order sabablari va retry muvaffaqiyati; o‘rtacha/median generation vaqti; yangi/qaytgan foydalanuvchi, konversiya va repeat purchase. Sana, template, status, slide count va provider bo‘yicha filter bo‘lsin.
+
+**Texnik talablar:** provider usage va narx snapshot’lari order bilan saqlansin; xarajat formulasi version/config bilan bog‘lansin; tarif o‘zgarsa eski order hisoboti o‘zgarmasin; dashboard admin role bilan himoyalansin; CSV export audit log yozsin; ko‘rsatkich “haqiqiy”, “hisoblangan” yoki “taxminiy” deb ajratilsin.
+
+**Qabul mezoni:** test order’larda tushum, provider xarajati, tannarx va marja qo‘lda hisob bilan mos; template popularity/error statistikasi to‘g‘ri; oddiy user dashboard’ni ko‘ra olmaydi.
+
 ### 5.4. Manual UZS payment
 
 Birinchi release uchun foydalanuvchi belgilagan manual UZS balance flow saqlansin:
@@ -469,6 +523,21 @@ Birinchi release uchun foydalanuvchi belgilagan manual UZS balance flow saqlansi
 - Loading, empty, error, retry, success holatlari alohida bo‘lsin.
 - Tugmalar real API endpoint’ga ulangan bo‘lsin; API xatosida UI foydalanuvchini to‘g‘ri xabardor qilsin.
 - Preview va final render bir xil HTML/CSS layout package’dan foydalansin.
+
+### 6.2.1. Presentation Preview — slaydlarni oldindan ko‘rish va qayta yaratish
+
+Foydalanuvchi yakuniy faylni olmasidan oldin taqdimotning barcha slaydlarini ko‘ra olsin. Preview va eksport bir xil HTML/CSS renderer, template versiyasi, font va asset pipeline’dan foydalansin.
+
+- Slaydlar thumbnail/grid va bitta slaydni kattalashtirib ko‘rish rejimida ochilsin; raqam va jami son ko‘rinsin.
+- Muammoli slayd uchun “Shu slaydni qayta yaratish” amali bo‘lsin. Qayta yaratish boshqa slaydlarning ID/content’ini o‘zgartirmasin.
+- Regenerate order ID + slide ID + version bo‘yicha idempotent bo‘lsin; qayta pul yechilmasin.
+- Qayta yaratilgan slayd Content QA, Intelligent Slide Designer va Visual Quality Scoring’dan qayta o‘tsin.
+- Preview/final versiyasi template version/hash bilan saqlansin; eski versiya arxivda qolishi mumkin.
+- Thumbnail’lar lazy-load/cache bilan ishlasin; preview natijasi final PPTX/PDF bilan vizual mos bo‘lsin.
+
+Birinchi tijoriy versiyada preview + per-slide regenerate yetarli. Matn/rasmni qo‘lda tahrirlash, drag-and-drop va to‘liq online editor keyingi versiyaga qoldirilishi mumkin.
+
+**Qabul mezoni:** real Telegram Mini App’da 10–25 slayd preview qilinadi; bitta slayd regenerate qilinganda qolgan slaydlar va billing o‘zgarmaydi; preview/final render regression test’dan o‘tadi.
 
 ### 6.3. Admin panel
 
@@ -540,6 +609,26 @@ Har bir taqdimot Telegram’ga yuborilishidan oldin quyidagi tekshiruvlardan o�
 - PDF sahifalar soni deck soniga teng.
 - PPTX ochiladi va sahifalar soni deck soniga teng.
 - Blank page, missing asset yoki corrupted ZIP bo‘lmasin.
+
+### 8.3.1. Visual Quality Scoring — har bir slaydga sifat bahosi
+
+Har bir slayd va butun deck uchun 0–100 oralig‘ida izohlanadigan sifat bahosi hisoblanadi. Bitta AI modelning subyektiv fikriga tayanilmasin: renderer geometriyasi, OCR/text metrics, contrast, asset metadata va semantik tekshiruvlar birlashtirilsin.
+
+| Mezon | Boshlang‘ich vazn | Tekshiruv |
+|---|---:|---|
+| Matn sifati va zichligi | 25% | matn hajmi, qatorlar, takror, sarlavha/body balansi |
+| Kompozitsiya va vizual balans | 25% | grid, whitespace, alignment, elementlar og‘irligi |
+| O‘qilishi | 20% | shrift o‘lchami, line-height, hierarchy |
+| Kontrast | 15% | matn/fon kontrasti va muhim elementlar ajralishi |
+| Mavzuga moslik | 15% | matn, rasm, chart va layout mavzu bilan mosligi |
+
+- Har mezon uchun subscore, sabab va muammo qayd etilsin.
+- Default: 85–100 yaxshi; 70–84 warning/repair; 0–69 qayta ishlash yoki delivery blocker. Threshold admin sozlamasidan boshqariladi.
+- Ball yuqori bo‘lsa ham corrupted file, clipping, overlap, noto‘g‘ri fakt/manba yoki slide count xatosi QA blocker’ni bekor qilmaydi.
+- Deck score o‘rtacha ball bilan birga eng past slayd ballini ham ko‘rsatsin.
+- Scoring algorithm version saqlansin; golden dataset’da inson bahosi bilan solishtirilib false pass/false fail tekshirilsin.
+
+**Qabul mezoni:** score takrorlanuvchi va tushuntiriladigan; kritik vizual xato yuqori umumiy ball sababli release’dan o‘tmaydi.
 
 ### 8.4. Avtomatik repair va blocker
 
@@ -621,6 +710,8 @@ Har bir bosqich quyidagi formatda bajarilsin: **audit → implement → unit tes
 - [ ] Takroriy kontent aniqlanadi.
 - [ ] Akademik profil uchun reja, kirish, xulosa va manbalar qoidalari configurable bo‘ladi.
 - [ ] Fakt, raqam, quote va manba to‘qib chiqarilmaydi.
+- [ ] Smart Content Research fan sohasi bo‘yicha tekshiriladigan manbalarni izlaydi va claim-to-source mapping yaratadi.
+- [ ] Bibliografiya faqat tekshirilgan real manbalardan yig‘iladi; manba topilmasa citation uydirilmaydi.
 - [ ] Speaker notes va visual brief saqlanadi.
 - [ ] Barcha 10–25 slide count uchun content generation test qilinadi.
 
@@ -633,6 +724,8 @@ Har bir bosqich quyidagi formatda bajarilsin: **audit → implement → unit tes
 - [ ] Layout tanlovi source slide’lar bo‘yicha unique bo‘lishga majbur qilinmaydi.
 - [ ] AI faqat catalog’dagi layout_id’lardan tanlaydi.
 - [ ] Semantic match + capacity + visual balance + asset fit + repetition penalty hisoblanadi.
+- [ ] Intelligent Slide Designer matn zichligi, kompozitsiya, rasm joylashuvi, o‘qilishi va kontrastni tekshiradi.
+- [ ] Muammoli slayd layout variantini almashtirish yoki xavfsiz reflow orqali tuzatiladi; qarorlar log qilinadi.
 - [ ] Layout reuse va variant rotation ishlaydi.
 - [ ] Har slayd uchun explainable plan JSON yaratiladi.
 - [ ] Planner deterministic bo‘ladi.
@@ -660,6 +753,8 @@ Har bir bosqich quyidagi formatda bajarilsin: **audit → implement → unit tes
 - [ ] Har slayd mustaqil 16:9 render qilinadi.
 - [ ] Font va asset readiness tekshiriladi.
 - [ ] HTML/CSS preview va export bir xil renderer’dan foydalanadi.
+- [ ] Har bir slayd uchun preview thumbnail va kattalashtirilgan ko‘rish tayyorlanadi.
+- [ ] Preview versiyasi template hash va slide version bilan bog‘lanadi.
 - [ ] PNG/WebP render fayllari temporary directory’da saqlanadi.
 - [ ] PPTX image-based export qo‘shiladi.
 - [ ] PDF export aynan shu HTML render’dan olinadi.
@@ -676,6 +771,8 @@ Har bir bosqich quyidagi formatda bajarilsin: **audit → implement → unit tes
 - [ ] Safe text-fit repair ishlaydi.
 - [ ] Structural error bo‘lsa delivery bloklanadi.
 - [ ] Har deck uchun QA report saqlanadi.
+- [ ] Visual Quality Scoring har slayd va deck uchun 0–100 izohlanadigan score beradi.
+- [ ] Ball mezonlari, threshold, scoring version va eng past baholangan slaydlar order detail’da saqlanadi.
 - [ ] Golden test deck’lar bilan vizual regression bajariladi.
 - [ ] Har bir theme va barcha slide count 10–25 uchun test matritsasi ishlaydi.
 
@@ -689,6 +786,8 @@ Har bir bosqich quyidagi formatda bajarilsin: **audit → implement → unit tes
 - [ ] Topic, author/group, slide count va price backend’da tekshiriladi.
 - [ ] Balans ko‘rish/to‘ldirish, order history va support ishlaydi.
 - [ ] Admin panel overview/orders/users/payments/templates/system/support sahifalari ishlaydi.
+- [ ] Admin preview’da barcha slaydlarni ko‘ra oladi va zarur slaydni alohida qayta yaratadi.
+- [ ] Business Intelligence dashboard daromad, tannarx, marja, mashhur template va xatoliklarni ko‘rsatadi.
 - [ ] Admin-only elementlar server-side permission bilan himoyalanadi.
 - [ ] Barcha tugma va callback’lar uchun integration test bor.
 - [ ] Mobil Android Telegram ichida real qurilmada tekshiriladi.
@@ -706,6 +805,8 @@ Har bir bosqich quyidagi formatda bajarilsin: **audit → implement → unit tes
 - [ ] Failed order user-facing retry tugmasiga ega bo‘ladi.
 - [ ] Bir order qayta uringanda duplicate charge bo‘lmaydi.
 - [ ] Archive metadata, file hash va Telegram file_id saqlanadi.
+- [ ] Har bir preview/regenerate/final versiya tarixi saqlanadi.
+- [ ] Order cost va quality metrics yakuniy status bilan birga persist qilinadi.
 
 **Qabul mezoni:** worker crash, Telegram API timeout, Gemini quota va delivery failure testlarida buyurtma yo‘qolmaydi; user pulini ikki marta yo‘qotmaydi.
 
@@ -746,6 +847,9 @@ Quyidagi ssenariylar real Telegram test akkauntlari bilan bajarilsin:
 - [ ] Telegram delivery failure’dan keyin retry ishlaydi.
 - [ ] Generation failure’da retry/refund qoidasi to‘g‘ri ishlaydi.
 - [ ] Admin panel order, payment va user balansini to‘g‘ri ko‘rsatadi.
+- [ ] Preview’da slaydlarni ko‘rish va bitta slaydni qayta yaratish sinovdan o‘tadi.
+- [ ] Visual Quality Score va BI ko‘rsatkichlari test order’lar bilan qo‘lda solishtiriladi.
+- [ ] Research manbalari va bibliografiya tekshiriladi; uydirma citation yo‘qligi tasdiqlanadi.
 - [ ] Server restart’dan keyin order/queue tiklanadi.
 - [ ] Backup’dan DB restore qilinadi.
 
@@ -805,6 +909,9 @@ Kamida quyidagilar sinovdan o‘tsin:
 ## 11. Performance, xarajat va foyda nazorati
 
 - Har order uchun generation time, render time, total time, Gemini request count va image provider count o‘lchansin.
+- Har order uchun revenue, refund, AI/research/image xarajati, hisoblangan infra xarajati, tannarx va gross margin qayd etilsin.
+- Template popularity, mavzu kategoriyasi, failure stage, retry success va qaytgan foydalanuvchi statistikasi dashboard’da ko‘rsatilsin.
+- Har bir metrika haqiqiy yoki taxminiy ekanini ko‘rsatsin; xarajat formulasi va narx snapshot’i version bilan saqlansin.
 - Bir vaqtning o‘zida ishlaydigan generation soni admin sozlamasidan boshqarilsin.
 - Har bir deck uchun image generation default 0–2; faqat haqiqatan kerakli slaydlarga ishlatilsin.
 - HTML/CSS template’lar optimallashtirilsin; bir xil asset qayta yuklanmasin.
@@ -829,6 +936,11 @@ Quyidagi bandlardan bittasi ham bajarilmagan bo‘lsa, release “tayyor” deb 
 - [ ] AI content pipeline 10–25 diapazonini to‘liq qo‘llaydi.
 - [ ] PPTX va PDF bir xil HTML render’dan chiqadi.
 - [ ] Quality Control delivery’dan oldin ishlaydi.
+- [ ] Intelligent Slide Designer vizual balans, matn zichligi va rasm joylashuvini tekshiradi.
+- [ ] Visual Quality Scoring har bir slaydga izohlanadigan score beradi.
+- [ ] Smart Content Research tekshiriladigan manbalar va haqiqiy bibliografiya yaratadi.
+- [ ] Presentation Preview va alohida slaydni qayta yaratish ishlaydi.
+- [ ] Business Intelligence order tannarxi, tushum, marja, template popularity va xatoliklarni hisoblaydi.
 
 ### Pul va buyurtma
 - [ ] Narx backend’da hisoblanadi.
@@ -879,6 +991,11 @@ Quyidagi bandlardan bittasi ham bajarilmagan bo‘lsa, release “tayyor” deb 
 10. Gamma feature branch’lari bevosita merge qilinmaydi; tekshirilgan kod integration branch’da birlashtiriladi.
 11. Har bosqich test va QA bilan yopiladi.
 12. “Mukammal” degan subyektiv baho o‘rniga yuqoridagi acceptance criteria va release checklist asosida tayyorlik belgilanadi.
+13. Har bir slayd layout tanlashdan keyin Intelligent Slide Designer orqali kompozitsiya, matn zichligi va rasm joylashuvi bo‘yicha optimallashtiriladi.
+14. Smart Content Research faqat tekshiriladigan manbalarni bibliografiyaga kiritadi; citation uydirilmaydi.
+15. Visual Quality Scoring slayd va deck sifatini izohlanadigan 0–100 baho bilan kuzatadi; kritik QA xatolarini score bekor qilmaydi.
+16. Presentation Preview birinchi release’da ko‘rish va per-slide regenerate’ni ta’minlaydi; to‘liq qo‘lda editor keyingi versiyaga qoldirilishi mumkin.
+17. Business Intelligence har bir order’ning real/taxminiy tannarxi, tushumi, marjasi, template talabi va xatoliklarini admin’ga ko‘rsatadi.
 
 ---
 
