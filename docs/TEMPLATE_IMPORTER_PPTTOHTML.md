@@ -384,3 +384,104 @@ Bu mavzu tanlanishining sababi — u talabalarga tanish, zamonaviy va turli slay
 - Birinchi release’da o‘zbekcha lotin majburiy; keyinchalik o‘zbek kirill va boshqa tillar alohida localization sifatida qo‘shilishi mumkin.
 
 **Qabul mezoni:** birinchi demo template’da foydalanuvchiga ko‘rinadigan barcha asosiy matnlar o‘zbek lotin yozuvida, mazmunli va imloviy tekshirilgan bo‘lishi; original dizayn buzilmasligi; source HTML esa o‘zgarmas saqlanishi shart.
+
+
+## 14. Publish qilingan shablonning foydalanuvchilar katalogiga avtomatik qo‘shilishi
+
+**Asosiy talab:** admin yuklagan va muvaffaqiyatli tekshiruvdan o‘tgan shablon publish qilingach, foydalanuvchilarning Mini App/Bot ichidagi **“Shablonlar”** oynasida avtomatik ko‘rinishi kerak. Admin uni ikkinchi marta qo‘lda katalogga kiritmasin.
+
+### 14.1. Yagona publish oqimi
+
+```text
+Admin uploads template
+        |
+        v
+Importer validates + normalizes
+        |
+        v
+Preview + Uzbek title/description/category
+        |
+        v
+Admin reviews and presses Publish
+        |
+        v
+Template status = PUBLISHED
+        |
+        v
+Public Template Catalog is updated
+        |
+        v
+Users see it in “Shablonlar”
+        |
+        v
+User selects template -> order stores template_id + version
+```
+
+### 14.2. Statuslar va ko‘rinish qoidasi
+
+Template quyidagi statuslardan o‘tsin:
+
+- `UPLOADING` — fayl yuklanmoqda; foydalanuvchilarga ko‘rinmaydi.
+- `PROCESSING` — import, tahlil va preview tayyorlanmoqda; ko‘rinmaydi.
+- `REVIEW_REQUIRED` — admin ko‘rib chiqishi kerak; ko‘rinmaydi.
+- `PUBLISHED` — validatsiya va admin tasdig‘idan o‘tgan; foydalanuvchilarga ko‘rinadi.
+- `REJECTED` — rad etilgan; ko‘rinmaydi, sabab admin jurnalida saqlanadi.
+- `UNPUBLISHED` — katalogdan yashirilgan; avvalgi buyurtmalar tarixiga ta’sir qilmaydi.
+- `ARCHIVED` — yangi buyurtmalar uchun ishlatilmaydi, lekin eski buyurtmalar versiyasi saqlanadi.
+
+Faqat `PUBLISHED` statusidagi va aktiv version’ga ega template public catalog API’dan qaytarilsin. Faqat upload tugagani yoki parser xatosiz ishlagani template’ni avtomatik ommaga chiqarish uchun yetarli emas: birinchi importda admin preview’ni ko‘rib Publish tasdig‘ini beradi. Shundan keyin katalogga qo‘shilish avtomatik bajariladi.
+
+### 14.3. Foydalanuvchi oynasidagi ma’lumotlar
+
+Har bir katalog kartasida quyidagilar ko‘rsatilsin:
+
+- o‘zbekcha nom va qisqa tavsif;
+- template preview/cover rasmi;
+- kategoriya yoki uslub belgisi;
+- slayd formati (masalan, 16:9);
+- mavjud layout/slayd turlari haqida qisqa ma’lumot;
+- bepul yoki pullikligi va narxi (agar tarif tizimida belgilangan bo‘lsa);
+- “Tanlash” amali.
+
+Foydalanuvchi preview’ni ochib, tanlashdan oldin bir nechta slayd ko‘rinishini ko‘ra olsin. Katalog mobil ekranda tez ochilsin; preview rasmlari optimallashtirilsin va lazy-load qilinsin.
+
+### 14.4. API, ma’lumotlar bazasi va kesh
+
+- Admin publish amali bitta transaction ichida template statusi va active version’ni yangilaydi.
+- Publish muvaffaqiyatli tugagach katalog cache’i invalidation qilinadi yoki versiyali cache key yangilanadi.
+- Public API faqat `PUBLISHED` template’larni qaytarsin; admin-only source HTML, import report va ichki fayl yo‘llari public response’da berilmasin.
+- Katalog kartasi uchun alohida safe DTO ishlatilsin: `id`, `version`, `name_uz`, `description_uz`, `category`, `preview_url`, `aspect_ratio`, `price`, `is_available`.
+- User template tanlaganda server template statusi va versiyasini qayta tekshiradi; client yuborgan narx yoki admin statusiga ishonilmaydi.
+- Buyurtma yaratilganda `template_id`, `template_version` va `template_hash` snapshot sifatida saqlanadi. Keyinchalik template yangilansa ham avvalgi buyurtma aynan tanlangan versiya bilan render qilinadi.
+- Unpublish yoki archive qilingan template yangi buyurtmalar ro‘yxatidan darhol yo‘qoladi, ammo mavjud order’larning render/retry jarayoniga zarar yetkazmaydi.
+- Katalog API pagination, category filter va deterministic sorting’ni qo‘llasin.
+
+### 14.5. Avtomatik publish’dan oldingi qat’iy tekshiruvlar
+
+Publish tugmasi faqat quyidagi shartlar bajarilganda yoqilsin:
+
+- normalized package va manifest schema valid;
+- kamida bitta yaroqli layout mavjud;
+- preview/contact sheet muvaffaqiyatli yaratilgan;
+- kerakli asset va font xatolari hal qilingan yoki admin tasdiqlagan warning sifatida qayd etilgan;
+- xavfsizlik tekshiruvlari o‘tgan;
+- o‘zbekcha nom va tavsif kiritilgan;
+- litsenziya/manba maydoni to‘ldirilgan;
+- template boshqa package bilan ID yoki version bo‘yicha to‘qnashmaydi.
+
+Agar shartlardan biri bajarilmasa, Publish bloklanadi va admin’ga tuzatish kerak bo‘lgan bandlar ko‘rsatiladi.
+
+### 14.6. Qabul va QA mezonlari
+
+- [ ] Admin yangi HTML template yuklay oladi.
+- [ ] Import tugagach preview, o‘zbekcha nom/tavsif va report ko‘rinadi.
+- [ ] Admin Publish qilgach template public “Shablonlar” oynasida avtomatik paydo bo‘ladi.
+- [ ] Admin qo‘shimcha qo‘lda katalog yozuvi yaratmaydi.
+- [ ] Draft, processing, rejected va unpublished template oddiy foydalanuvchiga ko‘rinmaydi.
+- [ ] Foydalanuvchi template preview’ni ochib tanlay oladi.
+- [ ] Tanlangan template ID/version buyurtmaga bog‘lanadi.
+- [ ] Template keyin yangilansa yoki unpublish qilinsa, eski order snapshot’i buzilmaydi.
+- [ ] Cache yangilanishidan keyin yangi template katalogda kechikishsiz ko‘rinadi.
+- [ ] Public API source HTML, admin ma’lumotlari yoki maxfiy asset yo‘llarini oshkor qilmaydi.
+
+**Yakuniy qoida:** “Admin yukladi → importer tekshirdi → admin bir marta Publish qildi → shablon foydalanuvchilar katalogida avtomatik paydo bo‘ldi.” Bu talab 3-bosqichdagi Template Importer, Admin Template Management va Public Template Catalog uchun majburiy qabul mezoni hisoblanadi.
