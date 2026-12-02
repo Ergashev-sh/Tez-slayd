@@ -12,6 +12,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 
 from src.bot.handlers.presentation import router as presentation_router
 from src.bot.handlers.start import router as basic_router
+from src.bot.handlers.wallet import router as wallet_router
 from src.config import settings
 from src.database.db import init_db
 
@@ -35,6 +36,7 @@ async def run_bot() -> None:
     )
     dispatcher = Dispatcher(storage=MemoryStorage())
     dispatcher.include_router(basic_router)
+    dispatcher.include_router(wallet_router)
     dispatcher.include_router(presentation_router)
 
     try:
