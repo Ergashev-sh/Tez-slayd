@@ -407,11 +407,79 @@ Quyidagi holat README yangilangan paytdagi kod auditi asosida qayd etilgan; bu i
 
 | Qism | Auditda aniqlangan holat | Kerakli ish |
 |---|---|---|
-| main_bot.py | start_polling() ishlatadi | Webhook arxitekturasiga almashtirish yoki production’dan chiqarish |
-| src/main.py | start_polling() ishlatadi | Yagona webhook entrypoint bilan almashtirish |
+| main_bot.py | Handlerlar moduli; polling entrypointi bloklangan | Faqat webhook WSGI ilovasidan foydalanish |
+| src/main.py | Eski polling entrypointi import-safe tarzda bloklangan | Production’da ishlatilmaydi |
 | deploy.yml | Kodni yangilaydi va test qiladi, lekin ilovani restart/reload qilmaydi | Alwaysdata tasdiqlangan restart mexanizmini qo‘shish |
-| Webhook HTTP endpoint | Audit paytida loyiha kodida topilmadi | POST webhook va health endpointini ishlab chiqish |
-| Production health | 2026-12-02 tekshiruvida /health 502 qaytargan | Alwaysdata web-ilova/upstream sozlamasini tuzatish |
+| webhook_app.py / wsgi.py | Flask WSGI endpoint va SQLite update navbati qo‘shildi | Alwaysdata sayt sozlamasini moslashtirish va production test |
+| Production health | 2026-12-02 tekshiruvida /health 502 qaytargan | WSGI saytini ishga tushirib, /health 200 ekanini tasdiqlash |
 | Telegram webhook | 2026-12-02 tekshiruvida faol, oxirgi xato 502; 5 ta pending update bo‘lgan | Endpointni tiklash va update qabul qilishni sinash |
 
 **Muhim:** ushbu hujjat webhook bo‘yicha majburiy arxitektura va ishlab chiqish talablarini belgilaydi. README’ga talablarni yozishning o‘zi botni webhook rejimiga o‘tkazmaydi. Kod, Alwaysdata web-ilova konfiguratsiyasi va deploy workflow alohida moslashtirilib, real testdan o‘tkazilishi kerak.
+
+### 9. Ushbu repozitoriy uchun aniq Alwaysdata sozlamasi
+
+Webhook server kodi webhook_app.py faylida, WSGI callable esa wsgi.py faylida joylashgan. Ishlab chiqarish uchun quyidagi sozlamalar ishlatiladi:
+
+| Alwaysdata maydoni | Qiymat |
+|---|---|
+| Site type | **Python WSGI** |
+| Application path | /home/tez-slayd-bot/app/wsgi.py |
+| Callable | application |
+| Working directory | /home/tez-slayd-bot/app |
+| Virtualenv directory | /home/tez-slayd-bot/app/.venv |
+| Python version | Serverdagi virtual muhit yaratilgan Python bilan bir xil |
+| HTTPS | Yoqilgan |
+| Max idle time | Tavsiya: 0 (inactivity sababli to‘xtamasligi uchun) |
+
+Alwaysdata’da **Web → Sites** bo‘limida mavjud saytni tahrirlash kerak. Yangi, ikkinchi sayt yaratib yubormang: amaldagi tez-slayd-bot.alwaysdata.net manzili shu Python WSGI ilovasiga biriktirilishi kerak. Sozlamani saqlagach, sayt uchun **Restart** tugmasini bosing.
+
+Alwaysdata Python WSGI ilovalarini uWSGI orqali ishga tushiradi. Sayt idle vaqtida to‘xtab qolishi mumkin; 24/7 xizmat kafolati kerak bo‘lsa, Alwaysdata hujjatlaridagi service + reverse proxy arxitekturasi alohida ko‘rib chiqiladi. Max idle time = 0 faqat inactivity bo‘yicha to‘xtashni o‘chiradi, provayder texnik restartlarini bekor qilmaydi.
+
+### 10. Webhook URL va maxfiy token
+
+Standart webhook URL: **https://tez-slayd-bot.alwaysdata.net/telegram/webhook**
+
+WEBHOOK_URL environment variable berilsa, u standart manzilni almashtiradi. Webhook secret alohida .env qiymati talab qilmasdan BOT_TOKEN’dan deterministik SHA-256 hosila orqali yaratiladi. Secret hech qachon logga chiqarilmaydi. Telegram setWebhook chaqiruvida drop_pending_updates=False ishlatiladi.
+
+### 11. SSH orqali o‘rnatish va tekshirish
+
+GitHub deploy yangilanishidan keyin SSH terminalda:
+
+    cd /home/tez-slayd-bot/app
+    .venv/bin/python -m pip install -r requirements.txt
+    .venv/bin/python -m compileall -q webhook_app.py wsgi.py main_bot.py src
+
+So‘ng Alwaysdata panelida Python WSGI saytini **Restart** qiling va:
+
+    curl -i --max-time 30 https://tez-slayd-bot.alwaysdata.net/health
+
+Kutiladigan natija: HTTP 200 va JSON ichida ok=true. Keyin Telegram’dan /start yuborib tekshiring. Webhook holatini tokenni chiqarmasdan tekshirish:
+
+    cd /home/tez-slayd-bot/app
+    .venv/bin/python - <<'PY'
+    import asyncio
+    from dotenv import load_dotenv
+    from os import getenv
+    from aiogram import Bot
+    load_dotenv('.env')
+    async def main():
+        bot = Bot(token=getenv('BOT_TOKEN'))
+        try:
+            info = await bot.get_webhook_info()
+            print('Webhook faol:', bool(info.url))
+            print('Webhook URL to‘g‘ri:', info.url == 'https://tez-slayd-bot.alwaysdata.net/telegram/webhook')
+            print('Kutilayotgan update:', info.pending_update_count)
+            print('Oxirgi xato:', info.last_error_message)
+        finally:
+            await bot.session.close()
+    asyncio.run(main())
+    PY
+
+### 12. Chegaralar va production eslatmalari
+
+- Webhook update’lari SQLite navbatiga yozilgandan keyingina Telegram’ga HTTP 200 qaytariladi. Jarayon qayta ishga tushsa, processing holatida qolgan update’lar navbatga qaytariladi.
+- Navbat at-least-once tamoyilida ishlaydi. Handler tashqi amalni bajarganidan keyin jarayon to‘xtab qolsa, qayta ishlashda takroriy tashqi amal ehtimoli bor; to‘lov va buyurtma handlerlariga alohida idempotency himoyasi kerak.
+- Hozirgi bot FSM holatlari MemoryStorage’da. WSGI jarayoni to‘liq qayta ishga tushsa, foydalanuvchining ayni paytdagi suhbat holati yo‘qolishi mumkin. Keyingi mustahkamlash bosqichi — FSM’ni persistent SQLite/Redis storage’ga ko‘chirish.
+- Bitta WSGI worker/process ishlatish kerak; bir nechta worker alohida navbat workerlarini va alohida FSM xotirasini yaratadi.
+- GitHub deploy workflow saytni avtomatik restart qilish uchun Alwaysdata API credential talab qiladi. API kaliti va site ID GitHub Secrets’da sozlanmagan bo‘lsa, deploydan keyin Alwaysdata panelida Restart bosilishi shart.
+- README va kodni yangilash Alwaysdata panelidagi sayt turini avtomatik o‘zgartirmaydi. 502 yo‘qolishi uchun amaldagi saytning application path WSGI fayliga ko‘rsatilishi kerak.
