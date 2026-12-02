@@ -11,6 +11,8 @@
 
 ## 0. Ushbu hujjatning vazifasi
 
+**Audit bazasi va yangilanish farqi:** 2-bo‘limdagi repository audit 2026-12-02 dagi commit’lar asosida tarixiy holatni qayd etadi. 15-bo‘lim esa 2026-12-03 kuni Alwaysdata serveridan tekshirilgan production holatini qayd etadi. Bu ikki sana/commit turli tekshiruv nuqtalari bo‘lib, bir-birini inkor qilmaydi. Ishni boshlashda 0-bosqichda `main` va serverning amaldagi SHA qayta olinadi.
+
 Ushbu hujjat Tez Slayd loyihasini noldan qayta yozish uchun emas. Maqsad — GitHub’dagi mavjud kod, alohida feature branch’lar, dizayn prototiplari, bot oqimlari, ma’lumotlar bazasi, to‘lov va deploy mexanizmlarini tekshirib, ularni yagona, izchil va production’ga tayyor mahsulotga aylantirish.
 
 Ushbu hujjatni bajaradigan dasturchi yoki AI agent quyidagi qoidalarga qat’iy amal qilishi kerak:
@@ -507,7 +509,7 @@ Birinchi release uchun foydalanuvchi belgilagan manual UZS balance flow saqlansi
 - Bitta canonical bot dispatcher bo‘lsin.
 - Production’da faqat Telegram Webhook + Alwaysdata WSGI ishlatiladi. Polling faqat local development/test uchun; production’da polling entrypoint ishga tushirish taqiqlanadi.
 - Alwaysdata WSGI webhook ishlatilsa, `wsgi.py` → Flask app → TelegramWorker yo‘li yagona bo‘lsin.
-- Polling faqat local development/test uchun ishlatilishi mumkin.
+- Polling faqat local development/test uchun ishlatiladi; production’da ishga tushirish taqiqlangan.
 - Worker restart bo‘lganda processing holatidagi order/update’lar recovery qilinsin.
 - Telegram update queue persist qilinsin; duplicate update idempotent qayta ishlansin.
 - Delivery retry alohida queue bo‘lsin; fayl yaratish va Telegram’ga yuborish statuslari ajratilsin.
@@ -661,7 +663,7 @@ Har bir bosqich quyidagi formatda bajarilsin: **audit → implement → unit tes
 
 - [ ] `main_bot.py` va `src/main.py` oqimlari solishtirilsin.
 - [ ] Bitta canonical runtime tanlansin.
-- [ ] Gamma `bot.py`, `presentation.py`, `src/webhook_app.py`, `storage.py` modullari production kod bilan moslashtirilsin.
+- [ ] Gamma `bot.py`, `presentation.py`, root darajadagi `webhook_app.py`, `storage.py` modullari canonical production kod bilan moslashtirilsin.
 - [ ] Bot router’lari, command’lar, callback’lar va FSM bir joydan ro‘yxatdan o‘tsin.
 - [ ] SQLite schema migration’lari eski users/payment/order ma’lumotlarini saqlab o‘tsin.
 - [ ] Balance/payment/checkout branch’laridagi kerakli xususiyatlar bir xil billing modelga birlashtirilsin.
