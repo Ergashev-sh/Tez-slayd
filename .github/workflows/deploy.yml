@@ -15,12 +15,16 @@ jobs:
     steps:
       - name: Deploy and validate on Alwaysdata
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          ALWAYSDATA_API_KEY: ${{ secrets.ALWAYSDATA_API_KEY }}
+          ALWAYSDATA_SITE_ID: ${{ secrets.ALWAYSDATA_SITE_ID }}
         with:
           host: ssh-tez-slayd-bot.alwaysdata.net
           username: tez-slayd-bot
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22
           command_timeout: 20m
+          envs: ALWAYSDATA_API_KEY,ALWAYSDATA_SITE_ID
           script: |
             set -eu
 
@@ -55,9 +59,18 @@ jobs:
             "$VENV/bin/python" -m pip install --disable-pip-version-check -r requirements.txt
 
             echo "[5/6] Running validation..."
-            "$VENV/bin/python" -m compileall -q src tests quality_engine.py
+            "$VENV/bin/python" -m compileall -q src tests quality_engine.py main_bot.py webhook_app.py wsgi.py
             "$VENV/bin/python" -m unittest discover -s tests -v
             "$VENV/bin/python" -c "from src.config import settings; print('Config OK; BOT_TOKEN configured:', bool(settings.bot_token))"
+            "$VENV/bin/python" -c "from wsgi import application; print('WSGI import OK:', application.name)"
+
+            if [ -n "${ALWAYSDATA_API_KEY:-}" ] && [ -n "${ALWAYSDATA_SITE_ID:-}" ]; then
+              echo "Restarting Alwaysdata site through its API..."
+              curl --fail --silent --show-error --user "$ALWAYSDATA_API_KEY account=tez-slayd-bot:" --request POST "https://api.alwaysdata.com/v1/site/$ALWAYSDATA_SITE_ID/restart/"
+              echo
+            else
+              echo "WARNING: ALWAYSDATA_API_KEY / ALWAYSDATA_SITE_ID secrets missing; restart the Python WSGI site manually in Alwaysdata."
+            fi
 
             echo "[6/6] Deployment completed."
             echo "Commit: $(git rev-parse --short HEAD)"
