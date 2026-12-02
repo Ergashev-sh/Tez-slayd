@@ -485,3 +485,117 @@ Agar shartlardan biri bajarilmasa, Publish bloklanadi va admin’ga tuzatish ker
 - [ ] Public API source HTML, admin ma’lumotlari yoki maxfiy asset yo‘llarini oshkor qilmaydi.
 
 **Yakuniy qoida:** “Admin yukladi → importer tekshirdi → admin bir marta Publish qildi → shablon foydalanuvchilar katalogida avtomatik paydo bo‘ldi.” Bu talab 3-bosqichdagi Template Importer, Admin Template Management va Public Template Catalog uchun majburiy qabul mezoni hisoblanadi.
+
+
+## 15. Majburiy fayl saqlash arxitekturasi — Telegram ombor guruhi
+
+**Bu bo‘lim Tez Slayd’ning mavjud xotira tejash qarorini belgilaydi.** Server diski va SQLite bazasi katta fayllar ombori sifatida ishlatilmaydi.
+
+### 15.1. Asosiy qoida
+
+- Foydalanuvchi yaratgan tayyor PPTX/PDF fayllari serverda yoki SQLite ichida doimiy saqlanmaydi.
+- Template’larning original HTML fayli, normalized package arxivi, katta asset’lari va preview rasmlari ham server diskida doimiy saqlanmaydi.
+- Katta fayllar xususiy Telegram guruhi **“TEZ SLAYD — OMBORXONA”** ga arxivlanadi.
+- SQLite’da faylning o‘zi, base64 mazmuni yoki katta binary blob saqlanmaydi. Faqat kichik metadata va Telegram’da joylashgan fayl/xabar manzillovchilari saqlanadi.
+- Serverda fayl faqat import/render/yuborish jarayonida vaqtinchalik ishchi katalogda turishi mumkin. Ish tugagach vaqtinchalik fayllar, render rasmlari va arxivlar cleanup qilinadi.
+- templates/imported/... kabi katalog tuzilmalari package’ning mantiqiy tarkibini bildiradi; ular server diskida doimiy saqlanishi shart degani emas. Production’da package Telegram omboridan olinadi.
+
+### 15.2. Telegram omborining bo‘limlari
+
+Ombor guruhidagi mavzular/bo‘limlar quyidagicha ajratilsin:
+
+- **Foydalanuvchilar** — yangi foydalanuvchi va kerakli profil/audit xabarlari.
+- **Buyurtmalar** — buyurtma holati va arxiv xabarlari.
+- **Taqdimotlar** — foydalanuvchiga yuborilgan tayyor PPTX/PDF nusxalari.
+- **Shablonlar** — original HTML, normalized package, preview va template asset arxivlari.
+- **Hisobotlar** — import, render, xatolik va tizim hisobotlari.
+
+Guruh xususiy bo‘lsin; faqat bot va vakolatli adminlar unga kira olsin. Botda kerakli yuborish/o‘qish huquqlari bo‘lishi shart.
+
+### 15.3. Bazada saqlanadigan minimal metadata
+
+Template uchun SQLite’da faqat zarur kichik maydonlar saqlansin:
+
+- template_id, version, name_uz, description_uz, category, status;
+- source_hash, package_hash, manifest_json (hajmi cheklangan metadata);
+- Telegram chat_id, message_id va mavjud bo‘lsa file_id — original HTML va normalized package arxiviga havola sifatida;
+- preview uchun Telegram file_id yoki message_id;
+- created_at, published_at, updated_at, created_by;
+- import/quality natijalarining ixcham statusi va warning summary.
+
+Foydalanuvchi buyurtmalari uchun ham faylning o‘zi emas, zarur order metadata, status, narx, template ID/version, Telegram omboridagi arxiv xabari identifikatorlari va audit ma’lumotlari saqlansin. Katta loglar yoki to‘liq HTML report’lar SQLite’ga joylanmasin; kerak bo‘lsa omborga yuborilsin.
+
+Telegram file_id qayta yuborish uchun, chat_id + message_id esa ombordagi aniq xabarni topish va zarur bo‘lsa faylni qayta olish uchun ishlatiladi. Ular maxfiy server-side metadata hisoblanadi; public API’da chiqarilmaydi.
+
+### 15.4. Template import va publish jarayoni — ombor bilan
+
+\`\`\`text
+Admin uploads HTML
+       |
+       v
+Temporary workspace (server)
+       |
+       v
+Parse / validate / normalize / preview
+       |
+       v
+Create normalized package archive
+       |
+       v
+Upload original + package + preview to Telegram storage
+       |
+       v
+Receive Telegram file_id / message_id
+       |
+       v
+Save small metadata + Telegram references in SQLite
+       |
+       v
+Admin confirms Publish
+       |
+       v
+Template appears in user catalog automatically
+       |
+       v
+Delete temporary local files
+\`\`\`
+
+- Import tugagach original HTML va normalized package omborga yuboriladi; preview rasmlari ham “Shablonlar” bo‘limiga arxivlanadi.
+- Telegram’ga arxivlash muvaffaqiyatsiz bo‘lsa, template PUBLISHED bo‘la olmaydi. Admin’ga qayta urinish imkoniyati va aniq xato ko‘rsatiladi.
+- Telegram xabar identifikatorlari bazaga muvaffaqiyatli yozilmaguncha vaqtinchalik fayllar o‘chirilmasin.
+- Publish faqat package omborga ishonchli arxivlangan, metadata saqlangan va admin tasdiqlaganidan keyin bajariladi.
+- Katalog preview’lari Telegram’dagi preview fayllaridan olinadi. Tezlik uchun kichik vaqtinchalik cache ishlatilsa, uning hajmi va muddati cheklansin; cache yagona nusxa bo‘lmasin.
+
+### 15.5. Template’dan foydalanish va render
+
+- Foydalanuvchi template tanlaganda bazadan uning ID/version va Telegram storage reference’lari olinadi.
+- Worker original HTML yoki normalized package’ni Telegram’dan vaqtinchalik ishchi katalogga yuklab oladi.
+- Hash tekshiruvi bilan fayl yaxlitligi tasdiqlanadi; so‘ng render qilinadi.
+- Tayyor PPTX/PDF foydalanuvchiga yuboriladi va belgilangan ombor bo‘limiga arxivlanadi.
+- Foydalanuvchiga yuborish va arxivlash natijalari alohida qayd etiladi. Retry jarayonida bir xil faylni yoki balans yechimini takrorlamaslik uchun idempotency ishlatiladi.
+- Render tugagach source nusxa, extracted asset’lar, vaqtinchalik PNG’lar va final faylning local nusxasi cleanup qilinadi.
+- Eski buyurtmalar uchun ishlatilgan template version’lari omborda saqlanadi; yangi version chiqarilganda avvalgi package ustiga yozilmaydi.
+
+### 15.6. Xatolikdan tiklanish
+
+- Telegram upload muvaffaqiyatsiz: publish bloklanadi; vaqtinchalik fayl retry uchun qisqa muddat saqlanadi, keyin belgilangan cleanup siyosati qo‘llanadi.
+- Telegram upload muvaffaqiyatli, DB yozuvi muvaffaqiyatsiz: orphan storage message qayd etilib, takroriy arxivlashdan oldin reconciliation bajariladi.
+- Telegram’dan download muvaffaqiyatsiz: render qayta urinadi; fayl topilmasa admin/system alert chiqariladi, foydalanuvchiga noto‘g‘ri natija yuborilmaydi.
+- Telegram file_id yaroqsiz bo‘lib qolsa, chat_id + message_id orqali ombor xabaridan qayta tiklash yo‘li ishlatiladi.
+- Ombor guruhidagi xabarni o‘chirish yoki guruhga kirish huquqini yo‘qotish template/order fayllariga ta’sir qilishi mumkin; bunday amallar admin audit va ogohlantirish bilan boshqarilsin.
+- Bazada faylning o‘zi saqlanmagani sababli Telegram ombori mavjudligi va botning unga kirishi muntazam tekshirilsin.
+
+### 15.7. Xotira va qabul mezonlari
+
+- [ ] SQLite’da PPTX, PDF, HTML, ZIP yoki rasm binary mazmuni saqlanmaydi.
+- [ ] Template original HTML va normalized package Telegram omborida saqlanadi.
+- [ ] Preview rasmlari ham Telegram omborida saqlanadi; server cache’i vaqtinchalik va cheklangan.
+- [ ] Bazada faqat metadata, hash, status va Telegram reference’lari saqlanadi.
+- [ ] Foydalanuvchi yaratgan tayyor fayllar Telegram omboriga arxivlanadi.
+- [ ] Render/import tugagach vaqtinchalik server fayllari avtomatik o‘chiriladi.
+- [ ] Telegram arxivlash tasdiqlanmasdan template publish yoki order muvaffaqiyatli deb belgilanmaydi.
+- [ ] Bir xil fayl qayta ishlanganda hash/idempotency orqali dublikatlar nazorat qilinadi.
+- [ ] Eski template version’lari eski buyurtmalar uchun omborda saqlanadi.
+- [ ] Telegram ombori ishlamay qolsa tizim xatoni qayd etadi va xavfsiz retry qiladi; faylni yashirincha server diskida doimiy yig‘maydi.
+
+**Yakuniy arxitektura qarori:** SQLite — kichik metadata va holatlar uchun; Telegram **“TEZ SLAYD — OMBORXONA”** — katta fayllarning asosiy arxivi; server diski — faqat vaqtinchalik processing uchun. Bu qoida foydalanuvchi taqdimotlariga ham, admin yuklagan template’lar va ularning versiyalariga ham birdek amal qiladi.
