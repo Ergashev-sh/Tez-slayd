@@ -1,0 +1,288 @@
+"""Production WSGI webhook adapter for Tez Slayd.
+
+Alwaysdata site type: Python WSGI
+Application path: /home/tez-slayd-bot/app/wsgi.py
+Callable: application
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import os
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from aiogram import Bot, Dispatcher
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import Update
+from flask import Flask, jsonify, request
+
+import main_bot
+
+log = logging.getLogger("tez-slayd.webhook")
+
+WEBHOOK_PATH = "/telegram/webhook"
+WEBHOOK_URL = os.getenv(
+    "WEBHOOK_URL",
+    "https://tez-slayd-bot.alwaysdata.net" + WEBHOOK_PATH,
+).strip()
+# Stable secret derived from the private bot token; never expose it in logs.
+WEBHOOK_SECRET = hashlib.sha256(
+    ("tez-slayd-webhook-v1:" + main_bot.settings.bot_token).encode("utf-8")
+).hexdigest()
+
+app = Flask(__name__)
+_runtime_lock = threading.Lock()
+_runtime_ready = threading.Event()
+_runtime_error: str | None = None
+_runtime_pid: int | None = None
+_loop: asyncio.AbstractEventLoop | None = None
+_bot: Bot | None = None
+_dispatcher: Dispatcher | None = None
+
+
+def _database_path() -> Path:
+    return main_bot.settings.resolved_database_path()
+
+
+def _queue_connection() -> sqlite3.Connection:
+    connection = sqlite3.connect(_database_path(), timeout=20)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA journal_mode=WAL")
+    return connection
+
+
+def _init_webhook_queue() -> None:
+    with _queue_connection() as connection:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS webhook_updates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                update_id INTEGER NOT NULL UNIQUE,
+                payload TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                attempts INTEGER NOT NULL DEFAULT 0,
+                last_error TEXT,
+                received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                processed_at TEXT
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_webhook_updates_status "
+            "ON webhook_updates(status, id)"
+        )
+        # Recover updates interrupted by a process restart.
+        connection.execute(
+            "UPDATE webhook_updates SET status='pending' WHERE status='processing'"
+        )
+
+
+def _enqueue_update(update_id: int, payload: dict[str, Any]) -> None:
+    serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    with _queue_connection() as connection:
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO webhook_updates(update_id, payload, status)
+            VALUES (?, ?, 'pending')
+            """,
+            (update_id, serialized),
+        )
+
+
+def _next_pending_update() -> sqlite3.Row | None:
+    with _queue_connection() as connection:
+        row = connection.execute(
+            """
+            SELECT id, update_id, payload, attempts
+            FROM webhook_updates
+            WHERE status='pending'
+            ORDER BY id
+            LIMIT 1
+            """
+        ).fetchone()
+        if row is not None:
+            connection.execute(
+                "UPDATE webhook_updates SET status='processing' WHERE id=?",
+                (row["id"],),
+            )
+        return row
+
+
+def _mark_processed(row_id: int) -> None:
+    with _queue_connection() as connection:
+        connection.execute(
+            """
+            UPDATE webhook_updates
+            SET status='processed', processed_at=CURRENT_TIMESTAMP, last_error=NULL
+            WHERE id=?
+            """,
+            (row_id,),
+        )
+
+
+def _mark_failed(row_id: int, attempts: int, error: Exception) -> None:
+    # Keep the payload for retry and diagnostics; do not log tokens or payload contents.
+    with _queue_connection() as connection:
+        connection.execute(
+            """
+            UPDATE webhook_updates
+            SET status='pending', attempts=?, last_error=?
+            WHERE id=?
+            """,
+            (attempts + 1, str(error)[:500], row_id),
+        )
+
+
+def _pending_count() -> int:
+    with _queue_connection() as connection:
+        row = connection.execute(
+            "SELECT COUNT(*) AS total FROM webhook_updates WHERE status IN ('pending','processing')"
+        ).fetchone()
+        return int(row["total"])
+
+
+async def _queue_worker(bot: Bot, dispatcher: Dispatcher) -> None:
+    while True:
+        row = await asyncio.to_thread(_next_pending_update)
+        if row is None:
+            await asyncio.sleep(0.35)
+            continue
+        try:
+            payload = json.loads(row["payload"])
+            update = Update.model_validate(payload, context={"bot": bot})
+            await dispatcher.feed_update(bot, update)
+            await asyncio.to_thread(_mark_processed, int(row["id"]))
+            log.info("Webhook update processed: update_id=%s", row["update_id"])
+        except Exception as exc:
+            attempts = int(row["attempts"])
+            log.exception(
+                "Webhook update failed: update_id=%s attempt=%s",
+                row["update_id"],
+                attempts + 1,
+            )
+            await asyncio.to_thread(_mark_failed, int(row["id"]), attempts, exc)
+            await asyncio.sleep(min(60, 2 ** min(attempts, 5)))
+
+
+async def _initialize_runtime() -> None:
+    global _bot, _dispatcher
+    main_bot.settings.validate()
+    main_bot.init_db()
+    _init_webhook_queue()
+
+    _bot = Bot(
+        token=main_bot.settings.bot_token,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+    )
+    _dispatcher = Dispatcher(storage=MemoryStorage())
+    _dispatcher.include_router(main_bot.basic_router)
+    _dispatcher.include_router(main_bot.presentation_router)
+    _dispatcher.include_router(main_bot.admin_router)
+
+    identity = await _bot.get_me()
+    await _bot.set_webhook(
+        url=WEBHOOK_URL,
+        secret_token=WEBHOOK_SECRET,
+        allowed_updates=_dispatcher.resolve_used_update_types(),
+        drop_pending_updates=False,
+    )
+    info = await _bot.get_webhook_info()
+    if info.url != WEBHOOK_URL:
+        raise RuntimeError("Telegram webhook URL kutilgan manzilga o'rnatilmadi.")
+    log.info("Webhook runtime ready: @%s; pending=%s", identity.username, info.pending_update_count)
+    asyncio.create_task(_queue_worker(_bot, _dispatcher))
+
+
+def _runtime_thread() -> None:
+    global _loop, _runtime_error
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    _loop = loop
+    try:
+        loop.run_until_complete(_initialize_runtime())
+        _runtime_ready.set()
+        loop.run_forever()
+    except Exception as exc:
+        _runtime_error = f"{type(exc).__name__}: {exc}"
+        log.exception("Webhook runtime initialization failed")
+        _runtime_ready.set()
+    finally:
+        if _bot is not None:
+            loop.run_until_complete(_bot.session.close())
+        loop.close()
+
+
+def _ensure_runtime() -> bool:
+    global _runtime_pid, _runtime_error
+    current_pid = os.getpid()
+    with _runtime_lock:
+        if _runtime_pid != current_pid:
+            # WSGI workers may be forked; start the loop inside the serving worker.
+            _runtime_pid = current_pid
+            _runtime_error = None
+            _runtime_ready.clear()
+            thread = threading.Thread(
+                target=_runtime_thread,
+                name="tez-slayd-webhook-loop",
+                daemon=True,
+            )
+            thread.start()
+    if not _runtime_ready.wait(timeout=25):
+        _runtime_error = "Webhook runtime startup timed out."
+        return False
+    return _runtime_error is None
+
+
+@app.before_request
+def ensure_runtime():
+    if not _ensure_runtime():
+        return jsonify({"ok": False, "error": _runtime_error or "runtime_not_ready"}), 503
+    return None
+
+
+@app.get("/health")
+def health():
+    try:
+        pending = _pending_count()
+    except Exception:
+        log.exception("Health check database query failed")
+        return jsonify({"ok": False, "runtime": "ready", "database": "error"}), 503
+    return jsonify(
+        {
+            "ok": True,
+            "runtime": "ready",
+            "webhook": WEBHOOK_URL,
+            "queue_pending": pending,
+        }
+    ), 200
+
+
+@app.post(WEBHOOK_PATH)
+def telegram_webhook():
+    supplied_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+    if not supplied_secret or not hashlib.sha256(supplied_secret.encode()).digest() == hashlib.sha256(WEBHOOK_SECRET.encode()).digest():
+        return jsonify({"ok": False, "error": "unauthorized"}), 403
+
+    if not request.is_json:
+        return jsonify({"ok": False, "error": "json_required"}), 415
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or not isinstance(payload.get("update_id"), int):
+        return jsonify({"ok": False, "error": "invalid_update"}), 400
+
+    try:
+        _enqueue_update(payload["update_id"], payload)
+    except Exception:
+        log.exception("Could not persist incoming Telegram update")
+        return jsonify({"ok": False, "error": "queue_unavailable"}), 503
+
+    # Acknowledge only after the update is durably stored in SQLite.
+    return jsonify({"ok": True}), 200
