@@ -41,6 +41,45 @@ Oldingi production tekshiruvlarida:
 6. `/health` HTTP 200 qaytarishini, Telegram webhook URL to‘g‘riligini va `/start` update’i botga yetib borishini tekshirish.
 7. Shundan keyingina to‘liq taqdimot yaratish, fayl yuborish, to‘lov va admin jarayonlarini production’da sinash.
 
+### 1.1. 2026-12-03 terminal tekshiruvining yakuniy talqini
+
+Keyingi terminal tekshiruvi yuqoridagi holatni yanada aniq tasdiqladi:
+
+```text
+## GIT HOLATI
+main...origin/main
+
+## HOZIRGI COMMIT
+39c4b97 (HEAD -> main, origin/main)
+docs: define webhook-only production and deployment requirements
+
+## WEBHOOK FAYLLARI
+webhook_app.py: mavjud emas
+wsgi.py: mavjud emas
+```
+
+Bu yerda muhim farq bor: server GitHub’dan ortda qolmagan va Git checkout buzilmagan. Serverda aynan `main` dagi kod turibdi, lekin webhook runtime kodi hali `main` ga qo‘shilmagan. Shu sababli hozircha serverda qayta-qayta `git pull` qilish foyda bermaydi — Git faqat joriy branch tarkibini olib keladi, boshqa branch’dagi Draft PR fayllarini avtomatik qo‘shmaydi.
+
+Oldingi tekshiruvda Python bot process’i ham ishlamayotgani aniqlangan. Telegram webhook faol bo‘lib turgani bilan, so‘rovni qabul qiladigan WSGI ilova bo‘lmasa, Telegram update’lari qayta ishlanmaydi. Pending update’lar botga javob kelguncha Telegram tomonida kutib qolishi yoki qayta yuborilishi mumkin.
+
+**Shuning uchun bu muammoni polling’ni qo‘lda yoqish bilan aylanib o‘tish mumkin emas.** Bu faqat ikkinchi ishga tushirish usulini yaratib, webhook bilan to‘qnashuv xavfini oshiradi. To‘g‘ri yechim — webhook kodini tekshirish, `main` ga xavfsiz integratsiya qilish, Alwaysdata WSGI saytini shu kodga ulash va Telegram’ga aynan shu endpointni ishlatish.
+
+### 1.2. Webhook orqali ishlashning majburiy texnik shartlari
+
+Webhook — shunchaki Telegram’da webhook URL o‘rnatish emas. Quyidagi qismlarning barchasi birgalikda ishlashi kerak:
+
+1. GitHub `main` branch’da `webhook_app.py` va `wsgi.py` bo‘lishi.
+2. Alwaysdata Python WSGI sozlamasi `/home/tez-slayd-bot/app/wsgi.py` faylini `application` callable bilan yuklashi.
+3. `webhook_app.py` Telegram yuborgan `POST /telegram/webhook` so‘rovini qabul qilishi.
+4. Secret token tekshirilishi; noto‘g‘ri yoki ruxsatsiz so‘rov rad etilishi.
+5. Update avval SQLite’dagi persistent navbatga yozilishi, shundan keyingina Telegram’ga HTTP 200 qaytarilishi.
+6. Navbatdagi update yagona canonical aiogram Dispatcher va kerakli bot routerlariga uzatilishi.
+7. Server restart’dan keyin navbat tiklanishi va tugallanmagan update’lar nazoratli qayta ishlanishi.
+8. `GET /health` HTTP 200 qaytarishi; bu endpoint WSGI runtime, DB va navbat holatini tekshirishi.
+9. Production’da polling umuman ishga tushmasligi.
+
+PR #19 hozircha Draft bo‘lib qoladi: undagi kod eski `main_bot.py` routerlariga tayanadi, shuning uchun uni yakuniy Gamma/production arxitekturasiga mosligi tekshirilmasdan merge qilish mumkin emas. PR’dagi testlar yozilgan bo‘lishi CI muvaffaqiyatli o‘tganini anglatmaydi. Merge’dan oldin real CI natijasi, WSGI import testi, queue recovery, duplicate update/idempotency va Telegram smoke-test talablari yopilishi shart.
+
 ## 2. Nega aynan webhook orqali ishlash kerak?
 
 Tez Slayd production muhiti Alwaysdata’da joylashgan. Telegram botni production’da **webhook + Python WSGI** orqali ishlatish kerak. Polling production uchun ishlatilmaydi.
