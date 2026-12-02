@@ -137,13 +137,15 @@ def _mark_processed(row_id: int) -> None:
 def _mark_failed(row_id: int, attempts: int, error: Exception) -> None:
     # Keep the payload for retry and diagnostics; do not log tokens or payload contents.
     with _queue_connection() as connection:
+        next_attempt = attempts + 1
+        next_status = "failed" if next_attempt >= 10 else "pending"
         connection.execute(
             """
             UPDATE webhook_updates
-            SET status='pending', attempts=?, last_error=?
+            SET status=?, attempts=?, last_error=?
             WHERE id=?
             """,
-            (attempts + 1, type(error).__name__, row_id),
+            (next_status, next_attempt, type(error).__name__, row_id),
         )
 
 
@@ -180,6 +182,7 @@ async def _queue_worker(bot: Bot, dispatcher: Dispatcher) -> None:
 
 async def _initialize_runtime() -> None:
     global _bot, _dispatcher
+    main_bot.configure_logging()
     main_bot.settings.validate()
     main_bot.init_db()
     _init_webhook_queue()
