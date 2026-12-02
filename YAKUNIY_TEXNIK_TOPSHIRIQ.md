@@ -5,7 +5,8 @@
 > **Repo:** `Ergashev-sh/Tez-slayd`  
 > **Audit qilingan production bazasi:** `main` — `75d680d58c99e48da7db9690da24767e522e1db4`  
 > **Gamma/AI arxitekturasining ko‘rilgan eng so‘nggi bosqichi:** `feature/gamma-online-slide-editor` — `d1823c7b1fcebc3593e31848480f72913a2a9a16`  
-> **Hujjat joylashuvi:** `YAKUNIY_TEXNIK_TOPSHIRIQ.md`
+> **Hujjat joylashuvi:** `YAKUNIY_TEXNIK_TOPSHIRIQ.md`  
+> **Oxirgi texnik yangilanish:** 2026-12-03 (production webhook holati va biznes talablar bilan kengaytirildi)
 
 ---
 
@@ -201,14 +202,9 @@ Template Layout Catalog (HTML/CSS)
         v
 HTML/CSS Slide Renderer (Chromium)
         |
-        +----------------------+
-        |                      |
-        v                      v
-  PPTX Export              PDF Export
-        |                      |
-        +----------+-----------+
-                   |
-                   v
+             PPTX Export
+                  |
+                  v
           Quality Control Gate
                    |
                    v
