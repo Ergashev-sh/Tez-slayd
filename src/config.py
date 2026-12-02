@@ -51,6 +51,23 @@ class Settings:
             raise RuntimeError("MINI_APP_URL HTTPS manzil bo‘lishi kerak.")
         if self.log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
             raise RuntimeError("LOG_LEVEL noto‘g‘ri. DEBUG/INFO/WARNING/ERROR/CRITICAL dan foydalaning.")
+        if self.app_env.casefold() == "production":
+            if not self.admin_id:
+                raise RuntimeError("Production uchun ADMIN_ID sozlanishi shart.")
+            if not self.gemini_api_key:
+                raise RuntimeError("Production uchun GEMINI_API_KEY sozlanishi shart.")
+            if self.app_secret_key and (
+                len(self.app_secret_key) < 32
+                or self.app_secret_key.casefold() in {
+                    "change-this-before-deployment",
+                    "changeme",
+                    "secret",
+                    "password",
+                }
+            ):
+                raise RuntimeError(
+                    "APP_SECRET_KEY zaif yoki juda qisqa. Kamida 32 ta tasodifiy belgidan iborat kalit kiriting yoki qiymatni bo‘sh qoldirib BOT_TOKEN asosidagi kalitdan foydalaning."
+                )
 
 
 settings = Settings()

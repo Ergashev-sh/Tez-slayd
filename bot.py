@@ -177,6 +177,9 @@ def init_db() -> None:
             "theme_code": "TEXT",
             "charged_amount": "INTEGER NOT NULL DEFAULT 0",
             "subscription_quota_used": "INTEGER NOT NULL DEFAULT 0",
+            "free_trial_used": "INTEGER NOT NULL DEFAULT 0",
+            "refund_processed": "INTEGER NOT NULL DEFAULT 0",
+            "recovery_notified_at": "TEXT",
         }.items():
             if name not in columns:
                 conn.execute(f"ALTER TABLE presentation_requests ADD COLUMN {name} {definition}")
@@ -216,6 +219,8 @@ def create_request_if_idle(
     prepaid: bool = False,
 ) -> int | None:
     """Atomically prevent duplicate/concurrent active orders for one user."""
+    if isinstance(slide_count, bool) or not isinstance(slide_count, int) or not 10 <= slide_count <= 25:
+        return -4
     conn.execute("BEGIN IMMEDIATE")
     active = conn.execute(
         "SELECT id FROM presentation_requests "
@@ -232,6 +237,7 @@ def create_request_if_idle(
     user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
     charge = 0
     quota_used = 0
+    free_trial_used = 0
     if settings_table and "balance_uzs" in user_columns:
         user_row = conn.execute(
             "SELECT balance_uzs,free_trial_eligible,free_trial_used FROM users WHERE telegram_id=?",
@@ -240,6 +246,15 @@ def create_request_if_idle(
         if not user_row:
             return -2
         balance = int(user_row["balance_uzs"] or 0)
+        subscription = conn.execute(
+            "SELECT s.plan_id,s.presentation_limit,s.used_count,p.discount,p.max_slides "
+            "FROM miniapp_subscriptions s JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
+            "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now') "
+            "ORDER BY s.started_at DESC LIMIT 1",
+            (telegram_id,),
+        ).fetchone()
+        if subscription and slide_count > int(subscription["max_slides"] or 25):
+            return -4
         if not prepaid:
             free_trial = bool(user_row["free_trial_eligible"]) and not bool(user_row["free_trial_used"])
             if free_trial:
@@ -250,6 +265,7 @@ def create_request_if_idle(
                 )
                 if cursor.rowcount != 1:
                     return -1
+                free_trial_used = 1
             else:
                 settings = {row["key"]: row["value"] for row in conn.execute(
                     "SELECT key,value FROM miniapp_settings"
@@ -261,13 +277,6 @@ def create_request_if_idle(
                 except (TypeError, ValueError):
                     base_slides, base_price, increment = 10, 4000, 500
                 gross_price = max(0, base_price + max(0, slide_count - base_slides) * increment)
-                subscription = conn.execute(
-                    "SELECT s.plan_id,s.presentation_limit,s.used_count,p.discount "
-                    "FROM miniapp_subscriptions s JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
-                    "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now') "
-                    "ORDER BY s.started_at DESC LIMIT 1",
-                    (telegram_id,),
-                ).fetchone()
                 if subscription and int(subscription["used_count"] or 0) < int(subscription["presentation_limit"] or 0):
                     quota_used = 1
                 else:
@@ -296,10 +305,10 @@ def create_request_if_idle(
     cursor = conn.execute(
         """INSERT INTO presentation_requests
         (telegram_id, username, slide_count, template_code, template_name, topic, author,
-         group_name, theme_code, charged_amount, subscription_quota_used, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'processing')""",
+         group_name, theme_code, charged_amount, subscription_quota_used, free_trial_used, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'processing')""",
         (telegram_id, username, slide_count, template_code, template_name, topic, author,
-         group_name, theme_code, charge, quota_used),
+         group_name, theme_code, charge, quota_used, free_trial_used),
     )
     return int(cursor.lastrowid)
 
@@ -371,9 +380,58 @@ def mark_request_failed(
     return True
 
 
+def refund_failed_request(conn: sqlite3.Connection, request_id: int) -> bool:
+    """Refund one failed order exactly once, including free-trial/subscription quota."""
+    row = conn.execute(
+        "SELECT telegram_id,charged_amount,subscription_quota_used,free_trial_used,status,refund_processed "
+        "FROM presentation_requests WHERE id=?",
+        (request_id,),
+    ).fetchone()
+    if not row or row["status"] != "failed" or int(row["refund_processed"] or 0):
+        return False
+
+    claimed = conn.execute(
+        "UPDATE presentation_requests SET refund_processed=1 "
+        "WHERE id=? AND status='failed' AND COALESCE(refund_processed,0)=0",
+        (request_id,),
+    )
+    if claimed.rowcount != 1:
+        return False
+
+    amount = int(row["charged_amount"] or 0)
+    if amount:
+        conn.execute(
+            "UPDATE users SET balance_uzs=COALESCE(balance_uzs,0)+? WHERE telegram_id=?",
+            (amount, row["telegram_id"]),
+        )
+
+    if int(row["subscription_quota_used"] or 0):
+        table = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='miniapp_subscriptions'"
+        ).fetchone()
+        if table:
+            conn.execute(
+                "UPDATE miniapp_subscriptions SET used_count=MAX(0,used_count-1) "
+                "WHERE telegram_id=?",
+                (row["telegram_id"],),
+            )
+
+    if int(row["free_trial_used"] or 0):
+        conn.execute(
+            "UPDATE users SET free_trial_used=0 WHERE telegram_id=?",
+            (row["telegram_id"],),
+        )
+    return True
+
+
 def recover_interrupted_requests() -> int:
-    """Close jobs left in processing state by a previous server process."""
+    """Fail interrupted jobs and atomically restore their money/quota."""
+    recovery_error = (
+        "Server qayta ishga tushgani sababli buyurtma jarayoni uzilib qoldi. "
+        "To‘lov qaytarildi. Quyidagi tugma orqali qayta urinishingiz mumkin."
+    )
     with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         archived_cursor = conn.execute(
             """
             UPDATE presentation_requests
@@ -394,22 +452,32 @@ def recover_interrupted_requests() -> int:
               )
             """
         )
-        cursor = conn.execute(
-            """
-            UPDATE presentation_requests
-            SET status='failed',
-                finished_at=CURRENT_TIMESTAMP,
-                duration_seconds=CASE
-                    WHEN started_at IS NOT NULL THEN
-                        MAX(0, (julianday(CURRENT_TIMESTAMP) - julianday(started_at)) * 86400)
-                    ELSE NULL
-                END,
-                error_message=?
-            WHERE status='processing'
-            """,
-            ("Server qayta ishga tushgani sababli buyurtma jarayoni uzilib qoldi. "
-             "Iltimos, taqdimotni qayta yarating.",),        )
-        recovered = cursor.rowcount + archived_cursor.rowcount
+        interrupted = conn.execute(
+            "SELECT id FROM presentation_requests WHERE status='processing' "
+            "AND NOT EXISTS (SELECT 1 FROM archived_files a "
+            "WHERE a.request_id=presentation_requests.id AND a.file_type='presentation')"
+        ).fetchall()
+        recovered = 0
+        for item in interrupted:
+            cursor = conn.execute(
+                """
+                UPDATE presentation_requests
+                SET status='failed',
+                    finished_at=CURRENT_TIMESTAMP,
+                    duration_seconds=CASE
+                        WHEN started_at IS NOT NULL THEN
+                            MAX(0, (julianday(CURRENT_TIMESTAMP) - julianday(started_at)) * 86400)
+                        ELSE NULL
+                    END,
+                    error_message=?
+                WHERE id=? AND status='processing'
+                """,
+                (recovery_error, item["id"]),
+            )
+            if cursor.rowcount == 1:
+                refund_failed_request(conn, int(item["id"]))
+                recovered += 1
+
     with get_db() as conn:
         delivery_cursor = conn.execute(
             "UPDATE presentation_requests SET delivery_status='pending', "
@@ -422,16 +490,61 @@ def recover_interrupted_requests() -> int:
     if recovered or delivery_cursor.rowcount:
         logger.warning(
             "Restart recovery: %s buyurtma holati, %s ta yetkazish navbatga qaytarildi.",
-            recovered, delivery_cursor.rowcount,
+            recovered + archived_cursor.rowcount, delivery_cursor.rowcount,
         )
-    return recovered
+    return recovered + archived_cursor.rowcount
 
+
+async def notify_recovered_requests(bot: Bot) -> int:
+    """Tell users about interrupted orders and provide a safe retry action."""
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id,telegram_id FROM presentation_requests "
+            "WHERE status='failed' AND error_message LIKE 'Server qayta ishga tushgani sababli%' "
+            "AND recovery_notified_at IS NULL ORDER BY id LIMIT 100"
+        ).fetchall()
+    notified = 0
+    for row in rows:
+        request_id = int(row["id"])
+        try:
+            await bot.send_message(
+                chat_id=int(row["telegram_id"]),
+                text=(
+                    "⚠️ <b>BUYURTMA SERVER QAYTA ISHGA TUSHGANI UCHUN TO‘XTADI</b>\n"
+                    f"Buyurtma: <code>#{request_id}</code>\n"
+                    "Balans yoki tarif limitingiz qayta tiklandi. Yangi buyurtma uchun quyidagi tugmani bosing."
+                ),
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(
+                        text="🔄 Qayta urinish",
+                        callback_data=f"retry_order:{request_id}",
+                    )
+                ]]),
+            )
+            with get_db() as conn:
+                conn.execute(
+                    "UPDATE presentation_requests SET recovery_notified_at=CURRENT_TIMESTAMP "
+                    "WHERE id=? AND recovery_notified_at IS NULL",
+                    (request_id,),
+                )
+            notified += 1
+        except Exception:
+            logger.exception("Qayta tiklangan buyurtma haqida foydalanuvchiga xabar yuborilmadi: #%s", request_id)
+    return notified
 
 async def deliver_archived_presentation(
     bot: Bot, request_id: int, telegram_id: int, file_id: str,
     caption: str | None, *, attempts: int = 1,
+    reply_markup: InlineKeyboardMarkup | None = None,
 ) -> bool:
     """Deliver a persisted archive file with durable, retryable state."""
+    if reply_markup is None:
+        reply_markup = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(
+                text="✏️ Taqdimotni tahrirlash",
+                web_app=WebAppInfo(url=f"https://tez-slayd-bot.alwaysdata.net/miniapp/editor/{request_id}"),
+            )
+        ]])
     with get_db() as conn:
         cursor = conn.execute(
             "UPDATE presentation_requests SET delivery_status='sending', "
@@ -455,6 +568,7 @@ async def deliver_archived_presentation(
                 chat_id=telegram_id,
                 document=file_id,
                 caption=(caption or "📄 Taqdimotingiz")[:900],
+                reply_markup=reply_markup,
             )
             with get_db() as conn:
                 conn.execute(
@@ -959,10 +1073,18 @@ def user_presentations_keyboard(rows, page: int = 0, has_next: bool = False) -> 
         caption = row["caption"] or f"Taqdimot #{row['request_id'] or row['id']}"
         topic = caption.splitlines()[2] if len(caption.splitlines()) > 2 else caption
         topic = topic.replace("Mavzu: ", "")[:32]
-        buttons.append([InlineKeyboardButton(
+        row_buttons = [InlineKeyboardButton(
             text=f"📄 #{row['request_id'] or row['id']} · {topic}",
             callback_data=f"myfile:{row['id']}",
-        )])
+        )]
+        if row["request_id"]:
+            row_buttons.append(InlineKeyboardButton(
+                text="✏️ Tahrirlash",
+                web_app=WebAppInfo(
+                    url=f"https://tez-slayd-bot.alwaysdata.net/miniapp/editor/{int(row['request_id'])}"
+                ),
+            ))
+        buttons.append(row_buttons)
     navigation = []
     if page > 0:
         navigation.append(InlineKeyboardButton(
@@ -1125,7 +1247,9 @@ async def menu_help_handler(message: Message) -> None:
         "5. Muallif ism-familiyasi va guruhni kiriting (ikkalasi ham ixtiyoriy).\n\n"
         "Bot matnlarni tayyorlaydi, shablon maketlarini tahlil qiladi va PowerPoint faylini yuboradi.\n"
         "Jarayonni istalgan vaqtda /cancel buyrug‘i bilan bekor qilishingiz mumkin.",
-        reply_markup=main_menu(message.from_user.id),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="🆘 Supportga yozish", callback_data="support:general")
+        ]]),
     )
 
 
@@ -1137,7 +1261,9 @@ async def command_help_handler(message: Message) -> None:
         "📁 Mening taqdimotlarim — avvalgi fayllarni qayta olish.\n"
         "👤 Profilim — akkaunt va buyurtmalar haqida ma’lumot.\n\n"
         "/cancel — joriy jarayonni bekor qilish.",
-        reply_markup=main_menu(message.from_user.id),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="🆘 Supportga yozish", callback_data="support:general")
+        ]]),
     )
 
 
@@ -1165,7 +1291,9 @@ async def help_handler(callback: CallbackQuery) -> None:
 
         "Bot taqdimot matnlarini tayyorlaydi va tanlangan shablon maketlariga joylashtiradi.\n"
         "Jarayonni «✖️ Bekor qilish» tugmasi yoki /cancel buyrug‘i bilan to‘xtatishingiz mumkin.",
-        reply_markup=main_menu(callback.from_user.id),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="🆘 Supportga yozish", callback_data="support:general")
+        ]]),
     )
 
 
@@ -1400,6 +1528,25 @@ async def save_request(
         await state.clear()
         await message.answer("Foydalanuvchi hisobi topilmadi. Botga /start yuboring.")
         return
+    if request_id == -4:
+        with get_db() as conn:
+            has_subscription_table = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='miniapp_subscriptions'"
+            ).fetchone()
+            subscription = conn.execute(
+                "SELECT p.max_slides FROM miniapp_subscriptions s "
+                "JOIN miniapp_subscription_plans p ON p.id=s.plan_id "
+                "WHERE s.telegram_id=? AND s.status='active' AND s.expires_at>=date('now') "
+                "ORDER BY s.started_at DESC LIMIT 1",
+                (user_id,),
+            ).fetchone() if has_subscription_table else None
+        limit = int(subscription["max_slides"]) if subscription else 25
+        await state.clear()
+        await message.answer(
+            f"Tanlangan tarifingizda ko‘pi bilan {limit} ta slayd yaratish mumkin. "
+            "Slayd sonini tarif chegarasiga moslang yoki boshqa tarif tanlang."
+        )
+        return
     if request_id is None:
         await state.clear()
         await message.answer(
@@ -1419,13 +1566,13 @@ async def save_request(
         order_details.append(f"Muallif: {author}")
     if group:
         order_details.append(f"Guruh: {group}")
-    await archive_text(bot, "orders", "\n".join(order_details))
-    status_message = await message.answer(
-        "⚙️ <b>TAQDIMOT TAYYORLANMOQDA</b>\n"
-        f"🆔 Buyurtma: <code>#{request_id}</code>\n<code>▰▱▱▱▱▱▱▱▱▱</code> 5%\nBuyurtma qabul qilindi..."
-    )
+    started_clock = time.monotonic()
+    archived_file_id = None
+    status_message = None
 
     async def progress(percent: int, label: str) -> None:
+        if status_message is None:
+            return
         bar = "▰" * (percent // 10) + "▱" * (10 - percent // 10)
         try:
             await status_message.edit_text(
@@ -1435,9 +1582,12 @@ async def save_request(
         except TelegramBadRequest:
             pass
 
-    started_clock = time.monotonic()
-    archived_file_id = None
     try:
+        await archive_text(bot, "orders", "\n".join(order_details))
+        status_message = await message.answer(
+            "⚙️ <b>TAQDIMOT TAYYORLANMOQDA</b>\n"
+            f"🆔 Buyurtma: <code>#{request_id}</code>\n<code>▰▱▱▱▱▱▱▱▱▱</code> 5%\nBuyurtma qabul qilindi..."
+        )
         await status_message.edit_text(
             "⏳ <b>Navbatga qo‘yildi.</b>\n"
             "Server yuklamasini boshqarish uchun bir vaqtda ko‘pi bilan 2 ta taqdimot tayyorlanadi."
@@ -1594,8 +1744,15 @@ async def save_request(
                 f"📄 {data['slide_count']} ta slayd\n🎨 {html.escape(data['template_name'])}\n"
                 "📁 Nusxasi arxivda saqlandi."
             )
+            editor_keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(
+                    text="✏️ Taqdimotni tahrirlash",
+                    web_app=WebAppInfo(url=f"https://tez-slayd-bot.alwaysdata.net/miniapp/editor/{request_id}"),
+                )
+            ]])
             delivered = await deliver_archived_presentation(
-                bot, request_id, user_id, archived_file_id, delivery_caption, attempts=2
+                bot, request_id, user_id, archived_file_id, delivery_caption,
+                attempts=2, reply_markup=editor_keyboard,
             )
             if delivered:
                 await progress(100, "Tayyor! Fayl yuborildi.")
@@ -1614,23 +1771,7 @@ async def save_request(
                 exc, archived_file_id=archived_file_id,
             )
             if failure_recorded:
-                billing = conn.execute(
-                    "SELECT charged_amount,subscription_quota_used FROM presentation_requests WHERE id=?",
-                    (request_id,),
-                ).fetchone()
-                if billing:
-                    refund = int(billing["charged_amount"] or 0)
-                    if refund:
-                        conn.execute(
-                            "UPDATE users SET balance_uzs=COALESCE(balance_uzs,0)+? WHERE telegram_id=?",
-                            (refund, user_id),
-                        )
-                    if int(billing["subscription_quota_used"] or 0):
-                        conn.execute(
-                            "UPDATE miniapp_subscriptions SET used_count=MAX(0,used_count-1) "
-                            "WHERE telegram_id=?",
-                            (user_id,),
-                        )
+                refund_failed_request(conn, request_id)
         if failure_recorded:
             safe_message = user_facing_generation_error(exc)
             # Send the administrator the real exception immediately; keep the
@@ -1692,10 +1833,16 @@ async def save_request(
                 "Uni «📁 Mening taqdimotlarim» bo‘limidan qayta olishingiz mumkin."
             )
         try:
-            await status_message.edit_text(
-                response,
-                reply_markup=retry_markup if failure_recorded else None,
-            )
+            if status_message is not None:
+                await status_message.edit_text(
+                    response,
+                    reply_markup=retry_markup if failure_recorded else None,
+                )
+            else:
+                await message.answer(
+                    response,
+                    reply_markup=retry_markup if failure_recorded else None,
+                )
         except Exception:
             logger.exception("Buyurtma holati xabarini yangilab bo‘lmadi: #%s", request_id)
     await message.answer("Bosh menyu:", reply_markup=main_menu(user_id))
@@ -2814,6 +2961,7 @@ async def main() -> None:
     await load_presentation_limit()
     bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     await configure_bot_commands(bot)
+    await notify_recovered_requests(bot)
     recovered_deliveries = await retry_pending_deliveries(bot)
     logger.info("Ishga tushishda %s ta kutayotgan taqdimot yetkazildi.", recovered_deliveries)
     logger.info("Tez Slayd bot ishga tushmoqda...")

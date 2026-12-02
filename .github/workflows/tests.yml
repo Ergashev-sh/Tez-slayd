@@ -8,6 +8,7 @@ on:
       - feature/gamma-universal-layout-engine
       - feature/gamma-visual-engine
       - feature/gamma-quality-control
+      - feature/gamma-online-slide-editor
   push:
     branches:
       - main
@@ -15,6 +16,7 @@ on:
       - feature/gamma-universal-layout-engine
       - feature/gamma-visual-engine
       - feature/gamma-quality-control
+      - feature/gamma-online-slide-editor
 
 permissions:
   contents: read
@@ -51,7 +53,9 @@ jobs:
           node-version: "22"
 
       - name: Validate Mini App JavaScript
-        run: node --check src/static/js/slide-preview.js
+        run: |
+          node --check src/static/js/slide-preview.js
+          node --check src/static/js/slide-editor.js
 
       - name: Compile Python files
         run: python -m compileall -q *.py src tests

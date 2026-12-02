@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f5f9ff">
+  <title>Tez Slayd — Slayd muharriri</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/slide-editor.css') }}?v=phase5-1">
+</head>
+<body>
+  <div class="editor-shell">
+    <header class="editor-header">
+      <a class="brand" href="/miniapp" aria-label="Tez Slayd bosh sahifa"><span class="brand-mark">TS</span><span><b>TEZ SLAYD</b><small>Slayd muharriri</small></span></a>
+      <div class="header-actions">
+        <span id="saveState" class="save-state">Yuklanmoqda…</span>
+        <button id="saveBtn" class="primary-btn" disabled>Saqlash va yuborish</button>
+      </div>
+    </header>
+    <main class="editor-main">
+      <section class="editor-titlebar">
+        <div><p class="eyebrow">ONLINE SLIDE EDITOR</p><h1 id="deckTitle">Taqdimot tahriri</h1><p id="deckMeta">Slaydlar yuklanmoqda…</p></div>
+        <button id="backBtn" class="light-btn" type="button">← Ortga</button>
+      </section>
+      <div id="errorPanel" class="error-panel hidden" role="alert"></div>
+      <div class="workspace">
+        <aside class="slide-rail">
+          <div class="rail-heading"><b>Slaydlar</b><span id="slideCount">0</span></div>
+          <div id="slideList" class="slide-list" aria-label="Slaydlar ro‘yxati"></div>
+          <button id="addSlideBtn" class="add-slide-btn" type="button">＋ Yangi slayd</button>
+        </aside>
+        <section class="canvas-column">
+          <div class="canvas-toolbar">
+            <span id="currentSlideLabel">1-slayd</span>
+            <div class="slide-actions">
+              <button id="moveUpBtn" class="tool-btn" type="button" title="Oldinga ko‘chirish" aria-label="Oldinga">↑</button>
+              <button id="moveDownBtn" class="tool-btn" type="button" title="Keyinga ko‘chirish" aria-label="Keyinga">↓</button>
+              <button id="deleteSlideBtn" class="tool-btn danger" type="button">O‘chirish</button>
+            </div>
+          </div>
+          <div class="canvas-wrap"><div id="slideCanvas" class="slide-canvas"><div class="canvas-placeholder">Slayd yuklanmoqda…</div></div></div>
+          <p class="canvas-hint">Ko‘rish oynasi joylashuvni ko‘rsatadi. Yakuniy PPTX asl dizayn va obyektlarni saqlaydi.</p>
+        </section>
+        <aside class="inspector">
+          <div class="inspector-head"><span class="inspector-icon">✎</span><div><b>Matnni tahrirlash</b><small>Tanlangan slayddagi matnlar</small></div></div>
+          <div id="textFields" class="text-fields"><p class="muted">Slayd tanlang.</p></div>
+          <div id="newSlideFields" class="new-slide-fields hidden">
+            <label>Sarlavha<input id="newSlideTitle" maxlength="300" placeholder="Slayd sarlavhasi"></label>
+            <label>Asosiy matn<textarea id="newSlideBody" rows="6" maxlength="5000" placeholder="Slayd mazmuni"></textarea></label>
+          </div>
+          <div class="inspector-note"><b>Maslahat</b><p>Matnni qisqa va tushunarli yozing. Rasm, jadval va diagrammalar asl fayldagi holicha saqlanadi.</p></div>
+        </aside>
+      </div>
+      <footer class="editor-footer"><span>Asl fayl o‘zgarmaydi — tahrirlangan nusxa alohida saqlanadi.</span><span>16:9 • PPTX</span></footer>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script>window.TEZ_SLIDE_EDITOR_REQUEST_ID={{ request_id|int }};</script>
+  <script src="{{ url_for('static', filename='js/slide-editor.js') }}?v=phase5-1"></script>
+</body>
+</html>

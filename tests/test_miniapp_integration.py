@@ -22,6 +22,21 @@ def pending_order_db(connection=None):
 
 
 class MiniAppIntegrationTests(unittest.TestCase):
+    def test_discount_rounding_matches_atomic_balance_deduction(self):
+        from src.manual_payments import calculate_discounted_price
+        self.assertEqual(calculate_discounted_price(5, 50), 3)
+        self.assertEqual(calculate_discounted_price(3, 50), 2)
+        self.assertEqual(calculate_discounted_price(5000, 100), 0)
+
+    def test_retired_stars_invoice_endpoint_returns_gone(self):
+        from unittest.mock import patch
+        with patch("src.webhook_app._telegram_user", return_value={"id": 123456}):
+            response = app.test_client().post(
+                "/api/payments/create-invoice",
+                json={"slide_count": 12, "design_type": "simple", "theme_code": "academic"},
+            )
+        self.assertEqual(response.status_code, 410)
+        self.assertIn("UZS", response.get_json()["error"])
     def test_imported_mini_app_handler_uses_current_source(self):
         import inspect
         from pathlib import Path

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import html
 import hmac
 import logging
 import threading
@@ -15,7 +16,7 @@ from typing import Any
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.types import Update, LabeledPrice
+from aiogram.types import Update
 from flask import Flask, abort, jsonify, render_template, request, send_file, session
 from io import BytesIO
 
@@ -36,8 +37,10 @@ from bot import (
     set_setting,
     retry_failed_webhook_updates,
     is_admin,
+    notify_recovered_requests,
 )
 from src.config import settings
+from slide_editor import SlideEditorError, apply_presentation_edits, inspect_presentation
 
 logger = logging.getLogger("tez_slayd.webhook")
 
@@ -58,6 +61,7 @@ app.config.update(
     SESSION_COOKIE_SECURE=True,
     SESSION_COOKIE_SAMESITE="Lax",
     PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+    MAX_CONTENT_LENGTH=4 * 1024 * 1024,
 )
 
 
@@ -143,6 +147,7 @@ class TelegramWorker:
             default=DefaultBotProperties(parse_mode=ParseMode.HTML),
         )
 
+        await notify_recovered_requests(self.bot)
         await self.bot.delete_my_commands()
         await configure_bot_commands(self.bot)
         recovered_deliveries = await retry_pending_deliveries(self.bot)
@@ -354,7 +359,7 @@ def design_catalog():
     ]
     with get_db() as conn:
         rows = conn.execute(
-            "SELECT id, name, description, preview_file_id "
+            "SELECT id, name, description, preview_file_id, slide_count "
             "FROM presentation_templates WHERE is_active=1 ORDER BY id DESC"
         ).fetchall()
     templates = [
@@ -362,6 +367,7 @@ def design_catalog():
             "id": int(row["id"]),
             "name": row["name"],
             "description": row["description"] or "Administrator yuklagan PowerPoint shabloni",
+            "slide_count": int(row["slide_count"] or 0),
             "preview_url": f"/api/design-catalog/templates/{int(row['id'])}/preview" if row["preview_file_id"] else None,
         }
         for row in rows
@@ -509,6 +515,148 @@ def design_template_preview(template_id: int):
         logger.exception("Shablon preview rasmini olishda xato: %s", template_id)
         abort(502)
     return send_file(BytesIO(image_bytes), mimetype="image/jpeg", max_age=300)
+
+
+
+
+# Online slide editor. Original archived PPTX files are immutable; every save is
+# sent as a new Telegram document and recorded as a separate archive version.
+EDITOR_MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024
+
+
+def _editor_owned_presentation(request_id: int, telegram_id: int):
+    with get_db() as conn:
+        return conn.execute(
+            "SELECT r.id, r.telegram_id, r.topic, r.slide_count, a.telegram_file_id "
+            "FROM presentation_requests r "
+            "JOIN users u ON u.telegram_id=r.telegram_id "
+            "JOIN archived_files a ON a.id=(SELECT a2.id FROM archived_files a2 "
+            "WHERE a2.request_id=r.id AND a2.telegram_id=r.telegram_id "
+            "AND a2.file_type IN ('presentation','presentation_edited') "
+            "ORDER BY a2.id DESC LIMIT 1) "
+            "WHERE r.id=? AND r.telegram_id=? AND r.status='completed' "
+            "AND COALESCE(u.is_blocked,0)=0 LIMIT 1",
+            (request_id, telegram_id),
+        ).fetchone()
+
+
+def _download_editor_source(file_id: str) -> bytes:
+    if worker is None or worker.bot is None or worker.loop is None or not worker.loop.is_running():
+        raise RuntimeError("Telegram fayl xizmati hozircha tayyor emas.")
+
+    async def download():
+        remote = await worker.bot.get_file(file_id)
+        if remote.file_size and remote.file_size > EDITOR_MAX_DOWNLOAD_BYTES:
+            raise SlideEditorError("Taqdimot 20 MB dan katta. Telegram yuklab olish cheklovi sabab muharrirda ochib bo‘lmaydi.")
+        stream = await worker.bot.download_file(remote.file_path)
+        content = stream.read(EDITOR_MAX_DOWNLOAD_BYTES + 1)
+        if len(content) > EDITOR_MAX_DOWNLOAD_BYTES:
+            raise SlideEditorError("Taqdimot 20 MB dan katta.")
+        return content
+
+    future = asyncio.run_coroutine_threadsafe(download(), worker.loop)
+    return future.result(timeout=45)
+
+
+@app.get("/miniapp/editor/<int:request_id>")
+def mini_app_editor(request_id: int):
+    return render_template("slide_editor.html", request_id=request_id)
+
+
+@app.get("/api/editor/<int:request_id>")
+def editor_load(request_id: int):
+    user = _telegram_user()
+    if not user:
+        return jsonify(ok=False, error="Telegram tasdiqlash ma’lumoti yaroqsiz. Muharrirni bot ichidan oching."), 403
+    row = _editor_owned_presentation(request_id, user["id"])
+    if not row:
+        return jsonify(ok=False, error="Taqdimot topilmadi yoki bu fayl sizga tegishli emas."), 404
+    try:
+        source = _download_editor_source(row["telegram_file_id"])
+        deck = inspect_presentation(source)
+    except SlideEditorError as exc:
+        return jsonify(ok=False, error=str(exc)), 422
+    except Exception:
+        logger.exception("Muharrir uchun PPTX yuklab olinmadi: request_id=%s", request_id)
+        return jsonify(ok=False, error="Taqdimotni yuklab bo‘lmadi. Keyinroq urinib ko‘ring."), 502
+    return jsonify(
+        ok=True,
+        request_id=request_id,
+        topic=row["topic"],
+        original_slide_count=int(row["slide_count"]),
+        deck=deck,
+    )
+
+
+@app.post("/api/editor/<int:request_id>/save")
+def editor_save(request_id: int):
+    user = _telegram_user()
+    if not user:
+        return jsonify(ok=False, error="Telegram tasdiqlash ma’lumoti yaroqsiz. Muharrirni bot ichidan oching."), 403
+    row = _editor_owned_presentation(request_id, user["id"])
+    if not row:
+        return jsonify(ok=False, error="Taqdimot topilmadi yoki bu fayl sizga tegishli emas."), 404
+    if worker is None or worker.bot is None or worker.loop is None or not worker.loop.is_running():
+        return jsonify(ok=False, error="Telegram fayl xizmati hozircha tayyor emas."), 503
+
+    if request.content_length is not None and request.content_length > 3 * 1024 * 1024:
+        return jsonify(ok=False, error="Tahrirlash so‘rovi hajmi juda katta."), 413
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify(ok=False, error="Tahrirlash ma’lumotlari noto‘g‘ri."), 400
+    try:
+        source = _download_editor_source(row["telegram_file_id"])
+        edited = apply_presentation_edits(source, payload)
+        from pptx import Presentation
+        from quality_engine import analyze_presentation_quality
+        from pptx_validator import validate_pptx_bytes
+        edited_count = inspect_presentation(edited)["slide_count"]
+        quality_report = analyze_presentation_quality(Presentation(BytesIO(edited)))
+        structure_report = validate_pptx_bytes(edited, expected_slide_count=edited_count)
+        if quality_report.get("critical_issues") or not structure_report.get("valid"):
+            raise SlideEditorError(
+                "Tahrirdan keyingi taqdimot sifat tekshiruvidan o‘tmadi. "
+                "Matnni qisqartiring yoki ayrim o‘zgarishlarni bekor qiling."
+            )
+    except SlideEditorError as exc:
+        return jsonify(ok=False, error=str(exc)), 422
+    except ValueError as exc:
+        logger.warning("Edited PPTX quality check failed: request_id=%s error=%s", request_id, exc)
+        return jsonify(
+            ok=False,
+            error="Tahrirdan keyingi slayd sifati tekshiruvdan o‘tmadi. Matnni qisqartiring va qayta urinib ko‘ring.",
+        ), 422
+    except Exception:
+        logger.exception("PPTX tahrirlashda xato: request_id=%s", request_id)
+        return jsonify(ok=False, error="Taqdimotni tahrirlashda xatolik yuz berdi."), 422
+
+    filename = f"TezSlayd_tahrirlangan_{request_id}.pptx"
+    caption = f"✏️ Tahrirlangan taqdimot: {html.escape(row['topic'] or 'Tez Slayd')}"
+    async def upload():
+        from aiogram.types import BufferedInputFile
+        return await worker.bot.send_document(
+            chat_id=user["id"],
+            document=BufferedInputFile(edited, filename=filename),
+            caption=caption[:900],
+        )
+
+    try:
+        future = asyncio.run_coroutine_threadsafe(upload(), worker.loop)
+        sent = future.result(timeout=60)
+        document = sent.document
+        if document is None or not document.file_id:
+            raise RuntimeError("Telegram yuklangan fayl identifikatorini qaytarmadi.")
+        with get_db() as conn:
+            conn.execute(
+                "INSERT INTO archived_files(telegram_id,request_id,file_type,telegram_file_id,caption) "
+                "VALUES (?,?,?,?,?)",
+                (user["id"], request_id, "presentation_edited", document.file_id, caption),
+            )
+    except Exception:
+        logger.exception("Tahrirlangan PPTX Telegramga yuborilmadi: request_id=%s", request_id)
+        return jsonify(ok=False, error="Tahrirlangan faylni Telegramga yuborib bo‘lmadi. O‘zgarishlar asl faylga ta’sir qilmadi."), 502
+
+    return jsonify(ok=True, message="Tahrirlangan fayl Telegram chatga yuborildi.", filename=filename)
 
 
 @app.get("/miniapp")
@@ -697,84 +845,24 @@ def mini_app_admin():
 
 @app.post("/api/payments/create-invoice")
 def create_stars_invoice():
-    user = _telegram_user()
-    if not user:
-        return jsonify(ok=False, error="Telegram tasdiqlash ma’lumoti yaroqsiz. Mini App’ni bot ichidan oching."), 403
-    payload = request.get_json(silent=True) or {}
-    raw_count = payload.get("slide_count")
-    if isinstance(raw_count, bool) or not isinstance(raw_count, int):
-        return jsonify(ok=False, error="Slaydlar soni butun son bo‘lishi kerak."), 400
-    count = raw_count
-    if not 10 <= count <= 25:
-        return jsonify(ok=False, error="10 tadan 25 tagacha slayd tanlanadi."), 400
-    kind = payload.get("design_type")
-    if kind not in ("simple", "pptx"):
-        return jsonify(ok=False, error="Dizayn turi noto‘g‘ri."), 400
-    if kind == "simple":
-        theme = payload.get("theme_code")
-        if not isinstance(theme, str) or theme not in PPTX_THEMES:
-            return jsonify(ok=False, error="Dizayn topilmadi."), 400
-    else:
-        try:
-            template_id = int(payload.get("template_id"))
-        except (TypeError, ValueError):
-            return jsonify(ok=False, error="PowerPoint shabloni tanlanmagan."), 400
-        with get_db() as conn:
-            active = conn.execute("SELECT 1 FROM presentation_templates WHERE id=? AND is_active=1", (template_id,)).fetchone()
-        if not active:
-            return jsonify(ok=False, error="Tanlangan PowerPoint shabloni faol emas."), 400
-    prices = {
-        ("simple", 10): 15, ("simple", 15): 25, ("simple", 20): 35,
-        ("pptx", 10): 20, ("pptx", 15): 30, ("pptx", 20): 40,
-    }
-    stars = prices[(kind, count)]
-    import secrets
-    payment_id = secrets.token_urlsafe(18)
-    invoice_payload = "tezslayd:" + payment_id
-    with get_db() as conn:
-        conn.execute(
-            "INSERT INTO star_payments(payment_id,telegram_id,amount,currency,status,invoice_payload) "
-            "VALUES (?,?,?,'XTR','pending',?)",
-            (payment_id, user["id"], stars, invoice_payload),
-        )
-    if worker is None or worker.bot is None or worker.loop is None or not worker.loop.is_running():
-        with get_db() as conn:
-            conn.execute("DELETE FROM star_payments WHERE payment_id=? AND status='pending'", (payment_id,))
-        return jsonify(ok=False, error="Telegram to‘lov xizmati hozircha tayyor emas."), 503
-    try:
-        future = asyncio.run_coroutine_threadsafe(
-            worker.bot.create_invoice_link(
-                title=f"Tez Slayd · {count} slayd",
-                description="Taqdimot yaratish xizmati uchun Telegram Stars to‘lovi.",
-                payload=invoice_payload, provider_token="", currency="XTR",
-                prices=[LabeledPrice(label=f"{count} ta slayd", amount=stars)],
-            ),
-            worker.loop,
-        )
-        invoice_url = future.result(timeout=20)
-        return jsonify(ok=True, payment_id=payment_id, stars=stars, invoice_url=invoice_url)
-    except Exception:
-        logger.exception("Telegram Stars invoice yaratilmadi.")
-        with get_db() as conn:
-            conn.execute("DELETE FROM star_payments WHERE payment_id=? AND status='pending'", (payment_id,))
-        return jsonify(ok=False, error="Telegram Stars hisobini yaratib bo‘lmadi. Keyinroq urinib ko‘ring."), 503
+    """Retired endpoint: Tez Slayd uses manually reviewed UZS balance only."""
+    if not _telegram_user():
+        return jsonify(ok=False, error="Telegram tasdiqlash ma’lumoti yaroqsiz."), 403
+    return jsonify(
+        ok=False,
+        error="Telegram Stars to‘lovi o‘chirilgan. Balansni UZS orqali to‘ldiring.",
+    ), 410
 
 
 @app.get("/api/payments/status/<payment_id>")
 def stars_payment_status(payment_id: str):
-    user = _telegram_user()
-    if not user:
+    """Retired Telegram Stars status endpoint."""
+    if not _telegram_user():
         return jsonify(ok=False, error="Telegram tasdiqlash ma’lumoti yaroqsiz."), 403
-    if not payment_id or len(payment_id) > 80:
-        return jsonify(ok=False, error="To‘lov identifikatori noto‘g‘ri."), 400
-    with get_db() as conn:
-        row = conn.execute(
-            "SELECT status, telegram_id FROM star_payments WHERE payment_id=?",
-            (payment_id,),
-        ).fetchone()
-    if not row or int(row["telegram_id"]) != user["id"]:
-        return jsonify(ok=False, error="To‘lov topilmadi."), 404
-    return jsonify(ok=True, paid=row["status"] in ("paid", "used"), status=row["status"])
+    return jsonify(
+        ok=False,
+        error="Telegram Stars to‘lovi o‘chirilgan. To‘lovlar UZS balans orqali boshqariladi.",
+    ), 410
 
 
 @app.get("/api/admin/me")
@@ -866,26 +954,30 @@ def admin_orders_api():
 @app.get("/api/admin/users")
 @admin_required
 def admin_users_api():
+    _ensure_miniapp_schema()
     try:
         page = max(0, min(int(request.args.get("page", "0")), 100000))
     except ValueError:
         return jsonify(ok=False, error="Sahifa noto‘g‘ri"), 400
     with get_db() as conn:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
-        name_expr = "full_name" if "full_name" in columns else (
-            "TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,''))"
+        name_expr = "u.full_name" if "full_name" in columns else (
+            "TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,''))"
             if {"first_name", "last_name"}.issubset(columns) else "''"
         )
-        first_expr = "first_seen_at" if "first_seen_at" in columns else (
-            "created_at" if "created_at" in columns else "NULL"
+        first_expr = "u.first_seen_at" if "first_seen_at" in columns else (
+            "u.created_at" if "created_at" in columns else "NULL"
         )
-        last_expr = "last_seen_at" if "last_seen_at" in columns else first_expr
-        count_expr = "presentations_count" if "presentations_count" in columns else "0"
+        last_expr = "u.last_seen_at" if "last_seen_at" in columns else first_expr
+        count_expr = "u.presentations_count" if "presentations_count" in columns else "0"
         rows = conn.execute(
-            f"SELECT telegram_id, username, {name_expr} AS full_name, "
-            f"{first_expr} AS first_seen_at, {last_expr} AS last_seen_at, "
-            f"{count_expr} AS presentations_count FROM users "
-            f"ORDER BY last_seen_at DESC LIMIT 11 OFFSET ?",
+            f"SELECT u.miniapp_id,u.telegram_id,u.username,{name_expr} AS full_name,"
+            f"{first_expr} AS first_seen_at,{last_expr} AS last_seen_at,"
+            f"{count_expr} AS presentations_count,COALESCE(u.balance_uzs,0) AS balance_uzs,"
+            "COALESCE(u.is_blocked,0) AS is_blocked,s.plan_id AS subscription_plan,"
+            "s.expires_at AS subscription_expires_at FROM users u "
+            "LEFT JOIN miniapp_subscriptions s ON s.telegram_id=u.telegram_id "
+            f"ORDER BY {last_expr} DESC LIMIT 11 OFFSET ?",
             (page * 10,),
         ).fetchall()
     return jsonify(page=page, has_next=len(rows) > 10, items=[dict(row) for row in rows[:10]])
@@ -934,7 +1026,7 @@ def _ensure_miniapp_schema() -> None:
         for key, value in defaults.items():
             conn.execute("INSERT OR IGNORE INTO miniapp_settings(key,value) VALUES (?,?)", (key, value))
         plans = [
-            ("standard", "Standart", 10, 25, 35000, 10),
+            ("standard", "Standart", 10, 25, 25000, 10),
             ("pro", "Pro", 30, 25, 75000, 20),
             ("max", "Maksimal", 100, 25, 150000, 30),
         ]
@@ -1039,7 +1131,7 @@ def miniapp_admin_save_pricing():
         }
     except (TypeError, ValueError):
         return jsonify(ok=False, error="Narx qiymatlari noto‘g‘ri."), 400
-    if not (1 <= values["base_slides"] <= values["max_slides"] <= 25
+    if not (10 <= values["base_slides"] <= values["max_slides"] <= 25
             and values["base_price"] >= 0 and values["increment_price"] >= 0):
         return jsonify(ok=False, error="Narx yoki slayd chegarasi noto‘g‘ri."), 400
     with get_db() as conn:
@@ -1060,24 +1152,45 @@ def miniapp_admin_save_plans():
     plans = payload.get("plans")
     if not isinstance(plans, list) or len(plans) != 3:
         return jsonify(ok=False, error="Uchta tarif ma’lumoti yuborilishi kerak."), 400
+
     allowed = {"standard", "pro", "max"}
+    normalized = []
+    seen = set()
+    for item in plans:
+        if not isinstance(item, dict) or item.get("id") not in allowed:
+            return jsonify(ok=False, error="Tarif identifikatori noto‘g‘ri."), 400
+        plan_id = item["id"]
+        if plan_id in seen:
+            return jsonify(ok=False, error="Har bir tarif faqat bir marta yuborilishi kerak."), 400
+        seen.add(plan_id)
+        try:
+            raw_values = (item["presentations"], item["maxSlides"], item["price"], item["discount"])
+            if any(isinstance(value, bool) for value in raw_values):
+                raise ValueError("Boolean values are not valid plan numbers.")
+            presentations, max_slides, price, discount = (int(value) for value in raw_values)
+        except (KeyError, TypeError, ValueError):
+            return jsonify(ok=False, error="Tarif qiymatlari noto‘g‘ri."), 400
+        if not (
+            1 <= presentations <= 10000
+            and 10 <= max_slides <= 25
+            and 0 <= price <= 1_000_000_000_000
+            and 0 <= discount <= 100
+        ):
+            return jsonify(ok=False, error="Tarif qiymatlari ruxsat etilgan chegaradan tashqarida."), 400
+        normalized.append((presentations, max_slides, price, discount, plan_id))
+
+    if seen != allowed:
+        return jsonify(ok=False, error="Uchta tarifning har biri alohida yuborilishi kerak."), 400
+
     with get_db() as conn:
-        for item in plans:
-            if not isinstance(item, dict) or item.get("id") not in allowed:
-                return jsonify(ok=False, error="Tarif identifikatori noto‘g‘ri."), 400
-            try:
-                presentations = int(item["presentations"])
-                max_slides = int(item["maxSlides"])
-                price = int(item["price"])
-                discount = int(item["discount"])
-            except (KeyError, TypeError, ValueError):
-                return jsonify(ok=False, error="Tarif qiymatlari noto‘g‘ri."), 400
-            if not (1 <= presentations <= 10000 and 1 <= max_slides <= 25 and price >= 0 and 0 <= discount <= 100):
-                return jsonify(ok=False, error="Tarif qiymatlari ruxsat etilgan chegaradan tashqarida."), 400
-            conn.execute(
+        conn.execute("BEGIN IMMEDIATE")
+        for presentations, max_slides, price, discount, plan_id in normalized:
+            cursor = conn.execute(
                 "UPDATE miniapp_subscription_plans SET presentations=?,max_slides=?,price=?,discount=? WHERE id=?",
-                (presentations, max_slides, price, discount, item["id"]),
+                (presentations, max_slides, price, discount, plan_id),
             )
+            if cursor.rowcount != 1:
+                raise RuntimeError(f"Tarif topilmadi: {plan_id}")
     return jsonify(ok=True)
 
 
