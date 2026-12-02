@@ -1,173 +1,216 @@
-# Tez Slayd
+# Tez Slayd 🇺🇿
 
-**Talabalar uchun sun’iy intellekt yordamida taqdimot tayyorlash platformasi.**  
-🇺🇿 O‘zbekistonda ishlab chiqilayotgan mustaqil loyiha.
+**Talabalar uchun sun’iy intellekt yordamida PowerPoint taqdimotlarini yaratish loyihasi.**
 
-Tez Slayd — foydalanuvchiga taqdimot tayyorlash jarayonini soddalashtirishni maqsad qilgan Telegram bot va Telegram Mini App loyihasi. Asosiy g‘oya oddiy: foydalanuvchi mavzuni kiritadi, kerakli ko‘rinishni tanlaydi va sun’iy intellekt yordamida tayyorlangan, tahrirlash mumkin bo‘lgan taqdimotga ega bo‘ladi.
+Tez Slayd — talabalarga taqdimot tayyorlash jarayonini yengillashtirish uchun ishlab chiqilayotgan mustaqil loyiha. Uning asosiy maqsadi — mavzuni kiritishdan boshlab mazmunni shakllantirish va tahrirlash mumkin bo‘lgan PowerPoint faylini olishgacha bo‘lgan jarayonni imkon qadar sodda qilish.
 
-> **Loyiha holati:** faol ishlab chiqilmoqda. Ushbu hujjatda ayrim imkoniyatlar mahsulotning maqsadi yoki rejalashtirilgan funksiyasi sifatida bayon qilingan. Ularning barchasi hozir ishlab turganini anglatmaydi.
+> **Loyiha holati: faol ishlab chiqilmoqda.** Repozitoriyda ishlaydigan dasturiy qismlar bilan birga tajribalar, ishlab chiqilayotgan yo‘nalishlar va kelajak rejalari ham mavjud. README’da keltirilgan barcha imkoniyatlar hozir ishlab turgan tayyor mahsulot deb tushunilmasligi kerak.
 
 ---
 
 ## Mundarija
 
 - [Loyiha haqida](#-loyiha-haqida)
-- [Qanday muammoni hal qiladi?](#-qanday-muammoni-hal-qiladi)
-- [Maqsad va asosiy yo‘nalishlar](#-maqsad-va-asosiy-yo‘nalishlar)
-- [Taqdimot yaratish jarayoni](#-taqdimot-yaratish-jarayoni)
-- [Dizayn va shablonlar](#-dizayn-va-shablonlar)
-- [Kutilayotgan imkoniyatlar](#-kutilayotgan-imkoniyatlar)
-- [Texnologik yo‘nalish](#-texnologik-yo‘nalish)
-- [Xavfsizlik va maxfiylik](#-xavfsizlik-va-maxfiylik)
-- [Loyihaning rivojlanish bosqichlari](#-loyihaning-rivojlanish-bosqichlari)
+- [Hozirgi holat](#-hozirgi-holat)
+- [Loyiha maqsadi](#-loyiha-maqsadi)
+- [Texnologiyalar](#-texnologiyalar)
+- [Ishlash tamoyili](#-ishlash-tamoyili)
+- [O‘rnatish va ishga tushirish](#-ornatish-va-ishga-tushirish)
+- [Muhit sozlamalari](#-muhit-sozlamalari)
+- [Xavfsizlik](#-xavfsizlik)
+- [Rivojlanish rejasi](#-rivojlanish-rejasi)
 - [Hissa qo‘shish](#-hissa-qoshish)
+- [Litsenziya](#-litsenziya)
 - [Aloqa](#-aloqa)
 
 ## 📌 Loyiha haqida
 
-Talabalar ko‘pincha dars, mustaqil ish, seminar va boshqa o‘quv topshiriqlari uchun taqdimot tayyorlashga vaqt sarflaydi. Mazmun izlash, uni tartibga solish, slaydlarni loyihalash va yakuniy faylni tayyorlash bir necha bosqichdan iborat.
+Talabalar uchun taqdimot tayyorlash ko‘pincha bir nechta alohida ishni talab qiladi: mavzuga oid ma’lumotlarni izlash, ularni mantiqiy tartibga solish, slaydlar mazmunini yozish va yakuniy dizaynni tayyorlash.
 
-Tez Slayd shu jarayonni imkon qadar sodda va tushunarli qilish uchun yaratilmoqda. Platforma taqdimot mazmuni va vizual ko‘rinishini birgalikda shakllantirishga yo‘naltirilgan.
+Tez Slayd ushbu jarayonning ayrim bosqichlarini sun’iy intellekt va avtomatlashtirish yordamida yengillashtirishga qaratilgan. Loyiha, avvalo, o‘zbek tilida taqdimot tayyorlaydigan talabalar ehtiyojini hisobga oladi.
 
-Loyiha, avvalo, o‘zbek tilida taqdimot tayyorlaydigan talabalar ehtiyojini hisobga oladi. Shu bilan birga, arxitektura va rivojlanish jarayoni kelajakda boshqa foydalanuvchilar uchun ham moslashtirilishi mumkin.
+Tez Slayd O‘zbekistonda mustaqil ravishda ishlab chiqilmoqda. 🇺🇿
 
-## 🎯 Qanday muammoni hal qiladi?
+## ✅ Hozirgi holat
 
-Tez Slayd quyidagi muammolarni kamaytirishni maqsad qiladi:
+Quyidagi jadval repozitoriydagi hozir tekshirilgan kodga asoslanadi. Bu holat ishlab chiqarish muhitida xizmat uzluksiz ishlashini yoki barcha foydalanuvchilar uchun ochiqligini anglatmaydi.
 
-- taqdimot uchun mavzuga mos ma’lumotlarni izlashga ketadigan vaqt;
-- ma’lumotlarni mantiqiy reja va slaydlar ketma-ketligiga joylashtirish qiyinligi;
-- har bir slaydni alohida bezash va yagona dizayn uslubini saqlash zarurati;
-- tayyor taqdimotni tahrirlash va undan qayta foydalanishdagi noqulaylik;
-- sifatli taqdimot tayyorlash uchun murakkab dasturlarni o‘rganishga bo‘lgan ehtiyoj.
+| Qism | Holati | Izoh |
+|---|---|---|
+| Telegram botning asosiy buyruqlari | Mavjud | `/start`, `/help`, `/create` |
+| Mavzu va slayd sonini qabul qilish | Mavjud | Bot foydalanuvchidan mavzu va slayd sonini oladi |
+| AI orqali taqdimot mazmunini yaratish | Mavjud kod | Google Gemini integratsiyasi mavjud |
+| PowerPoint faylini yaratish | Mavjud kod | `.pptx` fayli shakllantiriladi |
+| Matn sig‘imini tekshirish | Mavjud kod | Slayddagi matn joylashuvi uchun sifat tekshiruvi bor |
+| SQLite ma’lumotlar bazasi | Mavjud kod | Foydalanuvchilar va to‘lov yozuvlari saqlanadi |
+| Chekni administratorga yuborish | Mavjud kod | To‘lovni qo‘lda tekshirish oqimi mavjud |
+| Telegram Mini App | Ishlab chiqish jarayonida | To‘liq va barqaror holati kafolatlanmaydi |
+| Shablonlar kutubxonasi | Rejada | PowerPoint shablonlarini tahlil qilish va qayta ishlatish |
+| PDF eksporti | Rejada | Alohida eksport jarayoni ishlab chiqilishi kerak |
 
-## 🌱 Maqsad va asosiy yo‘nalishlar
+**Muhim:** asosiy bot kodi hozircha polling usulidan foydalanadi. Uni webhook rejimidagi server bilan bir vaqtda ishga tushirish Telegram yangilanishlari bo‘yicha ziddiyat keltirib chiqarishi mumkin. Ishlab chiqarish serveriga joylashtirishdan oldin amaldagi ishga tushirish konfiguratsiyasini tekshiring.
 
-Tez Slaydning uzoq muddatli maqsadi — mavzudan tayyor taqdimotgacha bo‘lgan jarayonni yagona, qulay platformada birlashtirish.
+## 🎯 Loyiha maqsadi
 
-Asosiy rivojlanish yo‘nalishlari:
+Tez Slaydning uzoq muddatli maqsadi — mavzudan tayyor taqdimotgacha bo‘lgan jarayonni yagona va qulay tizimga birlashtirish.
 
-1. **Mazmun yaratish** — mavzu bo‘yicha reja, izchil matn va slayd mazmunini tayyorlash.
-2. **Vizual loyihalash** — mavzuga mos dizayn, rasmlar, diagrammalar va boshqa elementlardan foydalanish.
-3. **Taqdimot eksporti** — natijani tahrirlash mumkin bo‘lgan PowerPoint fayli sifatida tayyorlash.
-4. **Foydalanish qulayligi** — Telegram bot va Mini App orqali sodda boshqaruvni ta’minlash.
-5. **Kengaytirish imkoniyati** — yangi dizaynlar, shablonlar va funksiyalarni tizimga qo‘shishni osonlashtirish.
+Asosiy yo‘nalishlar:
 
-## 🧭 Taqdimot yaratish jarayoni
+1. **Mazmun yaratish** — mavzu asosida reja va slaydlar uchun izchil matn tayyorlash.
+2. **Taqdimot yaratish** — mazmunni tahrirlash mumkin bo‘lgan PowerPoint formatiga joylashtirish.
+3. **Dizayn** — mavzuga mos vizual uslublar va shablonlardan foydalanish.
+4. **Foydalanish qulayligi** — Telegram bot va Mini App orqali sodda boshqaruv.
+5. **Sifat nazorati** — matn sig‘imi, slayd chegaralari va eksport natijasini tekshirish.
 
-Rejalashtirilgan asosiy foydalanuvchi jarayoni quyidagicha:
+## 🧰 Texnologiyalar
 
-1. Foydalanuvchi Telegram bot yoki Mini App’ni ochadi.
+Repozitoriydagi asosiy bot kodi va bog‘liqliklarida quyidagi texnologiyalar ishlatiladi:
+
+- **Python** — asosiy dasturlash tili;
+- **aiogram 3** — Telegram bot bilan ishlash;
+- **Google Gemini API** — taqdimot mazmunini yaratish;
+- **python-pptx** — PowerPoint fayllarini yaratish va tahrirlash;
+- **Flask** — veb-server qismlari uchun bog‘liqlik;
+- **SQLite** — ma’lumotlarni saqlash;
+- **Pillow** — tasvirlar bilan ishlash;
+- **python-dotenv** — muhit o‘zgaruvchilarini yuklash.
+
+## 🔄 Ishlash tamoyili
+
+Hozirgi asosiy bot oqimi quyidagicha:
+
+1. Foydalanuvchi botni ochadi va `/create` buyrug‘ini yuboradi.
 2. Taqdimot mavzusini kiritadi.
-3. Mavjud dizayn yoki shablonlardan birini tanlaydi.
-4. Kerakli slaydlar sonini belgilaydi.
-5. Tizim mavzuga mos mazmun va slaydlar tuzilmasini tayyorlaydi.
-6. Slaydlar tanlangan vizual uslub asosida shakllantiriladi.
-7. Yakuniy taqdimot PowerPoint (.pptx) formatida taqdim etiladi.
+3. Taklif qilingan variantlardan slaydlar sonini tanlaydi.
+4. Bot to‘lov ma’lumotlarini ko‘rsatadi.
+5. Foydalanuvchi to‘lov chekini yuboradi.
+6. Administrator chekni tekshiradi va tasdiqlaydi yoki rad etadi.
+7. Tasdiqlangan buyurtma uchun Gemini yordamida mazmun yaratiladi.
+8. Dastur PowerPoint faylini tayyorlab, foydalanuvchiga yuboradi.
 
-Ushbu jarayonning ayrim bosqichlari ishlab chiqish va sinovdan o‘tkazish jarayonida. Hozirgi holatni GitHub’dagi kod va loyiha yangilanishlari orqali kuzatish mumkin.
+Jarayonning ayrim qismlari va serverga joylashtirish konfiguratsiyasi hali takomillashtirilmoqda. Shu sababli bu ro‘yxat xizmatning doimiy ishlash kafolati emas.
 
-## 🎨 Dizayn va shablonlar
+## 💻 O‘rnatish va ishga tushirish
 
-Taqdimot sifati faqat matnga emas, balki uning qanday taqdim etilishiga ham bog‘liq. Shu sababli Tez Slaydda dizayn alohida yo‘nalish sifatida qaraladi.
+### Talablar
 
-### HTML va CSS asosidagi dizaynlar
+- Python 3.10 yoki undan yuqori versiya;
+- Telegram bot tokeni;
+- Google Gemini API kaliti;
+- Administratorning Telegram ID raqami.
 
-Kelajakda HTML va CSS yordamida yaratilgan turli vizual uslublarni qo‘llash rejalashtirilgan. Har bir dizayn ranglar, shriftlar, fon, kompozitsiya va slayd elementlari bo‘yicha o‘ziga xos bo‘lishi mumkin.
+### 1. Repozitoriyni yuklab olish
 
-### PowerPoint shablonlari
+```bash
+git clone https://github.com/Ergashev-sh/Tez-slayd.git
+cd Tez-slayd
+```
 
-Foydalanuvchi yoki administrator taqdim etgan PowerPoint shablonlarini tahlil qilish va ulardan vizual yo‘nalish sifatida foydalanish ko‘zda tutilgan.
+### 2. Virtual muhit yaratish
 
-Rejalashtirilgan tahlil jarayoni:
+```bash
+python -m venv .venv
+```
 
-- slaydlarning umumiy tuzilishi va kompozitsiyasini aniqlash;
-- ranglar, shriftlar, fon va vizual elementlarni o‘rganish;
-- shablonning umumiy dizayn uslubini ajratib olish;
-- yangi mavzuga mos slaydlar tuzilmasini shakllantirish;
-- mazmun va vizual elementlarni mos joylashtirish.
+Windows:
 
-Maqsad — mavjud slaydlarni shunchaki nusxalash emas, balki tanlangan shablonning vizual uslubini saqlagan holda yangi mazmunli taqdimot yaratish.
+```powershell
+.venv\Scripts\Activate.ps1
+```
 
-## ✨ Kutilayotgan imkoniyatlar
+Linux yoki macOS:
 
-Quyidagi imkoniyatlar loyiha rivojlanishining maqsad va rejalari hisoblanadi. Har bir funksiya ishlab chiqilib, sinovdan o‘tganidan keyin amaldagi imkoniyat sifatida belgilanadi.
+```bash
+source .venv/bin/activate
+```
 
-| Yo‘nalish | Rejalashtirilgan imkoniyat |
+### 3. Kutubxonalarni o‘rnatish
+
+```bash
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+### 4. Muhit faylini tayyorlash
+
+Loyiha ildizida `.env` nomli fayl yarating va kerakli qiymatlarni kiriting. Namunaviy nomlar [.env.example](.env.example) faylida ko‘rsatilgan.
+
+### 5. Botni ishga tushirish
+
+Hozirgi asosiy mustaqil bot kirish nuqtasi:
+
+```bash
+python main_bot.py
+```
+
+**Eslatma:** repozitoriyda bir nechta ishlab chiqish bosqichlariga oid kodlar bo‘lishi mumkin. Yuqoridagi buyruq aynan `main_bot.py` faylidagi polling botini ishga tushiradi. Serverga joylashtirishdan oldin konfiguratsiyani va kerakli muhit o‘zgaruvchilarini tekshiring.
+
+## ⚙️ Muhit sozlamalari
+
+Quyidagi qiymatlar maxfiy yoki muhitga bog‘liq sozlamalardir:
+
+| O‘zgaruvchi | Vazifasi |
 |---|---|
-| Sun’iy intellekt | Mavzu asosida taqdimot rejasi va mazmunini yaratish |
-| Slaydlar | 16:9 formatida, mantiqiy ketma-ketlikdagi slaydlar |
-| Dizayn | Bir nechta HTML/CSS dizaynlari |
-| Shablonlar | PowerPoint shablonlarini tahlil qilish va qayta qo‘llash |
-| Vizual materiallar | Mavzuga mos rasmlar, diagrammalar va jadvallar |
-| Eksport | Tahrirlash mumkin bo‘lgan .pptx fayli |
-| Foydalanuvchi interfeysi | Telegram bot va Telegram Mini App |
-| Boshqaruv | Dizaynlar, shablonlar va buyurtmalarni boshqarish vositalari |
-| Kengaytirish | Yangi dizayn va funksiyalarni qo‘shish imkoniyati |
+| `BOT_TOKEN` | Telegram bot tokeni |
+| `ADMIN_ID` | Administratorning Telegram ID raqami |
+| `GEMINI_API_KEY` | Google Gemini API kaliti |
+| `CARD_NUMBER` | To‘lov uchun karta raqami (joriy bot kodida ishlatiladi) |
+| `CARD_HOLDER` | Karta egasining ismi (joriy bot kodida ishlatiladi) |
+| `DATABASE_PATH` | SQLite bazasi faylining yo‘li |
+| `LOG_LEVEL` | Log yozuvlari darajasi |
+| `APP_ENV` | Ilova muhiti |
 
-## 🛠️ Texnologik yo‘nalish
+Hech qachon haqiqiy token, API kaliti, karta ma’lumoti yoki parolni GitHub’ga joylamang. O‘z sozlamalaringizni faqat mahalliy `.env` faylida yoki xavfsiz muhit o‘zgaruvchilarida saqlang.
 
-Loyiha quyidagi texnologiyalar va xizmatlardan foydalanish yoki ularga integratsiya qilish yo‘nalishida rivojlantirilmoqda:
+## 🔐 Xavfsizlik
 
-- **Python** — server tomoni va asosiy dasturiy mantiq;
-- **Telegram Bot API** — Telegram bot bilan ishlash;
-- **Telegram Mini App** — foydalanuvchi interfeysi;
-- **HTML, CSS va JavaScript** — veb-interfeys hamda dizaynlar;
-- **Google Gemini** — sun’iy intellekt yordamida mazmun yaratish va tahlil qilish;
-- **PowerPoint (.pptx)** — taqdimot fayllari bilan ishlash;
-- **Ma’lumotlar bazasi** — foydalanuvchi va tizim ma’lumotlarini boshqarish.
+Xavfsizlik bo‘yicha quyidagi qoidalarga amal qiling:
 
-Texnologiyalar ro‘yxati loyiha ehtiyojlari va sinov natijalariga qarab o‘zgarishi mumkin.
+- `.env` faylini repozitoriyga yuklamang.
+- Telegram bot tokeni va API kalitlarini hech kimga oshkor qilmang.
+- Ochiq repozitoriydagi kodni ishga tushirishdan oldin tekshiring.
+- Ishlab chiqarish muhitida foydalanishdan oldin autentifikatsiya, ruxsatlar, to‘lov oqimi va ma’lumotlarni saqlash mexanizmlarini sinovdan o‘tkazing.
+- Xavfsizlik muammosini topgan bo‘lsangiz, maxfiy ma’lumotlarni Issue yoki ochiq muhokamada e’lon qilmang; loyiha muallifi bilan bevosita bog‘laning.
 
-## 🔐 Xavfsizlik va maxfiylik
+## 🗺️ Rivojlanish rejasi
 
-Xavfsizlik loyiha rivojlanishining muhim talablaridan biridir.
+Quyidagi bandlar loyiha yo‘nalishini ko‘rsatadi. Ular bajarilgan funksiyalar ro‘yxati emas.
 
-- Bot tokenlari, API kalitlari va boshqa maxfiy qiymatlar ochiq kodga joylanmasligi kerak.
-- Maxfiy sozlamalar muhit o‘zgaruvchilari yoki xavfsiz konfiguratsiya orqali boshqarilishi kerak.
-- Foydalanuvchilarning shaxsiy ma’lumotlari va buyurtma ma’lumotlari ehtiyotkorlik bilan qayta ishlanishi kerak.
-- Loglarda maxfiy kalitlar va ortiqcha shaxsiy ma’lumotlar saqlanmasligi kerak.
-- Ochiq kodga misol konfiguratsiyalar joylanganda, ularda faqat soxta yoki namunaviy qiymatlardan foydalanish lozim.
-
-**Eslatma:** repozitoriy ochiq bo‘lgani sababli, uni ishga tushirishdan oldin konfiguratsiya va xavfsizlik talablarini tekshiring. Ochiq repozitoriydagi kodni ishlab chiqarish muhitida ishlatishdan oldin alohida sinovdan o‘tkazish zarur.
-
-## 🗺️ Loyihaning rivojlanish bosqichlari
-
-Tez Slayd bosqichma-bosqich rivojlantiriladi. Rejalashtirilgan yo‘l xaritasi:
-
-- [ ] Asosiy arxitektura va loyiha tuzilmasini tartibga solish
-- [ ] Taqdimot mazmunini yaratish jarayonini barqarorlashtirish
-- [ ] PowerPoint faylini yaratish va eksport qilishni sinash
-- [ ] HTML/CSS dizayn tizimini takomillashtirish
-- [ ] PowerPoint shablonlarini tahlil qilish mexanizmini ishlab chiqish
-- [ ] Telegram bot va Mini App o‘rtasidagi jarayonlarni yaxlitlash
-- [ ] Xatolarni qayta ishlash, testlar va xavfsizlik tekshiruvlarini kuchaytirish
-- [ ] Hujjatlar va o‘rnatish yo‘riqnomasini to‘ldirish
-
-Ro‘yxat loyiha davomida yangilanadi. Belgilangan bandlar faqat tegishli ish bajarilib, tekshirilgandan keyin yakunlangan deb hisoblanadi.
+- [ ] Bot va server arxitekturasini yagona, aniq ishga tushirish tartibiga keltirish
+- [ ] Webhook rejimini to‘liq sinash va barqarorlashtirish
+- [ ] Taqdimot yaratish jarayoniga avtomatik testlar qo‘shish
+- [ ] PowerPoint eksporti sifatini yaxshilash
+- [ ] PDF eksportini ishlab chiqish va tekshirish
+- [ ] HTML/CSS asosidagi dizaynlar tizimini rivojlantirish
+- [ ] PowerPoint shablonlarini tahlil qilish mexanizmini yaratish
+- [ ] Telegram Mini App interfeysini yakunlash
+- [ ] Xatolarni qayta ishlash va qayta urinish mexanizmlarini yaxshilash
+- [ ] Hujjatlar va hissa qo‘shish yo‘riqnomasini kengaytirish
 
 ## 🤝 Hissa qo‘shish
 
-Tez Slaydni yaxshilash bo‘yicha fikr, taklif va texnik hissa uchun ochiqmiz.
+Tez Slaydni yaxshilash bo‘yicha takliflar va texnik hissalar mamnuniyat bilan qabul qilinadi.
 
-Hissa qo‘shishdan oldin:
+1. Repozitoriydagi kod va hujjatlar bilan tanishing.
+2. Katta o‘zgarishdan oldin [Issue](https://github.com/Ergashev-sh/Tez-slayd/issues) ochib, taklifingizni muhokama qiling.
+3. O‘zgarishlarni alohida branch’da bajaring.
+4. Imkon qadar testlar va o‘zgarish tavsifini qo‘shing.
+5. Pull Request yuboring.
 
-1. Repozitoriydagi mavjud hujjatlar va kod tuzilmasi bilan tanishing.
-2. Taklif qilinayotgan o‘zgarish loyiha maqsadiga mosligini tekshiring.
-3. Katta o‘zgarishdan oldin muhokama yoki Issue oching.
-4. O‘zgarishlaringizni alohida branch’da tayyorlang.
-5. Imkon qadar test va tushuntirishlarni ham qo‘shing.
-6. Pull Request orqali yuboring.
+Har bir taklif ko‘rib chiqilishi mumkin, ammo qabul qilinishi yoki ma’lum muddatda birlashtirilishi kafolatlanmaydi.
 
-Hozircha hissa qo‘shish bo‘yicha batafsil qo‘llanma tayyorlanmoqda.
+## 📄 Litsenziya
+
+Ushbu loyiha [MIT litsenziyasi](LICENSE) asosida tarqatiladi. Litsenziya shartlariga muvofiq, dasturiy koddan foydalanish, nusxa ko‘chirish, o‘zgartirish, birlashtirish, nashr etish, tarqatish, sublicenziyalash va sotish mumkin. Bunda mualliflik huquqi va litsenziya matni nusxalarda saqlanishi shart.
+
+Uchinchi tomon kutubxonalari, shriftlar, rasmlar, shablonlar va boshqa tashqi materiallar o‘z litsenziya shartlariga ega bo‘lishi mumkin. MIT litsenziyasi bunday materiallarga avtomatik ravishda tatbiq etilmaydi.
 
 ## 📬 Aloqa
 
-- **GitHub:** [Ergashev-sh](https://github.com/Ergashev-sh)
+- **GitHub profili:** [Ergashev-sh](https://github.com/Ergashev-sh)
 - **Loyiha repozitoriysi:** [Tez-slayd](https://github.com/Ergashev-sh/Tez-slayd)
 - **Telegram bot:** [@TezSlayd_roBot](https://t.me/TezSlayd_roBot)
-
-Taklif va xatolar haqida GitHub Issues orqali xabar berishingiz mumkin.
+- **Xatolar va takliflar:** [GitHub Issues](https://github.com/Ergashev-sh/Tez-slayd/issues)
 
 ---
 
