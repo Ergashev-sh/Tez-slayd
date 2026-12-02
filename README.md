@@ -1,417 +1,180 @@
-# 🚀 TEZ SLAYD BOT
+# Tez Slayd
 
-**Sun’iy intellekt yordamida professional PowerPoint taqdimotlar yaratish platformasi.**
+**Talabalar uchun sun’iy intellekt yordamida taqdimot tayyorlash platformasi.**  
+🇺🇿 O‘zbekistonda ishlab chiqilayotgan mustaqil loyiha.
 
-Tez Slayd Bot — foydalanuvchiga faqat mavzu nomini kiritish orqali zamonaviy, mazmunli va tahrirlash mumkin bo‘lgan PowerPoint taqdimotlarini yaratish imkonini beruvchi Telegram bot va Telegram Mini App platformasi.
+Tez Slayd — foydalanuvchiga taqdimot tayyorlash jarayonini soddalashtirishni maqsad qilgan Telegram bot va Telegram Mini App loyihasi. Asosiy g‘oya oddiy: foydalanuvchi mavzuni kiritadi, kerakli ko‘rinishni tanlaydi va sun’iy intellekt yordamida tayyorlangan, tahrirlash mumkin bo‘lgan taqdimotga ega bo‘ladi.
 
-Loyihaning asosiy maqsadi — taqdimot tayyorlash jarayonini sodda qilish: foydalanuvchi dizaynni tanlaydi, mavzuni kiritadi va tayyor `.pptx` faylini oladi.
+> **Loyiha holati:** faol ishlab chiqilmoqda. Ushbu hujjatda ayrim imkoniyatlar mahsulotning maqsadi yoki rejalashtirilgan funksiyasi sifatida bayon qilingan. Ularning barchasi hozir ishlab turganini anglatmaydi.
 
 ---
 
-## 📌 Mundarija
+## Mundarija
 
-- [Asosiy imkoniyatlar](#-asosiy-imkoniyatlar)
-- [Taqdimot yaratish usullari](#-taqdimot-yaratish-usullari)
-- [Dizayn va shablonlar katalogi](#-dizayn-va-shablonlar-katalogi)
-- [Slaydlarni oldindan ko‘rish](#-slaydlarni-oldindan-ko‘rish)
-- [Telegram Mini App](#-telegram-mini-app)
-- [Telegram ombor guruhi](#-telegram-ombor-guruhi)
-- [To‘lov tizimi](#-tolov-tizimi)
-- [Narxlar](#-narxlar)
-- [Bepul imkoniyat](#-yangi-foydalanuvchi-uchun-bepul-imkoniyat)
-- [Oylik obuna](#-oylik-obuna)
-- [Referal tizimi](#-referal-tizimi)
-- [Admin panel](#-admin-panel)
-- [Dastlabki versiya chegaralari](#-dastlabki-versiya-chegaralari)
-- [Texnologiyalar](#-texnologiyalar)
-- [Muhit o‘zgaruvchilari](#-muhit-ozgaruvchilari)
+- [Loyiha haqida](#-loyiha-haqida)
+- [Qanday muammoni hal qiladi?](#-qanday-muammoni-hal-qiladi)
+- [Maqsad va asosiy yo‘nalishlar](#-maqsad-va-asosiy-yo‘nalishlar)
+- [Taqdimot yaratish jarayoni](#-taqdimot-yaratish-jarayoni)
+- [Dizayn va shablonlar](#-dizayn-va-shablonlar)
+- [Kutilayotgan imkoniyatlar](#-kutilayotgan-imkoniyatlar)
+- [Texnologik yo‘nalish](#-texnologik-yo‘nalish)
+- [Xavfsizlik va maxfiylik](#-xavfsizlik-va-maxfiylik)
+- [Loyihaning rivojlanish bosqichlari](#-loyihaning-rivojlanish-bosqichlari)
+- [Hissa qo‘shish](#-hissa-qoshish)
+- [Aloqa](#-aloqa)
 
-## ✨ Asosiy imkoniyatlar
+## 📌 Loyiha haqida
 
-- Mavzu asosida AI yordamida taqdimot yaratish.
-- HTML/CSS dizaynlari yoki PowerPoint shablonlaridan birini tanlash.
-- 8–20 slaydli pullik taqdimotlar yaratish.
-- Obuna orqali 25 tagacha slaydli taqdimot yaratish.
-- Dizayn va shablonlarni buyurtmadan oldin ko‘rish.
-- Tayyor taqdimotni PowerPoint (`.pptx`) formatida olish.
-- Foydalanuvchi limiti, obuna va referal mukofotlarini boshqarish.
-- Buyurtmalar, fayllar va tizim hisobotlarini Telegram ombor guruhida tartibli saqlash.
+Talabalar ko‘pincha dars, mustaqil ish, seminar va boshqa o‘quv topshiriqlari uchun taqdimot tayyorlashga vaqt sarflaydi. Mazmun izlash, uni tartibga solish, slaydlarni loyihalash va yakuniy faylni tayyorlash bir necha bosqichdan iborat.
 
-## 🎨 Taqdimot yaratish usullari
+Tez Slayd shu jarayonni imkon qadar sodda va tushunarli qilish uchun yaratilmoqda. Platforma taqdimot mazmuni va vizual ko‘rinishini birgalikda shakllantirishga yo‘naltirilgan.
 
-Platformada taqdimot yaratishning ikkita mustaqil yo‘nalishi bo‘ladi.
+Loyiha, avvalo, o‘zbek tilida taqdimot tayyorlaydigan talabalar ehtiyojini hisobga oladi. Shu bilan birga, arxitektura va rivojlanish jarayoni kelajakda boshqa foydalanuvchilar uchun ham moslashtirilishi mumkin.
 
-### 1. HTML/CSS dizaynlari
+## 🎯 Qanday muammoni hal qiladi?
 
-- HTML va CSS yordamida yaratilgan original dizaynlar.
-- Dastlab 10 ta professional dizayn.
-- Har bir dizayn o‘ziga xos rang, shrift, fon, kompozitsiya va elementlarga ega bo‘ladi.
-- Dizayn namunalarida qanday turdagi slaydlar yaratish mumkinligi ko‘rsatiladi.
-- Tanlangan dizayn asosida har bir slayd mavzuga mos ravishda qayta tuziladi.
-- Yangi dizaynlarni istalgan vaqtda qo‘shish mumkin; katalog 10 ta bilan cheklanmaydi.
+Tez Slayd quyidagi muammolarni kamaytirishni maqsad qiladi:
 
-### 2. PowerPoint shablonlari
+- taqdimot uchun mavzuga mos ma’lumotlarni izlashga ketadigan vaqt;
+- ma’lumotlarni mantiqiy reja va slaydlar ketma-ketligiga joylashtirish qiyinligi;
+- har bir slaydni alohida bezash va yagona dizayn uslubini saqlash zarurati;
+- tayyor taqdimotni tahrirlash va undan qayta foydalanishdagi noqulaylik;
+- sifatli taqdimot tayyorlash uchun murakkab dasturlarni o‘rganishga bo‘lgan ehtiyoj.
 
-- Administrator tayyor `.pptx` faylini tizimga yuklaydi.
-- Dastlab 10 ta shablon bilan ish boshlanadi.
-- Yuklangan fayl tayyor slaydlarni ko‘chirib ishlatish uchun emas, balki dizayn namunasi sifatida tahlil qilinadi.
+## 🌱 Maqsad va asosiy yo‘nalishlar
 
-**Shablonni qayta ishlash tartibi:**
+Tez Slaydning uzoq muddatli maqsadi — mavzudan tayyor taqdimotgacha bo‘lgan jarayonni yagona, qulay platformada birlashtirish.
 
-1. Tizim yuklangan PowerPoint faylining slaydlarini tahlil qiladi.
-2. Ranglar, fonlar, shriftlar, shakllar, bezaklar, rasmlar va kompozitsiya xususiyatlarini aniqlaydi.
-3. Shablonning takrorlanuvchi vizual uslubi va dizayn qoidalarini ajratib oladi.
-4. Yangi taqdimot mavzusiga mos slaydlar tuzilmasini rejalashtiradi.
-5. Kerakli slayd maketlarini shablon uslubiga mos holda yangidan yaratadi.
-6. Mavzuga mos matn, rasm, jadval va boshqa vizual elementlarni joylashtiradi.
-7. Yakuniy taqdimotni yangi `.pptx` fayli sifatida yig‘adi.
+Asosiy rivojlanish yo‘nalishlari:
 
-Shablondagi barcha slaydlar majburiy ravishda ishlatilmaydi. Mavzuga mos kelmaydigan slaydlar tashlab ketilishi, kerakli slaydlar esa qayta tuzilishi mumkin. Maqsad — asl shablonning vizual ruhini saqlagan holda yangi va mazmunan mos taqdimot yaratish.
+1. **Mazmun yaratish** — mavzu bo‘yicha reja, izchil matn va slayd mazmunini tayyorlash.
+2. **Vizual loyihalash** — mavzuga mos dizayn, rasmlar, diagrammalar va boshqa elementlardan foydalanish.
+3. **Taqdimot eksporti** — natijani tahrirlash mumkin bo‘lgan PowerPoint fayli sifatida tayyorlash.
+4. **Foydalanish qulayligi** — Telegram bot va Mini App orqali sodda boshqaruvni ta’minlash.
+5. **Kengaytirish imkoniyati** — yangi dizaynlar, shablonlar va funksiyalarni tizimga qo‘shishni osonlashtirish.
 
-## 🗂️ Dizayn va shablonlar katalogi
+## 🧭 Taqdimot yaratish jarayoni
 
-Mini App ichida ikkita alohida katalog bo‘ladi:
+Rejalashtirilgan asosiy foydalanuvchi jarayoni quyidagicha:
 
-- **HTML/CSS dizaynlari**
-- **PowerPoint shablonlari**
+1. Foydalanuvchi Telegram bot yoki Mini App’ni ochadi.
+2. Taqdimot mavzusini kiritadi.
+3. Mavjud dizayn yoki shablonlardan birini tanlaydi.
+4. Kerakli slaydlar sonini belgilaydi.
+5. Tizim mavzuga mos mazmun va slaydlar tuzilmasini tayyorlaydi.
+6. Slaydlar tanlangan vizual uslub asosida shakllantiriladi.
+7. Yakuniy taqdimot PowerPoint (.pptx) formatida taqdim etiladi.
 
-Har bir katalog elementi uchun nomi, qisqacha tavsifi va namunaviy rasmlar ko‘rsatiladi.
+Ushbu jarayonning ayrim bosqichlari ishlab chiqish va sinovdan o‘tkazish jarayonida. Hozirgi holatni GitHub’dagi kod va loyiha yangilanishlari orqali kuzatish mumkin.
 
-### Katalogni ko‘rsatish tartibi
+## 🎨 Dizayn va shablonlar
 
-- Dastlab har bir yo‘nalishda 10 tadan element bo‘ladi.
-- Bir sahifada 6 ta dizayn yoki shablon ko‘rsatiladi.
-- Keyingi sahifaga o‘tish orqali qolgan elementlar ko‘riladi.
-- Katalogda 10, 20, 50 yoki undan ko‘p element bo‘lishi mumkin.
-- Sahifalash elementlar soniga qarab avtomatik ishlaydi.
-- Yangi dizayn yoki shablon qo‘shilganda katalogni qayta ishlab chiqish talab qilinmaydi.
+Taqdimot sifati faqat matnga emas, balki uning qanday taqdim etilishiga ham bog‘liq. Shu sababli Tez Slaydda dizayn alohida yo‘nalish sifatida qaraladi.
 
-## 👁️ Slaydlarni oldindan ko‘rish
+### HTML va CSS asosidagi dizaynlar
 
-Foydalanuvchi tanlov qilishdan oldin dizayn yoki shablonning qanday ko‘rinishini ko‘ra olishi kerak.
-
-### Dizayn va shablon namunasi
-
-- Tanlangan elementning namunaviy slaydlari ko‘rsatiladi.
-- Slaydlar ketma-ket ko‘riladi.
-- Oldingi va keyingi slaydga o‘tish imkoniyati bo‘ladi.
-- Namunalar dizaynning turli kompozitsiyalarini namoyish etadi.
-
-### Tayyor taqdimot ko‘rinishi
-
-Taqdimot yaratilgandan so‘ng foydalanuvchiga yakuniy slaydlarni ko‘rib chiqish imkoniyati beriladi. Bu orqali u slaydlar joylashuvi, matn va rasmlarning umumiy ko‘rinishini tekshirishi mumkin.
-
-## 📱 Telegram Mini App
-
-Mini App platformaning asosiy foydalanuvchi interfeysi bo‘ladi. U HTML, CSS va JavaScript yordamida ishlab chiqiladi.
-
-Mini App bo‘limlari:
-
-- **Bosh sahifa** — xizmat haqida qisqacha ma’lumot va taqdimot yaratishni boshlash.
-- **HTML/CSS dizaynlari** — dizaynlar katalogi va namunaviy slaydlar.
-- **PowerPoint shablonlari** — shablonlar katalogi va namunaviy slaydlar.
-- **Taqdimot yaratish** — dizayn, slaydlar soni va mavzuni tanlash.
-- **Hisobim** — foydalanuvchi limiti, obunasi va mavjud imkoniyatlari.
-- **Referal** — taklif havolasi, tasdiqlangan takliflar va ochilgan mukofotlar.
-- **Buyurtmalarim** — buyurtmalar tarixi va ularning holati.
-- **To‘lov** — narx va to‘lov bo‘yicha ko‘rsatmalar.
-
-Taqdimot tayyor bo‘lgach, Telegram bot foydalanuvchiga `.pptx` faylini yuboradi.
-
-## 🗄️ Telegram ombor guruhi
-
-Loyihada alohida Telegram superguruhi ombor sifatida ishlatiladi. Guruhda Topics (mavzular) funksiyasi yoqilgan bo‘ladi. Har bir ma’lumot turi alohida kategoriya — topic ichida saqlanadi.
-
-Ombor guruhida quyidagi **5 ta kategoriya** bo‘ladi:
-
-| Kategoriya | Saqlanadigan ma’lumotlar |
-|---|---|
-| **Hisobot** | Kunlik/oylik statistika, tizim hisobotlari, xatoliklar va bajarilgan ishlar qaydlari |
-| **Shablon** | Yuklangan PowerPoint shablonlari, ularning fayllari, tahlil natijalari va katalog ma’lumotlari |
-| **Taqdimot** | Foydalanuvchilar uchun yaratilgan yakuniy `.pptx` fayllari va ularning arxiv nusxalari |
-| **Buyurtmalar** | Buyurtma raqami, foydalanuvchi bilan bog‘liq identifikator, tanlangan dizayn, slaydlar soni, narx va buyurtma holati |
-| **Foydalanuvchilar** | Ro‘yxatdan o‘tish qaydlari, Telegram ID, profil ma’lumotlari va foydalanuvchi holati bo‘yicha xizmat yozuvlari |
-
-### Ombor guruhini bot orqali ulash
-
-Ombor guruhi`.env` orqali emas, Telegram botning o‘zidan ulanadi. Administrator guruhni bir marta ulaydi; bot guruh va kategoriya topiclarini aniqlab, sozlamalarni ma’lumotlar bazasida saqlaydi.
-
-**Ulash tartibi:**
-
-1. Administrator Telegram’da alohida superguruh yaratadi va unda Topics (mavzular) funksiyasini yoqadi.
-2. Bot ushbu guruhga qo‘shiladi va administrator huquqlari beriladi.
-3. Administrator guruh ichida `/connect_storage` buyrug‘ini yuboradi.
-4. Bot guruhni aniqlaydi va ulashni tasdiqlashni so‘raydi.
-5. Tasdiqdan so‘ng bot quyidagi 5 ta topicni avtomatik yaratadi (yoki mavjud topiclar tanlanadigan boshqaruvni taklif qiladi):
-   - Hisobot
-   - Shablon
-   - Taqdimot
-   - Buyurtmalar
-   - Foydalanuvchilar
-6. Guruh ID raqami va har bir topicning `message_thread_id` qiymati ma’lumotlar bazasiga yoziladi.
-7. Bot ulanish holatini administratorga ko‘rsatadi.
-
-**Bot orqali boshqarish buyruqlari:**
-
-- `/connect_storage` — bot turgan superguruhni ombor sifatida ulash.
-- `/storage_status` — ombor ulanishi va topiclar holatini tekshirish.
-- `/disconnect_storage` — ombor guruhini uzish (tasdiqlash bilan).
-
-Ulash va uzish buyruqlari faqat administrator tomonidan bajariladi. Botda guruhda topic yaratish va xabar yuborish uchun yetarli administrator huquqlari bo‘lishi kerak. Telegram API yoki guruh sozlamalari sabab topic avtomatik yaratilmasa, bot administratorga qo‘lda yaratish va ulash bo‘yicha ko‘rsatma beradi.
-
-**Muhim:** ombor guruhining ID raqami va topic ID’lari `.env` fayliga kiritilmaydi. Ular bot orqali ulash jarayonida olinadi va ma’lumotlar bazasida saqlanadi. Foydalanuvchilar, buyurtmalar, to‘lovlar, limitlar va referal hisob-kitoblarining asosiy nusxasi ma’lumotlar bazasida qoladi. Telegram guruhi fayllar, arxiv va xizmat qaydlarini saqlaydi.
-
-
-## 💳 To‘lov tizimi
-
-To‘lovlar bo‘yicha talabalar uchun so‘mda to‘lash imkoniyatini yaratish rejalashtirilgan. Telegram Stars foydalanuvchilar uchun qulay bo‘lmasligi mumkinligi sababli, tashqi veb-saytda mustaqil to‘lov sahifasi variantini ko‘rib chiqamiz.
-
-### Rejalashtirilgan to‘lov oqimi
-
-1. Foydalanuvchi Mini App’da taqdimot yoki obunani tanlaydi va narxni ko‘radi.
-2. To‘lovni davom ettirish bosilganda, foydalanuvchi tashqi veb-saytdagi xavfsiz checkout sahifasiga o‘tadi.
-3. Checkout sahifasida integratsiya qilingan to‘lov provayderi orqali so‘mda to‘lov qiladi.
-4. Provayder serverdan-serverga yuboradigan callback/webhook orqali to‘lov holati tekshiriladi.
-5. To‘lov haqiqatan tasdiqlangandan keyingina buyurtma to‘langan deb belgilanadi va taqdimot yaratish navbatiga yuboriladi.
-6. Foydalanuvchi Telegram botga qaytib, buyurtma holati va tayyor faylini oladi.
-
-### Texnik va xavfsizlik talablari
-
-- Click va Payme integratsiyalari imkoniyatlari, shartlari va ulanish talablari o‘rganiladi; qaysi provayder(lar) bilan boshlash keyin belgilanadi.
-- To‘lov summasi, valyuta, buyurtma ID, provayder tranzaksiya ID va holati ma’lumotlar bazasida saqlanadi.
-- To‘lovni faqat brauzerdagi qaytish sahifasiga qarab tasdiqlash mumkin emas; provayderning server callback’i va zarur bo‘lsa status so‘rovi orqali tekshiriladi.
-- Takroriy callback kelganda bir buyurtma uchun limit ikki marta berilmasligi kerak (idempotent ishlov).
-- Muvaffaqiyatsiz, bekor qilingan va muddati o‘tgan to‘lovlar alohida holatlarda yuritiladi.
-- Karta ma’lumotlari va maxfiy kalitlar serverda saqlanadi; karta raqami yoki maxfiy kalitlar GitHub’ga yozilmaydi.
-- To‘lov provayderi bilan shartnoma, merchant talablari va qaytarish tartibi oldindan aniqlanadi.
-
-**Muhim platforma qoidasi:** bu tashqi checkout oqimi ishlab chiqilishidan oldin Telegram’ning amaldagi raqamli mahsulotlar bo‘yicha to‘lov qoidalari hamda tanlangan provayder shartlari tekshiriladi. Tashqi sahifaga o‘tish Telegram Stars talabini chetlab o‘tish usuli sifatida ishlatilmaydi. Agar Telegram ichidagi ushbu xaridlar uchun Stars majburiy bo‘lsa, Telegram ichidagi sotuvlar Stars orqali, tashqi savdo esa Telegram’dan mustaqil veb-kanal sifatida tashkil qilinadi.
-
-## 💳 Narxlar
-
-### HTML/CSS dizaynlari
-
-| Slaydlar soni | Narxi |
-|---:|---:|
-| 8 ta | 4 000 so‘m |
-| 10 ta | 5 000 so‘m |
-| 12 ta | 5 500 so‘m |
-| 15 ta | 6 500 so‘m |
-| 20 ta | 8 000 so‘m |
+Kelajakda HTML va CSS yordamida yaratilgan turli vizual uslublarni qo‘llash rejalashtirilgan. Har bir dizayn ranglar, shriftlar, fon, kompozitsiya va slayd elementlari bo‘yicha o‘ziga xos bo‘lishi mumkin.
 
 ### PowerPoint shablonlari
 
-| Slaydlar soni | Narxi |
-|---:|---:|
-| 8 ta | 5 000 so‘m |
-| 10 ta | 6 000 so‘m |
-| 12 ta | 7 000 so‘m |
-| 15 ta | 8 000 so‘m |
-| 20 ta | 10 000 so‘m |
+Foydalanuvchi yoki administrator taqdim etgan PowerPoint shablonlarini tahlil qilish va ulardan vizual yo‘nalish sifatida foydalanish ko‘zda tutilgan.
 
-## 🎁 Yangi foydalanuvchi uchun bepul imkoniyat
+Rejalashtirilgan tahlil jarayoni:
 
-Har bir yangi foydalanuvchi quyidagi ikki imkoniyatdan **faqat bittasini** tanlaydi:
+- slaydlarning umumiy tuzilishi va kompozitsiyasini aniqlash;
+- ranglar, shriftlar, fon va vizual elementlarni o‘rganish;
+- shablonning umumiy dizayn uslubini ajratib olish;
+- yangi mavzuga mos slaydlar tuzilmasini shakllantirish;
+- mazmun va vizual elementlarni mos joylashtirish.
 
-- HTML/CSS dizayni asosida 15 slaydli bitta bepul taqdimot.
-- PowerPoint shabloni asosida 12 slaydli bitta bepul taqdimot.
+Maqsad — mavjud slaydlarni shunchaki nusxalash emas, balki tanlangan shablonning vizual uslubini saqlagan holda yangi mazmunli taqdimot yaratish.
 
-Tanlangan bepul imkoniyatdan bir marta foydalanish mumkin. Ikkala bepul taklif bir foydalanuvchiga birgalikda berilmaydi.
+## ✨ Kutilayotgan imkoniyatlar
 
-## 👑 Oylik obuna
+Quyidagi imkoniyatlar loyiha rivojlanishining maqsad va rejalari hisoblanadi. Har bir funksiya ishlab chiqilib, sinovdan o‘tganidan keyin amaldagi imkoniyat sifatida belgilanadi.
 
-**Narxi: 25 000 so‘m**
-
-- Amal qilish muddati: 30 kun.
-- Jami 10 ta taqdimot yaratish imkoniyati.
-- Har bir taqdimot 25 tagacha slayddan iborat bo‘lishi mumkin.
-- HTML/CSS va PowerPoint shablonlaridan foydalanish mumkin.
-- Har bir tayyorlangan taqdimot obuna limitidan bittasini sarflaydi.
-- Obuna muddati va qolgan taqdimotlar soni Mini App’da ko‘rsatiladi.
-
-## 🤝 Referal tizimi
-
-Referal hisobiga faqat botda ro‘yxatdan o‘tgan va haqiqatan tasdiqlangan foydalanuvchilar qo‘shiladi. Soxta yoki takroriy akkauntlar mukofot hisobiga kiritilmasligi kerak.
-
-| Tasdiqlangan takliflar soni | Mukofot |
-|---:|---|
-| 3 kishi | HTML/CSS — 10 slayd |
-| 4 kishi | HTML/CSS — 15 slayd |
-| 4 kishi | PowerPoint shablon — 10 slayd |
-| 5 kishi | PowerPoint shablon — 15 slayd |
-
-Har bir bosqich alohida mukofot beradi. Shuning uchun 4 ta tasdiqlangan taklifga yetgan foydalanuvchi HTML/CSS 15 slayd va PowerPoint shablon 10 slayd mukofotlarining ikkalasini ham oladi. 5 ta tasdiqlangan taklifga yetganda PowerPoint shablon 15 slayd mukofoti ham ochiladi.
-
-## ⚙️ Admin panel
-
-Admin panel orqali:
-
-- Foydalanuvchilarni ko‘rish va boshqarish.
-- Buyurtmalarni kuzatish va holatini yangilash.
-- To‘lovlarni nazorat qilish.
-- HTML/CSS dizaynlarini qo‘shish, tahrirlash va o‘chirish.
-- PowerPoint shablonlarini yuklash va boshqarish.
-- Shablonlarni tahlil qilish natijalarini ko‘rish.
-- Dizayn va shablonlar uchun preview namunalarini boshqarish.
-- Obuna va bepul limitlarni nazorat qilish.
-- Referal natijalari va mukofotlarini tekshirish.
-- Ombor guruhidagi yozuvlar bilan bog‘liq holatlarni kuzatish.
-- Tizim statistikasi va hisobotlarini ko‘rish.
-
-## 📂 Dastlabki versiya chegaralari
-
-- Foydalanuvchi taqdimot yaratish uchun faqat mavzu nomini kiritadi.
-- PDF, Word yoki boshqa hujjatlarni yuklab, ulardan taqdimot yaratish dastlabki versiyaga kiritilmaydi.
-- Natija tahrirlash mumkin bo‘lgan PowerPoint (`.pptx`) formatida beriladi.
-- Taqdimotlar 16:9 formatida yaratiladi.
-- Muqova va slaydlarda mavzuga mos rasmlardan foydalaniladi.
-- Taqdimot mazmuni mavzuga mos reja va mantiqiy ketma-ketlik asosida tuziladi.
-- Xulosa slaydi adabiyotlar ro‘yxatidan oldin, “E’tiboringiz uchun rahmat” slaydi esa eng oxirida joylashadi.
-
-## 🛠️ Texnologiyalar
-
-Texnologiyalar va yakuniy arxitektura ishlab chiqish boshlanishidan oldin alohida kelishiladi.
-
-Hozircha belgilangan yo‘nalishlar:
-
-- Telegram bot — foydalanuvchi bilan aloqa va tayyor faylni yuborish.
-- Telegram Mini App — asosiy foydalanuvchi interfeysi.
-- HTML, CSS va JavaScript — Mini App va HTML/CSS dizaynlar.
-- Google Gemini — matn va taqdimot mazmunini yaratish hamda tahlil jarayonlari uchun rejalashtirilgan AI xizmati.
-- Ma’lumotlar bazasi — foydalanuvchilar, buyurtmalar, to‘lovlar, limitlar va referal hisobini yuritish.
-- Telegram ombor guruhi — shablonlar, taqdimotlar, buyurtmalar, foydalanuvchilar qaydlari va hisobotlarni arxivlash.
-
-## 🔐 Muhit o‘zgaruvchilari
-
-Maxfiy sozlamalar `.env` faylida saqlanadi. Quyidagi nomlar dastlabki konfiguratsiya uchun mo‘ljallangan:
-
-| O‘zgaruvchi | Vazifasi |
+| Yo‘nalish | Rejalashtirilgan imkoniyat |
 |---|---|
-| `BOT_TOKEN` | Telegram bot tokeni |
-| `GEMINI_API_KEY` | Google Gemini API kaliti |
-| `ADMIN_ID` | Administrator Telegram ID raqami |
-| `PAYMENT_PROVIDER` | Tanlangan to‘lov provayderi konfiguratsiyasi (agar kerak bo‘lsa) |
-| `PAYMENT_SECRET` | Provayderning maxfiy kaliti (agar kerak bo‘lsa) |
+| Sun’iy intellekt | Mavzu asosida taqdimot rejasi va mazmunini yaratish |
+| Slaydlar | 16:9 formatida, mantiqiy ketma-ketlikdagi slaydlar |
+| Dizayn | Bir nechta HTML/CSS dizaynlari |
+| Shablonlar | PowerPoint shablonlarini tahlil qilish va qayta qo‘llash |
+| Vizual materiallar | Mavzuga mos rasmlar, diagrammalar va jadvallar |
+| Eksport | Tahrirlash mumkin bo‘lgan .pptx fayli |
+| Foydalanuvchi interfeysi | Telegram bot va Telegram Mini App |
+| Boshqaruv | Dizaynlar, shablonlar va buyurtmalarni boshqarish vositalari |
+| Kengaytirish | Yangi dizayn va funksiyalarni qo‘shish imkoniyati |
 
-Haqiqiy qiymatlar repozitoriyga yozilmaydi. `.env` fayli Git orqali ommaga yuborilmasligi kerak. To‘lov provayderi tanlangach, uning talab qiladigan konfiguratsiyasi aniqlashtiriladi. Ombor guruhi sozlamalari esa bot orqali ulanadi va ma’lumotlar bazasida saqlanadi.
+## 🛠️ Texnologik yo‘nalish
+
+Loyiha quyidagi texnologiyalar va xizmatlardan foydalanish yoki ularga integratsiya qilish yo‘nalishida rivojlantirilmoqda:
+
+- **Python** — server tomoni va asosiy dasturiy mantiq;
+- **Telegram Bot API** — Telegram bot bilan ishlash;
+- **Telegram Mini App** — foydalanuvchi interfeysi;
+- **HTML, CSS va JavaScript** — veb-interfeys hamda dizaynlar;
+- **Google Gemini** — sun’iy intellekt yordamida mazmun yaratish va tahlil qilish;
+- **PowerPoint (.pptx)** — taqdimot fayllari bilan ishlash;
+- **Ma’lumotlar bazasi** — foydalanuvchi va tizim ma’lumotlarini boshqarish.
+
+Texnologiyalar ro‘yxati loyiha ehtiyojlari va sinov natijalariga qarab o‘zgarishi mumkin.
+
+## 🔐 Xavfsizlik va maxfiylik
+
+Xavfsizlik loyiha rivojlanishining muhim talablaridan biridir.
+
+- Bot tokenlari, API kalitlari va boshqa maxfiy qiymatlar ochiq kodga joylanmasligi kerak.
+- Maxfiy sozlamalar muhit o‘zgaruvchilari yoki xavfsiz konfiguratsiya orqali boshqarilishi kerak.
+- Foydalanuvchilarning shaxsiy ma’lumotlari va buyurtma ma’lumotlari ehtiyotkorlik bilan qayta ishlanishi kerak.
+- Loglarda maxfiy kalitlar va ortiqcha shaxsiy ma’lumotlar saqlanmasligi kerak.
+- Ochiq kodga misol konfiguratsiyalar joylanganda, ularda faqat soxta yoki namunaviy qiymatlardan foydalanish lozim.
+
+**Eslatma:** repozitoriy ochiq bo‘lgani sababli, uni ishga tushirishdan oldin konfiguratsiya va xavfsizlik talablarini tekshiring. Ochiq repozitoriydagi kodni ishlab chiqarish muhitida ishlatishdan oldin alohida sinovdan o‘tkazish zarur.
+
+## 🗺️ Loyihaning rivojlanish bosqichlari
+
+Tez Slayd bosqichma-bosqich rivojlantiriladi. Rejalashtirilgan yo‘l xaritasi:
+
+- [ ] Asosiy arxitektura va loyiha tuzilmasini tartibga solish
+- [ ] Taqdimot mazmunini yaratish jarayonini barqarorlashtirish
+- [ ] PowerPoint faylini yaratish va eksport qilishni sinash
+- [ ] HTML/CSS dizayn tizimini takomillashtirish
+- [ ] PowerPoint shablonlarini tahlil qilish mexanizmini ishlab chiqish
+- [ ] Telegram bot va Mini App o‘rtasidagi jarayonlarni yaxlitlash
+- [ ] Xatolarni qayta ishlash, testlar va xavfsizlik tekshiruvlarini kuchaytirish
+- [ ] Hujjatlar va o‘rnatish yo‘riqnomasini to‘ldirish
+
+Ro‘yxat loyiha davomida yangilanadi. Belgilangan bandlar faqat tegishli ish bajarilib, tekshirilgandan keyin yakunlangan deb hisoblanadi.
+
+## 🤝 Hissa qo‘shish
+
+Tez Slaydni yaxshilash bo‘yicha fikr, taklif va texnik hissa uchun ochiqmiz.
+
+Hissa qo‘shishdan oldin:
+
+1. Repozitoriydagi mavjud hujjatlar va kod tuzilmasi bilan tanishing.
+2. Taklif qilinayotgan o‘zgarish loyiha maqsadiga mosligini tekshiring.
+3. Katta o‘zgarishdan oldin muhokama yoki Issue oching.
+4. O‘zgarishlaringizni alohida branch’da tayyorlang.
+5. Imkon qadar test va tushuntirishlarni ham qo‘shing.
+6. Pull Request orqali yuboring.
+
+Hozircha hissa qo‘shish bo‘yicha batafsil qo‘llanma tayyorlanmoqda.
+
+## 📬 Aloqa
+
+- **GitHub:** [Ergashev-sh](https://github.com/Ergashev-sh)
+- **Loyiha repozitoriysi:** [Tez-slayd](https://github.com/Ergashev-sh/Tez-slayd)
+- **Telegram bot:** [@TezSlayd_roBot](https://t.me/TezSlayd_roBot)
+
+Taklif va xatolar haqida GitHub Issues orqali xabar berishingiz mumkin.
 
 ---
 
-**TEZ SLAYD BOT — g‘oyadan tayyor taqdimotgacha.**
+<div align="center">
 
+**Tez Slayd — g‘oyadan taqdimotgacha.**
 
----
+*O‘zbek talabalari uchun, O‘zbekistonda ishlab chiqilmoqda.* 🇺🇿
 
-## 🌐 Production server va Telegram webhook arxitekturasi
-
-> **Majburiy talab:** Tez Slayd production muhitida faqat Telegram **Webhook** rejimida ishlaydi. Polling (getUpdates / start_polling) production ishga tushirish usuli sifatida ishlatilmaydi.
-
-### 1. Ishlash sxemasi
-
-1. Telegram foydalanuvchi xabarini qabul qiladi.
-2. Telegram HTTPS POST so‘rovini Alwaysdata’dagi webhook endpointiga yuboradi.
-3. Alwaysdata’da doimiy ishlayotgan web-ilova so‘rovni qabul qiladi va webhook maxfiy tokenini tekshiradi.
-4. Tekshiruvdan o‘tgan update aiogram dispatcher’iga uzatiladi.
-5. Handlerlar buyruqni bajaradi, zarur bo‘lsa Gemini, ma’lumotlar bazasi va Telegram Bot API bilan ishlaydi.
-6. Web-ilova Telegram’ga HTTP 2xx javob qaytaradi.
-7. Uzoq davom etadigan taqdimot yaratish ishlari webhook HTTP so‘rovini uzoq ushlab turmasligi kerak: ular ishonchli fon vazifasi/navbatiga topshiriladi va natija tayyor bo‘lgach foydalanuvchiga yuboriladi.
-
-Webhook endpoint HTTPS orqali ochiq bo‘lishi shart. Domen, yo‘l va port Alwaysdata’dagi haqiqiy web-ilova konfiguratsiyasiga mos keladi. Webhook URL va maxfiy token kodga qattiq yozilmaydi.
-
-### 2. Webhook endpoint talablari
-
-- Bitta aniq endpoint ishlatiladi, masalan **/telegram/webhook**.
-- Endpoint faqat POST so‘rovlarini qabul qiladi.
-- Telegram secret_token qiymati server konfiguratsiyasida saqlanadi; kelgan so‘rovdagi X-Telegram-Bot-Api-Secret-Token headeri bilan xavfsiz taqqoslanadi.
-- Noto‘g‘ri yoki yo‘q maxfiy tokenli so‘rovlar rad etiladi.
-- JSON update aiogram webhook update ishlov berish mexanizmiga uzatiladi.
-- **GET /health** yengil health-check endpoint bo‘ladi. U bot tokeni, maxfiy ma’lumotlar yoki foydalanuvchi ma’lumotlarini oshkor qilmaydi.
-- Health-check ilova jarayoni ishlayotganini va kerakli konfiguratsiya yuklanganini ko‘rsatadi. Telegram webhook holati alohida tekshiriladi.
-- Xatolar logga yoziladi, lekin BOT_TOKEN, webhook secret, Gemini kaliti va boshqa maxfiy qiymatlar hech qachon logga chiqarilmaydi.
-
-### 3. Webhookni ro‘yxatdan o‘tkazish va tekshirish
-
-Webhookni ro‘yxatdan o‘tkazish faqat bitta nazorat qilinadigan deploy/startup bosqichida bajariladi:
-
-1. Web-ilova yangi versiyada muvaffaqiyatli ishga tushadi.
-2. getMe orqali bot tokeni tekshiriladi.
-3. Kutilgan HTTPS webhook URL va maxfiy token bilan setWebhook chaqiriladi.
-4. getWebhookInfo orqali URL, pending update soni va oxirgi xato tekshiriladi.
-5. /health tashqi HTTPS so‘rovi bilan tekshiriladi.
-6. Telegram’dan kelgan sinov /start update’i bot tomonidan qayta ishlangani tasdiqlanadi.
-
-Webhookni har bir foydalanuvchi so‘rovida qayta o‘rnatish mumkin emas. Webhook URL o‘zgarmagan bo‘lsa, deployda keraksiz deleteWebhook / setWebhook sikli bajarilmaydi. drop_pending_updates=true ishlatilmaydi, chunki u navbatdagi foydalanuvchi xabarlarini o‘chirib yuborishi mumkin. Pending update’lar faqat alohida tasdiqlangan migratsiya qarori bilan tozalanadi.
-
-### 4. Polling bilan aralashtirish taqiqlanadi
-
-- Production’da Dispatcher.start_polling(), getUpdates yoki polling loop ishga tushirilmaydi.
-- Webhook faol bo‘lgan paytda boshqa jarayon polling boshlamasligi kerak.
-- Bitta bot tokeni uchun faqat bitta production webhook ilovasi ishlaydi.
-- Eski va yangi deploy jarayonlari bir vaqtda update qabul qiladigan holatga kelmasligi kerak.
-- Test muhitida polling ishlatilsa, u alohida test bot tokeni bilan bajariladi.
-- main_bot.py va src/main.py ichida parallel production entrypointlar saqlanmaydi. Bitta rasmiy entrypoint belgilanadi; qolgan eski yoki tajriba kodi production start konfiguratsiyasidan chiqariladi.
-
-### 5. Alwaysdata va deploy talablari
-
-Alwaysdata’da Telegram webhook endpointiga xizmat qiladigan web-ilova doimiy ishlashi va domenning HTTPS so‘rovlarini shu ilovaga yo‘naltirishi kerak. Faqat GitHub’dan fayllarni yuklash yetarli emas.
-
-GitHub Actions deploy ketma-ketligi:
-
-1. To‘g‘ri loyiha katalogiga kirish: /home/tez-slayd-bot/app.
-2. .env va virtual muhit mavjudligini tekshirish; ularni o‘chirib yubormaslik.
-3. GitHub main branch’ining yangi commitini olish.
-4. Dependency’larni virtual muhitga o‘rnatish.
-5. Syntax, import, unit va webhook integratsiya testlarini bajarish.
-6. Yangi versiyani production’ga xavfsiz chiqarish.
-7. Alwaysdata’dagi web-ilovani hujjatlashtirilgan usulda qayta ishga tushirish yoki reload qilish.
-8. /health endpointini tashqi HTTPS orqali tekshirish.
-9. getWebhookInfo orqali Telegram webhook URL va oxirgi xatolarni tekshirish.
-10. Sinov update’i yoki nazorat qilinadigan /start orqali bot javobini tasdiqlash.
-
-Deploy muvaffaqiyatli deb faqat Git checkout yoki testlar o‘tgani uchun hisoblanmaydi. Ilova qayta ishga tushib, health-check muvaffaqiyatli o‘tishi va webhook update’ni qabul qilishi shart. Deploy workflow Alwaysdata’dagi haqiqiy restart/reload mexanizmini ishlatishi kerak; mavjud bo‘lmagan service nomi yoki buyruqni taxmin qilib yozish mumkin emas. Restart usuli Alwaysdata panelida tasdiqlangandan keyingina workflow’ga kiritiladi.
-
-Deploy vaqtida eski ilova to‘xtatilishi va yangi ilova yagona faol instansiya bo‘lishi kerak. Xatolik bo‘lsa, oxirgi sog‘lom versiyaga qaytish tartibi va loglarni ko‘rish yo‘li hujjatlashtiriladi. .env, .venv, data/ va zarur arxivlar deploy paytida saqlanadi.
-
-### 6. Monitoring va nosozliklarni aniqlash
-
-| Belgisi | Ehtimoliy sabab | Tekshirish |
-|---|---|---|
-| /health — 502 | Web-ilova ishlamayapti, noto‘g‘ri upstream yoki start konfiguratsiyasi | Alwaysdata web-ilova loglari va start sozlamasi |
-| Telegram webhook — 502 | Telegram webhook URL’iga ulangan server javob bermayapti | Tashqi /health, web-server loglari, webhook route |
-| pending_update_count oshib bormoqda | Update’lar qabul qilinmayapti yoki ishlov berilmayapti | Ilova jarayoni, webhook loglari, handler xatolari |
-| Wrong response from the webhook | Endpoint 2xx o‘rniga xato yoki noto‘g‘ri javob qaytaryapti | HTTP status, route va server loglari |
-| TelegramConflictError | Webhook va polling bir token bilan aralashtirilgan | Polling jarayonlarini to‘xtatish, faqat webhookni qoldirish |
-| Bot javob bermaydi, health 200 | Web-ilova ishlaydi, lekin update handler yoki Telegram API xatosi bor | Aiogram loglari, update ID va handler xatolari |
-
-Loglarda vaqt, xato turi, update ID va buyurtma ID kabi diagnostika ma’lumotlari bo‘lishi mumkin; tokenlar, chek rasmlari va maxfiy foydalanuvchi ma’lumotlari yozilmaydi.
-
-### 7. Har bir yangilanish uchun majburiy QA ro‘yxati
-
-- [ ] Production entrypoint yagona va webhook rejimida.
-- [ ] Polling chaqiruvi production yo‘lida mavjud emas.
-- [ ] Webhook route POST update’ni qabul qiladi va secret tokenni tekshiradi.
-- [ ] GET /health 200 qaytaradi.
-- [ ] getMe va getWebhookInfo muvaffaqiyatli.
-- [ ] Database migratsiyalari mavjud ma’lumotlarni yo‘qotmaydi.
-- [ ] Handlerlar va Mini App API testlari o‘tadi.
-- [ ] Deploy jarayoni ilovani restart/reload qiladi.
-- [ ] Deploydan keyin faqat bitta production instansiya ishlaydi.
-- [ ] Telegram’dan /start sinovi muvaffaqiyatli.
-- [ ] Buyurtma yaratish, xato holati va qayta urinish oqimlari tekshiriladi.
-- [ ] Loglarda maxfiy kalitlar yo‘q.
-- [ ] Rollback tartibi mavjud.
-
-### 8. Joriy holat — bajarilishi kerak bo‘lgan ishlar
-
-Quyidagi holat README yangilangan paytdagi kod auditi asosida qayd etilgan; bu ishlar bajarilgan degani emas:
-
-| Qism | Auditda aniqlangan holat | Kerakli ish |
-|---|---|---|
-| main_bot.py | start_polling() ishlatadi | Webhook arxitekturasiga almashtirish yoki production’dan chiqarish |
-| src/main.py | start_polling() ishlatadi | Yagona webhook entrypoint bilan almashtirish |
-| deploy.yml | Kodni yangilaydi va test qiladi, lekin ilovani restart/reload qilmaydi | Alwaysdata tasdiqlangan restart mexanizmini qo‘shish |
-| Webhook HTTP endpoint | Audit paytida loyiha kodida topilmadi | POST webhook va health endpointini ishlab chiqish |
-| Production health | 2026-12-02 tekshiruvida /health 502 qaytargan | Alwaysdata web-ilova/upstream sozlamasini tuzatish |
-| Telegram webhook | 2026-12-02 tekshiruvida faol, oxirgi xato 502; 5 ta pending update bo‘lgan | Endpointni tiklash va update qabul qilishni sinash |
-
-**Muhim:** ushbu hujjat webhook bo‘yicha majburiy arxitektura va ishlab chiqish talablarini belgilaydi. README’ga talablarni yozishning o‘zi botni webhook rejimiga o‘tkazmaydi. Kod, Alwaysdata web-ilova konfiguratsiyasi va deploy workflow alohida moslashtirilib, real testdan o‘tkazilishi kerak.
+</div>
