@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 import json
 import logging
 import os
 import sqlite3
 import threading
-import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -52,11 +53,16 @@ def _database_path() -> Path:
     return main_bot.settings.resolved_database_path()
 
 
-def _queue_connection() -> sqlite3.Connection:
+@contextmanager
+def _queue_connection():
     connection = sqlite3.connect(_database_path(), timeout=20)
     connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA journal_mode=WAL")
-    return connection
+    try:
+        connection.execute("PRAGMA journal_mode=WAL")
+        with connection:
+            yield connection
+    finally:
+        connection.close()
 
 
 def _init_webhook_queue() -> None:
@@ -137,7 +143,7 @@ def _mark_failed(row_id: int, attempts: int, error: Exception) -> None:
             SET status='pending', attempts=?, last_error=?
             WHERE id=?
             """,
-            (attempts + 1, str(error)[:500], row_id),
+            (attempts + 1, type(error).__name__, row_id),
         )
 
 
@@ -268,7 +274,7 @@ def health():
 @app.post(WEBHOOK_PATH)
 def telegram_webhook():
     supplied_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
-    if not supplied_secret or not hashlib.sha256(supplied_secret.encode()).digest() == hashlib.sha256(WEBHOOK_SECRET.encode()).digest():
+    if not supplied_secret or not hmac.compare_digest(supplied_secret, WEBHOOK_SECRET):
         return jsonify({"ok": False, "error": "unauthorized"}), 403
 
     if not request.is_json:
