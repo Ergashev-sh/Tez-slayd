@@ -313,8 +313,13 @@ def register_miniapp_routes(app) -> None:
         except sqlite3.Error:
             app.logger.exception("Top-up request could not be created")
             return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        card_number = "".join(ch for ch in main_bot.settings.card_number if ch.isdigit())
+        if len(card_number) < 12 or set(card_number) == {"0"}:
+            return jsonify({"ok": False, "error": "To‘lov rekvizitlari admin tomonidan sozlanmagan."}), 503
         return jsonify({
             "ok": True, "payment": payment,
+            "card_number": card_number,
+            "card_holder": main_bot.settings.card_holder,
             "receipt_url": f"https://t.me/TezSlayd_roBot?start=receipt_{payment['payment_id']}",
         }), 201
 
