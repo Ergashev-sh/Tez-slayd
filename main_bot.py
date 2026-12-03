@@ -359,10 +359,9 @@ async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
             response = await asyncio.get_event_loop().run_in_executor(
                 None,
                 lambda: client.models.generate_content(
-                    model="gemini-2.0-flash",
+                    model="gemini-3.5-flash-lite",
                     contents=prompt,
                     config=genai_types.GenerateContentConfig(
-                        temperature=0.7,
                         max_output_tokens=4096,
                     ),
                 ),
