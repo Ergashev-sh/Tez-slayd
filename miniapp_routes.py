@@ -153,6 +153,26 @@ def _fail_and_refund(order_id: int, message: str) -> None:
             )
 
 
+def _create_generation_task(
+    order_id: int,
+    telegram_id: int,
+    topic: str,
+    slide_count: int,
+    template_id: str,
+):
+    """Build the generation coroutine with the complete, validated template arguments."""
+    if template_id not in TEMPLATES:
+        raise ValueError("Unknown presentation template")
+    return _generate_and_deliver(
+        order_id,
+        telegram_id,
+        topic,
+        slide_count,
+        template_id,
+        TEMPLATES[template_id],
+    )
+
+
 async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
                                 slide_count: int, template_id: str, template_name: str) -> None:
     """Generate a real PPTX and deliver it to the user's Telegram chat."""
@@ -330,8 +350,8 @@ def register_miniapp_routes(app) -> None:
             if webhook_app._loop is None or webhook_app._bot is None:
                 raise RuntimeError("Bot runtime is not ready")
             asyncio.run_coroutine_threadsafe(
-                _generate_and_deliver(
-                    order_id, telegram_id, topic, slide_count, TEMPLATES[template_id]
+                _create_generation_task(
+                    order_id, telegram_id, topic, slide_count, template_id
                 ),
                 webhook_app._loop,
             )
