@@ -279,28 +279,9 @@
         </div>
 
         <div id="tariffPlansList" class="tariff-list">
-          <div class="tariff-card" data-plan-id="standard" role="button" tabindex="0">
-            <div class="tariff-info">
-              <span class="tariff-name">Standart</span>
-              <span class="tariff-meta" id="tariffStandardMeta">10 ta taqdimot • 30 kun</span>
-            </div>
-            <div class="tariff-price" id="tariffStandardPrice">4 000 so‘m</div>
-          </div>
-
-          <div class="tariff-card featured" data-plan-id="pro" role="button" tabindex="0">
-            <div class="tariff-info">
-              <span class="tariff-name">Pro <span class="popular-tag">Tavsiya</span></span>
-              <span class="tariff-meta" id="tariffProMeta">15 ta taqdimot • 30 kun</span>
-            </div>
-            <div class="tariff-price" id="tariffProPrice">6 500 so‘m</div>
-          </div>
-
-          <div class="tariff-card" data-plan-id="max" role="button" tabindex="0">
-            <div class="tariff-info">
-              <span class="tariff-name">Maksimal</span>
-              <span class="tariff-meta" id="tariffMaxMeta">25 ta taqdimot • 30 kun</span>
-            </div>
-            <div class="tariff-price" id="tariffMaxPrice">11 500 so‘m</div>
+          <div class="card admin-section-card">
+            <strong>Obuna paketlari hozircha yoqilmagan</strong>
+            <p class="page-desc">Launch tariflari tasdiqlanib, serverda sozlangach shu bo‘lim faollashtiriladi. Hozir taqdimotlar balansdan alohida to‘lanadi.</p>
           </div>
         </div>
       </section>
@@ -367,7 +348,7 @@
                 <label class="input-group"><span>Limitdan keyin chegirma (%)</span><input type="number" id="planMaxDiscount" class="form-input" value="30" min="0" max="100" step="5" /></label>
               </div>
             </div>
-            <button type="button" id="saveSubsBtn" class="btn btn-primary btn-sm">Obuna tariflarini saqlash</button>
+            <button type="button" id="saveSubsBtn" class="btn btn-primary btn-sm" disabled>Obuna moduli yoqilmagan</button>
           </div>
         </section>
 
@@ -474,7 +455,7 @@
         <button type="button" id="closePlanDetailsBtn" class="icon-close-btn" aria-label="Yopish">×</button>
       </div>
       <div id="planDetailsContent" class="plan-details-content"></div>
-      <button type="button" id="buySubscriptionBtn" class="btn btn-primary btn-block">Obuna olish</button>
+      <button type="button" id="buySubscriptionBtn" class="btn btn-primary btn-block" disabled>Obuna moduli yoqilmagan</button>
     </div>
   </div>
 
@@ -519,7 +500,7 @@
           </select>
         </label>
         <div id="userSubscriptionStatus" class="subscription-status"></div>
-        <button type="button" id="saveUserSubscriptionBtn" class="btn btn-primary btn-sm">Obunani berish</button>
+        <button type="button" id="saveUserSubscriptionBtn" class="btn btn-primary btn-sm" disabled>Obuna moduli yoqilmagan</button>
       </div>
     </div>
   </div>
