@@ -26,6 +26,7 @@ from aiogram.types import Update
 from flask import Flask, jsonify, request
 
 import main_bot
+import miniapp_only_router
 
 log = logging.getLogger("tez-slayd.webhook")
 
@@ -262,9 +263,10 @@ async def _initialize_runtime() -> None:
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
     _dispatcher = Dispatcher(storage=MemoryStorage())
-    _dispatcher.include_router(main_bot.basic_router)
-    _dispatcher.include_router(main_bot.presentation_router)
-    _dispatcher.include_router(main_bot.admin_router)
+    # Production chat is intentionally limited to Mini App entrypoints.
+    # Legacy presentation/payment routers remain in source and their DB records
+    # remain untouched, but chat-based creation and card-payment callbacks are disabled.
+    _dispatcher.include_router(miniapp_only_router.router)
 
     identity = await _bot.get_me()
     await _bot.set_webhook(
