@@ -403,7 +403,9 @@ def _parse_outline(
         elif not 3 <= len(bullets) <= 5:
             raise ValueError(f"{index}-slaydda 3 tadan 5 tagacha mazmunli bullet bo‘lishi kerak.")
         visual_type = item.get("visual_type", "content")
-        if visual_type not in {"content", "comparison", "process", "timeline", "table", "chart", "image"}:
+        if not isinstance(visual_type, str) or visual_type not in {
+            "content", "comparison", "process", "timeline", "table", "chart", "image"
+        }:
             visual_type = "content"
 
         raw_rows = item.get("rows", [])
