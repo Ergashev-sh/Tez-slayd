@@ -30,17 +30,24 @@ class ProductionBackupTests(unittest.TestCase):
             (app / "logs" / "runtime.log").write_text("exclude", encoding="utf-8")
 
             database = app / "data" / "tez_slayd.sqlite3"
-            with sqlite3.connect(database) as connection:
+            connection = sqlite3.connect(database)
+            try:
                 connection.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)")
                 connection.execute("INSERT INTO users (name) VALUES ('student')")
+                connection.commit()
+            finally:
+                connection.close()
             backup = create_backup(app, backup_root)
             self.assertEqual(backup.parent, backup_root)
             self.assertEqual(backup.stat().st_mode & 0o777, 0o700)
             self.assertEqual((backup / "database.sqlite3").stat().st_mode & 0o777, 0o600)
 
-            with sqlite3.connect(backup / "database.sqlite3") as connection:
+            connection = sqlite3.connect(backup / "database.sqlite3")
+            try:
                 self.assertEqual(connection.execute("PRAGMA integrity_check").fetchone()[0], "ok")
                 self.assertEqual(connection.execute("SELECT COUNT(*) FROM users").fetchone()[0], 1)
+            finally:
+                connection.close()
 
             with tarfile.open(backup / "application-files.tar.gz", "r:gz") as archive:
                 names = set(archive.getnames())
@@ -84,16 +91,23 @@ class ProductionBackupTests(unittest.TestCase):
             app.mkdir()
             external_data.mkdir()
             database = external_data / "production.sqlite3"
-            with sqlite3.connect(database) as connection:
+            connection = sqlite3.connect(database)
+            try:
                 connection.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY)")
+                connection.commit()
+            finally:
+                connection.close()
             (app / ".env").write_text(
                 f"DATABASE_PATH={database}\n",
                 encoding="utf-8",
             )
 
             backup = create_backup(app, root / "backups")
-            with sqlite3.connect(backup / "database.sqlite3") as connection:
+            connection = sqlite3.connect(backup / "database.sqlite3")
+            try:
                 self.assertEqual(connection.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            finally:
+                connection.close()
 
     def test_refuses_to_backup_when_production_database_is_missing(self):
         with tempfile.TemporaryDirectory() as temporary:
