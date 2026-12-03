@@ -1,120 +1,64 @@
-# Tez Slayd — Telegram Mini App Frontend
+# Tez Slayd — Telegram Mini App
 
-Zamonaviy Premium EdTech / AI SaaS uslubida qayta ishlangan Telegram Mini App interfeysi.
+Tez Slayd Mini App foydalanuvchiga Telegram ichida taqdimot mavzusini kiritish, dizayn va slayd sonini tanlash, balansni tekshirish hamda haqiqiy PPTX buyurtmasini yuborish imkonini beradi.
 
-## Fayllar tuzilmasi
-- `src/templates/preview.html` — Asosiy Mini App sahifasi (Bosh sahifa, 3 bosqichli Wizard, Shablonlar katalogi, Balans va Tariflar, Admin Boshqaruvi)
-- `src/static/css/miniapp.css` — Light/Dark rejimli yagona dizayn tizimi (CSS variables)
-- `src/static/css/slide-themes.css` — Shablon kartochkalari va Preview modal uchun slayd mavzulari
-- `src/static/js/slide-preview.js` — Wizard, narx hisob-kitobi, % generatsiya jarayoni, Telegram WebApp `sendData` va Admin panel boshqaruvi
+## Dizayn fayllari
 
-## Loyihaning ishchi oqimi
+- `src/templates/preview.html` — Mini App sahifasi.
+- `src/static/css/miniapp.css` — asosiy dizayn tizimi.
+- `src/static/css/slide-themes.css` — dizayn kartalari va preview.
+- `src/static/js/slide-preview.js` — wizard, dizayn tanlash va navigatsiya.
+- `src/static/js/miniapp-bridge.js` — Telegram sessiyasi, haqiqiy balans va server buyurtmalari.
 
-Telegram Mini App quyidagi sahifalardan iborat:
+## Foydalanuvchi oqimi
 
-1. **Bosh sahifa** — mavzu kiritiladi, slayd shabloni tanlanadi, slayd soni gorizontal slayder orqali 10–25 oralig‘ida belgilanadi.
-2. **Shablonlar** — mavjud taqdimot shablonlari kategoriya bo‘yicha ko‘rsatiladi va preview orqali ko‘riladi.
-3. **Balans** — to‘lovlar, oylik obuna tariflari va balans ko‘rsatiladi.
-4. **Admin** — Statistika, Narxlar, Obunalar va Foydalanuvchilar alohida tablarda boshqariladi.
+1. Foydalanuvchi Telegram bot ichidan Mini App'ni ochadi.
+2. Telegram `initData` imzosi serverda tekshiriladi.
+3. Foydalanuvchi mavzu, dizayn va 10–25 slayd oralig‘idagi sonni tanlaydi.
+4. Server narxni o‘zi hisoblaydi: 10 slayd — 4 000 so‘m, har qo‘shimcha slayd — 500 so‘m.
+5. Yetarli balans bo‘lsa, mablag‘ tranzaksiya ichida bir marta yechiladi va buyurtma yaratiladi.
+6. Gemini mazmunni yaratadi, PowerPoint fayli quriladi va Telegram chatga yuboriladi.
+7. Generatsiya xatosida buyurtma xato holatiga o‘tadi va yechilgan summa balansga bir marta qaytariladi.
 
-## Taqdimot narxlash mantig‘i
+Tanlangan dizayn PPTX rang aksentini belgilaydi. Taqdimot 16:9 formatda yaratiladi.
 
-- Barcha asosiy taqdimotlarni 10 slaydgacha yaratish narxi: 4000 so‘m.
-- 10 slayddan keyingi har bir qo‘shimcha slayd uchun 500 so‘m qo‘shiladi.
-- Misol: 15 slayd narxi `4000 + (15 - 10) * 500 = 6500 so‘m`.
-- Narxlar Admin → Narxlar bo‘limida bazaviy narx va har qo‘shimcha slayd narxi sifatida sozlanadi.
+## Balansni to‘ldirish
 
-## Oylik obuna mantig‘i
+1. Mini App ichidagi Balans sahifasidan **Balansni to‘ldirish** tugmasi bosiladi.
+2. Bot kamida 5 000 so‘m miqdorni so‘raydi va sozlangan karta rekvizitlarini ko‘rsatadi.
+3. Foydalanuvchi to‘lov chekini rasm ko‘rinishida yuboradi.
+4. Bot chekni adminlarga tasdiqlash uchun yuboradi.
+5. Admin tasdiqlasa balans oshiriladi; rad etsa balans o‘zgarmaydi.
 
-Obuna 30 kun amal qiladi va taqdimot soni chegarasi bilan birga beriladi.
+Karta rekvizitlari `.env` ichidagi `CARD_NUMBER` va `CARD_HOLDER` qiymatlaridan olinadi. Ular sozlanmagan bo‘lsa, bot placeholder karta ko‘rsatmaydi.
 
-- Standart, Pro va Maksimal tariflar alohida boshqariladi.
-- Har tarif uchun taqdimotlar soni, oy narxi, bitta taqdimotdagi maksimal slaydlar soni va chegirma foizi belgilanadi.
-- Obuna limitiga yetmaguncha taqdimotlar obuna limiti hisobidan yaratiladi.
-- Taqdimot limiti tugaganda obuna bekor qilinmaydi; qolgan 30 kun muddatida qo‘shimcha taqdimotlar tarifga biriktirilgan chegirmali narxda yaratiladi.
-- Muddat tugaganda obuna avtomatik bekor qilinadi.
-- Muddat yoki limit tugashi foydalanuvchiga bildirishnoma sifatida qayta ishlanishi kerak.
+## API
 
-## Obuna sotib olish oqimi
+Barcha foydalanuvchi API so‘rovlari `X-Telegram-Init-Data` sarlavhasi bilan yuboriladi.
 
-1. Foydalanuvchi Balans sahifasidagi tarif kartasini bosadi.
-2. Tarif haqida modal ochiladi: narx, muddat, taqdimot limiti, maksimal slaydlar soni va limitdan keyingi chegirma ko‘rsatiladi.
-3. **Obuna olish** bosilganda `@TezSlayd_roBot` Telegram botiga o‘tadi.
-4. Bot karta raqamini ko‘rsatadi va foydalanuvchidan to‘lov cheki yuborishni so‘raydi.
-5. Admin to‘lovni tekshirgach obuna faollashtiriladi.
-6. 30 kunlik muddat va taqdimot limiti obuna berilgan kundan boshlanadi.
+- `GET /api/miniapp/me` — profil, haqiqiy balans va blok holati.
+- `POST /api/presentation/create` — balansdan haqiqiy buyurtma yaratish.
+- `GET /api/presentation/status/{order_id}` — buyurtma holatini tekshirish.
+- `GET /api/admin/me` — admin huquqini tekshirish.
 
-## Admin panel
+Buyurtmalar `miniapp_orders` jadvalida saqlanadi. Balans uchun mavjud `users.balance_uzs` ustuni ishlatiladi. Balans to‘ldirish so‘rovlari `miniapp_topups` jadvalida saqlanadi. Mavjud foydalanuvchilar, balanslar va tarixiy buyurtmalar o‘chirilmaydi.
 
-Admin sahifasi heading ostida tezkor tablarga ega:
+## Xavfsizlik va cheklovlar
 
-- **Statistika** — kunlik slaydlar, daromad, oylik foydalanuvchilar va faol obunalar.
-- **Narxlar** — bazaviy va qo‘shimcha slayd narxlari.
-- **Obunalar** — tarif narxi, 30 kunlik taqdimot limiti, maksimal slaydlar soni va alohida chegirma foizi.
-- **Foydalanuvchilar** — IDlar, aloqa ma’lumotlari, balans, obuna holati va bloklash.
+- Narx brauzerdan qabul qilinmaydi, serverda qayta hisoblanadi.
+- Telegram sessiyasi serverda HMAC orqali tekshiriladi.
+- Foydalanuvchi faqat o‘z buyurtmasi holatini ko‘ra oladi.
+- Bir foydalanuvchiga bir vaqtning o‘zida faqat bitta faol generatsiya ruxsat etiladi.
+- Admin panelining demo boshqaruv tugmalari hozircha o‘chirib qo‘yilgan; admin to‘lov cheklarini botdagi tasdiqlash tugmalari orqali ko‘rib chiqadi.
+- Telegram webhook rejimi saqlanadi; production serverda polling jarayoni ishga tushirilmaydi.
 
-Foydalanuvchi ro‘yxatida obuna belgisi:
+## Lokal ko‘rish
 
-- **◆** — faol obuna.
-- Foydalanuvchi bloklanmaganida ham obuna ma’lumotlari alohida ko‘rinishi mumkin.
-- Ma’lumot tugmasi oddiy ID, Telegram ID, username, telefon, ro‘yxatdan o‘tgan sana, balans va obuna holatini ochadi.
-
-## Foydalanuvchi ma’lumotlari
-
-Har foydalanuvchi ikkita IDga ega bo‘ladi:
-
-- **Oddiy ID** — sayt ichida ishlatiladigan ichki identifikator.
-- **Telegram ID** — Telegram foydalanuvchi identifikatori.
-
-Qidiruv oddiy ID, Telegram ID, ism yoki username bo‘yicha ishlashi kerak.
-
-## Lokal ishga tushirish
-
-Loyihada package manager yoki build tizimi yo‘q. Statik fayllarni oddiy HTTP server orqali ochish mumkin:
+Loyihada build tizimi yo‘q. Statik fayllarni lokal ko‘rish uchun:
 
 ```bash
-cd "tez-slayd-miniapp-frontend"
+cd "New dizayn/src"
 python -m http.server 4173
 ```
 
-Keyin brauzerda:
-
-```text
-http://127.0.0.1:4173/src/templates/preview.html
-```
-
-ochiladi.
-
-## Backend bilan integratsiya nuqtalari
-
-Frontend hozircha demo ma’lumotlar bilan ishlaydi. Backend ulanganda quyidagi APIlar ishlatiladi:
-
-- `GET /api/design-catalog` — shablonlar katalogini qaytaradi.
-- `GET /api/admin/me` — Telegram init-data orqali admin huquqini tekshiradi.
-- `POST /api/presentations/create` — mavzu, shablon, slayd soni va narx bilan taqdimot yaratishni boshlaydi.
-- `GET /api/admin/users` — foydalanuvchilar ro‘yxati va obuna holatini qaytaradi.
-- `POST /api/admin/users/{id}/balance` — balansni to‘ldirish yoki ayirish.
-- `POST /api/admin/users/{id}/block` — foydalanuvchini bloklash yoki blokdan chiqarish.
-- `POST /api/admin/users/{id}/subscription` — obuna tarifini berish, o‘zgartirish yoki bekor qilish.
-- `POST /api/admin/subscriptions/plans` — tarif narxlari, taqdimot limiti, maksimal slaydlar va chegirma foizlarini saqlaydi.
-- `POST /api/subscriptions/purchase` — obuna sotib olish so‘rovini yaratadi.
-- `POST /api/subscriptions/payment-proof` — karta raqami orqali to‘lov cheki/ma’lumotini qayd qiladi.
-- `POST /api/admin/subscriptions/approve` — foydalanuvchi to‘lovini tasdiqlab 30 kunlik obunani faollashtiradi.
-
-Har bir API Telegram foydalanuvchi identifikatorini, server tomonida init-data imzosini tekshirishni va admin huquqini serverda tasdiqlashni talab qiladi.
-
-## Telegram Mini App integratsiyasi
-
-Telegram WebApp JavaScript API qayta ulanish orqali ishlatiladi:
-
-- `Telegram.WebApp.ready()` — sahifa tayyorligini bildiradi.
-- `Telegram.WebApp.expand()` — Mini App oynasini kengaytiradi.
-- `Telegram.WebApp.sendData()` — to‘liq taqdimot yaratish parametrlari botga yuboriladi.
-- `openTelegramLink()` — to‘lov, obuna va balans oqimlari uchun bot chatiga o‘tadi.
-
-## Muhim frontend elementlari
-
-- `src/templates/preview.html` — sahifa va modal markup’i.
-- `src/static/css/miniapp.css` — umumiy dizayn, admin, balans, slayder va modal stillari.
-- `src/static/css/slide-themes.css` — shablon preview mavzulari.
-- `src/static/js/slide-preview.js` — barcha demo holat, hisob-kitob, navigatsiya va interaktiv boshqaruv.
+Telegram autentifikatsiyasi va buyurtma APIlari faqat backend bilan ishlaydi; oddiy lokal brauzerda ochish haqiqiy generatsiyani ishga tushirmaydi.
