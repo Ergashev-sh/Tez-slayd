@@ -104,7 +104,11 @@ def _sqlite_snapshot(source_path: Path, target_path: Path) -> dict[str, Any]:
 
 def _archive_application(app_dir: Path, database_path: Path, archive_path: Path) -> int:
     file_count = 0
-    excluded_database = database_path.resolve()
+    excluded_database_files = {
+        database_path.resolve(),
+        Path(str(database_path) + "-wal").resolve(),
+        Path(str(database_path) + "-shm").resolve(),
+    }
     with tarfile.open(archive_path, mode="w:gz", compresslevel=6) as archive:
         for current, directories, files in os.walk(app_dir, followlinks=False):
             current_path = Path(current)
@@ -117,7 +121,7 @@ def _archive_application(app_dir: Path, database_path: Path, archive_path: Path)
                 archive.add(path, arcname=path.relative_to(app_dir).as_posix(), recursive=False)
             for name in sorted(files):
                 path = current_path / name
-                if path.resolve() == excluded_database or path.suffix.lower() in EXCLUDED_SUFFIXES:
+                if path.resolve() in excluded_database_files or path.suffix.lower() in EXCLUDED_SUFFIXES:
                     continue
                 archive.add(path, arcname=path.relative_to(app_dir).as_posix(), recursive=False)
                 file_count += 1
