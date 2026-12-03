@@ -377,6 +377,7 @@ def _parse_outline(
         )
 
     slides: list[SlideContent] = []
+    seen_titles: set[str] = set()
     for index, item in enumerate(raw_slides, start=1):
         if not isinstance(item, dict):
             raise ValueError(f"{index}-slayd JSON obyekt bo‘lishi kerak.")
@@ -385,10 +386,21 @@ def _parse_outline(
         note = item.get("speaker_note", "")
         if not isinstance(title, str) or not title.strip():
             raise ValueError(f"{index}-slayd sarlavhasi bo‘sh yoki noto‘g‘ri.")
+        normalized_title = " ".join(title.casefold().split())
+        if len(title.strip()) > 120:
+            raise ValueError(f"{index}-slayd sarlavhasi juda uzun.")
+        if normalized_title in seen_titles and index != expected_slide_count:
+            raise ValueError(f"{index}-slaydda takrorlangan sarlavha bor.")
+        seen_titles.add(normalized_title)
         if not isinstance(bullets, list):
             raise ValueError(f"{index}-slayd bullets ro‘yxati bo‘lishi kerak.")
         if not all(isinstance(value, str) and value.strip() for value in bullets):
             raise ValueError(f"{index}-slaydda bo‘sh yoki noto‘g‘ri bullet bor.")
+        if any(len(value.strip()) > 220 for value in bullets):
+            raise ValueError(f"{index}-slaydda juda uzun bullet bor.")
+        normalized_bullets = [" ".join(value.casefold().split()) for value in bullets]
+        if len(normalized_bullets) != len(set(normalized_bullets)):
+            raise ValueError(f"{index}-slaydda takrorlangan bullet bor.")
         if not isinstance(note, str):
             raise ValueError(f"{index}-slayd speaker_note matn bo‘lishi kerak.")
         if index == 1:
