@@ -325,27 +325,28 @@
         <section id="admin-view-subscriptions" class="admin-subpage">
           <div class="card admin-section-card">
             <h2 class="card-title">Obuna tariflarini sozlash</h2>
+            <p class="page-desc">Obuna moduli launch tariflari tasdiqlanmaguncha vaqtincha o‘chirilgan. Bu yerdagi maydonlar hozircha faqat dizayn maketi.</p>
             <div class="subscription-admin-list">
               <div class="subscription-admin-row">
                 <strong>Standart</strong>
-                <label class="input-group"><span>Taqdimot limiti</span><input type="number" id="planStandardSlides" class="form-input" value="10" min="1" step="1" /></label>
-                <label class="input-group"><span>Narxi (so‘m)</span><input type="number" id="planStandardPrice" class="form-input" value="4000" step="500" /></label>
-                <label class="input-group"><span>Taqdimotdagi slaydlar</span><input type="number" id="planStandardMaxSlides" class="form-input" value="25" min="1" step="1" /></label>
-                <label class="input-group"><span>Limitdan keyin chegirma (%)</span><input type="number" id="planStandardDiscount" class="form-input" value="10" min="0" max="100" step="5" /></label>
+                <label class="input-group"><span>Taqdimot limiti</span><input type="number" id="planStandardSlides" class="form-input" value="10" min="1" step="1" / disabled></label>
+                <label class="input-group"><span>Narxi (so‘m)</span><input type="number" id="planStandardPrice" class="form-input" value="4000" step="500" / disabled></label>
+                <label class="input-group"><span>Taqdimotdagi slaydlar</span><input type="number" id="planStandardMaxSlides" class="form-input" value="25" min="1" step="1" / disabled></label>
+                <label class="input-group"><span>Limitdan keyin chegirma (%)</span><input type="number" id="planStandardDiscount" class="form-input" value="10" min="0" max="100" step="5" / disabled></label>
               </div>
               <div class="subscription-admin-row">
                 <strong>Pro</strong>
-                <label class="input-group"><span>Taqdimot limiti</span><input type="number" id="planProSlides" class="form-input" value="15" min="1" step="1" /></label>
-                <label class="input-group"><span>Narxi (so‘m)</span><input type="number" id="planProPrice" class="form-input" value="6500" step="500" /></label>
-                <label class="input-group"><span>Taqdimotdagi slaydlar</span><input type="number" id="planProMaxSlides" class="form-input" value="25" min="1" step="1" /></label>
-                <label class="input-group"><span>Limitdan keyin chegirma (%)</span><input type="number" id="planProDiscount" class="form-input" value="20" min="0" max="100" step="5" /></label>
+                <label class="input-group"><span>Taqdimot limiti</span><input type="number" id="planProSlides" class="form-input" value="15" min="1" step="1" / disabled></label>
+                <label class="input-group"><span>Narxi (so‘m)</span><input type="number" id="planProPrice" class="form-input" value="6500" step="500" / disabled></label>
+                <label class="input-group"><span>Taqdimotdagi slaydlar</span><input type="number" id="planProMaxSlides" class="form-input" value="25" min="1" step="1" / disabled></label>
+                <label class="input-group"><span>Limitdan keyin chegirma (%)</span><input type="number" id="planProDiscount" class="form-input" value="20" min="0" max="100" step="5" / disabled></label>
               </div>
               <div class="subscription-admin-row">
                 <strong>Maksimal</strong>
-                <label class="input-group"><span>Taqdimot limiti</span><input type="number" id="planMaxSlides" class="form-input" value="25" min="1" step="1" /></label>
-                <label class="input-group"><span>Narxi (so‘m)</span><input type="number" id="planMaxPrice" class="form-input" value="11500" step="500" /></label>
-                <label class="input-group"><span>Taqdimotdagi slaydlar</span><input type="number" id="planMaxMaxSlides" class="form-input" value="25" min="1" step="1" /></label>
-                <label class="input-group"><span>Limitdan keyin chegirma (%)</span><input type="number" id="planMaxDiscount" class="form-input" value="30" min="0" max="100" step="5" /></label>
+                <label class="input-group"><span>Taqdimot limiti</span><input type="number" id="planMaxSlides" class="form-input" value="25" min="1" step="1" / disabled></label>
+                <label class="input-group"><span>Narxi (so‘m)</span><input type="number" id="planMaxPrice" class="form-input" value="11500" step="500" / disabled></label>
+                <label class="input-group"><span>Taqdimotdagi slaydlar</span><input type="number" id="planMaxMaxSlides" class="form-input" value="25" min="1" step="1" / disabled></label>
+                <label class="input-group"><span>Limitdan keyin chegirma (%)</span><input type="number" id="planMaxDiscount" class="form-input" value="30" min="0" max="100" step="5" / disabled></label>
               </div>
             </div>
             <button type="button" id="saveSubsBtn" class="btn btn-primary btn-sm" disabled>Obuna moduli yoqilmagan</button>
@@ -492,7 +493,7 @@
       <div class="subscription-control-box">
         <label class="input-group">
           <span>Obuna tarifi</span>
-          <select id="userSubscriptionPlan" class="form-input">
+          <select id="userSubscriptionPlan" class="form-input" disabled>
             <option value="">Obunasiz</option>
             <option value="standard">Standart</option>
             <option value="pro">Pro</option>
