@@ -72,6 +72,7 @@ from pptx.enum.text import MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
 
 from slide_structure import get_slide_structure
+from src.billing import wallet
 
 # ============================================================
 # SOZLAMALAR
@@ -186,6 +187,7 @@ def init_db() -> None:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_payments_telegram_id ON payments(telegram_id)"
         )
+        wallet.ensure_wallet_schema(conn)
 
 
 # --- To'lov narxlari (so'mda) ---
