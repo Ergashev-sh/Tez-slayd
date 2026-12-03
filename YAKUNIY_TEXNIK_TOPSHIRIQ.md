@@ -1151,17 +1151,18 @@ PR #19 ochiq qolgan, ammo uning webhook implementatsiyasining asosiy qismi keyin
 
 ### 15.5. Deploy va tekshirish ketma-ketligi
 
-Quyidagi amallar joriy holat uchun bajarilishi kerak:
+Joriy holat: webhook/WSGI kodlari `main`da, deploy run #509 muvaffaqiyatli bo‘lgan. PR #30 orqali Mini App generator argument xatosi tuzatildi; PR testlari va main CI muvaffaqiyatli, yangi deploy natijasi hali kutilmoqda.
 
-1. `main`dagi webhook runtime va WSGI entrypoint kodini review qilish; eski PR #19 ni qayta merge qilmaslik.
-2. PR CI va deploy CI natijalarini tekshirish; test yoki deploy yiqilsa, release’ni to‘xtatish.
-3. Alwaysdata panelida Python WSGI Application path `/home/tez-slayd-bot/app/wsgi.py`, callable `application` ekanini tasdiqlash.
-4. Alwaysdata `/health` endpoint’ini tashqi so‘rov bilan tekshirish: HTTP 200 va `ok=true`.
-5. Telegram webhook ma’lumotini tokenni ko‘rsatmasdan tekshirish: URL to‘g‘ri, pending update soni kamaymoqda, oxirgi webhook xatosi yo‘q.
-6. Telegram test akkauntida `/start`, native Mini App menu, authenticated profile, test buyurtma, balans yechimi, AI generation va PPTX delivery oqimini tekshirish.
-7. Gemini xatosi, Telegram delivery xatosi va WSGI restart holatlarida refund/retry va queue tiklanishini sinash.
-8. Production DB backup mavjudligi va restore sinovini tasdiqlash.
-9. Xatolik bo‘lsa rollback qilish; foydalanuvchi ma’lumotlari va balans yozuvlarini o‘chirmaslik.
+Keyingi tekshiruv tartibi:
+
+1. GitHub Actions `Tests` va `Deploy to Alwaysdata` run’lari aynan joriy `main` SHA’da muvaffaqiyatli tugaganini tasdiqlash.
+2. Alwaysdata panelida Python WSGI Application path `/home/tez-slayd-bot/app/wsgi.py`, callable `application` ekanini tasdiqlash.
+3. `/health` HTTP 200 va `ok=true` qaytarishini tashqi HTTP so‘rov bilan tekshirish. Ushbu auditda bu jonli so‘rov hali bajarilmagan.
+4. Telegram webhook holatini tokenni oshkor qilmasdan tekshirish: URL to‘g‘ri, pending update soni kamaymoqda, oxirgi webhook xatosi yo‘q.
+5. Telegram test akkauntida `/start`, native Mini App menu, authenticated profile, test buyurtma, balans yechimi, AI generation va PPTX delivery oqimini sinash.
+6. Gemini xatosi, Telegram delivery xatosi va WSGI restart holatlarida refund/retry va queue tiklanishini tekshirish.
+7. Production DB backup mavjudligi va restore sinovini tasdiqlash.
+8. Xatolik bo‘lsa rollback qilish; foydalanuvchi ma’lumotlari va balans yozuvlarini o‘chirmaslik.
 
 ### 15.6. Yangi critical release checklist
 
