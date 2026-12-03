@@ -1599,3 +1599,51 @@ Hujjatning o‘zi to‘liq, izchil, tekshiriladigan va bajariladigan bo‘lishi 
 Hech bir AI agent yoki dasturchi “10/10”, “mukammal” yoki “tayyor” deb faqat kod yozilgani uchun e’lon qilmasin. Har da’vo commit, CI run, test report, render artifact yoki production smoke-test bilan isbotlansin.
 
 **Yakuniy qoida:** ushbu hujjat talablarni belgilaydi; ularning bajarilganini faqat kod, test va production dalillari tasdiqlaydi.
+
+
+---
+
+## 23. 2026-12-03: PR #41 integratsiyasi va production deploy to‘sig‘i
+
+### Tasdiqlangan dalillar
+
+- PR #41 `fix: complete core Tez Slayd audit fixes` squash usulida `main`ga birlashtirildi.
+- Integratsiya commit: `551ba6deb21bacf44570f14925914d769cc46a9e`.
+- Shu commit uchun GitHub Actions test run `47080054673` muvaffaqiyatli yakunlandi.
+- Deploy run `47080054728` muvaffaqiyatsiz yakunlandi. Logda Playwright Chromium browser arxivi yuklangach `Unknown system error -122` (write/close) qayd etilgan.
+- Xato disk/quota chekloviga o‘xshaydi, ammo serverdagi `df`/quota natijasi olinmaguncha uning aniq sababi tasdiqlangan deb yozilmaydi.
+- Deploy skripti oldingi versiyada yangi GitHub kodini Chromium install va runtime tekshiruvlaridan oldin live katalogga checkout qilgan. Shu sababli muvaffaqiyatsiz deploydan keyingi live source holati alohida tekshirilishi shart.
+- PR #41 dagi 96 ta unit test CI’da o‘tgan. Bu production Chromium render, real Telegram webhook, real Mini App checkout yoki real PPTX/PDF yetkazib berish sinovi o‘rnini bosmaydi.
+
+### Deploy xavfsizligi bo‘yicha tuzatish
+
+Yangi deploy workflow branch `fix/deploy-staging-chromium-headless-shell`da tayyorlandi:
+
+- GitHub `main` kodi avval alohida Git worktree ichida tekshiriladi; live tracked source testdan oldin almashtirilmaydi.
+- Backup yaratish deploydan oldin bajariladi.
+- Disk/quota diagnostikasi deploy logiga chiqariladi; maxfiy qiymatlar chiqarilmaydi.
+- To‘liq Chromium o‘rniga Playwright’ning `--only-shell` headless shell varianti o‘rnatiladi. Bu headless renderer uchun mo‘ljallangan va disk sarfini kamaytiradi.
+- Compile, WSGI import, config va unit testlar staging source ustida bajariladi.
+- Faqat barcha tekshiruvlardan keyin `main` live source sifatida faollashtiriladi.
+- Faollashtirishdan keyingi WSGI import xato bersa, oldingi Git commit qaytariladi.
+- Browser cache, `.env`, `.venv`, `data/` va `logs/` saqlanadi.
+
+### Bosqichlar bo‘yicha joriy status
+
+| Bosqich | Status | Dalil / qolgan ish |
+|---|---|---|
+| 0. Xavfsiz tayyorgarlik | Qisman | 2026-12-03 backup va SQLite integrity dalili bor; alohida restore rehearsal va production SHA solishtiruvi hali talab qilinadi |
+| 1. Runtime integratsiyasi | Qisman | PR #41 integratsiyalangan; production webhook/worker holati real smoke-test bilan tasdiqlanmagan |
+| 2. DB va billing | Qisman | Ledger/idempotency/atomic order va refund poydevori hamda unit testlar bor; real payment/top-up E2E qilinmagan |
+| 3. Template catalog | Qisman | Server catalog va Mini App ulanishi bor; import/publish/preview to‘liq qabul sinovi kerak |
+| 4–6. AI, layout, visual | Qisman / ochiq | Mavjud modul va testlar bor; barcha acceptance criteria yopilmagan |
+| 7. Dual export | Bloklangan | Renderer kodi bor; Alwaysdata Chromium/headless shell install va real PPTX+PDF render sinovi kutilmoqda |
+| 8. Quality Control | Qisman | File integrity tekshiruvlari bor; golden visual regression va scoring gate to‘liq isbotlanmagan |
+| 9. Mini App/admin | Qisman | API va admin funksiyalari qo‘shilgan; real Android Telegram E2E va barcha tugma QA kerak |
+| 10. Queue/retry/archive | Qisman | Persistent queue va retry/refund poydevori bor; server restart/delivery crash recovery E2E kerak |
+| 11. Production deploy | Bloklangan | PR #41 deploy Chromium install’da yiqildi; xavfsiz staged workflow testdan o‘tishi kerak |
+| 12. E2E/release | Boshlanmagan | Haqiqiy test order, PPTX/PDF delivery, monitoring va release approval yo‘q |
+
+### Joriy release qarori
+
+**Release status: NOT READY.** GitHub CI yashil bo‘lishi production deploy muvaffaqiyatli degani emas. Keyingi qadamlar: yangi deploy workflow’ni CI’da tekshirish, PR ochish, merge’dan keyin Alwaysdata deploy natijasini kuzatish, server disk/quota va WSGI/webhook smoke-testini bajarish. Chromium render ishlamaguncha 7-bosqich yopilmaydi. Real pul bilan order yoki top-up sinovi alohida ruxsatsiz bajarilmaydi.
