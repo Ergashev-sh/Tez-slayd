@@ -1,0 +1,109 @@
+"""Tests for the pre-deploy production backup utility."""
+
+import sqlite3
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.backup_production import _archive_application, create_backup
+
+
+class ProductionBackupTests(unittest.TestCase):
+    def test_creates_private_verified_database_and_application_backup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            app = root / "app"
+            backup_root = root / "private-backups"
+            (app / "data").mkdir(parents=True)
+            (app / "uploads").mkdir()
+            (app / ".venv").mkdir()
+            (app / ".git").mkdir()
+            (app / "logs").mkdir()
+            (app / ".env").write_text(
+                "DATABASE_PATH=data/tez_slayd.sqlite3\nBOT_TOKEN=not-a-real-secret\n",
+                encoding="utf-8",
+            )
+            (app / "uploads" / "receipt.bin").write_bytes(b"receipt")
+            (app / ".venv" / "large-file").write_text("exclude", encoding="utf-8")
+            (app / ".git" / "config").write_text("exclude", encoding="utf-8")
+            (app / "logs" / "runtime.log").write_text("exclude", encoding="utf-8")
+
+            database = app / "data" / "tez_slayd.sqlite3"
+            with sqlite3.connect(database) as connection:
+                connection.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)")
+                connection.execute("INSERT INTO users (name) VALUES ('student')")
+            backup = create_backup(app, backup_root)
+            self.assertEqual(backup.parent, backup_root)
+            self.assertEqual(backup.stat().st_mode & 0o777, 0o700)
+            self.assertEqual((backup / "database.sqlite3").stat().st_mode & 0o777, 0o600)
+
+            with sqlite3.connect(backup / "database.sqlite3") as connection:
+                self.assertEqual(connection.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+                self.assertEqual(connection.execute("SELECT COUNT(*) FROM users").fetchone()[0], 1)
+
+            with tarfile.open(backup / "application-files.tar.gz", "r:gz") as archive:
+                names = set(archive.getnames())
+            self.assertIn(".env", names)
+            self.assertIn("uploads/receipt.bin", names)
+            self.assertNotIn("data/tez_slayd.sqlite3", names)
+            self.assertFalse(any(name.startswith(".venv/") for name in names))
+            self.assertFalse(any(name.startswith(".git/") for name in names))
+            self.assertFalse(any(name.startswith("logs/") for name in names))
+
+            manifest = (backup / "manifest.json").read_text(encoding="utf-8")
+            self.assertIn('"integrity_check": "ok"', manifest)
+            self.assertIn('"restore_test"', manifest)
+            self.assertNotIn("not-a-real-secret", manifest)
+
+    def test_application_archive_excludes_live_sqlite_wal_and_shm_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            app = root / "app"
+            (app / "data").mkdir(parents=True)
+            (app / ".env").write_text("DATABASE_PATH=data/tez_slayd.sqlite3\\n", encoding="utf-8")
+            database = app / "data" / "tez_slayd.sqlite3"
+            database.write_bytes(b"sqlite-placeholder")
+            Path(str(database) + "-wal").write_bytes(b"live-wal-placeholder")
+            Path(str(database) + "-shm").write_bytes(b"live-shm-placeholder")
+            archive_path = root / "app-files.tar.gz"
+
+            _archive_application(app, database, archive_path)
+
+            with tarfile.open(archive_path, "r:gz") as archive:
+                names = set(archive.getnames())
+            self.assertNotIn("data/tez_slayd.sqlite3", names)
+            self.assertNotIn("data/tez_slayd.sqlite3-wal", names)
+            self.assertNotIn("data/tez_slayd.sqlite3-shm", names)
+
+    def test_uses_custom_absolute_database_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            app = root / "app"
+            external_data = root / "external-data"
+            app.mkdir()
+            external_data.mkdir()
+            database = external_data / "production.sqlite3"
+            with sqlite3.connect(database) as connection:
+                connection.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY)")
+            (app / ".env").write_text(
+                f"DATABASE_PATH={database}\n",
+                encoding="utf-8",
+            )
+
+            backup = create_backup(app, root / "backups")
+            with sqlite3.connect(backup / "database.sqlite3") as connection:
+                self.assertEqual(connection.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+
+    def test_refuses_to_backup_when_production_database_is_missing(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            app = root / "app"
+            app.mkdir()
+            (app / ".env").write_text("DATABASE_PATH=data/missing.sqlite3\n", encoding="utf-8")
+            with self.assertRaisesRegex(FileNotFoundError, "database does not exist"):
+                create_backup(app, root / "backups")
+
+
+if __name__ == "__main__":
+    unittest.main()
