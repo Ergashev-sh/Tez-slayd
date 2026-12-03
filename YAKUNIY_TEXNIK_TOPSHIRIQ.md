@@ -121,8 +121,8 @@ Masalan, 10 slayd uchun layout ketma-ketligi quyidagicha bo‘lishi mumkin: `cov
 
 ### 1.5. Foydalanuvchi oqimi
 
-1. Foydalanuvchi botni ochadi va Mini App’ga kiradi.
-2. Birinchi ekranda faqat **mavzu** kiritiladi.
+1. Foydalanuvchi Telegram botni ochadi va faqat **Tez Slayd Mini App**’ni ishga tushiradi. Bot taqdimot yaratish interfeysi emas.
+2. Mini App’ning birinchi ekranida faqat **mavzu** kiritiladi.
 3. Keyin **10–25 oralig‘idagi slayd soni** tanlanadi.
 4. Shundan so‘ng HTML/CSS dizayn katalogi ochiladi va foydalanuvchi preview orqali **dizaynni tanlaydi**.
 5. Muallif/guruh ma’lumotlari ixtiyoriy kiritiladi yoki o‘tkazib yuboriladi.
@@ -578,10 +578,14 @@ Birinchi release uchun foydalanuvchi belgilagan manual UZS balance flow saqlansi
 
 ## 6. Bot, Mini App va Admin panel
 
-### 6.1. Bitta runtime
+### 6.1. Bitta runtime va Mini App-only foydalanuvchi interfeysi
 
 - Bitta canonical bot dispatcher bo‘lsin.
 - Production’da faqat Telegram Webhook + Alwaysdata WSGI ishlatiladi. Polling faqat local development/test uchun; production’da polling entrypoint ishga tushirish taqiqlanadi.
+- **Barcha asosiy foydalanuvchi amallari faqat Telegram Mini App’da bajariladi.** Bot chat interfeysi Mini App’ni ochish, `/start` orqali ro‘yxatdan o‘tkazish, qisqa `/help` ma’lumoti va holat/fayl bildirishnomalari uchun xizmat qiladi.
+- `/create` buyrug‘i va bot ichidagi bosqichma-bosqich taqdimot yaratish handler’i ishlatilmaydi; foydalanuvchi oqimining yagona manzili Mini App hisoblanadi.
+- Balansni ko‘rish, to‘ldirish so‘rovi va chek yuborish, tarif/quote, order yaratish, preview, retry, order history va support Mini App API orqali bajariladi.
+- Admin boshqaruvi ham Mini App’dagi himoyalangan admin panel orqali bajariladi; Telegram botdagi admin buyruqlari alohida parallel boshqaruv interfeysini hosil qilmasin.
 - Alwaysdata WSGI webhook ishlatilsa, `wsgi.py` → Flask app → TelegramWorker yo‘li yagona bo‘lsin.
 - Polling faqat local development/test uchun ishlatiladi; production’da ishga tushirish taqiqlangan.
 - Worker restart bo‘lganda processing holatidagi order/update’lar recovery qilinsin.
@@ -600,6 +604,57 @@ Birinchi release uchun foydalanuvchi belgilagan manual UZS balance flow saqlansi
 - Loading, empty, error, retry, success holatlari alohida bo‘lsin.
 - Tugmalar real API endpoint’ga ulangan bo‘lsin; API xatosida UI foydalanuvchini to‘g‘ri xabardor qilsin.
 - Preview va final render bir xil HTML/CSS layout package’dan foydalansin.
+
+### 6.2.0. Mini App-only arxitekturasi — yagona foydalanuvchi interfeysi
+
+Ushbu talab barcha eski yoki parallel bot oqimlaridan ustun turadi.
+
+**Arxitektura qarori:** Tez Slayd’ning foydalanuvchi mahsuloti — Telegram Mini App. Telegram bot Mini App’ga kirish nuqtasi va xabarnoma kanali; u taqdimot yaratish uchun ikkinchi UI emas.
+
+| Qism | Vazifasi | Ruxsat etilgan amallar |
+|---|---|---|
+| Telegram bot | Kirish va xabarnoma | `/start`, `/help`, Mini App launch tugmasi, order holati va tayyor fayl xabari |
+| Telegram Mini App | Yagona user-facing ilova | Mavzu, slayd soni, dizayn, preview, quote, balans, top-up, order history, retry va support |
+| Mini App backend API | Biznes qoidalari | Telegram `initData` tekshirish, narx, wallet, order, payment, status va fayl API’lari |
+| Admin Mini App | Yagona admin UI | Payment review, balans adjustment, order/user/template/system boshqaruvi va audit |
+| Webhook/worker | Server-side bajarish | Telegram update qabul qilish, durable queue, AI generation, render, export va delivery |
+
+**Botda bo‘lmasligi shart:**
+- `/create` orqali taqdimot yaratish yoki mavzu/slayd sonini chatda so‘rash;
+- chat orqali parallel checkout, balans to‘ldirish yoki admin panel boshqaruvi;
+- Mini App bilan bir xil biznes amalni takrorlaydigan ikkinchi FSM/dialog oqimi.
+
+**Mini App xavfsizligi va API shartlari:**
+1. Har bir Mini App API so‘rovida Telegram `initData` serverda HMAC va auth_date bo‘yicha tekshiriladi; client yuborgan user ID, balans, narx, role yoki admin flag ishonchli manba emas.
+2. Har bir user faqat o‘z profil, balans, payment, order, preview va fayllariga kira oladi. Admin API server-side role/permission tekshiradi.
+3. Narx, chegirma, balans va order status faqat backend tomonidan hisoblanadi va o‘zgartiriladi. Frontend faqat server javobini ko‘rsatadi.
+4. Har bir API’da loading, empty, validation error, server error, retry va success holatlari ko‘rsatiladi; takroriy tap idempotency bilan himoyalanadi.
+5. Mini App yopilib qayta ochilganda user o‘zining oxirgi order/status/balans holatini serverdan qayta oladi; muhim state faqat browser xotirasida saqlanmaydi.
+6. Mini App ishlamay qolsa bot xabarnoma yuborishi mumkin, ammo chatdagi eski `/create` oqimiga avtomatik qaytmaydi.
+
+**Mini App orqali balans va order oqimi:**
+1. User Mini App’dagi Balans sahifasida joriy UZS balansini va ledger asosidagi tarixni ko‘radi.
+2. To‘ldirish summasi kiritiladi; minimum 5 000 so‘m, yuqori limit yo‘q. Backend summa va payment ID yaratadi, amaldagi rekvizitlarni ko‘rsatadi.
+3. Chek Mini App’dan himoyalangan upload API orqali yuboriladi; fayl turi/hajmi tekshiriladi va payment `pending_review` bo‘ladi. Chek yuborish balansni oshirmaydi.
+4. Vakolatli admin Admin Mini App’da chekni ko‘rib approve/reject qiladi. Approve transaction ichida faqat bir marta ledger credit yozadi; reject sababi user’ga Mini App/bot xabarnomasi orqali yetkaziladi.
+5. Taqdimot uchun backend quote yaratadi. Balans yetarli bo‘lsa order yaratish va debit bitta DB transaction’da amalga oshadi; yetarli bo‘lmasa order yaratilmaydi, debit bo‘lmaydi va Mini App Balans sahifasiga olib boradi.
+6. Generation, render yoki QA yakuniy muvaffaqiyatsiz bo‘lsa, order bo‘yicha bitta refund ledger entry yoziladi. Refund duplicate callback/retry’da takrorlanmaydi.
+7. Retry avvalgi order/debit bilan bog‘lanadi; yangi pul yechmaydi. Faqat user alohida yangi order yaratganda yangi quote va yangi debit bo‘lishi mumkin.
+
+**Xavfsiz test rejimi:**
+- Unit/integration/E2E testlarda alohida test DB va test wallet ishlatiladi; production DB, real user balanslari va real payment yozuvlari ishlatilmaydi.
+- AI provider, Telegram delivery va payment approval testlarda mock/stub qilinadi yoki alohida test credential bilan bajariladi.
+- Yetarli balans, yetarli bo‘lmagan balans, duplicate submit, parallel submit, payment approve/reject, generation failure, refund, retry va worker restart ssenariylari tekshiriladi.
+- Testlar real foydalanuvchi balansidan pul yechmasligi, real chekni tasdiqlamasligi va production order yaratmasligi shart.
+- Production’da haqiqiy order sinovi faqat loyiha egasining aniq roziligi bilan, oldindan ko‘rsatilgan narx va test hisob bilan bajariladi; roziliksiz pullik generation ishga tushirilmaydi.
+
+**Qabul mezonlari:**
+- Botda `/create` yo‘q yoki foydalanuvchiga taqdimot yaratish oqimi sifatida javob bermaydi.
+- Yangi foydalanuvchi barcha amallarni Mini App’da bajaradi; bot faqat launch, help va xabarnoma vazifasini bajaradi.
+- Balans, chek yuborish, admin tasdiqlashi, order, debit, refund va retry faqat Mini App API + backend biznes qoidalari orqali ishlaydi.
+- Barcha billing testlari izolyatsiyalangan test DB’da o‘tadi; production balansiga ta’sir qilmaydi.
+
+---
 
 ### 6.2.1. Presentation Preview — slaydlarni oldindan ko‘rish va qayta yaratish
 
@@ -1230,17 +1285,18 @@ Ushbu bo‘lim mahsulotning foydalanuvchi, admin, to‘lov va monetizatsiya tala
 ### 16.1. Birinchi foydalanish va buyurtma oqimi
 
 1. `/start` foydalanuvchini ro‘yxatdan o‘tkazadi yoki profilini yangilaydi; `telegram_id` yagona identifikator bo‘ladi.
-2. Foydalanuvchi bot menyusidan Mini App’ni ochadi; Telegram WebApp `initData` serverda tekshiriladi.
-3. **Birinchi qadam — mavzu:** foydalanuvchi avval mavzuni kiritadi. Dizayn yoki slayd soni undan oldin so‘ralmaydi.
-4. **Ikkinchi qadam — slayd soni:** foydalanuvchi 10–25 oralig‘idagi istalgan butun qiymatni tanlaydi.
-5. **Uchinchi qadam — dizayn:** foydalanuvchi HTML/CSS katalogidan dizaynni preview qilib tanlaydi.
-6. Muallif/guruh maydonlari ixtiyoriy; dizayn tanlangandan keyin so‘ralishi yoki o‘tkazib yuborilishi mumkin.
-7. Backend `topic`, `slide_count`, template version va tarif asosida quote yaratadi; quote PPTX + PDF ikkalasini o‘z ichiga oladi.
-8. Balans yetarli bo‘lsa order va debit atomik transaction’da yaratiladi; aks holda foydalanuvchi Balans bo‘limiga yo‘naltiriladi.
-9. Buyurtma holati bosqichma-bosqich ko‘rsatiladi; maxfiy texnik ma’lumot foydalanuvchiga chiqmaydi.
-10. Bitta HTML/CSS manbadan PPTX va PDF alohida eksport qilinadi; integrity, 16:9 geometriya va teng slide/page count tekshiriladi.
-11. Ikkala eksport va QA muvaffaqiyatli bo‘lgandagina order completed bo‘ladi; ikkala fayl Telegram orqali yuboriladi va arxivlanadi.
-12. Har bir fayl hash’i, template version, quote snapshot, status va delivery vaqti saqlanadi.
+2. Foydalanuvchi bot menyusidagi **Tez Slayd** Mini App tugmasini bosadi; Telegram WebApp `initData` serverda tekshiriladi.
+3. Taqdimot yaratish, balansni ko‘rish/to‘ldirish, buyurtmalar, preview, support va admin boshqaruvi Mini App ichida bajariladi. Bot chatida taqdimot yaratish uchun alohida dialog yoki `/create` oqimi bo‘lmaydi.
+4. **Birinchi qadam — mavzu:** foydalanuvchi avval mavzuni kiritadi. Dizayn yoki slayd soni undan oldin so‘ralmaydi.
+5. **Ikkinchi qadam — slayd soni:** foydalanuvchi 10–25 oralig‘idagi istalgan butun qiymatni tanlaydi.
+6. **Uchinchi qadam — dizayn:** foydalanuvchi HTML/CSS katalogidan dizaynni preview qilib tanlaydi.
+7. Muallif/guruh maydonlari ixtiyoriy; dizayn tanlangandan keyin so‘ralishi yoki o‘tkazib yuborilishi mumkin.
+8. Backend `topic`, `slide_count`, template version va tarif asosida quote yaratadi; quote PPTX + PDF ikkalasini o‘z ichiga oladi.
+9. Balans yetarli bo‘lsa order va debit atomik transaction’da yaratiladi; aks holda foydalanuvchi Mini App ichidagi Balans/To‘ldirish sahifasiga yo‘naltiriladi. Yetarli balans bo‘lmasa order boshlanmaydi va pul yechilmaydi.
+10. Buyurtma holati Mini App’da bosqichma-bosqich ko‘rsatiladi; maxfiy texnik ma’lumot foydalanuvchiga chiqmaydi.
+11. Bitta HTML/CSS manbadan PPTX va PDF alohida eksport qilinadi; integrity, 16:9 geometriya va teng slide/page count tekshiriladi.
+12. Ikkala eksport va QA muvaffaqiyatli bo‘lgandagina order completed bo‘ladi; ikkala fayl Telegram orqali yuboriladi va arxivlanadi.
+13. Har bir fayl hash’i, template version, quote snapshot, status va delivery vaqti saqlanadi.
 
 ### 16.2. Balans, manual to‘lov va ledger
 
@@ -1251,7 +1307,7 @@ Ushbu bo‘lim mahsulotning foydalanuvchi, admin, to‘lov va monetizatsiya tala
 - Payment faqat vakolatli admin tasdiqlagandan keyin ledger’ga bir marta credit yozadi. Bir nechta admin bo‘lsa, birinchi muvaffaqiyatli tasdiqlash yakuniy; qolgan approve urinishlari idempotent rad etiladi.
 - Rad etishda admin sabab kiritadi; sabab foydalanuvchiga yuboriladi.
 - Receipt shaxsiy ma’lumot bo‘lishi mumkin: ruxsat cheklanadi, loglarda to‘liq receipt saqlanmaydi, retention muddati belgilanadi.
-- Bot menyusida balansni ko‘rish uchun alohida Balans tugmasi bo‘ladi.
+- Balansni ko‘rish va to‘ldirish faqat Mini App ichidagi **Balans** bo‘limida bajariladi. Bot chatida alohida balans boshqaruv dialogi bo‘lmaydi.
 - Balans yetarli bo‘lmaganda foydalanuvchi har bir order uchun alohida karta to‘lovi qilmaydi; avval umumiy balansini to‘ldiradi.
 - Telegram Stars birinchi release’da ishlatilmaydi.
 - Click/Payme yoki boshqa avtomatik provayder faqat alohida tasdiqlangan keyingi bosqichda qo‘shiladi.
@@ -1322,7 +1378,7 @@ Referral birinchi release’da yoqilishi shart bo‘lmasa ham, arxitektura va DB
 ### 16.9. Bot menyusi va Mini App UX
 
 - Bot keyboard’i ikki qatordan oshmaydigan ixcham ko‘rinishda bo‘lsin; emoji ishlatilishi mumkin, lekin matn tushunarli qolishi kerak.
-- Asosiy menyuda Taqdimot yaratish, Balans, Buyurtmalarim va Yordam/Support bo‘lsin.
+- Bot chatidagi asosiy tugma **Tez Slayd Mini App’ni ochish** bo‘lsin. Taqdimot yaratish, Balans, Buyurtmalarim va Yordam/Support bo‘limlari Mini App ichida joylashadi; bot chatida parallel buyurtma yoki balans menyusi bo‘lmaydi.
 - Mini App dizayni trust blue + white, balans uchun yashil aksent; og‘ir qora fon va ortiqcha matn ishlatilmasin.
 - Admin tugmasi oddiy user’ga ko‘rsatilmasin, backend’da ham role check bo‘lsin.
 - Mobil ekranda topic yuqorida, step indikatori ixcham, input/design maydoni ustuvor bo‘lsin. Umumiy scroll faqat zarur joyda; picker ichki scroll’i mustaqil bo‘lishi mumkin.
