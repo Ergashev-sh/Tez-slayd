@@ -50,14 +50,16 @@ class WalletTests(unittest.TestCase):
         self.assertEqual(balance, 5000)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM wallet_ledger").fetchone()[0], 1)
 
-    def test_active_topup_request_is_reused_instead_of_duplicated(self):
+    def test_same_receipt_cannot_be_reused_for_another_payment(self):
         first = create_topup(self.conn, 123, 5000)
         second = create_topup(self.conn, 123, 9000)
-        self.assertEqual(first["payment_id"], second["payment_id"])
-        self.assertTrue(second["reused"])
         self.assertEqual(
-            self.conn.execute("SELECT COUNT(*) FROM manual_payments").fetchone()[0],
-            1,
+            attach_receipt(self.conn, first["payment_id"], 123, "same-telegram-file"),
+            "submitted",
+        )
+        self.assertEqual(
+            attach_receipt(self.conn, second["payment_id"], 123, "same-telegram-file"),
+            "duplicate_receipt",
         )
 
     def test_receipt_must_belong_to_owner_and_pending_payment(self):
