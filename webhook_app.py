@@ -328,15 +328,16 @@ def _ensure_runtime() -> bool:
     return _runtime_error is None
 
 
-@app.before_request
-def ensure_runtime():
-    if not _ensure_runtime():
-        return jsonify({"ok": False, "error": _runtime_error or "runtime_not_ready"}), 503
-    return None
-
-
 @app.get("/health")
 def health():
+    # Health checks are an intentional runtime entrypoint. Ordinary requests
+    # and rejected webhook calls must not start the Telegram worker.
+    if not _ensure_runtime():
+        return jsonify({
+            "ok": False,
+            "runtime": "not_ready",
+            "error": _runtime_error or "runtime_not_ready",
+        }), 503
     try:
         pending = _pending_count()
     except Exception:
@@ -364,6 +365,14 @@ def telegram_webhook():
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict) or not isinstance(payload.get("update_id"), int):
         return jsonify({"ok": False, "error": "invalid_update"}), 400
+
+    # Start the long-lived bot runtime only after the Telegram secret and
+    # payload have been validated. Invalid traffic cannot trigger startup.
+    if not _ensure_runtime():
+        return jsonify({
+            "ok": False,
+            "error": _runtime_error or "runtime_not_ready",
+        }), 503
 
     try:
         _enqueue_update(payload["update_id"], payload)
