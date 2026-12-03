@@ -1,0 +1,119 @@
+"""Reusable semantic design profiles for template-aware slide generation."""
+from __future__ import annotations
+
+from slide_structure import get_slide_structure
+
+
+ARCHETYPE_GUIDANCE = {
+    "title": "Mavzu va muallifga vizual urg‘u; matnni minimal saqla.",
+    "agenda": "Reja bandlarini aniq ierarxiya yoki tartibli ro‘yxat bilan ko‘rsat.",
+    "introduction": "Dolzarblik, maqsad va vazifani ixcham kirish blokida jamla.",
+    "content": "Bitta asosiy fikrni aniq sarlavha va me’yoriy hajmdagi matn bilan yorit.",
+    "single_focus": "Bitta asosiy g‘oya va qisqa izoh; ortiqcha bloklardan qoch.",
+    "two_column": "Ikki teng mazmun guruhini yonma-yon taqqosla.",
+    "comparison": "Faqat mavjud jadval yoki parallel matn hududlari bilan farqlarni ko‘rsat.",
+    "process": "Bosqichlarni ketma-ket tartibda yorit; mavjud raqamli/label hududlaridan foydalan.",
+    "visual_story": "Mavjud rasm hududini saqla, matnni unga mos qisqa izoh bilan chekla.",
+    "data_table": "Mavjud jadvalni mazmunli ma’lumot bilan to‘ldir; yangi jadval yaratma.",
+    "conclusion": "Natijalar va asosiy xulosalarni umumlashtir.",
+    "references": "Manbalarni o‘qilishi oson, alohida qatorlarda joylashtir.",
+    "thanks": "Faqat mavjud rahmat yozuvi; yangi mazmun qo‘shma.",
+}
+
+
+def _as_mapping(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _as_list(value) -> list:
+    return value if isinstance(value, list) else []
+
+
+def _safe_nonnegative_int(value) -> int:
+    if isinstance(value, bool):
+        return 0
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
+def _archetype_for_layout(layout: dict) -> str:
+    layout = _as_mapping(layout)
+    roles = _as_mapping(layout.get("roles"))
+    text_count = len(_as_list(layout.get("text_regions")))
+    image_count = len(_as_list(layout.get("image_regions")))
+    table_count = _safe_nonnegative_int(roles.get("table"))
+    visual = _as_mapping(layout.get("visual_balance"))
+    density = visual.get("classification")
+
+    if table_count:
+        return "data_table"
+    if image_count and text_count:
+        return "visual_story"
+    if text_count >= 3:
+        return "two_column" if text_count <= 4 else "comparison"
+    if density == "dense":
+        return "single_focus"
+    return "process" if text_count == 2 else "single_focus"
+
+
+def build_design_system(template_info: dict, slide_count: int) -> dict:
+    """Build a semantic slide sequence for every supported deck size."""
+    structure = get_slide_structure(slide_count)
+    template_info = _as_mapping(template_info)
+    slides = _as_list(template_info.get("slides"))
+
+    sequence = [
+        "title",
+        "agenda",
+        "introduction",
+        *("content" for _ in range(structure["body_slide_count"])),
+        "conclusion",
+        "references",
+        "thanks",
+    ]
+    profiles = [
+        {
+            "output_slide": output_number,
+            "role": role,
+            "archetype": role,
+            "guidance": ARCHETYPE_GUIDANCE[role],
+        }
+        for output_number, role in enumerate(sequence, 1)
+    ]
+
+    layouts = []
+    for item in slides:
+        if not isinstance(item, dict):
+            continue
+        layout = _as_mapping(item.get("layout"))
+        roles = _as_mapping(layout.get("roles"))
+        text_regions = _as_list(layout.get("text_regions"))
+        image_regions = _as_list(layout.get("image_regions"))
+        visual = _as_mapping(layout.get("visual_balance"))
+        layouts.append({
+            "source_slide": item.get("slide"),
+            "recommended_archetype": _archetype_for_layout(layout),
+            "text_region_count": len(text_regions),
+            "image_region_count": len(image_regions),
+            "table_count": _safe_nonnegative_int(roles.get("table")),
+            "visual_density": visual.get("classification", "unknown"),
+            "overlap_count": _safe_nonnegative_int(visual.get("overlap_count")),
+        })
+
+    return {
+        "version": 1,
+        "slide_count": slide_count,
+        "plans_count": structure["plans_count"],
+        "plan_parts": list(structure["plan_parts"]),
+        "fixed_sequence": profiles,
+        "source_layout_profiles": layouts,
+        "preservation_rules": [
+            "Mavjud shablon geometriyasi, ranglari, shriftlari, rasmlari va jadvallarini saqla.",
+            "Faqat aniqlangan matn hududlari va jadval kataklarini to‘ldir.",
+            "Taqdimot slaydlar soniga mos qat’iy semantik ketma-ketlikni saqla.",
+            "Xulosa adabiyotlardan oldin, rahmat slaydi esa eng oxirida bo‘lsin.",
+            "Asosiy mazmun slaydlarini reja bandlari bo‘yicha teng va izchil taqsimla.",
+        ],
+    }
