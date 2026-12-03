@@ -1,10 +1,11 @@
-/* Tez Slayd: real session/profile bridge; prevents demo-only success claims. */
+/* Tez Slayd: authenticated Mini App profile and real order flow. */
 (function () {
   "use strict";
   const tg = window.Telegram && window.Telegram.WebApp;
   const adminHeader = document.getElementById("adminHeaderBtn");
   const adminNav = document.getElementById("adminNavBtn");
   const generateButton = document.getElementById("startGenerateBtn");
+  let initData = "";
 
   function toast(message) {
     const container = document.getElementById("toastContainer");
@@ -18,11 +19,38 @@
 
   function setAdminVisible(visible) {
     [adminHeader, adminNav].forEach((el) => {
-      if (el) {
-        el.classList.toggle("hidden", !visible);
-        el.style.display = visible ? "" : "none";
-      }
+      if (!el) return;
+      el.classList.toggle("hidden", !visible);
+      el.style.display = visible ? "" : "none";
     });
+  }
+
+  function setBalance(amount) {
+    const formatted = Number(amount || 0).toLocaleString("ru-RU") + " so‘m";
+    ["headerBalanceAmount", "mainBalanceDisplay"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = formatted;
+    });
+  }
+
+  async function api(path, options = {}) {
+    const response = await fetch(path, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Telegram-Init-Data": initData,
+        ...(options.headers || {})
+      },
+      credentials: "same-origin"
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) {
+      const error = new Error(data.error || "Server bilan bog‘lanishda xatolik.");
+      error.status = response.status;
+      error.data = data;
+      throw error;
+    }
+    return data;
   }
 
   async function loadProfile() {
@@ -32,18 +60,10 @@
       toast("Mini App'ni @TezSlayd_roBot botining ichidan oching.");
       return;
     }
+    initData = tg.initData;
     try {
-      const response = await fetch("/api/miniapp/me", {
-        headers: { "X-Telegram-Init-Data": tg.initData },
-        credentials: "same-origin"
-      });
-      const data = await response.json();
-      if (!response.ok || !data.ok) throw new Error(data.error || "Sessiya tekshirilmadi");
-      const amount = Number(data.user.balance_uzs || 0).toLocaleString("ru-RU") + " so‘m";
-      ["headerBalanceAmount", "mainBalanceDisplay"].forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = amount;
-      });
+      const data = await api("/api/miniapp/me");
+      setBalance(data.user.balance_uzs);
       setAdminVisible(Boolean(data.is_admin && data.admin_enabled));
       if (data.user.is_blocked && generateButton) generateButton.disabled = true;
     } catch (error) {
@@ -53,21 +73,132 @@
     }
   }
 
-  // Capture phase stops the old local simulation from claiming that a PPTX
-  // was generated or sent when no server order was actually created.
+  function showGenerationView() {
+    document.querySelectorAll(".wizard-panel").forEach((panel) => panel.classList.remove("active"));
+    const panel = document.getElementById("wizard-step-3");
+    if (panel) panel.classList.add("active");
+    document.querySelectorAll(".step-item").forEach((item) => {
+      const step = Number(item.dataset.step);
+      item.classList.toggle("active", step === 3);
+      item.classList.toggle("done", step < 3);
+    });
+    const ring = document.getElementById("progressRingCircle");
+    if (ring) ring.style.strokeDashoffset = String(389.56 - 389.56 * 0.18);
+    const percent = document.getElementById("genPercentValue");
+    if (percent) percent.textContent = "18%";
+    const title = document.getElementById("genStatusTitle");
+    const sub = document.getElementById("genStatusSub");
+    if (title) title.textContent = "Buyurtma qabul qilindi";
+    if (sub) sub.textContent = "Taqdimot tayyorlanmoqda. Tayyor PPTX Telegram chatga yuboriladi.";
+    const newButton = document.getElementById("newPresentationBtn");
+    if (newButton) newButton.classList.add("hidden");
+  }
+
+  function updateProgress(status) {
+    const ring = document.getElementById("progressRingCircle");
+    const percent = document.getElementById("genPercentValue");
+    const title = document.getElementById("genStatusTitle");
+    const sub = document.getElementById("genStatusSub");
+    if (status === "processing") {
+      if (ring) ring.style.strokeDashoffset = String(389.56 - 389.56 * 0.62);
+      if (percent) percent.textContent = "62%";
+      if (title) title.textContent = "Slaydlar yaratilmoqda...";
+      if (sub) sub.textContent = "AI taqdimot mazmunini tayyorlamoqda. Iltimos, kuting.";
+    } else if (status === "sent") {
+      if (ring) ring.style.strokeDashoffset = "0";
+      if (percent) percent.textContent = "100%";
+      if (title) title.textContent = "Taqdimot tayyor!";
+      if (sub) sub.textContent = "PPTX fayli Telegram chatga yuborildi. Chatdan yuklab olishingiz mumkin.";
+      const newButton = document.getElementById("newPresentationBtn");
+      if (newButton) newButton.classList.remove("hidden");
+    } else if (status === "failed") {
+      if (ring) ring.style.strokeDashoffset = "389.56";
+      if (percent) percent.textContent = "!";
+      if (title) title.textContent = "Taqdimot yaratilmadi";
+      if (sub) sub.textContent = "Xatolik sababli yechilgan mablag‘ balansingizga qaytarildi. " +
+        "Mavzuni o‘zgartirib, keyinroq qayta urinib ko‘ring.";
+      const newButton = document.getElementById("newPresentationBtn");
+      if (newButton) newButton.classList.remove("hidden");
+    }
+  }
+
+  async function pollOrder(orderId) {
+    for (let attempt = 0; attempt < 180; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 2500));
+      try {
+        const data = await api("/api/presentation/status/" + encodeURIComponent(orderId));
+        setBalance(data.balance_uzs);
+        const status = data.order.status;
+        updateProgress(status);
+        if (status === "sent") {
+          toast("Taqdimot tayyor va Telegram chatga yuborildi!");
+          return;
+        }
+        if (status === "failed") {
+          toast(data.order.error_message || "Taqdimot yaratilmadi. Mablag‘ qaytarildi.");
+          return;
+        }
+      } catch (error) {
+        if (attempt === 179) toast(error.message);
+      }
+    }
+    const sub = document.getElementById("genStatusSub");
+    if (sub) sub.textContent = "Jarayon serverda davom etmoqda. Tayyor fayl Telegram chatga yuboriladi.";
+    if (generateButton) generateButton.disabled = false;
+  }
+
+  async function createPresentation() {
+    if (!initData) {
+      toast("Mini App'ni Telegram bot ichidan oching.");
+      return;
+    }
+    const topicInput = document.getElementById("topicInput");
+    const topic = topicInput ? topicInput.value.trim() : "";
+    const slider = document.getElementById("slideCountSlider");
+    const count = slider ? Number(slider.value) : 10;
+    const selected = document.querySelector("#wizardTemplateGrid .template-card.selected, #catalogGrid .template-card.selected");
+    const selectedCard = selected || document.querySelector("#wizardTemplateGrid [data-selected='true']");
+    const templateId = selectedCard?.dataset.id || "academic-blue";
+    if (topic.length < 3) {
+      toast("Taqdimot mavzusini kiriting.");
+      return;
+    }
+    if (generateButton) generateButton.disabled = true;
+    try {
+      const data = await api("/api/presentation/create", {
+        method: "POST",
+        body: JSON.stringify({
+          topic,
+          slide_count: count,
+          template_id: templateId
+        })
+      });
+      setBalance(data.balance_uzs);
+      showGenerationView();
+      toast("Buyurtma #" + data.order_id + " qabul qilindi.");
+      pollOrder(data.order_id);
+    } catch (error) {
+      if (error.data && Number.isFinite(Number(error.data.balance_uzs))) {
+        setBalance(error.data.balance_uzs);
+      }
+      if (error.status === 402) {
+        toast("Balans yetarli emas. Avval balansni to‘ldiring.");
+        const balanceButton = document.querySelector('[data-nav="balance"]');
+        if (balanceButton) balanceButton.click();
+      } else {
+        toast(error.message);
+      }
+      if (generateButton) generateButton.disabled = false;
+    }
+  }
+
+  // Intercept the old demo handler. No local balance deduction or fake success.
   document.addEventListener("click", function (event) {
     const button = event.target.closest("#startGenerateBtn");
     if (!button) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (!tg || !tg.initData) {
-      toast("Mini App'ni Telegram bot ichidan oching.");
-      return;
-    }
-    toast("Hozircha Mini App orqali buyurtma yaratish ulanmagan. Haqiqiy PPTX yaratish uchun bot chatida /create buyrug'idan foydalaning.");
-    if (typeof tg.openTelegramLink === "function") {
-      tg.openTelegramLink("https://t.me/TezSlayd_roBot");
-    }
+    createPresentation();
   }, true);
 
   document.addEventListener("DOMContentLoaded", loadProfile);
