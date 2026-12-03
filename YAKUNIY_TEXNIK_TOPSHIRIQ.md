@@ -1708,3 +1708,32 @@ Deploy run `47084702184`dagi read-only diagnostika (PR #47’dan keyingi tested 
 - Account’ning aniq disk limitini oddiy `df` ko‘rsatmaydi; server diagnostikasi va Alwaysdata account usage panelidagi limit bilan solishtirish kerak.
 
 **Xulosa:** asosiy sabab — avvalgi muvaffaqiyatsiz Playwright install’dan qolgan 200 MB vaqtinchalik ZIP fayli account quota’ni band qilgan. Keyingi deploy shu aniq vaqtinchalik katalogni tozalab, headless shell o‘rnatishni qayta sinaydi. Hech qanday backup, DB yoki foydalanuvchi fayli o‘chirilmagan.
+
+
+---
+
+## 25. 2026-12-03: Alwaysdata SSH account access blocker
+
+### Deploy run
+
+- PR #48 stale Playwright download cleanup merge qilindi; PR CI muvaffaqiyatli.
+- Main commit `1e8755a75834d7de2a494aef5c83331e62e8b930` uchun Tests workflow muvaffaqiyatli tugadi.
+- Shundan keyin deploy workflow ishga tushdi (`47085469192`), lekin SSH shell ochilishidan oldin quyidagi javob qaytdi: `This account is currently not available.`
+- Bu urinishda remote script bajarilmadi. Demak, `admin/tmp/playwright-download-*` cleanup hali serverda bajarilgan deb hisoblanmaydi; production source ham almashtirilmagan.
+- GitHub SSH action kalit bilan remote hostga yetib bordi, ammo remote login shell buyruqni ishga tushirishdan bosh tortdi.
+
+### Aniqlanishi kerak bo‘lgan tashqi holat
+
+- Alwaysdata SSH user’ning shell turi `Remote access → SSH/SFTP` bo‘limida boshqariladi. `tez-slayd-bot` user uchun shell `Bash` ekanligi va user faol ekanligi tekshirilsin.
+- Agar profil suspend qilingan bo‘lsa, Alwaysdata admin panelida sabab ko‘rsatilishi mumkin. Free account’larda inactivity sababli suspension bo‘lishi mumkin; admin panelga kirish bunday suspension’ni yechishi mumkin.
+- Agar hosting hali Free plan’da bo‘lsa, Alwaysdata shartlarida tijoriy/foyda olish maqsadidagi hosting cheklangan. Monetizatsiyalangan Tez Slayd uchun Free plan mos kelmasligi mumkin; plan va foydalanish shartlari tasdiqlanmaguncha buni taxmin sifatida qoldirish kerak.
+- Hozircha account suspension, shell `nologin` holati yoki plan cheklovidan qaysi biri sabab ekanligi tasdiqlanmagan.
+
+### Qayta ishga tushirish sharti
+
+1. Alwaysdata admin panelida account holati va SSH user shell tekshirilsin.
+2. SSH shell qayta ishlashi tasdiqlangach, keyingi main test-success deploy avtomatik davom etadi.
+3. Deploy avval eski `playwright-download-*` vaqtinchalik papkalarini o‘chiradi, keyin headless shell o‘rnatadi.
+4. Staging WSGI import va unit testlar o‘tmaguncha live source almashtirilmaydi.
+
+**Release status: BLOCKED BY HOSTING ACCESS.** GitHub CI yashil, ammo production deploy, webhook, Mini App va real PPTX/PDF yetkazib berish hali tasdiqlanmagan.
