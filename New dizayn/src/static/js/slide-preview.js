@@ -97,14 +97,15 @@
   const state = {
     balance: 0,
     isAdmin: false,
+    userBlocked: false,
     topic: "",
     designType: "html",
     selectedDesignId: "academic-blue",
     slideCount: 10,
     pricing: {
       baseSlides: 10,
-      basePrice: 4000,
-      increment: 500,
+      basePrice: 0,
+      increment: 0,
       maxSlides: 25
     },
     subscription: {
@@ -259,8 +260,11 @@
 
     if (designNameEl && tpl) designNameEl.textContent = tpl.name;
     if (slideCountEl) slideCountEl.textContent = `${state.slideCount} ta slayd`;
-    if (totalPriceEl) totalPriceEl.textContent = formatSom(price);
-    if (genBtnLabel) genBtnLabel.textContent = `Taqdimot yaratish (${formatSom(price)})`;
+    const priceText = state.pricing.basePrice > 0 ? formatSom(price) : "Narx sozlanmagan";
+    if (totalPriceEl) totalPriceEl.textContent = priceText;
+    if (genBtnLabel) genBtnLabel.textContent = state.pricing.basePrice > 0
+      ? `Taqdimot yaratish (${formatSom(price)})`
+      : "Narxlar sozlanmagan";
 
     const slider = document.getElementById("slideCountSlider");
     const rangeValue = document.getElementById("slideRangeValue");
@@ -274,7 +278,7 @@
       slider.style.setProperty("--range-progress", `${progress}%`);
     }
     if (rangeValue) rangeValue.textContent = `${state.slideCount} ta slayd`;
-    if (rangePrice) rangePrice.textContent = formatSom(price);
+    if (rangePrice) rangePrice.textContent = priceText;
   }
 
   function renderTemplateCard(tpl) {
@@ -548,6 +552,7 @@
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.error || "Profil yuklanmadi");
       state.balance = Number(data.user.balance_uzs || 0);
+      state.userBlocked = Boolean(data.user.is_blocked);
       updateBalanceUI();
     } catch (error) {
       showToast(error.message || "Balansni yuklashda xatolik.");
@@ -563,6 +568,8 @@
       state.pricing.increment = Number(data.pricing.extra_slide_uzs);
       state.pricing.baseSlides = Number(data.pricing.min_slides);
       state.pricing.maxSlides = Number(data.pricing.max_slides);
+      const generateButton = document.getElementById("startGenerateBtn");
+      if (generateButton) generateButton.disabled = !tg || !tg.initData || !data.pricing.configured || state.userBlocked;
       renderSlideCountOptions();
       updateOrderSummary();
     } catch (error) {
@@ -961,6 +968,8 @@
         state.pricing.increment = data.pricing.extra_slide_uzs;
         renderSlideCountOptions();
         updateOrderSummary();
+        const generateButton = document.getElementById("startGenerateBtn");
+        if (generateButton) generateButton.disabled = !tg || !tg.initData || !data.pricing.configured || state.userBlocked;
         showToast("Narxlar serverda saqlandi.");
       } catch (error) {
         showToast(error.message || "Narxlarni saqlashda xatolik.");
