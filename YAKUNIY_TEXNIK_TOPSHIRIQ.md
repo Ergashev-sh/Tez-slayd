@@ -3,7 +3,7 @@
 > **Hujjat turi:** loyiha arxitekturasi, texnik audit, ishlab chiqish topshirig‘i va release mezonlari  
 > **Audit sanasi:** 2026-12-03  
 > **Repo:** `Ergashev-sh/Tez-slayd`  
-> **GitHub qayta tekshiruvi:** `main` — `4fa2ae215021f86a92aa5bc454ed88b8fdce831a` (2026-12-03, 06:43 UTC)  
+> **GitHub qayta tekshiruvi:** `main` — `4789c2a1e38af9b8ecfa730d44c0c203077ac21b` (2026-12-03, 06:45 UTC)  
 > **Gamma/AI arxitekturasining ko‘rilgan eng so‘nggi bosqichi:** `feature/gamma-online-slide-editor` — `d1823c7b1fcebc3593e31848480f72913a2a9a16`  
 > **Hujjat joylashuvi:** `YAKUNIY_TEXNIK_TOPSHIRIQ.md`  
 > **Oxirgi texnik yangilanish:** 2026-12-03 (dual eksport, yagona user journey, modul chegaralari va audit yangiligi tuzatildi)
@@ -12,7 +12,7 @@
 
 ## 0. Ushbu hujjatning vazifasi
 
-**Audit yangiligi (2026-12-03, 06:43 UTC):** `main` SHA `4fa2ae215021f86a92aa5bc454ed88b8fdce831a`. `webhook_app.py` va `wsgi.py` endi `main` ichida mavjud; deploy run #509 (`47003786305`) muvaffaqiyatli tugagan. PR #14–#18 Gamma branch’lari hali ham ochiq, bir-biriga zanjirlangan va `main` bilan sezilarli darajada diverged; ularni to‘g‘ridan-to‘g‘ri merge qilish taqiqlanadi. PR #19 webhook runtime kodi `main`ga keyingi commitlar (#23–#29) orqali kelgan bo‘lsa-da, PRning o‘zi ochiq va eskirgan branch holatida. PR #22 ushbu hujjatni olib kirish uchun ochiq. Production serverga mustaqil kirib live `/health`, Telegram webhook info, WSGI panel sozlamasi, process/worker, backup va DB holati qayta tekshirilmagan; deploy workflow muvaffaqiyati bularning barchasi real smoke-testdan o‘tganini anglatmaydi.
+**Audit yangiligi (2026-12-03, 06:45 UTC):** `main` SHA `4789c2a1e38af9b8ecfa730d44c0c203077ac21b`. PR #30 Mini App generatoridagi argument uzatish xatosini tuzatdi, regression testlar va PR CI workflow qo‘shdi; PR testlari muvaffaqiyatli. Ushbu commit uchun `Tests` va `Deploy to Alwaysdata` workflow’lari ishga tushgan, yakuniy deploy natijasi hali kutilmoqda. PR #14–#18 Gamma branch’lari hali ham ochiq, zanjirlangan va `main` bilan diverged; ularni to‘g‘ridan-to‘g‘ri merge qilish taqiqlanadi. PR #19 webhook runtime kodi `main`ga keyingi commitlar bilan kiritilgan, PRning o‘zi eskirgan. PR #22 ushbu hujjat PR’i. Production serverda live `/health`, Telegram webhook info, WSGI panel sozlamasi, process/worker, backup va DB holati mustaqil tasdiqlanmagan.
 
 Ushbu hujjat Tez Slayd loyihasini noldan qayta yozish uchun emas. Maqsad — GitHub’dagi mavjud kod, alohida feature branch’lar, dizayn prototiplari, bot oqimlari, ma’lumotlar bazasi, to‘lov va deploy mexanizmlarini tekshirib, ularni yagona, izchil va production’ga tayyor mahsulotga aylantirish.
 
@@ -42,7 +42,7 @@ Har qanday kod o‘zgarishi yoki merge’dan oldin ayni vaqtdagi GitHub va produ
 5. Production va GitHub farq qilsa, drift aniqlanadi; ko‘r-ko‘rona `git pull`, branch almashtirish yoki deploy taqiqlanadi.
 6. Natija timestamp, SHA, PR raqamlari, server dalili va qarorlar bilan audit hisobotida qayd etiladi.
 
-**2026-12-03 qayta audit natijasi:** GitHub `main` SHA `4fa2ae215021f86a92aa5bc454ed88b8fdce831a`. Root darajada `main_bot.py`, `miniapp_routes.py`, `miniapp_only_router.py`, `webhook_app.py`, `wsgi.py`, `quality_engine.py`, `src/`, `New dizayn/` va `tests/` mavjud. `wsgi.py` Flask ilovasini `application` sifatida eksport qiladi va Mini App route’larini ro‘yxatdan o‘tkazadi. `webhook_app.py` SQLite queue, webhook secret, runtime thread va Mini App-only router’ni ulaydi. GitHub Actions deploy run #509 (`47003786305`) muvaffaqiyatli. Deploy workflow dependency install, compile, WSGI import va mavjud unittest’larni bajaradi. Biroq live `/health`, Telegram webhook holati, WSGI panel path/callable, server backup va real Telegram order testiga dalil olinmagan. PR #14–#18 Gamma branch’lari `main` bilan diverged; ularni to‘g‘ridan-to‘g‘ri merge qilish taqiqlanadi. PR #19 ochiq qolgan stale PR; runtime kodi keyingi commitlar bilan `main`ga kiritilgan. PR #22 — ushbu hujjat PR’i.
+**2026-12-03 qayta audit natijasi:** GitHub `main` SHA `4789c2a1e38af9b8ecfa730d44c0c203077ac21b`. Root darajada `main_bot.py`, `miniapp_routes.py`, `miniapp_only_router.py`, `webhook_app.py`, `wsgi.py`, `quality_engine.py`, `src/`, `New dizayn/` va `tests/` mavjud. `wsgi.py` Flask ilovasini `application` sifatida eksport qiladi va Mini App route’larini ro‘yxatdan o‘tkazadi. `webhook_app.py` SQLite queue, webhook secret, runtime thread va Mini App-only router’ni ulaydi. Deploy run #509 (`47003786305`) muvaffaqiyatli; PR #30 testlari muvaffaqiyatli, yangi main deploy va main CI natijalari audit vaqtida hali bajarilmoqda. Mini App generatori uchun to‘liq template argumentlarini uzatish xatosi tuzatildi. Live `/health`, Telegram webhook holati, WSGI panel path/callable, server backup va real Telegram order testiga hali dalil olinmagan.
 
 ---
 
@@ -1151,30 +1151,17 @@ PR #19 ochiq qolgan, ammo uning webhook implementatsiyasining asosiy qismi keyin
 
 ### 15.5. Deploy va tekshirish ketma-ketligi
 
-Quyidagi tartib o‘zgartirilmasin:
+Quyidagi amallar joriy holat uchun bajarilishi kerak:
 
-1. GitHub’da webhook kodini integration branch’ga olib kirish va Gamma/bot arxitekturasi bilan moslashtirish.
-2. CI va testlarni ishga tushirish; barcha critical testlar yashil bo‘lmaguncha merge qilmaslik.
-3. PR review’dan keyin tayyor integratsiyani `main` ga merge qilish.
-4. GitHub Actions deploy natijasini tekshirish. Deploy workflow faqat kodni serverga olib kelgan bo‘lishi mumkin; WSGI sayt sozlamasi va restart alohida tekshiriladi.
-5. Alwaysdata panelida Python WSGI Application path `/home/tez-slayd-bot/app/wsgi.py`, callable `application` ekanini tasdiqlash.
-6. Alwaysdata saytni Restart qilish.
-7. SSH’da quyidagilarni tekshirish:
-
-```bash
-cd /home/tez-slayd-bot/app
-git status --short --branch
-git log -1 --oneline
-ls -la webhook_app.py wsgi.py
-.venv/bin/python -m compileall -q webhook_app.py wsgi.py
-curl -i --max-time 30 https://tez-slayd-bot.alwaysdata.net/health
-```
-
-8. `/health` HTTP 200 va `ok=true` qaytarishi kerak. 502, 503 yoki 500 bo‘lsa, release muvaffaqiyatli hisoblanmaydi.
-9. Telegram webhook ma’lumotini tokenni ko‘rsatmasdan tekshirish: webhook URL to‘g‘ri, pending update soni kamaymoqda, oxirgi xato yo‘q.
-10. Telegram’dan `/start` yuborish, Mini App ochish, test buyurtma yaratish, AI generation, PPTX delivery va retry oqimini real test akkauntida tekshirish.
-11. Botni qayta ishga tushirish/restart qilish va queue/order tiklanishini tekshirish.
-12. Xatolik bo‘lsa rollback qilish; foydalanuvchi ma’lumotlari va balans yozuvlarini o‘chirmaslik.
+1. `main`dagi webhook runtime va WSGI entrypoint kodini review qilish; eski PR #19 ni qayta merge qilmaslik.
+2. PR CI va deploy CI natijalarini tekshirish; test yoki deploy yiqilsa, release’ni to‘xtatish.
+3. Alwaysdata panelida Python WSGI Application path `/home/tez-slayd-bot/app/wsgi.py`, callable `application` ekanini tasdiqlash.
+4. Alwaysdata `/health` endpoint’ini tashqi so‘rov bilan tekshirish: HTTP 200 va `ok=true`.
+5. Telegram webhook ma’lumotini tokenni ko‘rsatmasdan tekshirish: URL to‘g‘ri, pending update soni kamaymoqda, oxirgi webhook xatosi yo‘q.
+6. Telegram test akkauntida `/start`, native Mini App menu, authenticated profile, test buyurtma, balans yechimi, AI generation va PPTX delivery oqimini tekshirish.
+7. Gemini xatosi, Telegram delivery xatosi va WSGI restart holatlarida refund/retry va queue tiklanishini sinash.
+8. Production DB backup mavjudligi va restore sinovini tasdiqlash.
+9. Xatolik bo‘lsa rollback qilish; foydalanuvchi ma’lumotlari va balans yozuvlarini o‘chirmaslik.
 
 ### 15.6. Yangi critical release checklist
 
