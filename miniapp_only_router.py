@@ -123,6 +123,9 @@ async def receive_topup_receipt(message: Message, state: FSMContext) -> None:
     elif result == "already_submitted":
         await state.clear()
         await message.answer("Bu to‘lov uchun chek avval yuborilgan. Admin ko‘rib chiqishini kuting.")
+    elif result == "duplicate_receipt":
+        await state.clear()
+        await message.answer("Bu chek boshqa to‘lov so‘rovida ishlatilgan. Har bir to‘lov uchun alohida chek yuboring.")
     else:
         await state.clear()
         await message.answer("To‘lov topilmadi yoki ushbu to‘lov sizga tegishli emas.")
