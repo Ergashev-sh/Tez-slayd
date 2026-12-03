@@ -154,7 +154,28 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
         if image_url.startswith(("https://", "http://")):
             content += f'<figure class="slide-image"><img src="{_safe_text(image_url)}" alt="{alt}" loading="lazy"></figure>'
         else:
-            content += f'<div class="image-placeholder" role="img" aria-label="{alt}">IMAGE / VISUAL</div>'
+            visual_caption = _safe_text(slide.get("image_alt") or "Mavzuga mos vizual sxema")
+            content += (
+                f'<figure class="image-placeholder" role="img" aria-label="{alt}">'
+                '<svg viewBox="0 0 640 330" aria-hidden="true" focusable="false">'
+                '<defs><linearGradient id="visualGradient" x1="0" y1="0" x2="1" y2="1">'
+                '<stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#0f766e"/>'
+                '</linearGradient></defs>'
+                '<rect x="0" y="0" width="640" height="330" rx="24" fill="url(#visualGradient)"/>'
+                '<circle cx="510" cy="74" r="92" fill="#ffffff" opacity=".14"/>'
+                '<circle cx="112" cy="282" r="126" fill="#ffffff" opacity=".10"/>'
+                '<rect x="82" y="72" width="212" height="172" rx="18" fill="#ffffff" opacity=".94"/>'
+                '<rect x="112" y="105" width="150" height="14" rx="7" fill="#2563eb" opacity=".8"/>'
+                '<rect x="112" y="137" width="118" height="10" rx="5" fill="#94a3b8"/>'
+                '<rect x="112" y="160" width="138" height="10" rx="5" fill="#cbd5e1"/>'
+                '<rect x="112" y="194" width="54" height="28" rx="8" fill="#0f766e" opacity=".9"/>'
+                '<rect x="322" y="128" width="224" height="116" rx="18" fill="#ffffff" opacity=".18" stroke="#ffffff" stroke-width="3"/>'
+                '<path d="M350 212 L398 178 L438 194 L500 150" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>'
+                '<circle cx="350" cy="212" r="8" fill="#ffffff"/><circle cx="398" cy="178" r="8" fill="#ffffff"/>'
+                '<circle cx="438" cy="194" r="8" fill="#ffffff"/><circle cx="500" cy="150" r="8" fill="#ffffff"/>'
+                '</svg>'
+                f'<figcaption>{visual_caption}</figcaption></figure>'
+            )
     elif _valid_comparison_sides(sides):
         content += '<div class="comparison-grid">' + "".join(
             '<section class="comparison-side"><h2>' + _safe_text(side.get("title", ""))
