@@ -243,12 +243,33 @@ def _fail_generation_job(job_id: int, attempt: int, error_name: str) -> bool:
     with _queue_connection() as connection:
         return generation_queue.fail_job(connection, job_id, attempt, error_name)
 
+def _pending_failed_generation_jobs():
+    with _queue_connection() as connection:
+        generation_queue.ensure_generation_jobs(connection)
+        return generation_queue.pending_failed_jobs(connection)
+
+
+def _mark_generation_refund_done(job_id: int) -> None:
+    with _queue_connection() as connection:
+        generation_queue.mark_refund_done(connection, job_id)
+
 
 async def _generation_queue_worker() -> None:
     """Durable Mini App generation worker with bounded retries and refunds."""
     import miniapp_routes
 
     while True:
+        failed_jobs = await asyncio.to_thread(_pending_failed_generation_jobs)
+        for failed in failed_jobs:
+            try:
+                await asyncio.to_thread(
+                    miniapp_routes._fail_and_refund,
+                    int(failed["order_id"]),
+                    "Taqdimot yaratish bir necha urinishdan keyin ham bajarilmadi. Mablag‘ balansga qaytarildi.",
+                )
+                await asyncio.to_thread(_mark_generation_refund_done, int(failed["id"]))
+            except Exception:
+                log.exception("Generation refund recovery failed: order_id=%s", failed["order_id"])
         job = await asyncio.to_thread(_claim_generation_job)
         if job is None:
             await asyncio.sleep(0.5)
@@ -284,13 +305,7 @@ async def _generation_queue_worker() -> None:
                 _fail_generation_job, int(job["id"]), int(job["attempt"]),
                 type(exc).__name__,
             )
-            if final:
-                await asyncio.to_thread(
-                    miniapp_routes._fail_and_refund,
-                    order_id,
-                    "Taqdimot yaratish bir necha urinishdan keyin ham bajarilmadi. Mablag‘ balansga qaytarildi.",
-                )
-            else:
+            if not final:
                 await asyncio.to_thread(miniapp_routes._update_order, order_id, "queued")
 
 
