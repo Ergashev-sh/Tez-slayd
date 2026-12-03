@@ -136,9 +136,11 @@ AI kontenti qabul qilinishidan oldin:
 - [ ] 10–25 slide structure bilan moslik testlari.
 
 ### 2B — AI provider adapter
-- [ ] Provider-neutral interface.
-- [ ] Model konfiguratsiyasi environment/config orqali.
-- [ ] Timeout, retry, rate-limit va structured output.
+- [x] Provider-neutral interface (`AIProvider` protocol).
+- [x] Gemini model va parametrlar environment/config orqali boshqariladi.
+- [x] Timeout, bounded retry/backoff, rate-limit mapping va JSON structured output adapterda mavjud.
+- [x] Deterministic mock testlar: muvaffaqiyat, 429/503, timeout, noto‘g‘ri JSON va konfiguratsiya.
+- [ ] CI run natijasi muvaffaqiyatli bo‘lishi va adapter production generation pipeline’ga 2C da ulanishi.
 
 ### 2C — Content generation
 - [ ] Uzbek-first prompt builder.
