@@ -27,6 +27,7 @@ from flask import Flask, jsonify, request
 
 import main_bot
 import miniapp_only_router
+from src.jobs import queue as generation_queue
 
 log = logging.getLogger("tez-slayd.webhook")
 
@@ -227,6 +228,71 @@ def _pending_count() -> int:
         ).fetchone()
         return int(row["total"])
 
+def _claim_generation_job():
+    with _queue_connection() as connection:
+        generation_queue.ensure_generation_jobs(connection)
+        return generation_queue.claim_next_job(connection)
+
+
+def _complete_generation_job(job_id: int) -> None:
+    with _queue_connection() as connection:
+        generation_queue.complete_job(connection, job_id)
+
+
+def _fail_generation_job(job_id: int, attempt: int, error_name: str) -> bool:
+    with _queue_connection() as connection:
+        return generation_queue.fail_job(connection, job_id, attempt, error_name)
+
+
+async def _generation_queue_worker() -> None:
+    """Durable Mini App generation worker with bounded retries and refunds."""
+    import miniapp_routes
+
+    while True:
+        job = await asyncio.to_thread(_claim_generation_job)
+        if job is None:
+            await asyncio.sleep(0.5)
+            continue
+        order_id = int(job["order_id"])
+        try:
+            with main_bot._db_connection() as conn:
+                order = conn.execute(
+                    """SELECT telegram_id, topic, slide_count, template_id, status
+                       FROM miniapp_orders WHERE id=?""",
+                    (order_id,),
+                ).fetchone()
+            if order is None:
+                raise RuntimeError("order_not_found")
+            if order["status"] in {"sent", "failed"}:
+                await asyncio.to_thread(_complete_generation_job, int(job["id"]))
+                continue
+            coroutine = miniapp_routes._create_generation_task(
+                order_id,
+                int(order["telegram_id"]),
+                str(order["topic"]),
+                int(order["slide_count"]),
+                str(order["template_id"]),
+            )
+            await coroutine
+            await asyncio.to_thread(_complete_generation_job, int(job["id"]))
+        except Exception as exc:
+            log.exception(
+                "Generation job failed: order_id=%s attempt=%s",
+                order_id, job["attempt"],
+            )
+            final = await asyncio.to_thread(
+                _fail_generation_job, int(job["id"]), int(job["attempt"]),
+                type(exc).__name__,
+            )
+            if final:
+                await asyncio.to_thread(
+                    miniapp_routes._fail_and_refund,
+                    order_id,
+                    "Taqdimot yaratish bir necha urinishdan keyin ham bajarilmadi. Mablag‘ balansga qaytarildi.",
+                )
+            else:
+                await asyncio.to_thread(miniapp_routes._update_order, order_id, "queued")
+
 
 async def _queue_worker(bot: Bot, dispatcher: Dispatcher) -> None:
     while True:
@@ -286,6 +352,7 @@ async def _initialize_runtime() -> None:
         raise RuntimeError("Telegram webhook URL kutilgan manzilga o'rnatilmadi.")
     log.info("Webhook runtime ready: @%s; pending=%s", identity.username, info.pending_update_count)
     asyncio.create_task(_queue_worker(_bot, _dispatcher))
+    asyncio.create_task(_generation_queue_worker())
 
 
 def _runtime_thread() -> None:
