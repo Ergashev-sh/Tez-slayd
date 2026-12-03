@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parent
 DESIGN_ROOT = ROOT / "New dizayn" / "src"
 MAX_INIT_DATA_AGE = 24 * 60 * 60
 SLIDE_MIN, SLIDE_MAX = 10, 25
-BASE_PRICE_UZS, EXTRA_SLIDE_UZS = 4000, 500
+BASE_PRICE_UZS, EXTRA_SLIDE_UZS = 0, 0
 TEMPLATES = {
     "academic-blue": "Akademik Ko‘k",
     "business-pro": "Biznes Pro",
@@ -124,10 +124,11 @@ def _pricing(conn: sqlite3.Connection) -> dict:
     ).fetchall()
     values = {row["setting_key"]: int(row["setting_value"]) for row in rows}
     return {
-        "base_price_uzs": max(1, values.get("base_price_uzs", BASE_PRICE_UZS)),
+        "base_price_uzs": max(0, values.get("base_price_uzs", BASE_PRICE_UZS)),
         "extra_slide_uzs": max(0, values.get("extra_slide_uzs", EXTRA_SLIDE_UZS)),
         "min_slides": SLIDE_MIN,
         "max_slides": SLIDE_MAX,
+        "configured": max(0, values.get("base_price_uzs", BASE_PRICE_UZS)) > 0,
     }
 
 def _is_admin(conn: sqlite3.Connection, telegram_id: int) -> bool:
@@ -709,6 +710,8 @@ def register_miniapp_routes(app) -> None:
                 conn.execute("BEGIN IMMEDIATE")
                 wallet.ensure_wallet_schema(conn)
                 pricing = _pricing(conn)
+                if not pricing["configured"]:
+                    return jsonify({"ok": False, "error": "Taqdimot narxlari admin tomonidan hali sozlanmagan."}), 503
                 amount = pricing["base_price_uzs"] + (slide_count - SLIDE_MIN) * pricing["extra_slide_uzs"]
                 account = conn.execute(
                     "SELECT balance_uzs, is_blocked FROM users WHERE telegram_id=?",
