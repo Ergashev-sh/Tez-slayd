@@ -95,8 +95,8 @@
   ];
 
   const state = {
-    balance: 25000,
-    isAdmin: true,
+    balance: 0,
+    isAdmin: false,
     topic: "",
     designType: "html",
     selectedDesignId: "academic-blue",
@@ -123,10 +123,10 @@
     selectedUserId: null,
     selectedPlanId: null,
     adminStats: {
-      todaySlides: 342,
-      todayRevenue: 1710000,
-      monthlyUsers: 4820,
-      activeSubs: 315
+      todaySlides: 0,
+      todayRevenue: 0,
+      monthlyUsers: 0,
+      activeSubs: 0
     },
     users: [
       { id: 1001, telegramId: "781234567", name: "Shoxrux Ergashev", username: "@shoxrux", phone: "+998 90 123 45 67", joined: "2026-09-12", balance: 45000, blocked: false, subscription: { planId: "pro", startedAt: "2026-11-20", expiresAt: "2026-12-20", limit: 15, used: 4 } },
@@ -591,26 +591,20 @@
   async function checkAdminAccess() {
     const adminHeaderBtn = document.getElementById("adminHeaderBtn");
     const adminNavBtn = document.getElementById("adminNavBtn");
-
-    if (state.isAdmin) {
-      adminHeaderBtn.classList.remove("hidden");
-      adminNavBtn.classList.remove("hidden");
-    }
-
-    if (tg && tg.initData) {
-      try {
-        const res = await fetch("/api/admin/me", {
-          headers: { "X-Telegram-Init-Data": tg.initData }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          state.isAdmin = Boolean(data.is_admin);
-          adminHeaderBtn.classList.toggle("hidden", !state.isAdmin);
-          adminNavBtn.classList.toggle("hidden", !state.isAdmin);
-        }
-      } catch (_) {
-        // Offline / local preview fallback
-      }
+    adminHeaderBtn.classList.add("hidden");
+    adminNavBtn.classList.add("hidden");
+    if (!tg || !tg.initData) return;
+    try {
+      const res = await fetch("/api/admin/me", {
+        headers: { "X-Telegram-Init-Data": tg.initData }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      state.isAdmin = Boolean(data.is_admin && data.admin_enabled);
+      adminHeaderBtn.classList.toggle("hidden", !state.isAdmin);
+      adminNavBtn.classList.toggle("hidden", !state.isAdmin);
+    } catch (_) {
+      state.isAdmin = false;
     }
   }
 
