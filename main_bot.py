@@ -624,29 +624,25 @@ def _add_accent_line(slide, top, width_ratio: float = 0.12, accent: RGBColor = C
     line_w = int(SLIDE_W * width_ratio)
     line = slide.shapes.add_shape(1, Inches(0.6), top, line_w, Pt(4))
     line.fill.solid()
-    line.fill.fore_color.rgb = C_ACCENT
+    line.fill.fore_color.rgb = accent
     line.line.fill.background()
 
 
-def _build_cover_slide(prs: Presentation, title: str, topic: str) -> None:
+def _build_cover_slide(prs: Presentation, title: str, topic: str, accent: RGBColor = C_ACCENT) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _set_slide_bg(slide, C_BG_DARK)
-
     _add_textbox(
-        slide, title,
-        left=Inches(0.6), top=Inches(2.4),
+        slide, title, left=Inches(0.6), top=Inches(2.4),
         width=Inches(12.0), height=Inches(1.6),
         font_size=40, bold=True, color=C_TITLE, align=PP_ALIGN.CENTER,
     )
     line_w = Inches(2.0)
     line = slide.shapes.add_shape(1, (SLIDE_W - line_w) // 2, Inches(4.1), line_w, Pt(4))
     line.fill.solid()
-    line.fill.fore_color.rgb = C_ACCENT
+    line.fill.fore_color.rgb = accent
     line.line.fill.background()
-
     _add_textbox(
-        slide, topic,
-        left=Inches(0.6), top=Inches(4.3),
+        slide, topic, left=Inches(0.6), top=Inches(4.3),
         width=Inches(12.0), height=Inches(0.8),
         font_size=18, color=C_BODY, align=PP_ALIGN.CENTER, italic=True,
     )
@@ -655,17 +651,13 @@ def _build_cover_slide(prs: Presentation, title: str, topic: str) -> None:
 def _build_content_slide(prs: Presentation, title: str, bullets: list[str], accent: RGBColor = C_ACCENT) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _set_slide_bg(slide, C_BG_DARK)
-
     _add_textbox(
-        slide, title,
-        left=Inches(0.6), top=Inches(0.35),
+        slide, title, left=Inches(0.6), top=Inches(0.35),
         width=Inches(12.0), height=Inches(0.9),
         font_size=28, bold=True, color=C_TITLE,
     )
     _add_accent_line(slide, top=Inches(1.3), accent=accent)
-
-    bullet_top = Inches(1.55)
-    bullet_h = Inches(0.55)
+    bullet_top, bullet_h = Inches(1.55), Inches(0.55)
     for i, bullet in enumerate(bullets[:6]):
         top = bullet_top + i * bullet_h
         dot = slide.shapes.add_shape(1, Inches(0.6), top + Inches(0.14), Pt(8), Pt(8))
@@ -673,8 +665,7 @@ def _build_content_slide(prs: Presentation, title: str, bullets: list[str], acce
         dot.fill.fore_color.rgb = accent
         dot.line.fill.background()
         _add_textbox(
-            slide, bullet,
-            left=Inches(0.95), top=top,
+            slide, bullet, left=Inches(0.95), top=top,
             width=Inches(11.6), height=bullet_h,
             font_size=18, color=C_BODY,
         )
@@ -683,26 +674,21 @@ def _build_content_slide(prs: Presentation, title: str, bullets: list[str], acce
 def _build_summary_slide(prs: Presentation, title: str, bullets: list[str], accent: RGBColor = C_ACCENT) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _set_slide_bg(slide, C_BG_DARK)
-
     _add_textbox(
-        slide, title,
-        left=Inches(0.6), top=Inches(0.35),
+        slide, title, left=Inches(0.6), top=Inches(0.35),
         width=Inches(12.0), height=Inches(0.9),
         font_size=28, bold=True, color=accent,
     )
     _add_accent_line(slide, top=Inches(1.3), width_ratio=0.18, accent=accent)
-
-    bullet_top = Inches(1.55)
-    bullet_h = Inches(0.55)
+    bullet_top, bullet_h = Inches(1.55), Inches(0.55)
     for i, bullet in enumerate(bullets[:6]):
         top = bullet_top + i * bullet_h
         dot = slide.shapes.add_shape(1, Inches(0.6), top + Inches(0.14), Pt(8), Pt(8))
         dot.fill.solid()
-        dot.fill.fore_color.rgb = C_ACCENT
+        dot.fill.fore_color.rgb = accent
         dot.line.fill.background()
         _add_textbox(
-            slide, bullet,
-            left=Inches(0.95), top=top,
+            slide, bullet, left=Inches(0.95), top=top,
             width=Inches(11.6), height=bullet_h,
             font_size=18, color=C_BODY,
         )
@@ -711,7 +697,6 @@ def _build_summary_slide(prs: Presentation, title: str, bullets: list[str], acce
 def _build_thankyou_slide(prs: Presentation, accent: RGBColor = C_ACCENT) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _set_slide_bg(slide, C_BG_DARK)
-
     _add_textbox(
         slide, "E'tiboringiz uchun rahmat!",
         left=Inches(0.6), top=Inches(2.8),
@@ -721,25 +706,23 @@ def _build_thankyou_slide(prs: Presentation, accent: RGBColor = C_ACCENT) -> Non
     line_w = Inches(3.0)
     line = slide.shapes.add_shape(1, (SLIDE_W - line_w) // 2, Inches(4.1), line_w, Pt(4))
     line.fill.solid()
-    line.fill.fore_color.rgb = C_ACCENT
+    line.fill.fore_color.rgb = accent
     line.line.fill.background()
 
 
-def build_presentation(outline: PresentationOutline) -> BytesIO:
+def build_presentation(outline: PresentationOutline, accent_hex: str | None = None) -> BytesIO:
     """PresentationOutline dan .pptx yasaydi va BytesIO qaytaradi."""
     log = logging.getLogger("tez-slayd.builder")
+    accent = RGBColor(*bytes.fromhex(accent_hex)) if accent_hex else C_ACCENT
     prs = Presentation()
     prs.slide_width = SLIDE_W
     prs.slide_height = SLIDE_H
-
     slides = outline.slides
     total = len(slides)
-
     for idx, slide_data in enumerate(slides):
-        is_first   = idx == 0
-        is_last    = idx == total - 1
+        is_first = idx == 0
+        is_last = idx == total - 1
         is_summary = (not is_last) and (idx == total - 2)
-
         if is_first:
             _build_cover_slide(prs, slide_data.title, outline.topic, accent)
         elif is_last:
@@ -748,12 +731,10 @@ def build_presentation(outline: PresentationOutline) -> BytesIO:
             _build_summary_slide(prs, slide_data.title, slide_data.bullets, accent)
         else:
             _build_content_slide(prs, slide_data.title, slide_data.bullets, accent)
-
     try:
         apply_quality_pass(prs)
     except Exception as exc:
         log.warning("Quality pass xatosi (o'tkazib yuborildi): %s", exc)
-
     buf = BytesIO()
     prs.save(buf)
     buf.seek(0)
