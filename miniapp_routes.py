@@ -383,6 +383,40 @@ def register_miniapp_routes(app) -> None:
             "pending_payments": int(payments["total"] or 0),
         }})
 
+    @app.get("/api/admin/orders")
+    def miniapp_admin_orders():
+        try:
+            user = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        status_filter = str(request.args.get("status") or "").strip()
+        allowed_statuses = {"queued", "processing", "sent", "failed"}
+        if status_filter and status_filter not in allowed_statuses:
+            return jsonify({"ok": False, "error": "Buyurtma holati noto‘g‘ri."}), 400
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                if not _is_admin(conn, user["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                _ensure_orders_table(conn)
+                if status_filter:
+                    rows = conn.execute(
+                        """SELECT id,telegram_id,topic,slide_count,template_name,amount_uzs,
+                                  status,error_message,file_name,created_at,updated_at
+                           FROM miniapp_orders WHERE status=? ORDER BY id DESC LIMIT 200""",
+                        (status_filter,),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        """SELECT id,telegram_id,topic,slide_count,template_name,amount_uzs,
+                                  status,error_message,file_name,created_at,updated_at
+                           FROM miniapp_orders ORDER BY id DESC LIMIT 200"""
+                    ).fetchall()
+        except sqlite3.Error:
+            app.logger.exception("Admin order list failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        return jsonify({"ok": True, "orders": [dict(row) for row in rows]})
+
     @app.get("/api/admin/users")
     def miniapp_admin_users():
         try:
