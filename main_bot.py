@@ -94,6 +94,11 @@ class Settings:
     card_number: str = _env("CARD_NUMBER", "0000 0000 0000 0000")
     card_holder: str = _env("CARD_HOLDER", "Karta egasi")
     app_env: str = _env("APP_ENV", "production")
+    # Independent Telegram webhook secret. Set explicitly in .env so it can be
+    # rotated without touching BOT_TOKEN. Left empty here on purpose: webhook_app.py
+    # falls back to a deterministic (non-rotatable) value and logs a warning when
+    # this is unset, instead of silently hiding a production misconfiguration.
+    webhook_secret: str = _env("WEBHOOK_SECRET")
     database_path: Path = Path(_env("DATABASE_PATH", "data/tez_slayd.sqlite3"))
     log_level: str = _env("LOG_LEVEL", "INFO").upper()
 
@@ -110,6 +115,25 @@ class Settings:
             raise RuntimeError("ADMIN_ID .env faylida sozlanmagan (to'lov tasdiqlash uchun kerak).")
         if self.log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
             raise RuntimeError("LOG_LEVEL noto'g'ri qiymat.")
+
+    def require_polling_allowed(self) -> None:
+        """Refuse to start a second, conflicting bot runtime in production.
+
+        The project standardizes on a single Telegram runtime: the webhook
+        served through wsgi.py/webhook_app.py. Running main_bot.py's polling
+        loop (which registers the full legacy in-chat order/payment routers)
+        at the same time as the webhook would mean two processes racing to
+        handle the same updates and the same wallet debits. Polling stays
+        available for local development only.
+        """
+        if self.app_env == "production" and _env("ALLOW_POLLING") != "1":
+            raise RuntimeError(
+                "main_bot.py polling rejimida production (APP_ENV=production) da "
+                "ishga tushirilmaydi — production uchun yagona runtime webhook_app.py "
+                "/ wsgi.py hisoblanadi (ikkita parallel bot instansi balansni "
+                "ikki marta yechib qo'yishi mumkin). Lokal test uchun APP_ENV=development "
+                "qiling yoki ongli ravishda ALLOW_POLLING=1 bering."
+            )
 
 
 settings = Settings()
@@ -188,6 +212,8 @@ def init_db() -> None:
             "CREATE INDEX IF NOT EXISTS idx_payments_telegram_id ON payments(telegram_id)"
         )
         wallet.ensure_wallet_schema(conn)
+        from src.bot.storage import ensure_fsm_schema
+        ensure_fsm_schema(conn)
 
 
 # --- To'lov narxlari (so'mda) ---
@@ -1280,6 +1306,7 @@ async def admin_reject(callback: CallbackQuery, bot: Bot) -> None:
 
 async def run_bot() -> None:
     settings.validate()
+    settings.require_polling_allowed()
     init_db()
 
     bot = Bot(
