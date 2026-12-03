@@ -1,6 +1,7 @@
 """Durable generation queue tests on an isolated SQLite database."""
 import json
 import sqlite3
+import time
 import unittest
 
 from src.jobs.queue import (
@@ -19,30 +20,31 @@ class GenerationQueueTests(unittest.TestCase):
         self.conn = sqlite3.connect(":memory:")
         self.conn.row_factory = sqlite3.Row
         ensure_generation_jobs(self.conn)
+        self.now = time.time()
 
     def tearDown(self):
         self.conn.close()
 
     def test_job_is_claimed_and_completed_once(self):
         enqueue_generation_job(self.conn, 12, {"topic": "Test"})
-        job = claim_next_job(self.conn, now=100)
+        job = claim_next_job(self.conn, now=self.now + 1)
         self.assertEqual(job["order_id"], 12)
         self.assertEqual(job["attempt"], 1)
-        self.assertIsNone(claim_next_job(self.conn, now=101))
+        self.assertIsNone(claim_next_job(self.conn, now=self.now + 2))
         complete_job(self.conn, job["id"])
-        self.assertIsNone(claim_next_job(self.conn, now=200))
+        self.assertIsNone(claim_next_job(self.conn, now=self.now + 200))
 
     def test_failed_job_retries_then_dead_letters(self):
         enqueue_generation_job(self.conn, 13, {"topic": "Retry"})
         first = claim_next_job(self.conn, now=100)
-        self.assertFalse(fail_job(self.conn, first["id"], 1, "TemporaryError", now=100))
-        self.assertIsNone(claim_next_job(self.conn, now=105))
-        second = claim_next_job(self.conn, now=120)
+        self.assertFalse(fail_job(self.conn, first["id"], 1, "TemporaryError", now=self.now + 1))
+        self.assertIsNone(claim_next_job(self.conn, now=self.now + 5))
+        second = claim_next_job(self.conn, now=self.now + 20)
         self.assertEqual(second["attempt"], 2)
-        self.assertFalse(fail_job(self.conn, second["id"], 2, "TemporaryError", now=120))
-        third = claim_next_job(self.conn, now=150)
+        self.assertFalse(fail_job(self.conn, second["id"], 2, "TemporaryError", now=self.now + 20))
+        third = claim_next_job(self.conn, now=self.now + 50)
         self.assertEqual(third["attempt"], 3)
-        self.assertTrue(fail_job(self.conn, third["id"], 3, "PermanentError", now=150))
+        self.assertTrue(fail_job(self.conn, third["id"], 3, "PermanentError", now=self.now + 50))
         row = self.conn.execute(
             "SELECT status,last_error FROM generation_jobs WHERE order_id=13"
         ).fetchone()
@@ -55,7 +57,7 @@ class GenerationQueueTests(unittest.TestCase):
     def test_abandoned_processing_job_is_recovered_after_lease(self):
         enqueue_generation_job(self.conn, 14, {"topic": "Recovery"})
         first = claim_next_job(self.conn, now=100)
-        recovered = claim_next_job(self.conn, now=100 + 181)
+        recovered = claim_next_job(self.conn, now=self.now + 182)
         self.assertEqual(recovered["id"], first["id"])
         self.assertEqual(recovered["attempt"], 2)
 
