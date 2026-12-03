@@ -66,6 +66,9 @@ jobs:
             echo "Account storage overview (read-only):"
             du -x -sh "$HOME" "$APP" "$VENV" "$BROWSER_CACHE" "$HOME/backups/tez-slayd" "$HOME/.cache/pip" "$HOME/admin/tmp" 2>/dev/null || true
             du -x -h -d 2 "$HOME" 2>/dev/null | sort -h | tail -20 || true
+            echo "Temporary storage breakdown:"
+            du -x -h -d 2 "$HOME/admin/tmp" 2>/dev/null | sort -h | tail -20 || true
+            find "$HOME/admin/tmp" -xdev -type f -printf '%s %TY-%Tm-%Td %p\\n' 2>/dev/null | sort -nr | head -20 || true
             echo "File count: $(find "$HOME" -xdev -type f 2>/dev/null | wc -l)"
             SYSTEM_CHROMIUM=""
             for candidate in /usr/bin/chromium /usr/bin/chromium-browser /usr/bin/google-chrome /usr/bin/google-chrome-stable /usr/bin/chrome; do
