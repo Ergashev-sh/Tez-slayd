@@ -110,11 +110,14 @@ async def receive_topup_receipt(message: Message, state: FSMContext) -> None:
         await message.answer("To‘lov ID topilmadi. Mini App’dan yangi to‘lov so‘rovi yarating.")
         return
     file_id = message.photo[-1].file_id
+    file_unique_id = message.photo[-1].file_unique_id
     try:
         with main_bot._db_connection() as conn:
             wallet.ensure_wallet_schema(conn)
             conn.execute("BEGIN IMMEDIATE")
-            result = wallet.attach_receipt(conn, payment_id, user.id, file_id)
+            result = wallet.attach_receipt(
+                conn, payment_id, user.id, file_id, file_unique_id
+            )
     except sqlite3.Error:
         await message.answer("Chekni saqlashda xatolik. Iltimos, qayta urinib ko‘ring.")
         return
