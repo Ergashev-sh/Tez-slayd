@@ -298,6 +298,7 @@
           <button type="button" class="admin-section-tab" data-admin-page="pricing">Narxlar</button>
           <button type="button" class="admin-section-tab" data-admin-page="subscriptions">Obunalar</button>
           <button type="button" class="admin-section-tab" data-admin-page="users">Foydalanuvchilar</button>
+          <button type="button" class="admin-section-tab" data-admin-page="orders">Buyurtmalar</button>
           <button type="button" class="admin-section-tab" data-admin-page="payments">To‘lovlar</button>
         </nav>
 
@@ -350,6 +351,29 @@
               </div>
             </div>
             <button type="button" id="saveSubsBtn" class="btn btn-primary btn-sm" disabled>Obuna moduli yoqilmagan</button>
+          </div>
+        </section>
+
+        <section id="admin-view-orders" class="admin-subpage">
+          <div class="card admin-section-card">
+            <div class="card-header-row">
+              <h2 class="card-title">Taqdimot buyurtmalari</h2>
+              <button type="button" id="refreshAdminOrdersBtn" class="btn btn-secondary btn-sm">Yangilash</button>
+            </div>
+            <div class="admin-form-grid">
+              <label class="input-group"><span>Holat bo‘yicha filter</span>
+                <select id="adminOrderStatusFilter" class="form-input">
+                  <option value="">Barchasi</option>
+                  <option value="queued">Navbatda</option>
+                  <option value="processing">Jarayonda</option>
+                  <option value="sent">Yuborilgan</option>
+                  <option value="failed">Xatolik</option>
+                </select>
+              </label>
+            </div>
+            <div id="adminOrdersList" class="admin-users-list" aria-live="polite">
+              <p class="empty-state">Buyurtmalar yuklanmoqda...</p>
+            </div>
           </div>
         </section>
 
