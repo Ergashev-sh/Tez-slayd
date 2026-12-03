@@ -42,6 +42,9 @@ jobs:
               if [ -n "$STAGING" ] && [ -d "$STAGING" ]; then
                 git -C "$APP" worktree remove --force "$STAGING" >/dev/null 2>&1 || true
               fi
+              # Playwright may leave a large download archive behind after an
+              # EDQUOT failure. Remove only its own temporary download folders.
+              find "$HOME/admin/tmp" -mindepth 1 -maxdepth 1 -type d -name 'playwright-download-*' -exec rm -rf {} + 2>/dev/null || true
             }
             rollback_if_needed() {
               status=$?
@@ -68,7 +71,7 @@ jobs:
             du -x -h -d 2 "$HOME" 2>/dev/null | sort -h | tail -20 || true
             echo "Temporary storage breakdown:"
             du -x -h -d 2 "$HOME/admin/tmp" 2>/dev/null | sort -h | tail -20 || true
-            find "$HOME/admin/tmp" -xdev -type f -printf '%s %TY-%Tm-%Td %p\\n' 2>/dev/null | sort -nr | head -20 || true
+            find "$HOME/admin/tmp" -xdev -type f -printf '%s %TY-%Tm-%Td %p\n' 2>/dev/null | sort -nr | head -20 || true
             echo "File count: $(find "$HOME" -xdev -type f 2>/dev/null | wc -l)"
             SYSTEM_CHROMIUM=""
             for candidate in /usr/bin/chromium /usr/bin/chromium-browser /usr/bin/google-chrome /usr/bin/google-chrome-stable /usr/bin/chrome; do
@@ -116,6 +119,8 @@ jobs:
             if [ -z "$SYSTEM_CHROMIUM" ]; then
               echo "Clearing disposable pip download cache before browser installation..."
               "$VENV/bin/python" -m pip cache purge || true
+              echo "Removing stale Playwright download archives from admin/tmp..."
+              find "$HOME/admin/tmp" -mindepth 1 -maxdepth 1 -type d -name 'playwright-download-*' -exec rm -rf {} + 2>/dev/null || true
               PLAYWRIGHT_BROWSERS_PATH="$BROWSER_CACHE" "$VENV/bin/python" -m playwright install chromium --only-shell
             fi
 

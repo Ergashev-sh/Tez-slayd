@@ -1681,7 +1681,8 @@ Yangi deploy workflow branch `fix/deploy-staging-chromium-headless-shell`da tayy
 - PR #42: staged deploy xavfsizligi va headless-shell strategiyasi — merge qilingan.
 - PR #43: chek rasmini bot chatida qabul qilish va Admin Mini App’da ko‘rib chiqish arxitekturasi — merge qilingan; eski PR #40 duplicate sifatida yopilgan.
 - PR #44: account quota diagnostikasi va system Chromium fallback — merge qilingan; CI muvaffaqiyatli.
-- PR #45: test muvaffaqiyatidan keyingina deploy boshlash va tested SHA’ni aniq pin qilish — tekshiruvda.
+- PR #45: SQLite-backed FSM persistence, mustaqil webhook secret va production polling guard — merge qilingan; 105 ta test muvaffaqiyatli.
+- PR #47: deploy’ni faqat main CI muvaffaqiyatidan keyin boshlash va tested SHA’ni pin qilish — merge qilingan; main CI yashil.
 - Production dual export hali tasdiqlanmagan; 7-bosqich ochiq, release status `NOT READY`.
 
 **Qabul mezoni:** main test workflow muvaffaqiyatsiz bo‘lsa deploy umuman boshlanmaydi; deploy faqat aynan testdan o‘tgan SHA’ni validatsiya qilib, keyin activation qiladi.
@@ -1689,21 +1690,21 @@ Yangi deploy workflow branch `fix/deploy-staging-chromium-headless-shell`da tayy
 
 ### Account quota bo‘yicha serverdan olingan diagnostika
 
-Deploy run `47083377861`dagi read-only `du` natijasi:
+Deploy run `47084702184`dagi read-only diagnostika (PR #47’dan keyingi tested commit):
 
 | Yo‘l | Hajm |
 |---|---:|
-| Home jami | 660 MB |
+| Home jami | 623 MB |
 | `app/` | 335 MB |
 | `app/.venv/` | 303 MB |
 | `admin/tmp/` | 200 MB |
-| `backups/` | 63 MB |
-| `.cache/` (pip cache o‘rnatishdan oldin) | 54 MB |
-| `app/.git/` | 20 MB |
+| `backups/` | 79 MB |
+| `app/.git/` | 21 MB |
 
 - `/usr/bin/chromium`, `chromium-browser`, `google-chrome` va boshqa tekshirilgan system browser yo‘llarida Chromium topilmadi.
-- Disposable pip cache 55.8 MB tozalandi, lekin 125.7 MiB Playwright headless shell arxivini o‘rnatish jarayonida ham `errno -122` qaytdi.
-- Shuning uchun keyingi tekshiruv `admin/tmp/` ichidagi eng katta va eski vaqtinchalik fayllarni faqat ro‘yxatlaydi. Hozircha bu katalogdan hech narsa avtomatik o‘chirilmaydi.
+- Disposable pip cache 55.8 MB tozalandi. Lekin `admin/tmp/playwright-download-e0PD4q/playwright-download-chromium-debian12-x64-1255.zip` yo‘lida 208 987 836 bayt (taxminan 200 MB) hajmli Playwright yuklama arxivi qolib ketgani aniqlandi.
+- Bu katalog boshqa user ma’lumotlari emas, Playwright’ning muvaffaqiyatsiz browser install urinishidan qolgan vaqtinchalik download papkasi.
+- Yangi deploy workflow faqat `admin/tmp/playwright-download-*` nomli vaqtinchalik kataloglarni browser o‘rnatishidan oldin va deploy yakunida tozalaydi. Backup, DB, `.env`, `.venv`, dizayn asset’lari va boshqa fayllar o‘chirilmaydi.
 - Account’ning aniq disk limitini oddiy `df` ko‘rsatmaydi; server diagnostikasi va Alwaysdata account usage panelidagi limit bilan solishtirish kerak.
 
-**Xulosa:** umumiy filesystem bo‘sh joyi yetarli, ammo account storage quota Playwright browser o‘rnatilishiga yetmayapti. Hech qanday backup, DB yoki foydalanuvchi fayli o‘chirilmagan.
+**Xulosa:** asosiy sabab — avvalgi muvaffaqiyatsiz Playwright install’dan qolgan 200 MB vaqtinchalik ZIP fayli account quota’ni band qilgan. Keyingi deploy shu aniq vaqtinchalik katalogni tozalab, headless shell o‘rnatishni qayta sinaydi. Hech qanday backup, DB yoki foydalanuvchi fayli o‘chirilmagan.
