@@ -1719,8 +1719,10 @@ Deploy run `47084702184`dagi read-only diagnostika (PR #47’dan keyingi tested 
 - PR #48 stale Playwright download cleanup merge qilindi; PR CI muvaffaqiyatli.
 - Main commit `1e8755a75834d7de2a494aef5c83331e62e8b930` uchun Tests workflow muvaffaqiyatli tugadi.
 - Shundan keyin deploy workflow ishga tushdi (`47085469192`), lekin SSH shell ochilishidan oldin quyidagi javob qaytdi: `This account is currently not available.`
-- Bu urinishda remote script bajarilmadi. Demak, `admin/tmp/playwright-download-*` cleanup hali serverda bajarilgan deb hisoblanmaydi; production source ham almashtirilmagan.
-- GitHub SSH action kalit bilan remote hostga yetib bordi, ammo remote login shell buyruqni ishga tushirishdan bosh tortdi.
+- Bu urinishda remote script bajarilmadi. Demak, `admin/tmp/playwright-download-*` cleanup hali serverda bajarilgan deb hisoblanmaydi.
+- Oldingi PR #41 deploy run `47080054728` eski workflow’da `git checkout`ni dependency/browser install’dan oldin bajargan va keyin Chromium install’da yiqilgan. Shu sababli live tracked source `551ba6deb21bacf44570f14925914d769cc46a9e`ga o‘zgargan bo‘lishi mumkin.
+- Oxirgi tasdiqlangan muvaffaqiyatli production deploy bundan oldingi `b9ddae96e26cf9b169d510badaf9bdf57ab68585` commit edi. Hozir SSH kira olmagani uchun real live SHA aniqlanmagan; uni `551ba6...` deb qat’iy tasdiqlab bo‘lmaydi.
+- GitHub SSH action key bilan hostga yetib bordi, ammo remote login shell buyruqni ishga tushirishdan bosh tortdi. PR #42’dan keyingi staged workflow live source’ni testdan oldin almashtirmaydi.
 
 ### Aniqlanishi kerak bo‘lgan tashqi holat
 
@@ -1736,4 +1738,4 @@ Deploy run `47084702184`dagi read-only diagnostika (PR #47’dan keyingi tested 
 3. Deploy avval eski `playwright-download-*` vaqtinchalik papkalarini o‘chiradi, keyin headless shell o‘rnatadi.
 4. Staging WSGI import va unit testlar o‘tmaguncha live source almashtirilmaydi.
 
-**Release status: BLOCKED BY HOSTING ACCESS.** GitHub CI yashil, ammo production deploy, webhook, Mini App va real PPTX/PDF yetkazib berish hali tasdiqlanmagan.
+**Release status: BLOCKED BY HOSTING ACCESS.** GitHub CI yashil, ammo live commit SHA, production deploy, webhook, Mini App va real PPTX/PDF yetkazib berish hali tasdiqlanmagan.
