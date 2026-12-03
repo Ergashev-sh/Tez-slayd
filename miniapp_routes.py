@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl
 
-from aiogram.types import BufferedInputFile
+from aiogram.types import BufferedInputFile, InputMediaDocument
 from flask import Response, jsonify, request, send_from_directory
 
 import main_bot
@@ -195,37 +195,42 @@ def _create_generation_task(
 
 async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
                                 slide_count: int, template_id: str, template_name: str) -> None:
-    """Generate a real PPTX and deliver it to the user's Telegram chat."""
+    """Generate HTML/CSS once and deliver matching PPTX and PDF exports."""
     try:
         import webhook_app
+        from src.export.browser import export_deck
+
         bot = webhook_app._bot
         if bot is None:
             raise RuntimeError("Telegram bot runtime is not ready")
         _update_order(order_id, "processing")
         outline = await main_bot.generate_outline(topic, slide_count)
-        loop = asyncio.get_running_loop()
-        pptx = await loop.run_in_executor(
-            None, lambda: main_bot.build_presentation(outline, TEMPLATE_ACCENTS[template_id])
-        )
+        deck = await export_deck(outline, template_id)
         safe_topic = re.sub(r"[^A-Za-z0-9А-Яа-яЁё _-]+", "", topic).strip()[:48] or "Taqdimot"
-        filename = f"{safe_topic}.pptx"
-        await bot.send_document(
-            chat_id=telegram_id,
-            document=BufferedInputFile(pptx.getvalue(), filename=filename),
-            caption=(
-                f"✅ <b>{topic}</b>\n"
-                f"📊 {len(outline.slides)} ta slayd tayyor!\n"
-                f"🎨 Dizayn: {template_name}\n\n"
-                "Taqdimot Mini App buyurtmasi orqali yaratildi."
-            ),
+        pptx_name = f"{safe_topic}.pptx"
+        pdf_name = f"{safe_topic}.pdf"
+        caption = (
+            f"✅ <b>{topic}</b>\n"
+            f"📊 {deck.slide_count} ta slayd tayyor!\n"
+            f"🎨 Dizayn: {template_name}\n\n"
+            "Taqdimot HTML/CSS dizaynidan eksport qilindi. PPTX va PDF bir xil ko‘rinishda."
         )
-        _update_order(order_id, "sent", file_name=filename)
+        await bot.send_media_group(
+            chat_id=telegram_id,
+            media=[
+                InputMediaDocument(
+                    media=BufferedInputFile(deck.pptx, filename=pptx_name),
+                    caption=caption,
+                ),
+                InputMediaDocument(
+                    media=BufferedInputFile(deck.pdf, filename=pdf_name),
+                ),
+            ],
+        )
+        _update_order(order_id, "sent", file_name=pptx_name)
     except Exception:
         log.exception("Mini App order generation failed: order_id=%s", order_id)
-        _fail_and_refund(
-            order_id,
-            "Taqdimot yaratishda texnik xatolik yuz berdi. Mablag‘ balansga qaytarildi.",
-        )
+        raise
 
 
 def register_miniapp_routes(app) -> None:
