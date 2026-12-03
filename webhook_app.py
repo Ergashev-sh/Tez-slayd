@@ -22,7 +22,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import Update
+from aiogram.types import MenuButtonWebApp, Update, WebAppInfo
 from flask import Flask, jsonify, request
 
 import main_bot
@@ -269,6 +269,12 @@ async def _initialize_runtime() -> None:
     _dispatcher.include_router(miniapp_only_router.router)
 
     identity = await _bot.get_me()
+    await _bot.set_chat_menu_button(
+        menu_button=MenuButtonWebApp(
+            text="Tez Slayd",
+            web_app=WebAppInfo(url="https://tez-slayd-bot.alwaysdata.net/miniapp"),
+        )
+    )
     await _bot.set_webhook(
         url=WEBHOOK_URL,
         secret_token=WEBHOOK_SECRET,
