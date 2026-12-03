@@ -101,7 +101,7 @@ def ensure_wallet_schema(conn: sqlite3.Connection) -> None:
     conn.executemany(
         """INSERT OR IGNORE INTO app_settings
            (setting_key, setting_value, updated_at) VALUES (?, ?, ?)""",
-        [("base_price_uzs", "4000", now), ("extra_slide_uzs", "500", now)],
+        [("base_price_uzs", "0", now), ("extra_slide_uzs", "0", now)],
     )
 
 
