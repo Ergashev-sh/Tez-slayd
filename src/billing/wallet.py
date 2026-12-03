@@ -90,6 +90,21 @@ def ensure_wallet_schema(conn: sqlite3.Connection) -> None:
         )
     """)
     conn.execute("""
+        CREATE TABLE IF NOT EXISTS admins (
+            telegram_id INTEGER PRIMARY KEY,
+            role TEXT NOT NULL DEFAULT 'admin',
+            added_by INTEGER,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    admin_columns = {row["name"] for row in conn.execute("PRAGMA table_info(admins)")}
+    if "role" not in admin_columns:
+        conn.execute("ALTER TABLE admins ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'")
+    if "added_by" not in admin_columns:
+        conn.execute("ALTER TABLE admins ADD COLUMN added_by INTEGER")
+    if "created_at" not in admin_columns:
+        conn.execute("ALTER TABLE admins ADD COLUMN created_at TEXT")
+    conn.execute("""
         CREATE TABLE IF NOT EXISTS app_settings (
             setting_key TEXT PRIMARY KEY,
             setting_value TEXT NOT NULL,
