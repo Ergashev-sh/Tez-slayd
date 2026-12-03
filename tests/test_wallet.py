@@ -54,11 +54,11 @@ class WalletTests(unittest.TestCase):
         first = create_topup(self.conn, 123, 5000)
         second = create_topup(self.conn, 123, 9000)
         self.assertEqual(
-            attach_receipt(self.conn, first["payment_id"], 123, "same-telegram-file"),
+            attach_receipt(self.conn, first["payment_id"], 123, "telegram-file-a", "stable-photo-id"),
             "submitted",
         )
         self.assertEqual(
-            attach_receipt(self.conn, second["payment_id"], 123, "same-telegram-file"),
+            attach_receipt(self.conn, second["payment_id"], 123, "telegram-file-b", "stable-photo-id"),
             "duplicate_receipt",
         )
 
