@@ -156,7 +156,7 @@
     const topic = topicInput ? topicInput.value.trim() : "";
     const slider = document.getElementById("slideCountSlider");
     const count = slider ? Number(slider.value) : 10;
-    const selected = document.querySelector("#wizardTemplateGrid .template-card.selected, #catalogGrid .template-card.selected");
+    const selected = document.querySelector("#wizardTemplateGrid .tpl-card.selected, #catalogGrid .tpl-card.selected");
     const selectedCard = selected || document.querySelector("#wizardTemplateGrid [data-selected='true']");
     const templateId = selectedCard?.dataset.id || "academic-blue";
     if (topic.length < 3) {
@@ -202,4 +202,6 @@
   }, true);
 
   document.addEventListener("DOMContentLoaded", loadProfile);
+  const resetButton = document.getElementById("newPresentationBtn");
+  if (resetButton) resetButton.addEventListener("click", () => { if (generateButton) generateButton.disabled = false; });
 })();
