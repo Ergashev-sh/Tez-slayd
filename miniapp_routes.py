@@ -17,6 +17,7 @@ from aiogram.types import BufferedInputFile
 from flask import Response, jsonify, request, send_from_directory
 
 import main_bot
+from src.billing import wallet
 
 log = logging.getLogger("tez-slayd.miniapp")
 ROOT = Path(__file__).resolve().parent
@@ -136,15 +137,17 @@ def _update_order(order_id: int, status: str, *, file_name: str | None = None) -
 def _fail_and_refund(order_id: int, message: str) -> None:
     """Mark a failed order and refund its charge exactly once."""
     with _db_connection() as conn:
+        wallet.ensure_wallet_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
         order = conn.execute(
             "SELECT telegram_id, amount_uzs, status FROM miniapp_orders WHERE id=?",
             (order_id,),
         ).fetchone()
         if order and order["status"] not in ("failed", "sent"):
-            conn.execute(
-                "UPDATE users SET balance_uzs=COALESCE(balance_uzs,0)+? WHERE telegram_id=?",
-                (int(order["amount_uzs"]), int(order["telegram_id"])),
+            wallet.post_wallet_entry(
+                conn, int(order["telegram_id"]), int(order["amount_uzs"]),
+                "credit", "order_refund", "order", str(order_id),
+                f"order-refund:{order_id}",
             )
             conn.execute(
                 """UPDATE miniapp_orders SET status='failed', error_message=?,
@@ -243,6 +246,7 @@ def register_miniapp_routes(app) -> None:
                 first_name=user.get("first_name"), last_name=user.get("last_name"),
             )
             with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
                 columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
                 if "balance_uzs" not in columns or "is_blocked" not in columns:
                     return jsonify({"ok": False, "error": "database_schema_incomplete"}), 503
@@ -280,7 +284,140 @@ def register_miniapp_routes(app) -> None:
                 is_admin = _is_admin(conn, user["id"])
         except sqlite3.Error:
             return jsonify({"ok": False, "error": "database_unavailable"}), 503
-        return jsonify({"ok": True, "is_admin": is_admin, "admin_enabled": False})
+        return jsonify({"ok": True, "is_admin": is_admin, "admin_enabled": is_admin})
+
+    @app.post("/api/wallet/topups")
+    def miniapp_create_topup():
+        try:
+            user = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        data = request.get_json(silent=True) or {}
+        amount = data.get("amount_uzs")
+        try:
+            main_bot.upsert_user(
+                telegram_id=user["id"], username=user.get("username"),
+                first_name=user.get("first_name"), last_name=user.get("last_name"),
+            )
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                conn.execute("BEGIN IMMEDIATE")
+                account = conn.execute(
+                    "SELECT is_blocked FROM users WHERE telegram_id=?", (user["id"],)
+                ).fetchone()
+                if not account or account["is_blocked"]:
+                    return jsonify({"ok": False, "error": "Hisob faol emas."}), 403
+                payment = wallet.create_topup(conn, int(user["id"]), amount)
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+        except sqlite3.Error:
+            app.logger.exception("Top-up request could not be created")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        return jsonify({
+            "ok": True, "payment": payment,
+            "receipt_url": f"https://t.me/TezSlayd_roBot?start=receipt_{payment['payment_id']}",
+        }), 201
+
+    @app.get("/api/admin/payments")
+    def miniapp_admin_payments():
+        try:
+            user = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                if not _is_admin(conn, user["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                rows = conn.execute(
+                    """SELECT payment_id, telegram_id, amount_uzs, status,
+                              rejection_reason, created_at, expires_at
+                       FROM manual_payments ORDER BY id DESC LIMIT 100"""
+                ).fetchall()
+        except sqlite3.Error:
+            app.logger.exception("Admin payment list failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        return jsonify({"ok": True, "payments": [dict(row) for row in rows]})
+
+    @app.get("/api/admin/payments/<payment_id>/receipt")
+    def miniapp_admin_payment_receipt(payment_id: str):
+        try:
+            user = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                if not _is_admin(conn, user["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                row = conn.execute(
+                    "SELECT receipt_file_id FROM manual_payments WHERE payment_id=?",
+                    (payment_id,),
+                ).fetchone()
+            if not row or not row["receipt_file_id"]:
+                return jsonify({"ok": False, "error": "receipt_not_found"}), 404
+            import io
+            import webhook_app
+            if webhook_app._bot is None or webhook_app._loop is None:
+                return jsonify({"ok": False, "error": "bot_runtime_unavailable"}), 503
+            async def _download_receipt():
+                file_info = await webhook_app._bot.get_file(row["receipt_file_id"])
+                buffer = io.BytesIO()
+                await webhook_app._bot.download_file(file_info.file_path, destination=buffer)
+                return buffer.getvalue()
+            future = asyncio.run_coroutine_threadsafe(_download_receipt(), webhook_app._loop)
+            image_bytes = future.result(timeout=20)
+        except Exception:
+            app.logger.exception("Admin receipt retrieval failed")
+            return jsonify({"ok": False, "error": "receipt_unavailable"}), 503
+        return Response(image_bytes, content_type="image/jpeg",
+                        headers={"Cache-Control": "no-store, private",
+                                 "X-Content-Type-Options": "nosniff"})
+
+    @app.post("/api/admin/payments/<payment_id>/review")
+    def miniapp_admin_review_payment(payment_id: str):
+        try:
+            user = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        data = request.get_json(silent=True) or {}
+        action = data.get("action")
+        if action not in {"approve", "reject"}:
+            return jsonify({"ok": False, "error": "Noma’lum amal."}), 400
+        reason = str(data.get("reason") or "").strip()
+        if action == "reject" and not reason:
+            return jsonify({"ok": False, "error": "Rad etish sababi majburiy."}), 400
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                conn.execute("BEGIN IMMEDIATE")
+                if not _is_admin(conn, user["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                result = wallet.review_topup(
+                    conn, payment_id, int(user["id"]), action == "approve", reason
+                )
+        except (sqlite3.Error, ValueError) as exc:
+            app.logger.exception("Admin payment review failed")
+            return jsonify({"ok": False, "error": str(exc) or "database_unavailable"}), 503
+        if result["result"] == "not_found":
+            return jsonify({"ok": False, "error": "payment_not_found"}), 404
+        if result["result"] == "already_reviewed":
+            return jsonify({"ok": False, "error": "payment_already_reviewed",
+                            "status": result.get("status")}), 409
+        try:
+            import webhook_app
+            if webhook_app._bot is not None and webhook_app._loop is not None:
+                if action == "approve":
+                    notice = f"Balansingiz {result['amount_uzs']:,} so‘mga to‘ldirildi."
+                else:
+                    notice = f"Balans to‘ldirish so‘rovingiz rad etildi. Sabab: {result['rejection_reason']}"
+                asyncio.run_coroutine_threadsafe(
+                    webhook_app._bot.send_message(result["telegram_id"], notice),
+                    webhook_app._loop,
+                ).result(timeout=10)
+        except Exception:
+            log.exception("Payment reviewed but user notification failed: %s", payment_id)
+        return jsonify({"ok": True, "result": result["result"]})
 
     @app.post("/api/presentation/create")
     def miniapp_create_presentation():
@@ -308,9 +445,7 @@ def register_miniapp_routes(app) -> None:
             with _db_connection() as conn:
                 _ensure_orders_table(conn)
                 conn.execute("BEGIN IMMEDIATE")
-                columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
-                if "balance_uzs" not in columns or "is_blocked" not in columns:
-                    return jsonify({"ok": False, "error": "database_schema_incomplete"}), 503
+                wallet.ensure_wallet_schema(conn)
                 account = conn.execute(
                     "SELECT balance_uzs, is_blocked FROM users WHERE telegram_id=?",
                     (telegram_id,),
@@ -323,16 +458,6 @@ def register_miniapp_routes(app) -> None:
                 ).fetchone()
                 if active:
                     return jsonify({"ok": False, "error": "Avvalgi taqdimotingiz tayyorlanmoqda."}), 409
-                balance = int(account["balance_uzs"] or 0)
-                if balance < amount:
-                    return jsonify({
-                        "ok": False, "error": "Balans yetarli emas.",
-                        "balance_uzs": balance, "required_uzs": amount,
-                    }), 402
-                conn.execute(
-                    "UPDATE users SET balance_uzs=balance_uzs-? WHERE telegram_id=?",
-                    (amount, telegram_id),
-                )
                 cur = conn.execute(
                     """INSERT INTO miniapp_orders
                        (telegram_id, topic, slide_count, template_id, template_name, amount_uzs, status)
@@ -340,7 +465,19 @@ def register_miniapp_routes(app) -> None:
                     (telegram_id, topic, slide_count, template_id, TEMPLATES[template_id], amount),
                 )
                 order_id = int(cur.lastrowid)
-                new_balance = balance - amount
+                try:
+                    new_balance = wallet.post_wallet_entry(
+                        conn, telegram_id, amount, "debit", "presentation_order",
+                        "order", str(order_id), f"order-debit:{order_id}",
+                    )
+                except ValueError as exc:
+                    if "Balans yetarli emas" in str(exc):
+                        balance = int(account["balance_uzs"] or 0)
+                        return jsonify({
+                            "ok": False, "error": "Balans yetarli emas.",
+                            "balance_uzs": balance, "required_uzs": amount,
+                        }), 402
+                    raise
         except sqlite3.Error:
             app.logger.exception("Mini App order could not be stored")
             return jsonify({"ok": False, "error": "database_unavailable"}), 503
