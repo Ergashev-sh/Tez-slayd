@@ -302,6 +302,30 @@ def register_miniapp_routes(app) -> None:
             return jsonify({"ok": False, "error": "database_unavailable"}), 503
         return jsonify({"ok": True, "is_admin": is_admin, "admin_enabled": is_admin})
 
+    @app.get("/api/design-catalog")
+    def miniapp_design_catalog():
+        descriptions = {
+            "academic-blue": ("education", "Akademik va ilmiy taqdimotlar"),
+            "business-pro": ("business", "Biznes va loyiha taqdimotlari"),
+            "minimalist-light": ("minimal", "Sodda va o‘qilishi oson dizayn"),
+            "tech-cyan": ("tech", "Texnologiya va IT mavzulari"),
+            "emerald-edu": ("education", "Tabiat va ekologiya mavzulari"),
+            "royal-indigo": ("business", "Strategiya va tahliliy hisobotlar"),
+        }
+        templates = []
+        for template_id, name in TEMPLATES.items():
+            category, description = descriptions[template_id]
+            templates.append({
+                "id": template_id, "name": name, "category": category,
+                "description": description, "type": "html",
+                "slides": [
+                    {"title": name, "body": description},
+                    {"title": "Asosiy tushunchalar", "body": "Mavzuning muhim jihatlari va tahlili"},
+                    {"title": "Xulosa", "body": "Asosiy natijalar va tavsiyalar"},
+                ],
+            })
+        return jsonify({"ok": True, "templates": templates})
+
     @app.get("/api/miniapp/config")
     def miniapp_config():
         try:
