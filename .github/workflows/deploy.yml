@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Validate and deploy verified source on Alwaysdata
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         with:
           host: ssh-tez-slayd-bot.alwaysdata.net
           username: tez-slayd-bot
