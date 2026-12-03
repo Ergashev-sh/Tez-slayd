@@ -554,6 +554,56 @@
     }
   }
 
+  async function loadMiniAppConfig() {
+    try {
+      const response = await fetch("/api/miniapp/config");
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "Sozlamalar yuklanmadi.");
+      state.pricing.basePrice = Number(data.pricing.base_price_uzs);
+      state.pricing.increment = Number(data.pricing.extra_slide_uzs);
+      state.pricing.baseSlides = Number(data.pricing.min_slides);
+      state.pricing.maxSlides = Number(data.pricing.max_slides);
+      renderSlideCountOptions();
+      updateOrderSummary();
+    } catch (error) {
+      showToast(error.message || "Narxlarni yuklashda xatolik.");
+    }
+  }
+
+  async function loadAdminDashboard() {
+    if (!state.isAdmin || !tg || !tg.initData) return;
+    try {
+      const response = await fetch("/api/admin/dashboard", { headers: apiHeaders() });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "Statistika yuklanmadi.");
+      state.adminStats.todaySlides = data.stats.today_slides;
+      state.adminStats.todayRevenue = data.stats.today_revenue;
+      state.adminStats.monthlyUsers = data.stats.monthly_users;
+      state.adminStats.activeSubs = data.stats.pending_payments;
+      renderAdminDashboard();
+      document.getElementById("adminActiveSubs").textContent = String(data.stats.pending_payments);
+    } catch (error) {
+      showToast(error.message || "Admin statistikasi yuklanmadi.");
+    }
+  }
+
+  async function loadAdminUsers(query = "") {
+    if (!state.isAdmin || !tg || !tg.initData) return;
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    try {
+      const response = await fetch("/api/admin/users" + (params.size ? "?" + params.toString() : ""), {
+        headers: apiHeaders()
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "Foydalanuvchilar yuklanmadi.");
+      state.users = data.users;
+      renderAdminUsers(query);
+    } catch (error) {
+      showToast(error.message || "Foydalanuvchilar ro‘yxatini yuklashda xatolik.");
+    }
+  }
+
   async function createTopupRequest() {
     const input = document.getElementById("topupAmountInput");
     const result = document.getElementById("topupResult");
@@ -702,7 +752,22 @@
       state.isAdmin = Boolean(data.is_admin && data.admin_enabled);
       adminHeaderBtn.classList.toggle("hidden", !state.isAdmin);
       adminNavBtn.classList.toggle("hidden", !state.isAdmin);
-      if (state.isAdmin) loadAdminPayments();
+      if (state.isAdmin) {
+        loadAdminPayments();
+        loadAdminDashboard();
+        loadAdminUsers();
+        fetch("/api/admin/pricing", { headers: apiHeaders() })
+          .then((response) => response.json())
+          .then((data) => {
+            if (data.ok) {
+              state.pricing.basePrice = data.pricing.base_price_uzs;
+              state.pricing.increment = data.pricing.extra_slide_uzs;
+              document.getElementById("priceBaseInput").value = state.pricing.basePrice;
+              document.getElementById("priceIncrementInput").value = state.pricing.increment;
+              updateOrderSummary();
+            }
+          }).catch(() => {});
+      }
     } catch (_) {
       state.isAdmin = false;
     }
@@ -882,12 +947,24 @@
     document.getElementById("refreshAdminPaymentsBtn").addEventListener("click", loadAdminPayments);
 
     // Admin actions
-    document.getElementById("savePricesBtn").addEventListener("click", () => {
-      state.pricing.basePrice = Math.max(0, Number(document.getElementById("priceBaseInput").value) || 0);
-      state.pricing.increment = Math.max(0, Number(document.getElementById("priceIncrementInput").value) || 0);
-      renderSlideCountOptions();
-      updateOrderSummary();
-      showToast("Slayd narxlari yangilandi!");
+    document.getElementById("savePricesBtn").addEventListener("click", async () => {
+      const base = Number(document.getElementById("priceBaseInput").value);
+      const extra = Number(document.getElementById("priceIncrementInput").value);
+      try {
+        const response = await fetch("/api/admin/pricing", {
+          method: "PUT", headers: apiHeaders(),
+          body: JSON.stringify({ base_price_uzs: base, extra_slide_uzs: extra })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "Narxlarni saqlab bo‘lmadi.");
+        state.pricing.basePrice = data.pricing.base_price_uzs;
+        state.pricing.increment = data.pricing.extra_slide_uzs;
+        renderSlideCountOptions();
+        updateOrderSummary();
+        showToast("Narxlar serverda saqlandi.");
+      } catch (error) {
+        showToast(error.message || "Narxlarni saqlashda xatolik.");
+      }
     });
 
     document.getElementById("saveSubsBtn").addEventListener("click", () => {
@@ -909,7 +986,7 @@
     });
 
     document.getElementById("adminUserSearch").addEventListener("input", (e) => {
-      renderAdminUsers(e.target.value);
+      loadAdminUsers(e.target.value);
     });
 
     document.getElementById("adminUsersList").addEventListener("click", (e) => {
@@ -924,9 +1001,16 @@
       const userId = Number(btn.dataset.userId);
       const user = state.users.find((u) => u.id === userId);
       if (!user) return;
-      user.blocked = !user.blocked;
-      renderAdminUsers(document.getElementById("adminUserSearch").value);
-      showToast(`${user.name} ${user.blocked ? "bloklandi" : "blokdan chiqarildi"}.`);
+      const nextBlocked = !user.blocked;
+      fetch(`/api/admin/users/${userId}/block`, {
+        method: "POST", headers: apiHeaders(),
+        body: JSON.stringify({ blocked: nextBlocked })
+      }).then(async (response) => {
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "Foydalanuvchini yangilab bo‘lmadi.");
+        showToast(`${user.name} ${nextBlocked ? "bloklandi" : "blokdan chiqarildi"}.`);
+        loadAdminUsers(document.getElementById("adminUserSearch").value);
+      }).catch((error) => showToast(error.message));
     });
 
     document.getElementById("closeUserDetailsBtn").addEventListener("click", closeUserDetails);
@@ -934,22 +1018,30 @@
       if (e.target.id === "userDetailsModal") closeUserDetails();
     });
 
-    function changeSelectedUserBalance(direction) {
+    async function changeSelectedUserBalance(direction) {
       const user = state.users.find((item) => item.id === state.selectedUserId);
       if (!user) return;
-      const amount = Math.max(0, Number(document.getElementById("userBalanceAmount").value) || 0);
-      if (amount <= 0) {
-        showToast("Balans miqdorini kiriting.");
+      const amount = Number(document.getElementById("userBalanceAmount").value);
+      const reason = document.getElementById("userBalanceReason").value.trim();
+      if (!Number.isSafeInteger(amount) || amount <= 0 || !reason) {
+        showToast("To‘g‘ri summa va amal sababini kiriting.");
         return;
       }
-      if (direction === "subtract" && amount > user.balance) {
-        showToast("Ayiriladigan summa balansdan katta.");
-        return;
+      try {
+        const response = await fetch(`/api/admin/users/${user.id}/balance`, {
+          method: "POST", headers: apiHeaders(),
+          body: JSON.stringify({ amount_uzs: amount, direction: direction === "add" ? "credit" : "debit", reason })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "Balansni o‘zgartirib bo‘lmadi.");
+        user.balance = data.balance_uzs;
+        document.getElementById("userDetailsBalance").textContent = formatSom(user.balance);
+        document.getElementById("userBalanceReason").value = "";
+        await loadAdminUsers(document.getElementById("adminUserSearch").value);
+        showToast(`Balans yangilandi: ${formatSom(user.balance)}`);
+      } catch (error) {
+        showToast(error.message || "Balansni o‘zgartirishda xatolik.");
       }
-      user.balance += direction === "add" ? amount : -amount;
-      document.getElementById("userDetailsBalance").textContent = formatSom(user.balance);
-      renderAdminUsers(document.getElementById("adminUserSearch").value);
-      showToast(`Balans ${direction === "add" ? "to‘ldirildi" : "ayirildi"}: ${formatSom(amount)}`);
     }
 
     document.getElementById("addUserBalanceBtn").addEventListener("click", () => changeSelectedUserBalance("add"));
@@ -995,6 +1087,7 @@
     bindEvents();
     checkAdminAccess();
     loadMiniAppProfile();
+    loadMiniAppConfig();
     fetchDesignCatalog();
   }
 
