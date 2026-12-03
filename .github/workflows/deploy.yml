@@ -28,18 +28,18 @@ jobs:
             REPO="git@github.com:Ergashev-sh/Tez-slayd.git"
             VENV="$APP/.venv"
 
-            echo "[1/6] Checking app directory..."
+            echo "[1/7] Checking app directory..."
             test -d "$APP"
             cd "$APP"
             test -f .env || { echo "ERROR: .env is missing; refusing to continue."; exit 1; }
 
-            echo "[2/6] Preparing virtual environment..."
+            echo "[2/7] Preparing virtual environment..."
             if [ ! -x "$VENV/bin/python" ]; then
               python -m venv "$VENV"
             fi
             test -x "$VENV/bin/python"
 
-            echo "[3/6] Updating source from GitHub..."
+            echo "[3/7] Fetching source without changing the live app..."
             if [ ! -d .git ]; then
               git init
             fi
@@ -49,18 +49,24 @@ jobs:
               git remote add origin "$REPO"
             fi
             git fetch --prune origin main
+
+            echo "[4/7] Creating and verifying a private production backup..."
+            BACKUP_SCRIPT="$(mktemp)"
+            git show origin/main:scripts/backup_production.py > "$BACKUP_SCRIPT"
+            python3 "$BACKUP_SCRIPT" --app "$APP" --backup-root "$HOME/backups/tez-slayd"
+            rm -f "$BACKUP_SCRIPT"
+
+            echo "[5/7] Switching live source to the verified GitHub main..."
             git checkout -B main origin/main
 
-            echo "[4/6] Installing dependencies..."
+            echo "[6/7] Installing dependencies and running validation..."
             "$VENV/bin/python" -m pip install --disable-pip-version-check -r requirements.txt
-
-            echo "[5/6] Running validation..."
-            "$VENV/bin/python" -m compileall -q src tests quality_engine.py
+            "$VENV/bin/python" -m compileall -q src tests scripts quality_engine.py
             "$VENV/bin/python" -m py_compile main_bot.py webhook_app.py wsgi.py miniapp_routes.py
             "$VENV/bin/python" -c "from wsgi import application; assert application; print('WSGI import OK')"
             "$VENV/bin/python" -m unittest discover -s tests -v
             "$VENV/bin/python" -c "from src.config import settings; print('Config OK; BOT_TOKEN configured:', bool(settings.bot_token))"
 
-            echo "[6/6] Deployment completed."
+            echo "[7/7] Deployment completed."
             echo "Commit: $(git rev-parse --short HEAD)"
             echo "Preserved: .env, .venv, data/, logs/"
