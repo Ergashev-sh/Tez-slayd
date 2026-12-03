@@ -13,61 +13,89 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy and validate on Alwaysdata
+      - name: Validate and deploy verified source on Alwaysdata
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ssh-tez-slayd-bot.alwaysdata.net
           username: tez-slayd-bot
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22
-          command_timeout: 20m
+          command_timeout: 30m
           script: |
             set -eu
 
             APP="/home/tez-slayd-bot/app"
             REPO="git@github.com:Ergashev-sh/Tez-slayd.git"
             VENV="$APP/.venv"
+            BROWSER_CACHE="$HOME/.cache/ms-playwright"
+            STAGING=""
+            OLD_SHA=""
+            SWITCHED=0
 
-            echo "[1/7] Checking app directory..."
+            cleanup() {
+              if [ -n "$STAGING" ] && [ -d "$STAGING" ]; then
+                git -C "$APP" worktree remove --force "$STAGING" >/dev/null 2>&1 || true
+              fi
+            }
+            rollback_if_needed() {
+              status=$?
+              if [ "$status" -ne 0 ] && [ "$SWITCHED" -eq 1 ] && [ -n "$OLD_SHA" ]; then
+                echo "ERROR: post-switch validation failed; restoring previous source $OLD_SHA"
+                git -C "$APP" reset --hard "$OLD_SHA" || true
+              fi
+              cleanup
+              exit "$status"
+            }
+            trap rollback_if_needed EXIT
+
+            echo "[1/8] Checking production directory and disk capacity..."
             test -d "$APP"
             cd "$APP"
             test -f .env || { echo "ERROR: .env is missing; refusing to continue."; exit 1; }
+            df -Pk "$APP" "$HOME"
+            if command -v quota >/dev/null 2>&1; then quota -s || true; fi
+            mkdir -p "$BROWSER_CACHE"
 
-            echo "[2/7] Preparing virtual environment..."
-            if [ ! -x "$VENV/bin/python" ]; then
-              python -m venv "$VENV"
-            fi
+            echo "[2/8] Preparing persistent virtual environment..."
+            if [ ! -x "$VENV/bin/python" ]; then python -m venv "$VENV"; fi
             test -x "$VENV/bin/python"
 
-            echo "[3/7] Fetching source without changing the live app..."
-            if [ ! -d .git ]; then
-              git init
-            fi
+            echo "[3/8] Fetching GitHub source without touching live files..."
+            if [ ! -d .git ]; then git init; fi
             if git remote get-url origin >/dev/null 2>&1; then
               git remote set-url origin "$REPO"
             else
               git remote add origin "$REPO"
             fi
             git fetch --prune origin main
+            OLD_SHA="$(git rev-parse HEAD 2>/dev/null || true)"
 
-            echo "[4/7] Creating and verifying a private production backup..."
-            BACKUP_SCRIPT="$(mktemp)"
-            git show origin/main:scripts/backup_production.py > "$BACKUP_SCRIPT"
-            python3 "$BACKUP_SCRIPT" --app "$APP" --backup-root "$HOME/backups/tez-slayd"
-            rm -f "$BACKUP_SCRIPT"
+            echo "[4/8] Creating and verifying private production backup..."
+            git show origin/main:scripts/backup_production.py > "$HOME/tez-slayd-backup.py"
+            python3 "$HOME/tez-slayd-backup.py" --app "$APP" --backup-root "$HOME/backups/tez-slayd"
+            rm -f "$HOME/tez-slayd-backup.py"
 
-            echo "[5/7] Switching live source to the verified GitHub main..."
+            echo "[5/8] Preparing isolated source tree for validation..."
+            STAGING="$(mktemp -d "$HOME/tez-slayd-stage.XXXXXX")"
+            rmdir "$STAGING"
+            git worktree add --detach "$STAGING" origin/main
+
+            echo "[6/8] Installing dependencies and the lightweight headless browser..."
+            "$VENV/bin/python" -m pip install --disable-pip-version-check -r "$STAGING/requirements.txt"
+            PLAYWRIGHT_BROWSERS_PATH="$BROWSER_CACHE" "$VENV/bin/python" -m playwright install chromium --only-shell
+
+            echo "[7/8] Running source, WSGI and test validation before activation..."
+            cd "$APP"
+            PYTHONPATH="$STAGING" "$VENV/bin/python" -m compileall -q "$STAGING/src" "$STAGING/tests" "$STAGING/scripts" "$STAGING/quality_engine.py"
+            PYTHONPATH="$STAGING" "$VENV/bin/python" -c "from wsgi import application; assert application; print('Staged WSGI import OK')"
+            PYTHONPATH="$STAGING" "$VENV/bin/python" -m unittest discover -s "$STAGING/tests" -v
+            PYTHONPATH="$STAGING" "$VENV/bin/python" -c "from src.config import settings; print('Staged config OK; BOT_TOKEN configured:', bool(settings.bot_token))"
+
+            echo "[8/8] Activating only the fully validated GitHub commit..."
             git checkout -B main origin/main
-
-            echo "[6/7] Installing dependencies and running validation..."
-            "$VENV/bin/python" -m pip install --disable-pip-version-check -r requirements.txt
-            "$VENV/bin/python" -m playwright install chromium
-            "$VENV/bin/python" -m compileall -q src tests scripts quality_engine.py
-            "$VENV/bin/python" -m py_compile main_bot.py webhook_app.py wsgi.py miniapp_routes.py
-            "$VENV/bin/python" -c "from wsgi import application; assert application; print('WSGI import OK')"
-            "$VENV/bin/python" -m unittest discover -s tests -v
-            "$VENV/bin/python" -c "from src.config import settings; print('Config OK; BOT_TOKEN configured:', bool(settings.bot_token))"
-
-            echo "[7/7] Deployment completed."
+            SWITCHED=1
+            PYTHONPATH="$APP" "$VENV/bin/python" -c "from wsgi import application; assert application; print('Production WSGI import OK')"
+            echo "Deployment completed."
             echo "Commit: $(git rev-parse --short HEAD)"
-            echo "Preserved: .env, .venv, data/, logs/"
+            echo "Previous source: $OLD_SHA"
+            echo "Preserved: .env, .venv, data/, logs/, browser cache"
