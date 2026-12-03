@@ -620,7 +620,7 @@ def _add_textbox(
     run.font.color.rgb = color
 
 
-def _add_accent_line(slide, top, width_ratio: float = 0.12) -> None:
+def _add_accent_line(slide, top, width_ratio: float = 0.12, accent: RGBColor = C_ACCENT) -> None:
     line_w = int(SLIDE_W * width_ratio)
     line = slide.shapes.add_shape(1, Inches(0.6), top, line_w, Pt(4))
     line.fill.solid()
@@ -652,7 +652,7 @@ def _build_cover_slide(prs: Presentation, title: str, topic: str) -> None:
     )
 
 
-def _build_content_slide(prs: Presentation, title: str, bullets: list[str]) -> None:
+def _build_content_slide(prs: Presentation, title: str, bullets: list[str], accent: RGBColor = C_ACCENT) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _set_slide_bg(slide, C_BG_DARK)
 
@@ -662,7 +662,7 @@ def _build_content_slide(prs: Presentation, title: str, bullets: list[str]) -> N
         width=Inches(12.0), height=Inches(0.9),
         font_size=28, bold=True, color=C_TITLE,
     )
-    _add_accent_line(slide, top=Inches(1.3))
+    _add_accent_line(slide, top=Inches(1.3), accent=accent)
 
     bullet_top = Inches(1.55)
     bullet_h = Inches(0.55)
@@ -670,7 +670,7 @@ def _build_content_slide(prs: Presentation, title: str, bullets: list[str]) -> N
         top = bullet_top + i * bullet_h
         dot = slide.shapes.add_shape(1, Inches(0.6), top + Inches(0.14), Pt(8), Pt(8))
         dot.fill.solid()
-        dot.fill.fore_color.rgb = C_ACCENT
+        dot.fill.fore_color.rgb = accent
         dot.line.fill.background()
         _add_textbox(
             slide, bullet,
@@ -680,7 +680,7 @@ def _build_content_slide(prs: Presentation, title: str, bullets: list[str]) -> N
         )
 
 
-def _build_summary_slide(prs: Presentation, title: str, bullets: list[str]) -> None:
+def _build_summary_slide(prs: Presentation, title: str, bullets: list[str], accent: RGBColor = C_ACCENT) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _set_slide_bg(slide, C_BG_DARK)
 
@@ -688,9 +688,9 @@ def _build_summary_slide(prs: Presentation, title: str, bullets: list[str]) -> N
         slide, title,
         left=Inches(0.6), top=Inches(0.35),
         width=Inches(12.0), height=Inches(0.9),
-        font_size=28, bold=True, color=C_ACCENT,
+        font_size=28, bold=True, color=accent,
     )
-    _add_accent_line(slide, top=Inches(1.3), width_ratio=0.18)
+    _add_accent_line(slide, top=Inches(1.3), width_ratio=0.18, accent=accent)
 
     bullet_top = Inches(1.55)
     bullet_h = Inches(0.55)
@@ -708,7 +708,7 @@ def _build_summary_slide(prs: Presentation, title: str, bullets: list[str]) -> N
         )
 
 
-def _build_thankyou_slide(prs: Presentation) -> None:
+def _build_thankyou_slide(prs: Presentation, accent: RGBColor = C_ACCENT) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _set_slide_bg(slide, C_BG_DARK)
 
@@ -741,13 +741,13 @@ def build_presentation(outline: PresentationOutline) -> BytesIO:
         is_summary = (not is_last) and (idx == total - 2)
 
         if is_first:
-            _build_cover_slide(prs, slide_data.title, outline.topic)
+            _build_cover_slide(prs, slide_data.title, outline.topic, accent)
         elif is_last:
-            _build_thankyou_slide(prs)
+            _build_thankyou_slide(prs, accent)
         elif is_summary:
-            _build_summary_slide(prs, slide_data.title, slide_data.bullets)
+            _build_summary_slide(prs, slide_data.title, slide_data.bullets, accent)
         else:
-            _build_content_slide(prs, slide_data.title, slide_data.bullets)
+            _build_content_slide(prs, slide_data.title, slide_data.bullets, accent)
 
     try:
         apply_quality_pass(prs)
