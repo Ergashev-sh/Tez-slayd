@@ -113,20 +113,6 @@ def create_topup(conn: sqlite3.Connection, telegram_id: int, amount_uzs: int) ->
     if amount_uzs > 2_000_000_000:
         raise ValueError("Kiritilgan summa ruxsat etilgan chegaradan katta.")
     now = utc_now()
-    existing = conn.execute(
-        """SELECT id,payment_id,amount_uzs,expires_at FROM manual_payments
-           WHERE telegram_id=? AND status IN ('awaiting_receipt','pending_review')
-             AND expires_at>? ORDER BY id DESC LIMIT 1""",
-        (telegram_id, _iso(now)),
-    ).fetchone()
-    if existing:
-        return {
-            "id": int(existing["id"]),
-            "payment_id": existing["payment_id"],
-            "amount_uzs": int(existing["amount_uzs"]),
-            "expires_at": existing["expires_at"],
-            "reused": True,
-        }
     payment_id = secrets.token_urlsafe(12)
     cur = conn.execute(
         """INSERT INTO manual_payments
@@ -151,6 +137,12 @@ def attach_receipt(conn: sqlite3.Connection, payment_id: str, telegram_id: int,
         return "not_found"
     if row["status"] != "awaiting_receipt":
         return "already_submitted"
+    duplicate = conn.execute(
+        "SELECT 1 FROM manual_payments WHERE receipt_file_id=? AND payment_id<>? LIMIT 1",
+        (file_id, payment_id),
+    ).fetchone()
+    if duplicate:
+        return "duplicate_receipt"
     if datetime.fromisoformat(row["expires_at"]) < now:
         conn.execute(
             "UPDATE manual_payments SET status='expired', updated_at=? "
