@@ -1,0 +1,389 @@
+/* Tez Slayd — isolated 16:9 slide rendering styles.
+   Kept separate from the Mini App layout and existing preview styles. */
+@page {
+  size: 13.333333in 7.5in;
+  margin: 0;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  background: #eaf0f8;
+  color: #0f172a;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.deck {
+  width: 13.333333in;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.slide {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 13.333333in;
+  height: 7.5in;
+  min-height: 7.5in;
+  padding: 0.62in 0.78in 0.48in;
+  overflow: hidden;
+  isolation: isolate;
+  break-after: page;
+  page-break-after: always;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.slide:last-child {
+  break-after: auto;
+  page-break-after: auto;
+}
+
+.slide::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 92% 8%, rgba(255,255,255,.18), transparent 28%),
+    linear-gradient(135deg, rgba(255,255,255,.06), transparent 58%);
+}
+
+.slide-top,
+.slide-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  opacity: .78;
+}
+
+.slide-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+  padding: .34in 0;
+}
+
+.slide-copy {
+  width: 100%;
+  max-width: 100%;
+}
+
+.slide h1 {
+  max-width: 10.8in;
+  margin: 0 0 .22in;
+  font-size: 36pt;
+  font-weight: 820;
+  line-height: 1.08;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+
+.slide-subtitle {
+  max-width: 10in;
+  margin: 0 0 .24in;
+  font-size: 17pt;
+  line-height: 1.35;
+  opacity: .86;
+}
+
+.slide-body {
+  max-width: 10.8in;
+  margin: .12in 0;
+  font-size: 18pt;
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+}
+
+.slide ul,
+.slide ol {
+  display: grid;
+  gap: .13in;
+  max-width: 10.8in;
+  margin: .16in 0 0;
+  padding-left: .34in;
+  font-size: 18pt;
+  line-height: 1.35;
+}
+
+.slide li {
+  padding-left: .06in;
+  break-inside: avoid;
+}
+
+.slide li::marker {
+  color: currentColor;
+  font-weight: 800;
+}
+
+.slide.role-title .slide-main,
+.slide.role-thanks .slide-main {
+  align-items: center;
+}
+
+.slide.role-title h1,
+.slide.role-thanks h1 {
+  max-width: 11.2in;
+  font-size: 48pt;
+  line-height: 1.04;
+}
+
+.slide.role-title .slide-subtitle {
+  font-size: 21pt;
+}
+
+.slide.role-agenda ul {
+  grid-template-columns: 1fr 1fr;
+  column-gap: .45in;
+}
+
+.slide.role-references ul {
+  gap: .08in;
+  font-size: 13.5pt;
+  line-height: 1.3;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid rgba(100,116,139,.35);
+  border-radius: 12px;
+}
+
+.slide table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14pt;
+  line-height: 1.3;
+}
+
+.slide td {
+  padding: .12in .16in;
+  border-bottom: 1px solid rgba(100,116,139,.25);
+  border-right: 1px solid rgba(100,116,139,.2);
+  vertical-align: top;
+}
+
+.slide tr:first-child td {
+  font-weight: 800;
+  background: rgba(37,99,235,.12);
+}
+
+.slide tr:last-child td {
+  border-bottom: 0;
+}
+
+.slide-image {
+  max-width: 5.2in;
+  max-height: 3.8in;
+  margin: .18in auto;
+  overflow: hidden;
+  border-radius: 16px;
+}
+
+.slide-image img {
+  display: block;
+  width: 100%;
+  max-height: 3.8in;
+  object-fit: cover;
+}
+
+.image-placeholder {
+  display: grid;
+  place-items: center;
+  width: 5in;
+  height: 3.1in;
+  margin: .2in auto;
+  border: 2px dashed currentColor;
+  border-radius: 16px;
+  font-size: 15pt;
+  font-weight: 800;
+  opacity: .48;
+}
+
+.comparison-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .28in;
+  margin-top: .16in;
+}
+
+.comparison-side {
+  min-width: 0;
+  padding: .24in;
+  border: 1px solid rgba(100,116,139,.3);
+  border-radius: 14px;
+  background: rgba(255,255,255,.1);
+  break-inside: avoid;
+}
+
+.comparison-side h2 {
+  margin: 0 0 .12in;
+  font-size: 20pt;
+}
+
+.comparison-side p,
+.comparison-side li {
+  font-size: 14pt;
+  line-height: 1.38;
+}
+
+.comparison-side ul {
+  gap: .07in;
+  font-size: 14pt;
+}
+
+.sequence-list {
+  counter-reset: sequence;
+  list-style: none;
+  padding: 0 !important;
+}
+
+.sequence-list li {
+  position: relative;
+  padding: .12in .16in .12in .56in;
+  border-left: 3px solid currentColor;
+  background: rgba(255,255,255,.1);
+  border-radius: 0 10px 10px 0;
+}
+
+.sequence-list li::before {
+  counter-increment: sequence;
+  content: counter(sequence);
+  position: absolute;
+  left: .13in;
+  top: .1in;
+  font-weight: 850;
+}
+
+.slide-quote {
+  max-width: 10in;
+  margin: .25in auto;
+  padding: .28in .36in;
+  border-left: 5px solid currentColor;
+  background: rgba(255,255,255,.12);
+  border-radius: 0 14px 14px 0;
+}
+
+.slide-quote p {
+  font-size: 25pt;
+  line-height: 1.28;
+  font-weight: 750;
+}
+
+.slide-quote cite {
+  display: block;
+  margin-top: .16in;
+  font-size: 14pt;
+  font-style: normal;
+  opacity: .8;
+}
+
+.chart-bars {
+  display: grid;
+  gap: .13in;
+  max-width: 9.5in;
+  margin: .2in 0;
+}
+
+.chart-item {
+  display: grid;
+  grid-template-columns: 2.1in 1fr;
+  align-items: center;
+  gap: .18in;
+  font-size: 14pt;
+}
+
+.chart-bar {
+  display: block;
+  width: var(--bar, 50%);
+  height: .25in;
+  min-width: .1in;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.chart-value {
+  font-weight: 750;
+}
+
+.slide-footer {
+  padding-top: .12in;
+  border-top: 1px solid currentColor;
+}
+
+/* Template-specific polish: backgrounds remain sourced from slide-themes.css. */
+.slide.theme-minimalist-light {
+  background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+  color: #0f172a;
+}
+
+.slide.theme-business-pro {
+  background: linear-gradient(135deg, #0f172a 0%, #334155 100%);
+  color: #f8fafc;
+}
+
+.slide.theme-academic-blue {
+  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+  color: #ffffff;
+}
+
+.slide.theme-tech-cyan {
+  background: linear-gradient(135deg, #083344 0%, #0e7490 100%);
+  color: #ecfeff;
+}
+
+.slide.theme-emerald-edu {
+  background: linear-gradient(135deg, #064e3b 0%, #059669 100%);
+  color: #ecfdf5;
+}
+
+.slide.theme-royal-indigo {
+  background: linear-gradient(135deg, #312e81 0%, #4f46e5 100%);
+  color: #eef2ff;
+}
+
+@media screen {
+  body {
+    padding: 24px 0;
+  }
+
+  .slide {
+    margin: 0 auto 24px;
+    box-shadow: 0 18px 60px rgba(15,23,42,.18);
+  }
+}
+
+@media print {
+  html,
+  body,
+  .deck {
+    width: 13.333333in;
+    margin: 0;
+    background: #ffffff;
+  }
+
+  .slide {
+    margin: 0;
+    box-shadow: none;
+  }
+}

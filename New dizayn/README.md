@@ -7,6 +7,7 @@ Tez Slayd Mini App foydalanuvchiga Telegram ichida taqdimot mavzusini kiritish, 
 - `src/templates/preview.html` — Mini App sahifasi.
 - `src/static/css/miniapp.css` — asosiy dizayn tizimi.
 - `src/static/css/slide-themes.css` — dizayn kartalari va preview.
+- `src/static/css/slide-renderer.css` — 16:9 HTML slaydlar uchun alohida print/render uslublari; Mini App interfeys CSS’iga aralashmaydi.
 - `src/static/js/slide-preview.js` — wizard, dizayn tanlash va navigatsiya.
 - `src/static/js/miniapp-bridge.js` — Telegram sessiyasi, haqiqiy balans va server buyurtmalari.
 
@@ -31,6 +32,10 @@ Tanlangan dizayn PPTX rang aksentini belgilaydi. Taqdimot 16:9 formatda yaratila
 5. Admin tasdiqlasa balans oshiriladi; rad etsa balans o‘zgarmaydi.
 
 Karta rekvizitlari `.env` ichidagi `CARD_NUMBER` va `CARD_HOLDER` qiymatlaridan olinadi. Ular sozlanmagan bo‘lsa, bot placeholder karta ko‘rsatmaydi.
+
+## HTML/CSS slayd rendereri
+
+`src/templates/slide_renderer.py` 10–25 slaydli HTML hujjatni yaratadi. U Mini App’dagi mavjud 6 ta dizayn ID’sini qabul qiladi va layout planner metadata’sidan foydalanadi. Hozircha renderer alohida modul sifatida mavjud; u buyurtma generatoriga ulanmagan va PPTX/PDF eksportni yoqmaydi.
 
 ## API
 
