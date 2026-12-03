@@ -32,6 +32,14 @@ TEMPLATES = {
     "emerald-edu": "Ekologiya va Tabiat",
     "royal-indigo": "Strategiya Indigo",
 }
+TEMPLATE_ACCENTS = {
+    "academic-blue": "2563EB",
+    "business-pro": "0F766E",
+    "minimalist-light": "64748B",
+    "tech-cyan": "06B6D4",
+    "emerald-edu": "059669",
+    "royal-indigo": "6366F1",
+}
 
 
 def _verify_init_data(raw: str) -> dict:
@@ -156,7 +164,9 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
         _update_order(order_id, "processing")
         outline = await main_bot.generate_outline(topic, slide_count)
         loop = asyncio.get_running_loop()
-        pptx = await loop.run_in_executor(\n            None, lambda: main_bot.build_presentation(outline, TEMPLATE_ACCENTS[template_id])\n        )
+        pptx = await loop.run_in_executor(
+            None, lambda: main_bot.build_presentation(outline, TEMPLATE_ACCENTS[template_id])
+        )
         safe_topic = re.sub(r"[^A-Za-z0-9А-Яа-яЁё _-]+", "", topic).strip()[:48] or "Taqdimot"
         filename = f"{safe_topic}.pptx"
         await bot.send_document(
