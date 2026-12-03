@@ -29,7 +29,7 @@ class ExportedDeck:
 
 
 def outline_to_render_slides(outline: Any) -> list[dict]:
-    """Map the validated Gemini outline to the semantic HTML renderer contract."""
+    """Map Gemini's validated text and structured visuals to HTML slide objects."""
     source = list(getattr(outline, "slides", []) or [])
     count = int(getattr(outline, "slide_count", 0) or len(source))
     if not 10 <= count <= 25 or len(source) != count:
@@ -42,10 +42,26 @@ def outline_to_render_slides(outline: Any) -> list[dict]:
         if not isinstance(bullets, list):
             bullets = []
         clean_bullets = [str(value).strip() for value in bullets if str(value).strip()][:8]
+        visual_type = str(getattr(item, "visual_type", "content") or "content")
+        rows = getattr(item, "rows", [])
+        sides = getattr(item, "comparison_sides", [])
+        steps = getattr(item, "steps", [])
+        values = getattr(item, "values", [])
+        visual_fields = {
+            "intent": visual_type,
+            "rows": rows if isinstance(rows, list) else [],
+            "comparison_sides": sides if isinstance(sides, list) else [],
+            "steps": steps if isinstance(steps, list) else [],
+            "values": values if isinstance(values, list) else [],
+            "quote": str(getattr(item, "quote", "") or ""),
+            "attribution": str(getattr(item, "attribution", "") or ""),
+            "image_alt": str(getattr(item, "image_alt", "") or ""),
+        }
         if index == 0:
             result.append({
                 "role": "title", "title": title or topic,
-                "subtitle": topic, "bullets": [],
+                "subtitle": str(getattr(item, "subtitle", "") or topic),
+                "bullets": [],
             })
         elif index == count - 1:
             result.append({
@@ -60,8 +76,10 @@ def outline_to_render_slides(outline: Any) -> list[dict]:
         else:
             if not title or not clean_bullets:
                 raise ValueError(f"{index + 1}-slaydda sarlavha yoki mazmun yetishmayapti.")
+            role = visual_type if visual_type in {"table", "chart", "image"} else "content"
             result.append({
-                "role": "content", "title": title, "bullets": clean_bullets,
+                "role": role, "title": title, "bullets": clean_bullets,
+                **visual_fields,
             })
     return result
 
