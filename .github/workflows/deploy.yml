@@ -61,6 +61,7 @@ jobs:
 
             echo "[6/7] Installing dependencies and running validation..."
             "$VENV/bin/python" -m pip install --disable-pip-version-check -r requirements.txt
+            "$VENV/bin/python" -m playwright install chromium
             "$VENV/bin/python" -m compileall -q src tests scripts quality_engine.py
             "$VENV/bin/python" -m py_compile main_bot.py webhook_app.py wsgi.py miniapp_routes.py
             "$VENV/bin/python" -c "from wsgi import application; assert application; print('WSGI import OK')"
