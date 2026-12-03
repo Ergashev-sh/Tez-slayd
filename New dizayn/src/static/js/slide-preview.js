@@ -214,6 +214,7 @@
     });
     const view = document.getElementById(`admin-view-${pageName}`);
     if (view) view.classList.add("active");
+    if (pageName === "orders") loadAdminOrders();
     document.querySelectorAll(".admin-section-tab").forEach((tab) => {
       tab.classList.toggle("active", tab.dataset.adminPage === pageName);
     });
@@ -664,6 +665,39 @@
     }
   }
 
+  async function loadAdminOrders() {
+    const container = document.getElementById("adminOrdersList");
+    if (!container || !state.isAdmin || !tg || !tg.initData) return;
+    const filter = document.getElementById("adminOrderStatusFilter")?.value || "";
+    container.innerHTML = '<p class="empty-state">Buyurtmalar yuklanmoqda...</p>';
+    try {
+      const query = filter ? "?status=" + encodeURIComponent(filter) : "";
+      const response = await fetch("/api/admin/orders" + query, { headers: apiHeaders() });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "Buyurtmalar yuklanmadi.");
+      if (!data.orders.length) {
+        container.innerHTML = '<p class="empty-state">Buyurtmalar topilmadi.</p>';
+        return;
+      }
+      const labels = { queued: "Navbatda", processing: "Jarayonda", sent: "Yuborilgan", failed: "Xatolik" };
+      container.innerHTML = data.orders.map((order) => `
+        <article class="admin-payment-card">
+          <div class="admin-payment-meta">
+            <strong>Buyurtma #${Number(order.id)}</strong>
+            <span>${escapeHtml(labels[order.status] || order.status)}</span>
+          </div>
+          <p><strong>Mavzu:</strong> ${escapeHtml(order.topic)}</p>
+          <p>Telegram ID: <code>${escapeHtml(order.telegram_id)}</code></p>
+          <p>${Number(order.slide_count)} ta slayd • ${escapeHtml(order.template_name || "—")}</p>
+          <p><strong>${formatSom(order.amount_uzs)}</strong> • ${escapeHtml(order.created_at || "")}</p>
+          ${order.file_name ? `<p>Fayl: ${escapeHtml(order.file_name)} (+ PDF)</p>` : ""}
+          ${order.error_message ? `<p class="order-error">${escapeHtml(order.error_message)}</p>` : ""}
+        </article>`).join("");
+    } catch (error) {
+      container.innerHTML = `<p class="empty-state">${escapeHtml(error.message || "Xatolik")}</p>`;
+    }
+  }
+
   async function loadAdminPayments() {
     const container = document.getElementById("adminPaymentsList");
     if (!container || !state.isAdmin || !tg || !tg.initData) return;
@@ -956,6 +990,8 @@
     // Balance top-up is created inside the Mini App; only the receipt is sent in chat.
     document.getElementById("createTopupBtn").addEventListener("click", createTopupRequest);
     document.getElementById("refreshAdminPaymentsBtn").addEventListener("click", loadAdminPayments);
+    document.getElementById("refreshAdminOrdersBtn").addEventListener("click", loadAdminOrders);
+    document.getElementById("adminOrderStatusFilter").addEventListener("change", loadAdminOrders);
 
     // Admin actions
     document.getElementById("savePricesBtn").addEventListener("click", async () => {
