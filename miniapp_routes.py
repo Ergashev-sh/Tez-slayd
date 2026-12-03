@@ -146,7 +146,7 @@ def _fail_and_refund(order_id: int, message: str) -> None:
 
 
 async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
-                                slide_count: int, template_name: str) -> None:
+                                slide_count: int, template_id: str, template_name: str) -> None:
     """Generate a real PPTX and deliver it to the user's Telegram chat."""
     try:
         import webhook_app
@@ -156,7 +156,7 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
         _update_order(order_id, "processing")
         outline = await main_bot.generate_outline(topic, slide_count)
         loop = asyncio.get_running_loop()
-        pptx = await loop.run_in_executor(None, main_bot.build_presentation, outline)
+        pptx = await loop.run_in_executor(\n            None, lambda: main_bot.build_presentation(outline, TEMPLATE_ACCENTS[template_id])\n        )
         safe_topic = re.sub(r"[^A-Za-z0-9А-Яа-яЁё _-]+", "", topic).strip()[:48] or "Taqdimot"
         filename = f"{safe_topic}.pptx"
         await bot.send_document(
