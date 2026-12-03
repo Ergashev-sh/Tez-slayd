@@ -1,0 +1,175 @@
+# Tez Slayd — 2-bosqich: Template va AI kontent arxitekturasi
+
+Sana: 2026-12-04
+Branch: `stage-2/template-ai-foundation`
+Holat: arxitektura va kontraktni ishlab chiqish boshlandi.
+
+## 1. Maqsad
+
+AI mavzudan akademik jihatdan izchil, o‘zbek tilidagi slayd kontentini ishlab chiqadi. Template/layout tizimi esa shu kontentni tanlangan dizaynning ruxsat etilgan hududlariga joylashtirish uchun strukturali ma'lumot beradi.
+
+Bu bosqichda importer yoki final rendererning parallel/ikkinchi nusxasi yaratilmaydi. PPTX/POTX → ppttohtml.app → HTML → Tez Slayd Template Importer → normalized Template Package oqimi 3-bosqichdagi majburiy standart bo‘lib qoladi.
+
+## 2. Qat’iy arxitektura chegaralari
+
+- Mini App — foydalanuvchi yaratish jarayonining asosiy interfeysi. Yangi mahsulot oqimida alohida `/create` wizard qo‘shilmaydi.
+- AI provider adapter orqali chaqiriladi; model nomi va provider konfiguratsiyasi kod bo‘ylab tarqatilmaydi.
+- AI chiqishi faqat validatsiyalanadigan JSON contract bo‘ladi; erkin matnni to‘g‘ridan-to‘g‘ri rendererga uzatish mumkin emas.
+- AI kontent yaratadi va semantic layout intent taklif qiladi. U mavjud bo‘lmagan template/layout ID’ni o‘ylab topa olmaydi.
+- Layout tanlovi faqat katalogdan kelgan ruxsat etilgan ID’lar orqali bajariladi.
+- Matn sig‘imi, region binding, shrift va overflow siyosati renderer/template metadata’sidan olinadi; AI ularni chetlab o‘ta olmaydi.
+- Template’ning original dizayni, dekorlari, rasmlari va CSS’i AI tomonidan qayta yozilmaydi.
+- O‘zbek lotin yozuvi asosiy til. Terminlar kerak bo‘lsa xalqaro nomi qavs ichida beriladi.
+- Taqdimot hajmi 10–25 slayd.
+- Birinchi release natijasi tahrirlash mumkin bo‘lgan PPTX. Bu bosqich PDF eksportini qo‘shmaydi.
+
+## 3. AI kontent pipeline
+
+```text
+Mini App input
+   |
+   v
+Request validation (topic, slide_count, optional author/group)
+   |
+   v
+Presentation brief builder
+   |
+   v
+AI provider adapter
+   |
+   v
+Structured JSON response
+   |
+   v
+Schema + academic quality validation
+   |
+   v
+Content normalization (Uzbek Latin, references, deduplication)
+   |
+   v
+Semantic layout intent mapping
+   |
+   v
+Validated presentation plan
+   |
+   v
+Stage 3 renderer/export
+```
+
+## 4. Presentation Content Contract v1
+
+Yuqori darajadagi obyekt:
+
+- `schema_version`: contract versiyasi.
+- `language`: `uz-Latn`.
+- `topic`: foydalanuvchi kiritgan mavzu.
+- `slide_count`: 10–25.
+- `title`: taqdimot sarlavhasi.
+- `audience_level`: talaba auditoriyasi uchun daraja.
+- `slides[]`: tartiblangan slaydlar.
+- `sources[]`: AI foydalangan yoki tavsiya qilgan tekshiriladigan manbalar; mavjud bo‘lmagan bibliografik yozuvlarni uydirish taqiqlanadi.
+
+Har bir slide:
+
+- `slide_id`: deck ichida barqaror ID.
+- `role`: cover, agenda, introduction, concept, process, comparison, statistic, case_study, conclusion, references yoki boshqa ruxsat etilgan semantik rol.
+- `title`: qisqa sarlavha.
+- `key_message`: bitta asosiy fikr.
+- `body_blocks[]`: matn bloklari, ro‘yxat, quote yoki jadval ma’lumotlari.
+- `visual_intent`: image, chart, table, timeline, diagram, comparison yoki none.
+- `visual_data`: faqat tanlangan visual_intent uchun validatsiyalangan ma’lumot.
+- `layout_intent`: katalogdagi semantic archetype.
+- `speaker_notes`: taqdimotchi uchun qo‘shimcha izoh, slaydning ko‘rinadigan matnidan alohida.
+
+AI chiqishida HTML, CSS, JavaScript yoki to‘g‘ridan-to‘g‘ri PPTX XML bo‘lmaydi.
+
+## 5. Slaydlar tarkibi
+
+- 10–25 slayd qoidasi `slide_structure.py` bilan yagona manbadan olinadi.
+- Cover, agenda, introduction, conclusion, references va yakuniy slayd kabi fixed role’lar mavjud strukturaga mos keladi.
+- Qolgan slaydlar mavzuga qarab mazmuniy rejalarga bo‘linadi.
+- 10 slaydli mavjud formatning taqsimoti regressiyasiz saqlanadi.
+- 11–25 oralig‘idagi har bir son uchun plan taqsimoti deterministik va testlangan bo‘lishi kerak.
+- Takroriy mazmun, umumiy gaplar va mavzudan chetga chiqish quality gate’da aniqlanadi.
+
+## 6. Template/layout katalogi bilan shartnoma
+
+2-bosqich faqat katalog interfeysini belgilaydi; importerning o‘zi 3-bosqichda amalga oshiriladi.
+
+Template metadata uchun minimal maydonlar:
+
+- `template_id`, `version`, `status`, `source_hash`, `package_hash`;
+- `name_uz`, `description_uz`, `category`, `aspect_ratio`;
+- `layouts[]`: `layout_id`, `semantic_archetype`, `supported_roles[]`, `capacity`, `repeat_policy`;
+- `regions[]`: `region_id`, `binding_type`, `max_chars`, `overflow_policy`;
+- `assets[]` va `preview_refs[]`.
+
+Faqat `PUBLISHED` va aktiv version’dagi template foydalanuvchi katalogiga chiqadi. Buyurtma `template_id + version + hash` snapshot’ini saqlaydi.
+
+## 7. Quality gates
+
+AI kontenti qabul qilinishidan oldin:
+
+1. JSON schema valid bo‘lishi.
+2. Slaydlar soni so‘ralgan songa aynan teng bo‘lishi.
+3. Har bir slaydda bitta aniq asosiy fikr bo‘lishi.
+4. Slayd sarlavhalari va mazmuni takrorlanmasligi.
+5. O‘zbek lotin imlosi, apostrof va terminlar tekshirilishi.
+6. Manbasiz statistik raqamlar olib tashlanishi yoki manbali ma'lumot bilan almashtirilishi.
+7. References faqat tekshiriladigan manbalardan tuzilishi; AI manba nomi/URL’ni uydirmasligi.
+8. Layout intent faqat mavjud katalog ID/archetype’lariga map qilinishi.
+9. Matn sig‘imi region limitidan oshsa, matn mazmunini saqlagan holda qayta qisqartirish/reflow so‘ralishi; jimgina kesish taqiqlanadi.
+
+## 8. Xatolar va retry
+
+- Provider timeout/429/503: retry faqat cheklangan backoff bilan; cheksiz qayta urinish yo‘q.
+- Noto‘g‘ri JSON: bir marta schema repair so‘rovi, keyin failed status va sabab.
+- Yetarli bo‘lmagan kontent: quality feedback bilan qayta generatsiya.
+- Takroriy order/retry: idempotency key orqali takroriy balans yechimi yoki ikki marta PPTX yuborilishi oldi olinadi.
+- AI ishlamay qolsa, foydalanuvchiga tushunarli status va qayta urinish yo‘li beriladi; muvaffaqiyatsiz order muvaffaqiyatli deb belgilanmaydi.
+
+## 9. Bosqich 2 ish paketlari
+
+### 2A — Contract va schema
+- [ ] JSON Schema/Pydantic contract.
+- [ ] Role, visual intent va layout archetype enum’lari.
+- [ ] 10–25 slide structure bilan moslik testlari.
+
+### 2B — AI provider adapter
+- [ ] Provider-neutral interface.
+- [ ] Model konfiguratsiyasi environment/config orqali.
+- [ ] Timeout, retry, rate-limit va structured output.
+
+### 2C — Content generation
+- [ ] Uzbek-first prompt builder.
+- [ ] Slide plan generation.
+- [ ] Slide content generation.
+- [ ] References va source provenance.
+- [ ] Quality validator va bounded repair.
+
+### 2D — Template compatibility mapping
+- [ ] Layout catalog interface.
+- [ ] Semantic intent → available layout ID mapping.
+- [ ] Region capacity/overflow policy.
+- [ ] Template version snapshot.
+
+### 2E — Test fixtures va regression
+- [ ] 10, 12, 17, 20 va 25 slaydli fixture.
+- [ ] Uzbek Latin glyph/apostrophe fixture.
+- [ ] Invalid JSON, hallucinated source, repeated slide va over-capacity fixture.
+- [ ] Provider unavailable/rate-limit fixture.
+
+## 10. Qabul mezonlari
+
+- [ ] Har bir qo‘llab-quvvatlanadigan slayd soni uchun aynan shu miqdorda slide object hosil bo‘ladi.
+- [ ] Barcha AI natijalari schema validation’dan o‘tadi.
+- [ ] AI mavjud bo‘lmagan layout ID’ni ishlata olmaydi.
+- [ ] O‘zbekcha matn tabiiy, izchil va takrorlanishdan holi.
+- [ ] Manbasiz statistika yoki uydirma bibliografiya qabul qilinmaydi.
+- [ ] Matn sig‘imi oshishi aniqlanadi va yashirilmaydi.
+- [ ] Provider xatosi order/balans holatini buzmaydi.
+- [ ] Testlar tashqi AI API chaqirmasdan deterministic fixture’lar bilan bajariladi.
+
+## 11. 1-bosqich bilan bog‘liqlik
+
+1-bosqich auditida topilgan legacy entrypoint, eski karta/chek oqimi, yakuniy texnik MD’ni main’ga birlashtirish va joriy CI run natijasini tasdiqlash bloklovchilari alohida yopiladi. 2-bosqichning dizayn va contract ishlari ushbu branchda davom etadi; production kodga integratsiya 1-bosqich DoD bajarilgach amalga oshiriladi.
