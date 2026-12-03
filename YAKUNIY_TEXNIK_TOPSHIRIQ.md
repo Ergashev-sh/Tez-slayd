@@ -638,9 +638,9 @@ Ushbu talab barcha eski yoki parallel bot oqimlaridan ustun turadi.
 3. Mini App payment ID va summani yaratadi, foydalanuvchi to‘lov rekvizitlari bilan tanishadi. “Chek yuborish” tugmasi bot chatini aynan shu payment ID bilan ochadi.
 4. Foydalanuvchi chek rasmini bot chatiga yuboradi. Bot rasmning Telegram `file_id` qiymatini payment ID bilan bog‘laydi; rasm binary’si ilova serveriga yuklanmaydi. Payment `pending_review` holatiga o‘tadi, chek yuborilishi balansni oshirmaydi.
 5. Vakolatli admin Admin Mini App’da chekni ko‘radi va approve/reject qiladi. Backend Telegram Bot API orqali `file_id` asosida chekni xavfsiz ko‘rsatadi yoki oladi. Approve transaction ichida faqat bir marta ledger credit yozadi; reject sababi user’ga bot xabari orqali yuboriladi.
-5. Taqdimot uchun backend quote yaratadi. Balans yetarli bo‘lsa order yaratish va debit bitta DB transaction’da amalga oshadi; yetarli bo‘lmasa order yaratilmaydi, debit bo‘lmaydi va Mini App Balans sahifasiga olib boradi.
-6. Generation, render yoki QA yakuniy muvaffaqiyatsiz bo‘lsa, order bo‘yicha bitta refund ledger entry yoziladi. Refund duplicate callback/retry’da takrorlanmaydi.
-7. Retry avvalgi order/debit bilan bog‘lanadi; yangi pul yechmaydi. Faqat user alohida yangi order yaratganda yangi quote va yangi debit bo‘lishi mumkin.
+6. Taqdimot uchun backend quote yaratadi. Balans yetarli bo‘lsa order yaratish va debit bitta DB transaction’da amalga oshadi; yetarli bo‘lmasa order yaratilmaydi, debit bo‘lmaydi va Mini App Balans sahifasiga olib boradi.
+7. Generation, render yoki QA yakuniy muvaffaqiyatsiz bo‘lsa, order bo‘yicha bitta refund ledger entry yoziladi. Refund duplicate callback/retry’da takrorlanmaydi.
+8. Retry avvalgi order/debit bilan bog‘lanadi; yangi pul yechmaydi. Faqat user alohida yangi order yaratganda yangi quote va yangi debit bo‘lishi mumkin.
 
 **Xavfsiz test rejimi:**
 - Unit/integration/E2E testlarda alohida test DB va test wallet ishlatiladi; production DB, real user balanslari va real payment yozuvlari ishlatilmaydi.
