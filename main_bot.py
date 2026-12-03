@@ -281,7 +281,7 @@ Qoidalar:
 - Oxirgi slayd — "E'tiboringiz uchun rahmat" (hech qanday matn yo'q, faqat shu sarlavha).
 - Oxiridan oldingi slayd — xulosa.
 - Qolgan slaydlar — asosiy kontent, mantiqiy ketma-ketlikda.
-- Har bir kontent slaydida 3–5 ta qisqa, aniq va takrorlanmaydigan bullet bo'lsin.
+- Oddiy kontent slaydida 3–5 ta, vizual tuzilmali slaydda 1–3 ta qisqa va takrorlanmaydigan bullet bo'lsin.
 - Faqat bullet ro'yxati bilan cheklanma: mazmunga mos 2–4 slaydda vizual tuzilma tanla.
 - visual_type qiymati: content, comparison, process, timeline, table, chart yoki image.
 - comparison uchun comparison_sides ichida aynan 2 ta obyekt: title, body, bullets.
@@ -412,9 +412,16 @@ def _parse_outline(
             normalized_title = re.sub(r"[^a-z]+", " ", title.casefold().replace("‘", "").replace("’", "").replace("'", ""))
             if "etiboringiz uchun rahmat" not in " ".join(normalized_title.split()):
                 raise ValueError("Oxirgi slayd sarlavhasi 'E’tiboringiz uchun rahmat' bo‘lishi kerak.")
-        elif not 3 <= len(bullets) <= 5:
-            raise ValueError(f"{index}-slaydda 3 tadan 5 tagacha mazmunli bullet bo‘lishi kerak.")
-        visual_type = item.get("visual_type", "content")
+        raw_visual_type = item.get("visual_type", "content")
+        structured_visual = isinstance(raw_visual_type, str) and raw_visual_type in {
+            "comparison", "process", "timeline", "table", "chart", "image"
+        }
+        if index not in (1, expected_slide_count):
+            if structured_visual and not 1 <= len(bullets) <= 3:
+                raise ValueError(f"{index}-slaydda vizual tuzilma uchun 1–3 ta bullet bo‘lishi kerak.")
+            if not structured_visual and not 3 <= len(bullets) <= 5:
+                raise ValueError(f"{index}-slaydda 3 tadan 5 tagacha mazmunli bullet bo‘lishi kerak.")
+        visual_type = raw_visual_type
         if not isinstance(visual_type, str) or visual_type not in {
             "content", "comparison", "process", "timeline", "table", "chart", "image"
         }:
