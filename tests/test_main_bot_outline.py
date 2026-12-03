@@ -1,4 +1,7 @@
-"""Regression tests for the production Gemini outline contract."""
+"""Regression tests for the production Gemini outline contract.
+
+The final-slide check deliberately treats Uzbek apostrophes as orthographic marks.
+"""
 
 import json
 import unittest
