@@ -177,6 +177,19 @@ def validate_presentation(payload: Any, *, expected_slide_count: int | None = No
             "speaker_notes": notes.strip(),
         })
 
+    fixed_roles = {
+        0: "cover",
+        1: "agenda",
+        2: "introduction",
+        slide_count - 3: "conclusion",
+        slide_count - 2: "references",
+        slide_count - 1: "thanks",
+    }
+    for position, required_role in fixed_roles.items():
+        actual_role = normalized_slides[position]["role"]
+        _require(actual_role == required_role,
+                 f"{position + 1}-slayd roli '{required_role}' bo‘lishi kerak; '{actual_role}' berildi.")
+
     sources = payload.get("sources", [])
     _require(isinstance(sources, list) and len(sources) <= 40,
              "sources 0–40 ta manbadan iborat bo‘lishi kerak.")
