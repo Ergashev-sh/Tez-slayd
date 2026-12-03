@@ -36,7 +36,7 @@ class GenerationQueueTests(unittest.TestCase):
 
     def test_failed_job_retries_then_dead_letters(self):
         enqueue_generation_job(self.conn, 13, {"topic": "Retry"})
-        first = claim_next_job(self.conn, now=100)
+        first = claim_next_job(self.conn, now=self.now + 1)
         self.assertFalse(fail_job(self.conn, first["id"], 1, "TemporaryError", now=self.now + 1))
         self.assertIsNone(claim_next_job(self.conn, now=self.now + 5))
         second = claim_next_job(self.conn, now=self.now + 20)
