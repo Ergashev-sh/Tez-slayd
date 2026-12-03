@@ -321,25 +321,36 @@ def _score(intent: str, metrics: dict, word_count: int, item: dict) -> tuple[flo
 
 
 def _global_assignment(score_matrix: list[list[float]]) -> list[int | None]:
-    """Maximum-score one-to-one assignment using the rectangular Hungarian algorithm.
+    """Maximize deck-wide fit while allowing penalized, controlled source reuse.
 
-    Dummy columns allow a safe unassigned result when there are fewer usable
-    source slides than output slides. Real source slides are never reused.
+    Each source slide gets several assignment slots. The first use keeps its
+    original score; later uses receive a small penalty so the planner prefers
+    variety but can still reuse a suitable layout across a longer deck.
+    Dummy slots preserve a safe fallback for weak or invalid candidates.
     """
     if not score_matrix:
         return []
     row_count = len(score_matrix)
     real_columns = max((len(row) for row in score_matrix), default=0)
-    column_count = real_columns + row_count
     if not real_columns:
         return [None] * row_count
 
-    # Hungarian algorithm for n <= m, minimizing cost = 1 - fit score.
-    # Dummy columns win over weak candidates; a real slide must fit meaningfully.
+    max_reuse = max(1, (row_count + real_columns - 1) // real_columns)
+    slot_count = real_columns * max_reuse
+    column_count = slot_count + row_count
+    repeat_penalty = 0.015
+
+    # Expand each source into ranked reuse slots. The Hungarian assignment
+    # still prevents two output slides from taking the same slot.
     costs = []
     for row in score_matrix:
-        values = [1.0 - max(0.0, min(1.0, _number(v))) for v in row]
-        values.extend([0.62] * (column_count - len(values)))
+        values = []
+        for source_index in range(real_columns):
+            score = _number(row[source_index]) if source_index < len(row) else 0.0
+            for reuse_index in range(max_reuse):
+                adjusted = max(0.0, min(1.0, score) - repeat_penalty * reuse_index)
+                values.append(1.0 - adjusted)
+        values.extend([0.62] * row_count)
         costs.append([0.0] + values)
 
     u = [0.0] * (row_count + 1)
@@ -382,14 +393,14 @@ def _global_assignment(score_matrix: list[list[float]]) -> list[int | None]:
     for j in range(1, column_count + 1):
         if p[j]:
             row_index = p[j] - 1
-            col_index = j - 1
-            if col_index < real_columns:
-                assigned[row_index] = col_index
+            slot_index = j - 1
+            if slot_index < slot_count:
+                assigned[row_index] = slot_index // max_reuse
     return assigned
 
 
 def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> dict:
-    """Create a deterministic, explainable plan with globally unique source slides.
+    """Create a deterministic, explainable plan with controlled source reuse.
 
     The assignment maximizes total fit across the whole deck, rather than
     selecting the individually best source slide repeatedly.
@@ -473,7 +484,7 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             fallback = (
                 "HTML ichki arxetipi ishlatiladi; yuklangan PPTX geometriyasi talab qilinmaydi."
                 if builtin else
-                "Mos va xavfsiz noyob manba maketi topilmadi; renderer standart fallback layoutidan foydalanadi."
+                "Mos va xavfsiz manba maketi topilmadi; renderer standart fallback layoutidan foydalanadi."
             )
             evidence = ["builtin_renderer_archetype" if builtin else "no_unique_template_assignment"]
         if not _supported_intent(intent, item):
@@ -486,7 +497,7 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             "selected_archetype": selected,
             "confidence": round(confidence, 3),
             "fit_score": round(score, 3),
-            "selection_reason": intent_evidence + evidence + (["global_unique_assignment"] if chosen else []),
+            "selection_reason": intent_evidence + evidence + (["controlled_source_reuse"] if chosen else []),
             "source_template_slide": source_slide,
             "target_regions": {"text": text_regions, "images": image_regions,
                                "tables": table_regions, "charts": chart_regions,
@@ -509,5 +520,6 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
     return {"schema_version": 1, "slide_count": len(slides), "plans": plans,
             "assigned_source_count": len(assigned_sources),
             "source_assignments_unique": len(assigned_sources) == len(set(assigned_sources)),
+            "source_reuse_count": len(assigned_sources) - len(set(assigned_sources)),
             "unassigned_slide_count": sum(1 for plan in plans if plan["source_template_slide"] is None),
             "deterministic": True, "renderer_neutral": True}
