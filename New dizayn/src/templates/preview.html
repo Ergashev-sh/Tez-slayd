@@ -262,12 +262,16 @@
             <span class="currency-badge">UZS</span>
           </div>
           <div id="mainBalanceDisplay" class="balance-hero-value">25 000 so‘m</div>
-          <button type="button" id="topupTelegramBtn" class="btn btn-white btn-block">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-              <path d="M21 5L2 12.5L9 13.5M21 5L18.5 20L9 13.5M21 5L9 13.5M9 13.5V19L12.2488 15.7229" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <span>Telegram orqali to‘ldirish</span>
-          </button>
+          <div class="topup-form">
+            <label class="input-group">
+              <span>To‘ldirish summasi (kamida 5 000 so‘m)</span>
+              <input type="number" id="topupAmountInput" class="form-input" min="5000" step="1000" value="5000" inputmode="numeric" />
+            </label>
+            <button type="button" id="createTopupBtn" class="btn btn-white btn-block">
+              <span>To‘lov so‘rovini yaratish</span>
+            </button>
+            <div id="topupResult" class="topup-result hidden" aria-live="polite"></div>
+          </div>
         </div>
 
         <div class="section-head">
@@ -313,6 +317,7 @@
           <button type="button" class="admin-section-tab" data-admin-page="pricing">Narxlar</button>
           <button type="button" class="admin-section-tab" data-admin-page="subscriptions">Obunalar</button>
           <button type="button" class="admin-section-tab" data-admin-page="users">Foydalanuvchilar</button>
+          <button type="button" class="admin-section-tab" data-admin-page="payments">To‘lovlar</button>
         </nav>
 
         <section id="admin-view-stats" class="admin-subpage active">
@@ -363,6 +368,18 @@
               </div>
             </div>
             <button type="button" id="saveSubsBtn" class="btn btn-primary btn-sm">Obuna tariflarini saqlash</button>
+          </div>
+        </section>
+
+        <section id="admin-view-payments" class="admin-subpage">
+          <div class="card admin-section-card">
+            <div class="card-header-row">
+              <h2 class="card-title">Balans to‘ldirish so‘rovlari</h2>
+              <button type="button" id="refreshAdminPaymentsBtn" class="btn btn-secondary btn-sm">Yangilash</button>
+            </div>
+            <div id="adminPaymentsList" class="admin-users-list" aria-live="polite">
+              <p class="empty-state">To‘lovlar yuklanmoqda...</p>
+            </div>
           </div>
         </section>
 
