@@ -68,7 +68,7 @@ class UniversalLayoutEngineTests(unittest.TestCase):
         self.assertEqual(plan["plans"][0]["selected_archetype"], "single_focus")
 
 
-    def test_global_assignment_never_reuses_a_source_slide(self):
+    def test_controlled_reuse_assigns_longer_decks_without_overusing_one_layout(self):
         slides = [{"role": "content", "intent": "single_focus", "body": "Matn " * 20}
                   for _ in range(5)]
         template = {"slide_width": 13.33, "slide_height": 7.5, "slides": [
@@ -83,10 +83,27 @@ class UniversalLayoutEngineTests(unittest.TestCase):
         plan = build_layout_plan(slides, template)
         assigned = [p["source_template_slide"] for p in plan["plans"]
                     if p["source_template_slide"] is not None]
-        self.assertEqual(len(assigned), len(set(assigned)))
-        self.assertEqual(len(assigned), 3)
-        self.assertTrue(plan["source_assignments_unique"])
-        self.assertEqual(sum(p["source_template_slide"] is None for p in plan["plans"]), 2)
+        counts = {source: assigned.count(source) for source in set(assigned)}
+        self.assertEqual(len(assigned), 5)
+        self.assertEqual(set(counts.values()), {1, 2})
+        self.assertFalse(plan["source_assignments_unique"])
+        self.assertEqual(plan["source_reuse_count"], 2)
+        self.assertEqual(plan["unassigned_slide_count"], 0)
+
+    def test_reuse_is_deterministic_and_invalid_candidates_still_fall_back(self):
+        slides = [{"intent": "data_table", "rows": [["A", "B"], ["1", "2"]]}
+                  for _ in range(4)]
+        template = {"slide_width": 13.33, "slide_height": 7.5, "slides": [
+            {"slide": 1, "elements": [], "layout": {"text_regions": [
+                {"shape_id": 1, "role": "main_content", "x": 1, "y": 1,
+                 "width": 10, "height": 5, "word_capacity": 60}
+            ]}}
+        ]}
+        first = build_layout_plan(slides, template)
+        second = build_layout_plan(slides, template)
+        self.assertEqual(first, second)
+        self.assertEqual(first["unassigned_slide_count"], 4)
+        self.assertEqual(first["source_reuse_count"], 0)
 
 
 
