@@ -1685,3 +1685,25 @@ Yangi deploy workflow branch `fix/deploy-staging-chromium-headless-shell`da tayy
 - Production dual export hali tasdiqlanmagan; 7-bosqich ochiq, release status `NOT READY`.
 
 **Qabul mezoni:** main test workflow muvaffaqiyatsiz bo‘lsa deploy umuman boshlanmaydi; deploy faqat aynan testdan o‘tgan SHA’ni validatsiya qilib, keyin activation qiladi.
+
+
+### Account quota bo‘yicha serverdan olingan diagnostika
+
+Deploy run `47083377861`dagi read-only `du` natijasi:
+
+| Yo‘l | Hajm |
+|---|---:|
+| Home jami | 660 MB |
+| `app/` | 335 MB |
+| `app/.venv/` | 303 MB |
+| `admin/tmp/` | 200 MB |
+| `backups/` | 63 MB |
+| `.cache/` (pip cache o‘rnatishdan oldin) | 54 MB |
+| `app/.git/` | 20 MB |
+
+- `/usr/bin/chromium`, `chromium-browser`, `google-chrome` va boshqa tekshirilgan system browser yo‘llarida Chromium topilmadi.
+- Disposable pip cache 55.8 MB tozalandi, lekin 125.7 MiB Playwright headless shell arxivini o‘rnatish jarayonida ham `errno -122` qaytdi.
+- Shuning uchun keyingi tekshiruv `admin/tmp/` ichidagi eng katta va eski vaqtinchalik fayllarni faqat ro‘yxatlaydi. Hozircha bu katalogdan hech narsa avtomatik o‘chirilmaydi.
+- Account’ning aniq disk limitini oddiy `df` ko‘rsatmaydi; server diagnostikasi va Alwaysdata account usage panelidagi limit bilan solishtirish kerak.
+
+**Xulosa:** umumiy filesystem bo‘sh joyi yetarli, ammo account storage quota Playwright browser o‘rnatilishiga yetmayapti. Hech qanday backup, DB yoki foydalanuvchi fayli o‘chirilmagan.
