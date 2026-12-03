@@ -98,9 +98,13 @@ jobs:
             rmdir "$STAGING"
             git worktree add --detach "$STAGING" origin/main
 
-            echo "[6/8] Installing dependencies and the lightweight headless browser..."
+            echo "[6/8] Installing dependencies and selecting the smallest available browser..."
             "$VENV/bin/python" -m pip install --disable-pip-version-check -r "$STAGING/requirements.txt"
-            PLAYWRIGHT_BROWSERS_PATH="$BROWSER_CACHE" "$VENV/bin/python" -m playwright install chromium --only-shell
+            if [ -z "$SYSTEM_CHROMIUM" ]; then
+              echo "Clearing disposable pip download cache before browser installation..."
+              "$VENV/bin/python" -m pip cache purge || true
+              PLAYWRIGHT_BROWSERS_PATH="$BROWSER_CACHE" "$VENV/bin/python" -m playwright install chromium --only-shell
+            fi
 
             echo "[7/8] Running source, WSGI and test validation before activation..."
             cd "$APP"
