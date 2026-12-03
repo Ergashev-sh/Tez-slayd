@@ -1739,3 +1739,112 @@ Deploy run `47084702184`dagi read-only diagnostika (PR #47’dan keyingi tested 
 4. Staging WSGI import va unit testlar o‘tmaguncha live source almashtirilmaydi.
 
 **Release status: BLOCKED BY HOSTING ACCESS.** GitHub CI yashil, ammo live commit SHA, production deploy, webhook, Mini App va real PPTX/PDF yetkazib berish hali tasdiqlanmagan.
+
+
+---
+
+## 26. 2026-12-04: 1-bosqich yopildi — ikkita bot runtime muammosi hal qilindi
+
+Ushbu bo'lim 9-bo'limdagi **1-bosqich — kod va branch'larni integratsiya qilish**
+natijasini qayd etadi. Branch: `stage-1/unify-bot-runtime`. Commit:
+`703820a0e2d51bcde788feb36c8e326e182a4bdc`.
+
+### 26.1. Audit natijasi
+
+2.2-bo'limda CRITICAL deb belgilangan muammo — `main_bot.py` va `src/main.py`
+alohida bot entrypoint'lari — qayta tekshirildi. Repo bo'yicha to'liq grep
+natijasi: `src/main.py`, `src/bot/handlers/presentation.py`,
+`src/bot/handlers/start.py`, `src/generator/gemini.py`, `src/generator/builder.py`,
+`src/database/db.py` va `src/config.py` — bittasi ham production kodi
+(`main_bot.py`, `webhook_app.py`, `wsgi.py`, `miniapp_only_router.py`,
+`miniapp_routes.py`, `src/billing/wallet.py`, `src/jobs/queue.py`) tomonidan
+import qilinmagan; ulardan faqat `tests/test_database.py` o'zi `src/database/db.py`
+ni test qilgan (ya'ni faqat o'lik kodni sinovdan o'tkazgan). Hech qaysi GitHub
+Actions workflow ularga bog'liq emas edi, **bitta istisnodan tashqari**:
+`.github/workflows/deploy.yml` [7/8] qadami `from src.config import settings`
+orqali noto'g'ri (production'da ishlatilmaydigan) konfiguratsiya obyektini
+tekshirardi.
+
+**Xulosa:** bu — hech qachon production'ga ulanmagan, keyinchalik
+`webhook_app.py` + `main_bot.py` + `miniapp_only_router.py` bilan almashtirilgan
+erta (Gamma oldidan) prototip edi. Noyob biznes-logika yo'q edi (Gemini chaqiruvi,
+PPTX qurish — bularning barchasi `main_bot.py` ichida mustaqil ravishda qayta
+amalga oshirilgan).
+
+### 26.2. Qaror: yagona canonical runtime
+
+```text
+wsgi.py (application)
+  -> webhook_app.py           Flask/WSGI, secret tekshiruvi, durable SQLite
+                               webhook queue, SQLiteStorage-backed FSM,
+                               generation job worker
+      -> main_bot.py          Settings, DB schema (users, payments),
+                               Gemini client, _parse_outline
+      -> miniapp_only_router  Yagona Telegram chat router (/start, /help,
+                               chek qabul qilish)
+      -> miniapp_routes.py    Mini App API (miniapp_orders, generation task)
+      -> src/billing/wallet.py  wallet_ledger, manual_payments, audit_logs,
+                                 admins, app_settings
+      -> src/jobs/queue.py      generation_jobs durable queue
+```
+
+Bu zanjir audit vaqtida allaqachon production'da ishlatilayotgan edi (15-bo'limda
+tasvirlangan Webhook+WSGI arxitekturasi bilan mos). 1-bosqichning vazifasi yangi
+runtime yaratish emas, balki uning yonida yashirin yotgan, chalkashtiruvchi
+ikkinchi (ishlamaydigan) runtime'ni olib tashlash va qarorni testda
+qotirish edi.
+
+### 26.3. Bajarilgan o'zgarishlar
+
+- O'chirildi: `src/main.py`, `src/bot/handlers/` (butun papka),
+  `src/generator/` (butun papka), `src/database/` (butun papka),
+  `src/config.py`, `tests/test_database.py`.
+- Qo'shildi: `tests/test_canonical_runtime.py` — (1) `wsgi.application` toza
+  import bo'lishini, (2) `webhook_app.app`da webhook route mavjudligini,
+  (3) o'chirilgan 10 ta modul endi import qilib bo'lmasligini (regression guard —
+  kelgusida ikkinchi runtime tasodifan qaytarilib qo'yilmasligi uchun) tekshiradi.
+- Tuzatildi: `.github/workflows/deploy.yml` [7/8] qadamidagi
+  `from src.config import settings` endi `from main_bot import settings`
+  ga almashtirildi (production'da haqiqatda ishlatiladigan obyekt).
+
+### 26.4. Test dalili
+
+- Baseline (o'zgarishdan oldin): `python3 -m unittest discover -s tests -v`
+  — 105/105 o'tgan.
+- O'zgarishdan keyin: xuddi shu komanda — **107/107 o'tgan** (105 − 1 ta
+  o'chirilgan o'lik-kod testi + 3 ta yangi canonical-runtime testi).
+- `python3 -m compileall -q .` — xatosiz.
+- `python3 -c "from wsgi import application; assert application"` — xatosiz.
+- Bu tekshiruvlar ushbu sandbox muhitida, `.env` sozlanmagan holatda
+  bajarildi (production kredensiallarisiz). GitHub Actions `Tests` workflow
+  real CI muhitida qayta tasdiqlashi kerak — bu ssessiyadan `gh` orqali CI
+  holatini kuzatib bo'lmadi (token yaroqsiz).
+
+### 26.5. Migratsiya va ma'lumotlar
+
+Migratsiya talab qilinmadi: o'chirilgan `src/database/db.py` hech qachon
+production DB bilan bog'lanmagan (faqat o'zining izolyatsiyalangan `users`
+jadvalini yaratardi, hech kim uni chaqirmasdi). Mavjud foydalanuvchi, buyurtma,
+balans yoki to'lov yozuvlariga ta'sir yo'q.
+
+### 26.6. Qolgan ish (1-bosqichdan tashqarida, keyingi bosqichlarga tegishli)
+
+- `main_bot.py`dagi "legacy presentation/payment routers" (webhook_app.py
+  izohida tilga olingan, DB yozuvlari saqlangan, lekin chatda ulanmagan)
+  hali kod ichida mavjud — ular hozircha o'chirilmadi, chunki ular
+  `main_bot.py`ning bir qismi (alohida ikkinchi entrypoint emas) va eski
+  order/payment yozuvlari bilan bog'liq bo'lishi mumkin. Bu qism 2-bosqich
+  (DB/billing) auditida alohida ko'rib chiqiladi.
+- `src/bot/storage.py` (SQLiteStorage), `src/export/`, `src/templates/`,
+  `src/billing/`, `src/jobs/` — bularning barchasi canonical runtime
+  tomonidan faol ishlatiladi, tegilmadi.
+- Production GitHub Actions `Tests` CI run natijasi va Alwaysdata real
+  deploy/health/webhook holati hali tashqi tasdiqlashni kutmoqda (bu sandbox
+  muhitidan SSH/GitHub API orqali tekshirib bo'lmaydi).
+
+**1-bosqich qabul mezoni (9-bo'lim):** bitta entrypoint — ✅ (`wsgi.py` →
+`webhook_app.py` → `main_bot.py`, boshqa raqobatchi runtime yo'q); bitta DB
+schema — allaqachon shunday edi, o'zgarmadi; eski ma'lumotlar saqlangan —
+✅ (hech narsa o'chirilmadi); import/startup smoke-test qo'shildi — ✅
+(`tests/test_canonical_runtime.py`). Real Telegram/production tasdiqlovi —
+ochiq, keyingi bosqichlarda va real deploy orqali yopiladi.
