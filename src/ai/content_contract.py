@@ -98,7 +98,7 @@ def validate_presentation(payload: Any, *, expected_slide_count: int | None = No
         seen_ids.add(slide_id)
 
         role = slide.get("role")
-        _require(role in SLIDE_ROLES, f"{prefix}.role ruxsat etilmagan: {role!r}")
+        _require(isinstance(role, str) and role in SLIDE_ROLES, f"{prefix}.role ruxsat etilmagan: {role!r}")
         slide_title = _text(slide.get("title"), f"{prefix}.title", maximum=120)
         title_key = re.sub(r"\s+", " ", slide_title.casefold())
         _require(title_key not in seen_titles, f"Takroriy slayd sarlavhasi: {slide_title}")
@@ -113,7 +113,7 @@ def validate_presentation(payload: Any, *, expected_slide_count: int | None = No
             block_prefix = f"{prefix}.body_blocks[{block_index}]"
             _require(isinstance(block, dict), f"{block_prefix} obyekt bo‘lishi kerak.")
             block_type = block.get("type")
-            _require(block_type in BLOCK_TYPES, f"{block_prefix}.type noto‘g‘ri.")
+            _require(isinstance(block_type, str) and block_type in BLOCK_TYPES, f"{block_prefix}.type noto‘g‘ri.")
             if block_type in {"paragraph", "quote"}:
                 normalized_blocks.append({
                     "type": block_type,
@@ -140,19 +140,19 @@ def validate_presentation(payload: Any, *, expected_slide_count: int | None = No
                 normalized_blocks.append({"type": "table", "headers": headers, "rows": clean_rows})
 
         visual_intent = slide.get("visual_intent", "none")
-        _require(visual_intent in VISUAL_INTENTS, f"{prefix}.visual_intent noto‘g‘ri.")
+        _require(isinstance(visual_intent, str) and visual_intent in VISUAL_INTENTS, f"{prefix}.visual_intent noto‘g‘ri.")
         visual_data = slide.get("visual_data")
         _require(visual_data is None or isinstance(visual_data, dict),
                  f"{prefix}.visual_data obyekt yoki null bo‘lishi kerak.")
         if visual_intent == "none":
             _require(not visual_data, f"{prefix}: visual_intent='none' bo‘lsa visual_data bo‘sh bo‘lishi kerak.")
-        elif visual_intent in {"chart", "table", "diagram", "timeline", "comparison"}:
+        elif visual_intent in {"image", "chart", "table", "diagram", "timeline", "comparison"}:
             _require(bool(visual_data), f"{prefix}: {visual_intent} uchun visual_data majburiy.")
 
         layout_intent = slide.get("layout_intent")
         _require(isinstance(layout_intent, dict), f"{prefix}.layout_intent obyekt bo‘lishi kerak.")
         archetype = layout_intent.get("semantic_archetype")
-        _require(archetype in LAYOUT_ARCHETYPES,
+        _require(isinstance(archetype, str) and archetype in LAYOUT_ARCHETYPES,
                  f"{prefix}.layout_intent.semantic_archetype katalogdagi ruxsat etilgan archetype emas.")
         layout_id = layout_intent.get("layout_id")
         if layout_id is not None:
