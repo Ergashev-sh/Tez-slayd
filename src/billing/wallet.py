@@ -110,8 +110,8 @@ def create_topup(conn: sqlite3.Connection, telegram_id: int, amount_uzs: int) ->
         raise ValueError("Summa butun so‘mda kiritilishi kerak.")
     if amount_uzs < MIN_TOPUP_UZS:
         raise ValueError(f"Eng kam to‘ldirish summasi {MIN_TOPUP_UZS:,} so‘m.")
-    if amount_uzs > 2_000_000_000:
-        raise ValueError("Kiritilgan summa ruxsat etilgan chegaradan katta.")
+    if amount_uzs > 9_007_199_254_740_991:
+        raise ValueError("Summa tizim qo‘llaydigan butun son chegarasidan katta.")
     now = utc_now()
     payment_id = secrets.token_urlsafe(12)
     cur = conn.execute(
