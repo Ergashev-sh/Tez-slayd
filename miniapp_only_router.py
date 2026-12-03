@@ -113,7 +113,7 @@ async def start_miniapp(message: Message, state: FSMContext) -> None:
     await message.answer(
         "👋 <b>Tez Slayd’ga xush kelibsiz!</b>\n\n"
         "Taqdimot yaratish va buyurtmalarni boshqarish Mini App orqali amalga oshiriladi.\n\n"
-        f"🌐 <a href=\"{MINIAPP_URL}\">Tez Slayd Mini App</a>"
+        "Mini App'ni ochish uchun chat menyusidagi <b>Tez Slayd</b> tugmasini bosing."
     )
 
 
@@ -249,6 +249,5 @@ async def help_miniapp(message: Message) -> None:
     await message.answer(
         "<b>Tez Slayd yordam</b>\n\n"
         "Taqdimot yaratish, balans va buyurtmalar holati Mini App ichida.\n"
-        "Balansni to‘ldirish uchun Mini App’dagi Balans bo‘limidan foydalaning.\n"
-        f"🌐 <a href=\"{MINIAPP_URL}\">Tez Slayd Mini App</a>"
+        "Mini App'ni ochish uchun chat menyusidagi <b>Tez Slayd</b> tugmasini bosing."
     )
