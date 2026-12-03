@@ -98,6 +98,9 @@ async def start_miniapp(message: Message, state: FSMContext) -> None:
     if payload == "topup":
         await state.set_state(TopupStates.waiting_amount)
         card = "".join(ch for ch in main_bot.settings.card_number if ch.isdigit())
+        if len(card) < 12 or set(card) == {"0"}:
+            await message.answer("To‘lov rekvizitlari hozircha sozlanmagan. Iltimos, admin bilan bog‘laning.")
+            return
         formatted_card = " ".join(card[i:i + 4] for i in range(0, len(card), 4))
         await message.answer(
             "<b>💳 Balansni to‘ldirish</b>\n\n"
