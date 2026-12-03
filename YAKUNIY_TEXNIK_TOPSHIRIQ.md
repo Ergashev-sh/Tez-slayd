@@ -3,7 +3,7 @@
 > **Hujjat turi:** loyiha arxitekturasi, texnik audit, ishlab chiqish topshirig‘i va release mezonlari  
 > **Audit sanasi:** 2026-12-03  
 > **Repo:** `Ergashev-sh/Tez-slayd`  
-> **GitHub qayta tekshiruvi:** `main` — `39c4b97ef66abd1e0ce5cae5d382b7333b31563d` (2026-12-03)  
+> **GitHub qayta tekshiruvi:** `main` — `4fa2ae215021f86a92aa5bc454ed88b8fdce831a` (2026-12-03, 06:43 UTC)  
 > **Gamma/AI arxitekturasining ko‘rilgan eng so‘nggi bosqichi:** `feature/gamma-online-slide-editor` — `d1823c7b1fcebc3593e31848480f72913a2a9a16`  
 > **Hujjat joylashuvi:** `YAKUNIY_TEXNIK_TOPSHIRIQ.md`  
 > **Oxirgi texnik yangilanish:** 2026-12-03 (dual eksport, yagona user journey, modul chegaralari va audit yangiligi tuzatildi)
@@ -12,7 +12,7 @@
 
 ## 0. Ushbu hujjatning vazifasi
 
-**Audit yangiligi:** 2026-12-03 kuni GitHub default branch qayta tekshirildi: `main` SHA `39c4b97ef66abd1e0ce5cae5d382b7333b31563d`; u avvalgi tekshiruv nuqtasidan o‘zgarmagan. Ochiq PR/feature holatlari ham qayta ko‘rildi: #14–#18 Gamma bosqichlari ochiq draft PR’lar, #19 webhook runtime ochiq draft PR, #22 ushbu texnik hujjatning ochiq PR’i. Alwaysdata production’ning jonli holati ushbu hujjat tahriri davomida serverga ulanib qayta tekshirilmagan; 15-bo‘limdagi 2026-12-03 terminal natijalari oxirgi ma’lum dalil hisoblanadi. Shu sabab 0-bosqichda ish boshlashdan oldin `main`, tegishli feature branch/PR’lar va Alwaysdata production holati qaytadan olinishi shart.
+**Audit yangiligi (2026-12-03, 06:43 UTC):** `main` SHA `4fa2ae215021f86a92aa5bc454ed88b8fdce831a`. `webhook_app.py` va `wsgi.py` endi `main` ichida mavjud; deploy run #509 (`47003786305`) muvaffaqiyatli tugagan. PR #14–#18 Gamma branch’lari hali ham ochiq, bir-biriga zanjirlangan va `main` bilan sezilarli darajada diverged; ularni to‘g‘ridan-to‘g‘ri merge qilish taqiqlanadi. PR #19 webhook runtime kodi `main`ga keyingi commitlar (#23–#29) orqali kelgan bo‘lsa-da, PRning o‘zi ochiq va eskirgan branch holatida. PR #22 ushbu hujjatni olib kirish uchun ochiq. Production serverga mustaqil kirib live `/health`, Telegram webhook info, WSGI panel sozlamasi, process/worker, backup va DB holati qayta tekshirilmagan; deploy workflow muvaffaqiyati bularning barchasi real smoke-testdan o‘tganini anglatmaydi.
 
 Ushbu hujjat Tez Slayd loyihasini noldan qayta yozish uchun emas. Maqsad — GitHub’dagi mavjud kod, alohida feature branch’lar, dizayn prototiplari, bot oqimlari, ma’lumotlar bazasi, to‘lov va deploy mexanizmlarini tekshirib, ularni yagona, izchil va production’ga tayyor mahsulotga aylantirish.
 
@@ -1069,27 +1069,15 @@ Ushbu bo‘lim 2026-12-03 kuni Alwaysdata server terminalidan olingan haqiqiy na
 
 ### 15.1. Tekshiruvda tasdiqlangan holat
 
-Alwaysdata serverdagi loyiha papkasi:
+`main` branch qayta tekshirilganda quyidagi holat tasdiqlandi:
 
-`/home/tez-slayd-bot/app`
+- `webhook_app.py` va `wsgi.py` `main` ichida mavjud.
+- `wsgi.py` `webhook_app.app` obyektini olib, `register_miniapp_routes(app)` orqali Mini App route’larini ulaydi va `application = app` eksport qiladi.
+- `webhook_app.py` SQLite asosidagi `webhook_updates` queue yaratadi, legacy jadvalni saqlab migratsiya qiladi, duplicate `update_id` ni unique constraint bilan cheklaydi va restart vaqtida `processing` yozuvlarni `pending` holatiga qaytaradi.
+- Webhook runtime Mini App-only router’ni ulaydi va Telegram chat menyusiga native Mini App tugmasini o‘rnatadi.
+- Deploy run #509 (`47003786305`) `completed/success` holatida. Deploy workflow dependency o‘rnatish, compile, WSGI import va mavjud unittest’larni bajaradi.
 
-Terminal tekshiruvi quyidagilarni ko‘rsatdi:
-
-- Git branch: `main`.
-- Git holati: `main...origin/main` — server GitHub’dagi `origin/main` bilan sinxron, ishchi katalog toza.
-- Serverdagi commit: `39c4b97` — `docs: define webhook-only production and deployment requirements`.
-- `webhook_app.py` mavjud emas.
-- `wsgi.py` mavjud emas.
-
-Alohida webhook implementatsiyasi `feature/webhook-production-runtime` branch’idagi Draft PR #19 ichida turibdi: https://github.com/Ergashev-sh/Tez-slayd/pull/19. Draft PR’dagi fayllar `main` branch’ga qo‘shilmagani uchun ular Alwaysdata serverga ham kelmagan. Demak, serverda `git pull` qilishning o‘zi bu fayllarni olib kelmaydi; avval implementatsiya tekshirilib, sinovdan o‘tishi va keyin `main` ga xavfsiz integratsiya qilinishi kerak.
-
-Qo‘shimcha runtime diagnostikasida:
-
-- `/health` endpoint 502 (upstream connection failure) qaytargan.
-- Telegram webhook URL faol bo‘lgan, lekin oxirgi xato 502 va navbatda kutilayotgan update’lar borligi qayd etilgan.
-- Python bot process’i ishlamayotgani aniqlangan.
-
-**Sababning amaliy izohi:** Telegram update’larni webhook URL’ga yuboryapti, ammo Alwaysdata tomonda bu so‘rovlarni qabul qiladigan va qayta ishlaydigan ishlayotgan WSGI ilovasi yo‘q yoki sayt unga to‘g‘ri bog‘lanmagan. Shu sabab Telegram serverdan muvaffaqiyatli HTTP javob ololmayapti. Bu Gemini yoki slayd generatorining xatosi emas; birinchi navbatda production web entrypoint va runtime ishga tushishi kerak.
+Shu sabab oldingi “serverda webhook fayllari yo‘q” va “502 hozir ham davom etmoqda” degan xulosalar tarixiy incident sifatida qaraladi, hozirgi tasdiqlangan holat sifatida emas. Ayni auditda Alwaysdata serveriga mustaqil SSH yoki HTTP orqali jonli tekshiruv o‘tkazilmagan; `/health`, Telegram `getWebhookInfo`, panel WSGI sozlamasi, DB backup va real Mini App order hali alohida smoke-test bilan tasdiqlanishi kerak.
 
 ### 15.2. Majburiy arxitektura qarori: faqat Webhook + WSGI
 
@@ -1146,16 +1134,16 @@ Production sayt quyidagi WSGI sozlamasiga ega bo‘lishi shart:
 
 `wsgi.py` quyidagi obyektni eksport qilishi kerak: `application = app`. U `webhook_app.py` dagi Flask ilovasiga ulanadi. WSGI sayt sozlamasini GitHub commit’i avtomatik o‘zgartirmaydi; Alwaysdata panelidagi Application path va callable qiymatlari alohida tekshiriladi.
 
-### 15.4. PR #19 bo‘yicha xavfsizlik va integratsiya talablari
+### 15.4. Hozirgi runtime bo‘yicha xavfsizlik va integratsiya talablari
 
-PR #19 hozircha tayyor production release deb hisoblanmaydi. Uni merge qilishdan oldin quyidagilar bajarilsin:
+PR #19 ochiq qolgan, ammo uning webhook implementatsiyasining asosiy qismi keyingi `main` commitlari orqali allaqachon olib kirilgan. Uni yana merge qilish kerak emas. Hozirgi `main` runtime uchun quyidagi audit bandlari bajarilsin:
 
 1. `webhook_app.py` ning importlari va routerlari yakuniy tanlangan bot arxitekturasi bilan moslashtirilsin. Hozirgi PR `main_bot.py` dagi `basic_router`, `presentation_router`, `admin_router` ga tayanadi. Agar production’da Gamma modullari tanlansa, webhook Dispatcher aynan shu canonical routerlarni ulashi shart; eski va yangi handlerlar ikki marta ulanmasin.
 2. Runtime initialization faqat to‘g‘ri secret bilan kelgan webhook request uchun kerak bo‘ladigan joyda ishga tushsin. Noto‘g‘ri secret yuborilgan so‘rov bot runtime’ni ishga tushirmasligi kerak. Health endpoint esa runtime va DB holatini tekshirsin, lekin har qanday noma’lum request botni ishga tushirib yubormasin.
 3. WSGI serverning haqiqiy worker/thread modelida event loop va background queue worker barqaror ishlashi sinovdan o‘tkazilsin. Dastlab bitta process/worker ishlatilsin; ko‘p workerga o‘tish alohida arxitektura va test talab qiladi.
 4. SQLite queue’da update ID unique bo‘lsin; update Telegram’ga HTTP 200 qaytarishdan oldin durable saqlansin. Restart’dan keyin processing holatidagi yozuvlar tiklansin.
 5. Queue at-least-once ishlashi mumkin. Shuning uchun order yaratish, balans yechish, refund, chek tasdiqlash va fayl yuborish kabi biznes amallari alohida idempotency kalitlari va DB transaction bilan himoyalansin.
-6. FSM holatlari hozirgi `MemoryStorage` bilan process restart’da yo‘qolishi mumkin. Production uchun persistent FSM storage’ga ko‘chirish yoki FSM yo‘qolishiga chidamli buyurtma oqimini yaratish majburiy.
+6. FSM hozir `MemoryStorage` da. WSGI restart yoki worker almashganda suhbat holatlari yo‘qoladi; persistent FSM storage yoki DB-backed state/order flow hali bajarilishi kerak.
 7. `/health` faqat Flask javob berayotganini emas, bot runtime, DB va queue holatini ham xavfsiz ko‘rsatsin. Secret, bot token yoki foydalanuvchi ma’lumotlari health response/log’ga chiqmasin.
 8. CI’da compile, unit test, webhook auth test, duplicate update test, queue recovery test, dispatcher integration test va WSGI import test muvaffaqiyatli o‘tsin. Faqat test yozilgani yetarli emas — GitHub Actions natijasi muvaffaqiyatli bo‘lishi shart.
 9. `BOT_TOKEN`, `GEMINI_API_KEY`, `ADMIN_ID` va boshqa maxfiy qiymatlar faqat serverdagi `.env`/GitHub Secrets’da saqlansin. `.env` GitHub’ga yuborilmasin.
@@ -1377,7 +1365,7 @@ Ushbu bo‘lim 15-bo‘limdagi incident ma’lumotini umumlashtiradi va unga zid
 
 1. Production bot faqat Telegram Webhook + Alwaysdata WSGI orqali ishlaydi. Polling production’da taqiqlanadi.
 2. WSGI entrypoint bitta bo‘ladi: loyiha root’dagi wsgi.py, u webhook_app.py ichidagi Flask application obyektini eksport qiladi. Agar auditda boshqa path tanlansa, hujjat, workflow va Alwaysdata sozlamasi bir xil canonical path’ga yangilanadi.
-3. Webhook URL config’dan olinadi; secret alohida random qiymat bo‘ladi, BOT_TOKEN’dan hosil qilinmaydi.
+3. Hozirgi kod webhook secret’ni `BOT_TOKEN` dan deterministik SHA-256 orqali hosil qiladi. Bu tasodifiy, mustaqil secret saqlash talabiga mos emas; alohida `WEBHOOK_SECRET` env qiymatiga ko‘chirish va rotatsiya tartibini qo‘shish kerak.
 4. Handler avval secret va request formatini tekshiradi. Valid update durable queue’ga transaction bilan yozilgandan keyingina Telegram’ga 200 qaytaradi.
 5. Update ID unique constraint bilan saqlanadi; duplicate webhook biznes amalini takrorlamaydi.
 6. WSGI request thread’i uzoq AI generation/render ishini bajarmaydi; update’ni queue’ga qabul qiladi, worker qayta ishlaydi.
