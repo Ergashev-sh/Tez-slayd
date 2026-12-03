@@ -326,7 +326,7 @@
             <div class="stat-card"><span class="stat-label">Bugungi slaydlar</span><strong id="adminTodaySlides" class="stat-value">0</strong></div>
             <div class="stat-card"><span class="stat-label">Bugungi daromad</span><strong id="adminTodayRevenue" class="stat-value primary">0 so‘m</strong></div>
             <div class="stat-card"><span class="stat-label">Shu oydagi foydalanuvchilar</span><strong id="adminMonthlyUsers" class="stat-value">0</strong></div>
-            <div class="stat-card"><span class="stat-label">Faol obunalar</span><strong id="adminActiveSubs" class="stat-value">0</strong></div>
+            <div class="stat-card"><span class="stat-label">To‘lovlar tekshiruvda</span><strong id="adminActiveSubs" class="stat-value">0</strong></div>
           </div>
         </section>
 
@@ -495,8 +495,12 @@
 
       <div class="balance-control-box">
         <label class="input-group">
-          <span>Balansni boshqarish</span>
-          <input type="number" id="userBalanceAmount" class="form-input" min="0" step="500" value="500" />
+          <span>Balans miqdori (so‘m)</span>
+          <input type="number" id="userBalanceAmount" class="form-input" min="1" step="500" value="5000" />
+        </label>
+        <label class="input-group">
+          <span>Amal sababi (majburiy)</span>
+          <input type="text" id="userBalanceReason" class="form-input" maxlength="300" placeholder="Masalan: to‘lovni tuzatish" />
         </label>
         <div class="balance-control-actions">
           <button type="button" id="addUserBalanceBtn" class="btn btn-primary btn-sm">+ To‘ldirish</button>
