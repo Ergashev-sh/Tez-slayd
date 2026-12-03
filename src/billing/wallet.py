@@ -89,6 +89,14 @@ def ensure_wallet_schema(conn: sqlite3.Connection) -> None:
             created_at TEXT NOT NULL
         )
     """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS app_settings (
+            setting_key TEXT PRIMARY KEY,
+            setting_value TEXT NOT NULL,
+            updated_by INTEGER,
+            updated_at TEXT NOT NULL
+        )
+    """)
 
 
 def create_topup(conn: sqlite3.Connection, telegram_id: int, amount_uzs: int) -> dict:
