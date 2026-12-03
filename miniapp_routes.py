@@ -7,6 +7,7 @@ import hmac
 import json
 import logging
 import re
+import secrets
 import sqlite3
 import time
 from datetime import datetime, timezone
@@ -111,6 +112,21 @@ def _ensure_orders_table(conn: sqlite3.Connection) -> None:
         "ON miniapp_orders(telegram_id, id DESC)"
     )
 
+
+
+
+def _pricing(conn: sqlite3.Connection) -> dict:
+    rows = conn.execute(
+        "SELECT setting_key, setting_value FROM app_settings "
+        "WHERE setting_key IN ('base_price_uzs','extra_slide_uzs')"
+    ).fetchall()
+    values = {row["setting_key"]: int(row["setting_value"]) for row in rows}
+    return {
+        "base_price_uzs": max(1, values.get("base_price_uzs", BASE_PRICE_UZS)),
+        "extra_slide_uzs": max(0, values.get("extra_slide_uzs", EXTRA_SLIDE_UZS)),
+        "min_slides": SLIDE_MIN,
+        "max_slides": SLIDE_MAX,
+    }
 
 def _is_admin(conn: sqlite3.Connection, telegram_id: int) -> bool:
     if main_bot.settings.admin_id == telegram_id:
@@ -286,6 +302,217 @@ def register_miniapp_routes(app) -> None:
             return jsonify({"ok": False, "error": "database_unavailable"}), 503
         return jsonify({"ok": True, "is_admin": is_admin, "admin_enabled": is_admin})
 
+    @app.get("/api/miniapp/config")
+    def miniapp_config():
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                pricing = _pricing(conn)
+        except sqlite3.Error:
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        return jsonify({"ok": True, "pricing": pricing, "templates": [
+            {"id": key, "name": value, "type": "html"}
+            for key, value in TEMPLATES.items()
+        ]})
+
+    @app.get("/api/admin/dashboard")
+    def miniapp_admin_dashboard():
+        try:
+            user = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                if not _is_admin(conn, user["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                _ensure_orders_table(conn)
+                stats = conn.execute(
+                    """SELECT
+                       COALESCE(SUM(CASE WHEN date(created_at)=date('now') AND status='sent'
+                           THEN slide_count ELSE 0 END),0) AS today_slides,
+                       COALESCE(SUM(CASE WHEN date(created_at)=date('now') AND status='sent'
+                           THEN amount_uzs ELSE 0 END),0) AS today_revenue
+                       FROM miniapp_orders"""
+                ).fetchone()
+                users = conn.execute(
+                    "SELECT COUNT(*) AS total FROM users WHERE date(created_at)>=date('now','start of month')"
+                ).fetchone()
+                payments = conn.execute(
+                    "SELECT COUNT(*) AS total FROM manual_payments WHERE status='pending_review'"
+                ).fetchone()
+        except sqlite3.Error:
+            app.logger.exception("Admin dashboard query failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        return jsonify({"ok": True, "stats": {
+            "today_slides": int(stats["today_slides"] or 0),
+            "today_revenue": int(stats["today_revenue"] or 0),
+            "monthly_users": int(users["total"] or 0),
+            "pending_payments": int(payments["total"] or 0),
+        }})
+
+    @app.get("/api/admin/users")
+    def miniapp_admin_users():
+        try:
+            user = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        query = str(request.args.get("q") or "").strip()[:100]
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                if not _is_admin(conn, user["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                if query:
+                    like = f"%{query}%"
+                    rows = conn.execute(
+                        """SELECT telegram_id, username, first_name, last_name, full_name,
+                                  balance_uzs, is_blocked, created_at
+                           FROM users WHERE CAST(telegram_id AS TEXT) LIKE ?
+                              OR username LIKE ? OR full_name LIKE ?
+                              OR first_name LIKE ? OR last_name LIKE ?
+                           ORDER BY created_at DESC LIMIT 200""",
+                        (like, like, like, like, like),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        """SELECT telegram_id, username, first_name, last_name, full_name,
+                                  balance_uzs, is_blocked, created_at
+                           FROM users ORDER BY created_at DESC LIMIT 200"""
+                    ).fetchall()
+        except sqlite3.Error:
+            app.logger.exception("Admin user list failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        result = []
+        for row in rows:
+            name = row["full_name"] or " ".join(
+                part for part in (row["first_name"], row["last_name"]) if part
+            ) or "Foydalanuvchi"
+            result.append({
+                "id": int(row["telegram_id"]), "telegramId": str(row["telegram_id"]),
+                "name": name, "username": f"@{row['username']}" if row["username"] else "",
+                "phone": "", "joined": row["created_at"],
+                "balance": int(row["balance_uzs"] or 0),
+                "blocked": bool(row["is_blocked"]), "subscription": None,
+            })
+        return jsonify({"ok": True, "users": result})
+
+    @app.post("/api/admin/users/<int:telegram_id>/block")
+    def miniapp_admin_block_user(telegram_id: int):
+        try:
+            admin = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        data = request.get_json(silent=True) or {}
+        blocked = data.get("blocked")
+        if not isinstance(blocked, bool):
+            return jsonify({"ok": False, "error": "blocked boolean bo‘lishi kerak."}), 400
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                conn.execute("BEGIN IMMEDIATE")
+                if not _is_admin(conn, admin["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                cur = conn.execute(
+                    "UPDATE users SET is_blocked=? WHERE telegram_id=?",
+                    (int(blocked), telegram_id),
+                )
+                if cur.rowcount != 1:
+                    return jsonify({"ok": False, "error": "user_not_found"}), 404
+                conn.execute(
+                    """INSERT INTO audit_logs
+                       (actor_telegram_id,action,target_type,target_id,details,created_at)
+                       VALUES (?,?,'user',?,?,?)""",
+                    (admin["id"], "block" if blocked else "unblock",
+                     str(telegram_id), "", datetime.now(timezone.utc).isoformat(timespec="seconds")),
+                )
+        except sqlite3.Error:
+            app.logger.exception("Admin user block update failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        return jsonify({"ok": True, "telegram_id": telegram_id, "is_blocked": blocked})
+
+    @app.post("/api/admin/users/<int:telegram_id>/balance")
+    def miniapp_admin_adjust_balance(telegram_id: int):
+        try:
+            admin = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        data = request.get_json(silent=True) or {}
+        amount = data.get("amount_uzs")
+        direction = data.get("direction")
+        reason = str(data.get("reason") or "").strip()
+        if isinstance(amount, bool) or not isinstance(amount, int) or not 1 <= amount <= 2_000_000_000:
+            return jsonify({"ok": False, "error": "Summa noto‘g‘ri."}), 400
+        if direction not in {"credit", "debit"} or not reason:
+            return jsonify({"ok": False, "error": "Amal va sabab majburiy."}), 400
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                conn.execute("BEGIN IMMEDIATE")
+                if not _is_admin(conn, admin["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                balance = wallet.post_wallet_entry(
+                    conn, telegram_id, amount, direction, "admin_adjustment",
+                    "admin", str(admin["id"]),
+                    f"admin-adjust:{secrets.token_urlsafe(18)}", int(admin["id"]),
+                )
+                conn.execute(
+                    """INSERT INTO audit_logs
+                       (actor_telegram_id,action,target_type,target_id,details,created_at)
+                       VALUES (?,?,'user',?,?,?)""",
+                    (admin["id"], direction, str(telegram_id), reason[:500],
+                     datetime.now(timezone.utc).isoformat(timespec="seconds")),
+                )
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+        except sqlite3.Error:
+            app.logger.exception("Admin balance adjustment failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        return jsonify({"ok": True, "balance_uzs": balance})
+
+    @app.route("/api/admin/pricing", methods=["GET", "PUT"])
+    def miniapp_admin_pricing():
+        try:
+            admin = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                if not _is_admin(conn, admin["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                if request.method == "GET":
+                    return jsonify({"ok": True, "pricing": _pricing(conn)})
+                data = request.get_json(silent=True) or {}
+                base = data.get("base_price_uzs")
+                extra = data.get("extra_slide_uzs")
+                if (isinstance(base, bool) or not isinstance(base, int) or not 1 <= base <= 10_000_000
+                    or isinstance(extra, bool) or not isinstance(extra, int) or not 0 <= extra <= 1_000_000):
+                    return jsonify({"ok": False, "error": "Narx qiymatlari noto‘g‘ri."}), 400
+                now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                conn.execute(
+                    """INSERT INTO app_settings(setting_key,setting_value,updated_by,updated_at)
+                       VALUES('base_price_uzs',?,?,?) ON CONFLICT(setting_key) DO UPDATE SET
+                       setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=excluded.updated_at""",
+                    (str(base), admin["id"], now),
+                )
+                conn.execute(
+                    """INSERT INTO app_settings(setting_key,setting_value,updated_by,updated_at)
+                       VALUES('extra_slide_uzs',?,?,?) ON CONFLICT(setting_key) DO UPDATE SET
+                       setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=excluded.updated_at""",
+                    (str(extra), admin["id"], now),
+                )
+                conn.execute(
+                    """INSERT INTO audit_logs
+                       (actor_telegram_id,action,target_type,target_id,details,created_at)
+                       VALUES (?,'pricing_update','settings','pricing',?,?)""",
+                    (admin["id"], f"base={base};extra={extra}", now),
+                )
+                return jsonify({"ok": True, "pricing": _pricing(conn)})
+        except sqlite3.Error:
+            app.logger.exception("Admin pricing update failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+
     @app.post("/api/wallet/topups")
     def miniapp_create_topup():
         try:
@@ -440,7 +667,6 @@ def register_miniapp_routes(app) -> None:
             return jsonify({"ok": False, "error": "Slaydlar soni 10–25 oralig‘ida bo‘lishi kerak."}), 400
         if template_id not in TEMPLATES:
             return jsonify({"ok": False, "error": "Tanlangan dizayn topilmadi."}), 400
-        amount = BASE_PRICE_UZS + (slide_count - SLIDE_MIN) * EXTRA_SLIDE_UZS
         telegram_id = int(user["id"])
         try:
             main_bot.upsert_user(
@@ -451,6 +677,8 @@ def register_miniapp_routes(app) -> None:
                 _ensure_orders_table(conn)
                 conn.execute("BEGIN IMMEDIATE")
                 wallet.ensure_wallet_schema(conn)
+                pricing = _pricing(conn)
+                amount = pricing["base_price_uzs"] + (slide_count - SLIDE_MIN) * pricing["extra_slide_uzs"]
                 account = conn.execute(
                     "SELECT balance_uzs, is_blocked FROM users WHERE telegram_id=?",
                     (telegram_id,),
