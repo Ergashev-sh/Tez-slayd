@@ -19,6 +19,7 @@ from flask import Response, jsonify, request, send_from_directory
 
 import main_bot
 from src.billing import wallet
+from src.jobs import queue as generation_queue
 
 log = logging.getLogger("tez-slayd.miniapp")
 ROOT = Path(__file__).resolve().parent
@@ -735,29 +736,17 @@ def register_miniapp_routes(app) -> None:
                             "balance_uzs": balance, "required_uzs": amount,
                         }), 402
                     raise
+                generation_queue.enqueue_generation_job(
+                    conn, order_id, {"order_id": order_id}
+                )
         except sqlite3.Error:
             app.logger.exception("Mini App order could not be stored")
             return jsonify({"ok": False, "error": "database_unavailable"}), 503
 
-        try:
-            import webhook_app
-            if webhook_app._loop is None or webhook_app._bot is None:
-                raise RuntimeError("Bot runtime is not ready")
-            asyncio.run_coroutine_threadsafe(
-                _create_generation_task(
-                    order_id, telegram_id, topic, slide_count, template_id
-                ),
-                webhook_app._loop,
-            )
-        except Exception:
-            log.exception("Could not schedule Mini App order: order_id=%s", order_id)
-            _fail_and_refund(order_id, "Buyurtma ishga tushmadi. Mablag‘ balansga qaytarildi.")
-            return jsonify({"ok": False, "error": "Buyurtma ishga tushmadi. Mablag‘ balansga qaytarildi."}), 503
-
         return jsonify({
             "ok": True, "order_id": order_id, "status": "queued",
             "amount_uzs": amount, "balance_uzs": new_balance,
-            "message": "Buyurtma qabul qilindi. Tayyor PPTX Telegram chatga yuboriladi.",
+            "message": "Buyurtma navbatga olindi. Tayyor PPTX va PDF Telegram chatga yuboriladi.",
         }), 202
 
     @app.get("/api/presentation/status/<int:order_id>")
