@@ -71,6 +71,8 @@ from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
 
+from slide_structure import get_slide_structure
+
 # ============================================================
 # SOZLAMALAR
 # ============================================================
@@ -323,7 +325,13 @@ def _is_retryable(exc: Exception) -> bool:
     return False
 
 
-def _parse_outline(raw: str, topic: str) -> PresentationOutline:
+def _parse_outline(
+    raw: str,
+    topic: str,
+    expected_slide_count: int,
+) -> PresentationOutline:
+    """Parse and enforce the production AI outline contract before rendering."""
+    get_slide_structure(expected_slide_count)
     raw = raw.strip()
     raw = re.sub(r"^```(?:json)?\s*", "", raw)
     raw = re.sub(r"\s*```$", "", raw)
@@ -333,22 +341,56 @@ def _parse_outline(raw: str, topic: str) -> PresentationOutline:
         logging.getLogger("tez-slayd.gemini").error("Noto'g'ri JSON: %s", raw[:300])
         raise ValueError("Gemini javobini parse qilib bo'lmadi.") from exc
 
-    slides = [
-        SlideContent(
-            title=s.get("title", ""),
-            bullets=s.get("bullets", []),
-            speaker_note=s.get("speaker_note", ""),
+    if not isinstance(data, dict):
+        raise ValueError("Gemini javobi JSON obyekt bo‘lishi kerak.")
+    raw_slides = data.get("slides")
+    if not isinstance(raw_slides, list) or len(raw_slides) != expected_slide_count:
+        actual = len(raw_slides) if isinstance(raw_slides, list) else 0
+        raise ValueError(
+            f"Gemini aynan {expected_slide_count} ta slayd qaytarishi kerak; hozir {actual} ta."
         )
-        for s in data.get("slides", [])
-    ]
-    if not slides:
-        raise ValueError("Gemini bo'sh slayd ro'yxati qaytardi.")
-    return PresentationOutline(topic=topic, slide_count=len(slides), slides=slides)
+
+    slides: list[SlideContent] = []
+    for index, item in enumerate(raw_slides, start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"{index}-slayd JSON obyekt bo‘lishi kerak.")
+        title = item.get("title")
+        bullets = item.get("bullets")
+        note = item.get("speaker_note", "")
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError(f"{index}-slayd sarlavhasi bo‘sh yoki noto‘g‘ri.")
+        if not isinstance(bullets, list):
+            raise ValueError(f"{index}-slayd bullets ro‘yxati bo‘lishi kerak.")
+        if not all(isinstance(value, str) and value.strip() for value in bullets):
+            raise ValueError(f"{index}-slaydda bo‘sh yoki noto‘g‘ri bullet bor.")
+        if not isinstance(note, str):
+            raise ValueError(f"{index}-slayd speaker_note matn bo‘lishi kerak.")
+        if index == 1:
+            if len(bullets) > 3:
+                raise ValueError("Muqova slaydida ko‘pi bilan 3 ta qisqa izoh bo‘lishi mumkin.")
+        elif index == expected_slide_count:
+            if bullets:
+                raise ValueError("Yakuniy rahmat slaydida bullet matnlari bo‘lmasligi kerak.")
+            normalized_title = re.sub(r"[^a-z]+", " ", title.casefold().replace("‘", "'").replace("’", "'"))
+            if "etiboringiz uchun rahmat" not in " ".join(normalized_title.split()):
+                raise ValueError("Oxirgi slayd sarlavhasi 'E’tiboringiz uchun rahmat' bo‘lishi kerak.")
+        elif not 3 <= len(bullets) <= 5:
+            raise ValueError(f"{index}-slaydda 3 tadan 5 tagacha mazmunli bullet bo‘lishi kerak.")
+        slides.append(
+            SlideContent(title=title.strip(), bullets=bullets, speaker_note=note.strip())
+        )
+
+    return PresentationOutline(
+        topic=topic,
+        slide_count=expected_slide_count,
+        slides=slides,
+    )
 
 
 async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
     """Gemini orqali taqdimot tarkibini yaratadi (avtomatik retry bilan)."""
     log = logging.getLogger("tez-slayd.gemini")
+    get_slide_structure(slide_count)
     client = _gemini_client()
     prompt = _OUTLINE_PROMPT.format(topic=topic, slide_count=slide_count)
     last_exc: Exception | None = None
@@ -368,7 +410,7 @@ async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
             )
             if not response.text:
                 raise ValueError("Gemini javob bermadi. Mavzuni o'zgartirib qayta urining.")
-            outline = _parse_outline(response.text, topic)
+            outline = _parse_outline(response.text, topic, slide_count)
             log.info("Outline tayyor: %d ta slayd.", len(outline.slides))
             return outline
 
