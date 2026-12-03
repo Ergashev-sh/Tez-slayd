@@ -9,6 +9,8 @@ from src.jobs.queue import (
     enqueue_generation_job,
     ensure_generation_jobs,
     fail_job,
+    mark_refund_done,
+    pending_failed_jobs,
 )
 
 
@@ -46,6 +48,9 @@ class GenerationQueueTests(unittest.TestCase):
         ).fetchone()
         self.assertEqual(row["status"], "failed")
         self.assertEqual(row["last_error"], "PermanentError")
+        self.assertEqual(pending_failed_jobs(self.conn), [{"id": third["id"], "order_id": 13}])
+        mark_refund_done(self.conn, third["id"])
+        self.assertEqual(pending_failed_jobs(self.conn), [])
 
     def test_abandoned_processing_job_is_recovered_after_lease(self):
         enqueue_generation_job(self.conn, 14, {"topic": "Recovery"})
