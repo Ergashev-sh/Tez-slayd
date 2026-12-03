@@ -82,6 +82,17 @@ class ContentContractTests(unittest.TestCase):
         with self.assertRaises(ContractError):
             validate_presentation(payload)
 
+    def test_rejects_malformed_enum_types_without_crashing(self):
+        for field, value in (("role", []), ("visual_intent", {})):
+            payload = make_payload()
+            payload["slides"][0][field] = value
+            with self.subTest(field=field), self.assertRaises(ContractError):
+                validate_presentation(payload)
+        payload = make_payload()
+        payload["slides"][0]["layout_intent"]["semantic_archetype"] = []
+        with self.assertRaises(ContractError):
+            validate_presentation(payload)
+
     def test_rejects_boolean_slide_count(self):
         payload = make_payload()
         payload["slide_count"] = True
