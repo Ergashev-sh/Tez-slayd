@@ -82,6 +82,30 @@ class MainBotOutlineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "bullet matnlari"):
             _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
 
+    def test_accepts_grounded_structured_visual_data(self):
+        data = make_outline(10)
+        data["slides"][2].update({
+            "visual_type": "chart",
+            "values": [
+                {"label": "2024", "value": 12, "unit": "%"},
+                {"label": "2025", "value": 18, "unit": "%"},
+            ],
+        })
+        data["slides"][3].update({
+            "visual_type": "table",
+            "rows": [["Ko‘rsatkich", "Qiymat"], ["A", "10"]],
+        })
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slides[2].visual_type, "chart")
+        self.assertEqual(result.slides[2].values[1]["value"], 18)
+        self.assertEqual(result.slides[3].rows[1][1], "10")
+
+    def test_invalid_visual_type_falls_back_to_content(self):
+        data = make_outline(10)
+        data["slides"][2]["visual_type"] = ["not", "a", "type"]
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slides[2].visual_type, "content")
+
     def test_requires_the_final_thanks_title(self):
         data = make_outline(10)
         data["slides"][-1]["title"] = "Yakun"
