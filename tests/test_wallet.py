@@ -89,6 +89,34 @@ class WalletTests(unittest.TestCase):
             0,
         )
 
+    def test_existing_balance_is_migrated_to_opening_ledger_once(self):
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.execute("""
+            CREATE TABLE users (
+                telegram_id INTEGER PRIMARY KEY,
+                username TEXT,
+                first_name TEXT NOT NULL DEFAULT '',
+                last_name TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                last_seen_at TEXT NOT NULL,
+                balance_uzs INTEGER NOT NULL DEFAULT 0
+            )
+        """)
+        connection.execute(
+            "INSERT INTO users(telegram_id,created_at,last_seen_at,balance_uzs) VALUES(321,'now','now',27500)"
+        )
+        ensure_wallet_schema(connection)
+        ensure_wallet_schema(connection)
+        rows = connection.execute(
+            "SELECT amount_uzs,reason,idempotency_key FROM wallet_ledger WHERE telegram_id=321"
+        ).fetchall()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["amount_uzs"], 27500)
+        self.assertEqual(rows[0]["reason"], "opening_balance")
+        self.assertEqual(rows[0]["idempotency_key"], "opening-balance:321")
+        connection.close()
+
     def test_debit_is_idempotent_and_prevents_negative_balance(self):
         post_wallet_entry(self.conn, 123, 8000, "credit", "test", "test", "1", "credit:test:1")
         balance = post_wallet_entry(self.conn, 123, 5000, "debit", "order", "order", "1", "debit:1")
