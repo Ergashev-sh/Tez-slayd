@@ -42,11 +42,11 @@ class ExportPayloadTests(unittest.TestCase):
             {"date": "2025", "title": "Natija", "body": "Ikkinchi bosqich"},
         ]
         slides = outline_to_render_slides(outline)
-        self.assertEqual(slides[2]["role"], "chart")
-        self.assertEqual(slides[2]["values"][0]["value"], 12)
-        self.assertEqual(slides[3]["role"], "table")
-        self.assertEqual(slides[4]["comparison_sides"][1]["title"], "B")
-        self.assertEqual(slides[5]["steps"][0]["date"], "2024")
+        self.assertEqual(slides[1]["role"], "chart")
+        self.assertEqual(slides[1]["values"][0]["value"], 12)
+        self.assertEqual(slides[2]["role"], "table")
+        self.assertEqual(slides[3]["comparison_sides"][1]["title"], "B")
+        self.assertEqual(slides[4]["steps"][0]["date"], "2024")
 
     def test_rejects_incomplete_outline(self):
         outline = make_outline(10)
