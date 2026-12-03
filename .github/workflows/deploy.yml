@@ -5,25 +5,27 @@ concurrency:
   cancel-in-progress: false
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Tests"]
+    types: [completed]
     branches: [main]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-  workflow_dispatch:
 
 jobs:
   deploy:
+    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Validate and deploy verified source on Alwaysdata
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         with:
           host: ssh-tez-slayd-bot.alwaysdata.net
           username: tez-slayd-bot
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22
           command_timeout: 30m
+          envs: TARGET_SHA
           script: |
             set -eu
 
@@ -33,6 +35,7 @@ jobs:
             BROWSER_CACHE="$HOME/.cache/ms-playwright"
             STAGING=""
             OLD_SHA=""
+            TARGET_SHA="${TARGET_SHA:-}"
             SWITCHED=0
 
             cleanup() {
@@ -61,8 +64,11 @@ jobs:
             if command -v userShowLimits >/dev/null 2>&1; then userShowLimits --json || true; fi
             mkdir -p "$BROWSER_CACHE"
             echo "Account storage overview (read-only):"
-            du -sh "$HOME" "$APP" "$VENV" "$BROWSER_CACHE" "$HOME/backups/tez-slayd" "$HOME/.cache/pip" "$HOME/admin/tmp" 2>/dev/null || true
-            du -h -d 2 "$HOME" 2>/dev/null | sort -h | tail -20 || true
+            du -x -sh "$HOME" "$APP" "$VENV" "$BROWSER_CACHE" "$HOME/backups/tez-slayd" "$HOME/.cache/pip" "$HOME/admin/tmp" 2>/dev/null || true
+            du -x -h -d 2 "$HOME" 2>/dev/null | sort -h | tail -20 || true
+            echo "Temporary storage breakdown:"
+            du -x -h -d 2 "$HOME/admin/tmp" 2>/dev/null | sort -h | tail -20 || true
+            find "$HOME/admin/tmp" -xdev -type f -printf '%s %TY-%Tm-%Td %p\\n' 2>/dev/null | sort -nr | head -20 || true
             echo "File count: $(find "$HOME" -xdev -type f 2>/dev/null | wc -l)"
             SYSTEM_CHROMIUM=""
             for candidate in /usr/bin/chromium /usr/bin/chromium-browser /usr/bin/google-chrome /usr/bin/google-chrome-stable /usr/bin/chrome; do
@@ -86,17 +92,24 @@ jobs:
               git remote add origin "$REPO"
             fi
             git fetch --prune origin main
+            LATEST_SHA="$(git rev-parse origin/main)"
+            if [ -z "$TARGET_SHA" ]; then TARGET_SHA="$LATEST_SHA"; fi
+            if [ "$TARGET_SHA" != "$LATEST_SHA" ]; then
+              echo "Skipping stale deployment: tested=$TARGET_SHA latest_main=$LATEST_SHA"
+              exit 0
+            fi
+            git cat-file -e "$TARGET_SHA^{commit}"
             OLD_SHA="$(git rev-parse HEAD 2>/dev/null || true)"
 
             echo "[4/8] Creating and verifying private production backup..."
-            git show origin/main:scripts/backup_production.py > "$HOME/tez-slayd-backup.py"
+            git show "$TARGET_SHA:scripts/backup_production.py" > "$HOME/tez-slayd-backup.py"
             python3 "$HOME/tez-slayd-backup.py" --app "$APP" --backup-root "$HOME/backups/tez-slayd"
             rm -f "$HOME/tez-slayd-backup.py"
 
             echo "[5/8] Preparing isolated source tree for validation..."
             STAGING="$(mktemp -d "$HOME/tez-slayd-stage.XXXXXX")"
             rmdir "$STAGING"
-            git worktree add --detach "$STAGING" origin/main
+            git worktree add --detach "$STAGING" "$TARGET_SHA"
 
             echo "[6/8] Installing dependencies and selecting the smallest available browser..."
             "$VENV/bin/python" -m pip install --disable-pip-version-check -r "$STAGING/requirements.txt"
@@ -113,8 +126,15 @@ jobs:
             PYTHONPATH="$STAGING" "$VENV/bin/python" -m unittest discover -s "$STAGING/tests" -v
             PYTHONPATH="$STAGING" "$VENV/bin/python" -c "from src.config import settings; print('Staged config OK; BOT_TOKEN configured:', bool(settings.bot_token))"
 
+            echo "[8/8] Confirming the tested commit is still the latest main..."
+            git fetch --prune origin main
+            LATEST_SHA="$(git rev-parse origin/main)"
+            if [ "$TARGET_SHA" != "$LATEST_SHA" ]; then
+              echo "Skipping stale activation: tested=$TARGET_SHA latest_main=$LATEST_SHA"
+              exit 0
+            fi
             echo "[8/8] Activating only the fully validated GitHub commit..."
-            git checkout -B main origin/main
+            git checkout -B main "$TARGET_SHA"
             SWITCHED=1
             PYTHONPATH="$APP" "$VENV/bin/python" -c "from wsgi import application; assert application; print('Production WSGI import OK')"
             echo "Deployment completed."
