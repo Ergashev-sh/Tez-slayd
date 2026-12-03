@@ -128,12 +128,7 @@
       monthlyUsers: 0,
       activeSubs: 0
     },
-    users: [
-      { id: 1001, telegramId: "781234567", name: "Shoxrux Ergashev", username: "@shoxrux", phone: "+998 90 123 45 67", joined: "2026-09-12", balance: 45000, blocked: false, subscription: { planId: "pro", startedAt: "2026-11-20", expiresAt: "2026-12-20", limit: 15, used: 4 } },
-      { id: 1002, telegramId: "782345678", name: "Dostonbek M.", username: "@dostonbek", phone: "+998 91 234 56 78", joined: "2026-10-03", balance: 12500, blocked: false, subscription: { planId: "standard", startedAt: "2026-11-10", expiresAt: "2026-12-10", limit: 10, used: 10 } },
-      { id: 1003, telegramId: "783456789", name: "Madina Karimova", username: "@madina_k", phone: "+998 93 345 67 89", joined: "2026-10-18", balance: 30000, blocked: false, subscription: null },
-      { id: 1004, telegramId: "784567890", name: "Azizbek T.", username: "@azizbek", phone: "+998 94 456 78 90", joined: "2026-11-05", balance: 5000, blocked: true, subscription: { planId: "max", startedAt: "2026-11-01", expiresAt: "2026-12-01", limit: 25, used: 8 } }
-    ]
+    users: []
   };
 
   function escapeHtml(str) {
@@ -538,6 +533,160 @@
     state.selectedUserId = null;
   }
 
+
+  function apiHeaders() {
+    return {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": tg && tg.initData ? tg.initData : ""
+    };
+  }
+
+  async function loadMiniAppProfile() {
+    if (!tg || !tg.initData) return;
+    try {
+      const response = await fetch("/api/miniapp/me", { headers: apiHeaders() });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "Profil yuklanmadi");
+      state.balance = Number(data.user.balance_uzs || 0);
+      updateBalanceUI();
+    } catch (error) {
+      showToast(error.message || "Balansni yuklashda xatolik.");
+    }
+  }
+
+  async function createTopupRequest() {
+    const input = document.getElementById("topupAmountInput");
+    const result = document.getElementById("topupResult");
+    const button = document.getElementById("createTopupBtn");
+    const amount = Number(input.value);
+    if (!Number.isSafeInteger(amount) || amount < 5000) {
+      showToast("Eng kam to‘ldirish summasi 5 000 so‘m.");
+      return;
+    }
+    if (!tg || !tg.initData) {
+      showToast("Mini App’ni Telegram bot ichidan oching.");
+      return;
+    }
+    button.disabled = true;
+    button.textContent = "So‘rov yaratilmoqda...";
+    try {
+      const response = await fetch("/api/wallet/topups", {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({ amount_uzs: amount })
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "To‘lov so‘rovi yaratilmadi.");
+      const payment = data.payment;
+      const card = String(data.card_number || "").replace(/\D/g, "");
+      const formattedCard = card.replace(/(.{4})/g, "$1 ").trim();
+      result.innerHTML = `
+        <div class="topup-instructions">
+          <strong>To‘lov so‘rovi yaratildi</strong>
+          <p>To‘lov ID: <code>${escapeHtml(payment.payment_id)}</code></p>
+          <p>Summa: <strong>${formatSom(payment.amount_uzs)}</strong></p>
+          <p>Karta: <strong>${escapeHtml(formattedCard)}</strong></p>
+          <p>Karta egasi: <strong>${escapeHtml(data.card_holder || "")}</strong></p>
+          <button type="button" id="sendTopupReceiptBtn" class="btn btn-primary btn-block">Chekni Telegram chatga yuborish</button>
+        </div>`;
+      result.classList.remove("hidden");
+      document.getElementById("sendTopupReceiptBtn").addEventListener("click", () => {
+        if (tg && typeof tg.openTelegramLink === "function") tg.openTelegramLink(data.receipt_url);
+        else window.open(data.receipt_url, "_blank", "noopener");
+      });
+      showToast("To‘lov so‘rovi yaratildi. Chekni bot chatiga yuboring.");
+    } catch (error) {
+      showToast(error.message || "To‘lov so‘rovida xatolik.");
+    } finally {
+      button.disabled = false;
+      button.textContent = "To‘lov so‘rovini yaratish";
+    }
+  }
+
+  async function loadAdminPayments() {
+    const container = document.getElementById("adminPaymentsList");
+    if (!container || !state.isAdmin || !tg || !tg.initData) return;
+    container.innerHTML = '<p class="empty-state">To‘lovlar yuklanmoqda...</p>';
+    try {
+      const response = await fetch("/api/admin/payments", { headers: apiHeaders() });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "To‘lovlar yuklanmadi.");
+      if (!data.payments.length) {
+        container.innerHTML = '<p class="empty-state">Hozircha to‘lov so‘rovlari yo‘q.</p>';
+        return;
+      }
+      container.innerHTML = data.payments.map((payment) => {
+        const pending = payment.status === "pending_review";
+        const status = {
+          awaiting_receipt: "Chek kutilmoqda",
+          pending_review: "Tekshiruvda",
+          approved: "Tasdiqlangan",
+          rejected: "Rad etilgan",
+          expired: "Muddati tugagan"
+        }[payment.status] || payment.status;
+        return `
+          <article class="admin-payment-card" data-payment-id="${escapeHtml(payment.payment_id)}">
+            <div class="admin-payment-meta">
+              <strong>${formatSom(payment.amount_uzs)}</strong>
+              <span>${escapeHtml(status)}</span>
+            </div>
+            <p>To‘lov ID: <code>${escapeHtml(payment.payment_id)}</code></p>
+            <p>Telegram ID: <code>${escapeHtml(payment.telegram_id)}</code></p>
+            <p>Yaratilgan: ${escapeHtml(payment.created_at)}</p>
+            ${pending ? `
+              <img class="admin-payment-receipt" alt="To‘lov cheki" data-receipt-id="${escapeHtml(payment.payment_id)}" />
+              <label class="input-group"><span>Rad etish sababi</span><input class="form-input" data-reject-reason placeholder="Sababni kiriting" /></label>
+              <div class="balance-control-actions">
+                <button type="button" class="btn btn-primary btn-sm" data-review-action="approve">Tasdiqlash</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-review-action="reject">Rad etish</button>
+              </div>` : ""}
+            ${payment.rejection_reason ? `<p>Sabab: ${escapeHtml(payment.rejection_reason)}</p>` : ""}
+          </article>`;
+      }).join("");
+      container.querySelectorAll("[data-receipt-id]").forEach(async (img) => {
+        try {
+          const response = await fetch(`/api/admin/payments/${encodeURIComponent(img.dataset.receiptId)}/receipt`, {
+            headers: { "X-Telegram-Init-Data": tg.initData }
+          });
+          if (!response.ok) throw new Error("Chekni ochib bo‘lmadi");
+          const blob = await response.blob();
+          img.src = URL.createObjectURL(blob);
+        } catch (_) {
+          img.alt = "Chekni yuklab bo‘lmadi";
+        }
+      });
+      container.querySelectorAll("[data-review-action]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          const card = button.closest("[data-payment-id]");
+          const paymentId = card.dataset.paymentId;
+          const action = button.dataset.reviewAction;
+          const reason = card.querySelector("[data-reject-reason]")?.value.trim() || "";
+          if (action === "reject" && !reason) {
+            showToast("Rad etish sababini kiriting.");
+            return;
+          }
+          button.disabled = true;
+          try {
+            const response = await fetch(`/api/admin/payments/${encodeURIComponent(paymentId)}/review`, {
+              method: "POST",
+              headers: apiHeaders(),
+              body: JSON.stringify({ action, reason })
+            });
+            const result = await response.json();
+            if (!response.ok || !result.ok) throw new Error(result.error || "Amal bajarilmadi.");
+            showToast(action === "approve" ? "To‘lov tasdiqlandi." : "To‘lov rad etildi.");
+            await loadAdminPayments();
+          } catch (error) {
+            showToast(error.message || "To‘lovni ko‘rib chiqishda xatolik.");
+            button.disabled = false;
+          }
+        });
+      });
+    } catch (error) {
+      container.innerHTML = `<p class="empty-state">${escapeHtml(error.message || "Xatolik")}</p>`;
+    }
+  }
+
   async function checkAdminAccess() {
     const adminHeaderBtn = document.getElementById("adminHeaderBtn");
     const adminNavBtn = document.getElementById("adminNavBtn");
@@ -553,6 +702,7 @@
       state.isAdmin = Boolean(data.is_admin && data.admin_enabled);
       adminHeaderBtn.classList.toggle("hidden", !state.isAdmin);
       adminNavBtn.classList.toggle("hidden", !state.isAdmin);
+      if (state.isAdmin) loadAdminPayments();
     } catch (_) {
       state.isAdmin = false;
     }
@@ -727,14 +877,9 @@
       selectDesign(id, true);
     });
 
-    // Topup via Telegram
-    document.getElementById("topupTelegramBtn").addEventListener("click", () => {
-      if (tg && typeof tg.openTelegramLink === "function") {
-        tg.openTelegramLink("https://t.me/TezSlayd_roBot?start=topup");
-      } else {
-        showToast("Balansni to‘ldirish uchun @TezSlayd_roBot chatiga o‘ting.");
-      }
-    });
+    // Balance top-up is created inside the Mini App; only the receipt is sent in chat.
+    document.getElementById("createTopupBtn").addEventListener("click", createTopupRequest);
+    document.getElementById("refreshAdminPaymentsBtn").addEventListener("click", loadAdminPayments);
 
     // Admin actions
     document.getElementById("savePricesBtn").addEventListener("click", () => {
@@ -849,6 +994,7 @@
     renderAdminDashboard();
     bindEvents();
     checkAdminAccess();
+    loadMiniAppProfile();
     fetchDesignCatalog();
   }
 
