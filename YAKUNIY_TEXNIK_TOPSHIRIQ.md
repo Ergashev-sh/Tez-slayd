@@ -44,6 +44,30 @@ Har qanday kod o‘zgarishi yoki merge’dan oldin ayni vaqtdagi GitHub va produ
 
 **2026-12-03 qayta audit natijasi:** GitHub `main` SHA `4789c2a1e38af9b8ecfa730d44c0c203077ac21b`. Root darajada `main_bot.py`, `miniapp_routes.py`, `miniapp_only_router.py`, `webhook_app.py`, `wsgi.py`, `quality_engine.py`, `src/`, `New dizayn/` va `tests/` mavjud. `wsgi.py` Flask ilovasini `application` sifatida eksport qiladi va Mini App route’larini ro‘yxatdan o‘tkazadi. `webhook_app.py` SQLite queue, webhook secret, runtime thread va Mini App-only router’ni ulaydi. Deploy run #509 (`47003786305`) muvaffaqiyatli; PR #30 testlari muvaffaqiyatli, yangi main deploy va main CI natijalari audit vaqtida hali bajarilmoqda. Mini App generatori uchun to‘liq template argumentlarini uzatish xatosi tuzatildi. Live `/health`, Telegram webhook holati, WSGI panel path/callable, server backup va real Telegram order testiga hali dalil olinmagan.
 
+### 0.2. Joriy kod va yakuniy talablar orasidagi aniqlangan farqlar
+
+Quyidagi holatlar `main` branch kodini ko‘rib chiqish orqali aniqlandi. Bularni “tayyor” deb hisoblash mumkin emas; tegishli bosqichlarda yopilishi shart.
+
+| Yo‘nalish | Hozirgi `main` holati | Yakuniy talab |
+|---|---|---|
+| Generator | Mini App `main_bot.generate_outline()` va `main_bot.build_presentation()` orqali native PPTX yaratadi | HTML/CSS canonical render manbasi |
+| Eksport | Mini App order oqimi faqat PPTX yuboradi | Bitta HTML/CSS manbadan PPTX + PDF |
+| AI research | Hozirgi order oqimida manba qidirish va claim-level citation pipeline ko‘rinmaydi | Tekshiriladigan manbalar, fakt va reference QA |
+| Admin panel | `/api/admin/me` `admin_enabled=false` qaytaradi; to‘liq admin boshqaruvi yoqilmagan | Role-based, ishlaydigan admin panel |
+| Buyurtma worker | Generation `asyncio.run_coroutine_threadsafe` bilan WSGI runtime loop’iga bevosita schedule qilinadi | Durable job queue, lease, retry/backoff va restart recovery |
+| Webhook queue | SQLite update queue mavjud; processing yozuvlari restart’da pending’ga qaytadi, 10 urinishdan keyin failed bo‘ladi | Persisted retry schedule, dead-letter, monitoring va concurrency test |
+| FSM | Aiogram `MemoryStorage` ishlatiladi | Persistent FSM yoki restart-safe flow |
+| Webhook secret | Hozir `BOT_TOKEN` dan deterministik SHA-256 orqali hosil qilinadi | Mustaqil `WEBHOOK_SECRET` va rotatsiya |
+| Runtime startup | `@app.before_request` barcha route’lardan oldin runtime’ni ishga tushiradi | Webhook auth tekshiruvidan keyin runtime; statik so‘rovlar runtime’ni uyg‘otmasin |
+| Billing | Balans to‘g‘ridan-to‘g‘ri yangilanadi; alohida to‘liq ledger ko‘rinmaydi | Idempotent wallet ledger va audit trail |
+| Testlar | Yangi PR CI compile va unittest bajaradi; hozirgi testlar faqat boshlang‘ich regression qamrovini beradi | DB, auth, billing, queue, export, visual va E2E matritsasi |
+
+**Mini App generatoridagi aniqlangan xato:** `_generate_and_deliver` funksiyasiga chaqiruvda template argumentlari to‘liq uzatilmagan edi. PR #30 bu xatoni tuzatdi, helper va regression test qo‘shdi. PR testlari muvaffaqiyatli, merge commit `4789c2a1e38af9b8ecfa730d44c0c203077ac21b`; main CI va Alwaysdata deploy run #47052464092 / #47052465267 ikkalasi ham `success`. Bu faqat argument xatosi tuzatilganini isbotlaydi; real Telegram order, PPTX sifati yoki PDF eksport mavjudligini isbotlamaydi.
+
+**Production dalil chegarasi:** deploy workflow serverda dependency, compile, WSGI import va unittest’larni bajargan. Mustaqil live `/health`, Telegram `getWebhookInfo`, haqiqiy Mini App session/order, admin top-up approval va backup restore sinovlari hali qayd etilmagan.
+
+---
+
 ---
 
 ## 1. Mahsulotning qat’iy talablari
