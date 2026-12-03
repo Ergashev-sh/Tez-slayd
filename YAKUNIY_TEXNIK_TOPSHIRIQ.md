@@ -1652,3 +1652,36 @@ Yangi deploy workflow branch `fix/deploy-staging-chromium-headless-shell`da tayy
 ### Joriy release qarori
 
 **Release status: NOT READY.** GitHub CI yashil bo‘lishi production deploy muvaffaqiyatli degani emas. Keyingi qadamlar: yangi deploy workflow’ni CI’da tekshirish, PR ochish, merge’dan keyin Alwaysdata deploy natijasini kuzatish, server disk/quota va WSGI/webhook smoke-testini bajarish. Chromium render ishlamaguncha 7-bosqich yopilmaydi. Real pul bilan order yoki top-up sinovi alohida ruxsatsiz bajarilmaydi.
+
+
+---
+
+## 24. 2026-12-03: test-gated deployment va account quota nazorati
+
+### CI → deploy tartibi
+
+- Production deploy faqat `Tests` workflow `main` branch uchun `success` bilan yakunlangandan keyin boshlanadi.
+- Deploy workflow test yakunlagan aniq `head_sha` commit’ini qabul qiladi; u boshqa yoki keyinroq kelgan commit bilan almashtirilmaydi.
+- Deploy boshlanishida va activation oldidan `origin/main` SHA qayta tekshiriladi. Testdan keyin yangi commit kelgan bo‘lsa, eskirgan deploy activation qilinmaydi.
+- Markdown-only push’lar uchun main test workflow va production deploy ishga tushmaydi.
+- Pull request testlari production deploy’ni boshlamaydi.
+- Production activation faqat staging compile, WSGI import, config va unit testlar muvaffaqiyatli tugagandan keyin bajariladi.
+
+### Alwaysdata Chromium muammosi
+
+- Playwright full Chromium va `--only-shell` headless shell o‘rnatish urinishlarida ham Linux `errno -122` qaytdi.
+- Alwaysdata rasmiy troubleshooting hujjatida `(122) Disk quota exceeded` sifatida ko‘rsatilgan; umumiy filesystem `df` natijasidagi bo‘sh joy account quota’ni inkor qilmaydi.
+- Keyingi deploy diagnostikasi account home katalogining `du` hajmlari, inode ishlatilishi, file count, browser cache, pip cache, backup katalogi va mavjud system Chromium binary’larini chiqaradi.
+- Agar system Chromium mavjud bo‘lsa, renderer undan foydalanadi va yangi browser download qilinmaydi.
+- Agar system browser bo‘lmasa, disposable pip download cache tozalanadi, so‘ng yengil headless shell o‘rnatishga uriniladi.
+- Browser install yoki test muvaffaqiyatsiz bo‘lsa, live tracked source almashtirilmaydi.
+
+### Hozirgi holat
+
+- PR #42: staged deploy xavfsizligi va headless-shell strategiyasi — merge qilingan.
+- PR #43: chek rasmini bot chatida qabul qilish va Admin Mini App’da ko‘rib chiqish arxitekturasi — merge qilingan; eski PR #40 duplicate sifatida yopilgan.
+- PR #44: account quota diagnostikasi va system Chromium fallback — merge qilingan; CI muvaffaqiyatli.
+- PR #45: test muvaffaqiyatidan keyingina deploy boshlash va tested SHA’ni aniq pin qilish — tekshiruvda.
+- Production dual export hali tasdiqlanmagan; 7-bosqich ochiq, release status `NOT READY`.
+
+**Qabul mezoni:** main test workflow muvaffaqiyatsiz bo‘lsa deploy umuman boshlanmaydi; deploy faqat aynan testdan o‘tgan SHA’ni validatsiya qilib, keyin activation qiladi.
