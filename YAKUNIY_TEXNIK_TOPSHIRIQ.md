@@ -582,10 +582,10 @@ Birinchi release uchun foydalanuvchi belgilagan manual UZS balance flow saqlansi
 
 - Bitta canonical bot dispatcher bo‘lsin.
 - Production’da faqat Telegram Webhook + Alwaysdata WSGI ishlatiladi. Polling faqat local development/test uchun; production’da polling entrypoint ishga tushirish taqiqlanadi.
-- **Barcha asosiy foydalanuvchi amallari faqat Telegram Mini App’da bajariladi.** Bot chat interfeysi Mini App’ni ochish, `/start` orqali ro‘yxatdan o‘tkazish, qisqa `/help` ma’lumoti va holat/fayl bildirishnomalari uchun xizmat qiladi.
+- **Taqdimot yaratish va hisobni boshqarish Mini App’da bajariladi.** Bot chat interfeysi Mini App’ni ochish, `/start` va `/help`, to‘lov chekini qabul qilish hamda holat/fayl bildirishnomalari uchun xizmat qiladi.
 - `/create` buyrug‘i va bot ichidagi bosqichma-bosqich taqdimot yaratish handler’i ishlatilmaydi; foydalanuvchi oqimining yagona manzili Mini App hisoblanadi.
-- Balansni ko‘rish, to‘ldirish so‘rovi va chek yuborish, tarif/quote, order yaratish, preview, retry, order history va support Mini App API orqali bajariladi.
-- Admin boshqaruvi ham Mini App’dagi himoyalangan admin panel orqali bajariladi; Telegram botdagi admin buyruqlari alohida parallel boshqaruv interfeysini hosil qilmasin.
+- Balansni ko‘rish, to‘ldirish summasi va payment so‘rovini yaratish, tarif/quote, order yaratish, preview, retry, order history va support Mini App API orqali bajariladi. Foydalanuvchi chek rasmini bot chatiga yuboradi; admin chekni himoyalangan Admin Mini App’da ko‘rib chiqadi.
+- Admin boshqaruvi va payment approve/reject himoyalangan Admin Mini App orqali bajariladi; Telegram bot chatidagi chek faqat receipt qabul qilish va admin panelga ko‘rsatish uchun ishlatiladi.
 - Alwaysdata WSGI webhook ishlatilsa, `wsgi.py` → Flask app → TelegramWorker yo‘li yagona bo‘lsin.
 - Polling faqat local development/test uchun ishlatiladi; production’da ishga tushirish taqiqlangan.
 - Worker restart bo‘lganda processing holatidagi order/update’lar recovery qilinsin.
@@ -613,15 +613,15 @@ Ushbu talab barcha eski yoki parallel bot oqimlaridan ustun turadi.
 
 | Qism | Vazifasi | Ruxsat etilgan amallar |
 |---|---|---|
-| Telegram bot | Kirish va xabarnoma | `/start`, `/help`, Mini App launch tugmasi, order holati va tayyor fayl xabari |
-| Telegram Mini App | Yagona user-facing ilova | Mavzu, slayd soni, dizayn, preview, quote, balans, top-up, order history, retry va support |
+| Telegram bot | Kirish, chek qabul qilish va xabarnoma | `/start`, `/help`, Mini App launch tugmasi, payment ID bilan bog‘langan chek rasmi, order holati va tayyor fayl xabari |
+| Telegram Mini App | Asosiy user-facing ilova | Mavzu, slayd soni, dizayn, preview, quote, balans, top-up so‘rovi, order history, retry va support |
 | Mini App backend API | Biznes qoidalari | Telegram `initData` tekshirish, narx, wallet, order, payment, status va fayl API’lari |
-| Admin Mini App | Yagona admin UI | Payment review, balans adjustment, order/user/template/system boshqaruvi va audit |
+| Admin Mini App | Yagona admin UI | Telegram’da kelgan chekni ko‘rish, payment approve/reject, balans adjustment, order/user/template/system boshqaruvi va audit |
 | Webhook/worker | Server-side bajarish | Telegram update qabul qilish, durable queue, AI generation, render, export va delivery |
 
 **Botda bo‘lmasligi shart:**
 - `/create` orqali taqdimot yaratish yoki mavzu/slayd sonini chatda so‘rash;
-- chat orqali parallel checkout, balans to‘ldirish yoki admin panel boshqaruvi;
+- chat orqali taqdimot yaratish, narx hisoblash, balansni ko‘rish/o‘zgartirish yoki admin approve/reject qilish;
 - Mini App bilan bir xil biznes amalni takrorlaydigan ikkinchi FSM/dialog oqimi.
 
 **Mini App xavfsizligi va API shartlari:**
@@ -635,11 +635,12 @@ Ushbu talab barcha eski yoki parallel bot oqimlaridan ustun turadi.
 **Mini App orqali balans va order oqimi:**
 1. User Mini App’dagi Balans sahifasida joriy UZS balansini va ledger asosidagi tarixni ko‘radi.
 2. To‘ldirish summasi kiritiladi; minimum 5 000 so‘m, yuqori limit yo‘q. Backend summa va payment ID yaratadi, amaldagi rekvizitlarni ko‘rsatadi.
-3. Chek Mini App’dan himoyalangan upload API orqali yuboriladi; fayl turi/hajmi tekshiriladi va payment `pending_review` bo‘ladi. Chek yuborish balansni oshirmaydi.
-4. Vakolatli admin Admin Mini App’da chekni ko‘rib approve/reject qiladi. Approve transaction ichida faqat bir marta ledger credit yozadi; reject sababi user’ga Mini App/bot xabarnomasi orqali yetkaziladi.
-5. Taqdimot uchun backend quote yaratadi. Balans yetarli bo‘lsa order yaratish va debit bitta DB transaction’da amalga oshadi; yetarli bo‘lmasa order yaratilmaydi, debit bo‘lmaydi va Mini App Balans sahifasiga olib boradi.
-6. Generation, render yoki QA yakuniy muvaffaqiyatsiz bo‘lsa, order bo‘yicha bitta refund ledger entry yoziladi. Refund duplicate callback/retry’da takrorlanmaydi.
-7. Retry avvalgi order/debit bilan bog‘lanadi; yangi pul yechmaydi. Faqat user alohida yangi order yaratganda yangi quote va yangi debit bo‘lishi mumkin.
+3. Mini App payment ID va summani yaratadi, foydalanuvchi to‘lov rekvizitlari bilan tanishadi. “Chek yuborish” tugmasi bot chatini aynan shu payment ID bilan ochadi.
+4. Foydalanuvchi chek rasmini bot chatiga yuboradi. Bot rasmning Telegram `file_id` qiymatini payment ID bilan bog‘laydi; rasm binary’si ilova serveriga yuklanmaydi. Payment `pending_review` holatiga o‘tadi, chek yuborilishi balansni oshirmaydi.
+5. Vakolatli admin Admin Mini App’da chekni ko‘radi va approve/reject qiladi. Backend Telegram Bot API orqali `file_id` asosida chekni xavfsiz ko‘rsatadi yoki oladi. Approve transaction ichida faqat bir marta ledger credit yozadi; reject sababi user’ga bot xabari orqali yuboriladi.
+6. Taqdimot uchun backend quote yaratadi. Balans yetarli bo‘lsa order yaratish va debit bitta DB transaction’da amalga oshadi; yetarli bo‘lmasa order yaratilmaydi, debit bo‘lmaydi va Mini App Balans sahifasiga olib boradi.
+7. Generation, render yoki QA yakuniy muvaffaqiyatsiz bo‘lsa, order bo‘yicha bitta refund ledger entry yoziladi. Refund duplicate callback/retry’da takrorlanmaydi.
+8. Retry avvalgi order/debit bilan bog‘lanadi; yangi pul yechmaydi. Faqat user alohida yangi order yaratganda yangi quote va yangi debit bo‘lishi mumkin.
 
 **Xavfsiz test rejimi:**
 - Unit/integration/E2E testlarda alohida test DB va test wallet ishlatiladi; production DB, real user balanslari va real payment yozuvlari ishlatilmaydi.
@@ -650,8 +651,10 @@ Ushbu talab barcha eski yoki parallel bot oqimlaridan ustun turadi.
 
 **Qabul mezonlari:**
 - Botda `/create` yo‘q yoki foydalanuvchiga taqdimot yaratish oqimi sifatida javob bermaydi.
-- Yangi foydalanuvchi barcha amallarni Mini App’da bajaradi; bot faqat launch, help va xabarnoma vazifasini bajaradi.
-- Balans, chek yuborish, admin tasdiqlashi, order, debit, refund va retry faqat Mini App API + backend biznes qoidalari orqali ishlaydi.
+- Taqdimot yaratish, balansni ko‘rish, summa/payment so‘rovini yaratish va buyurtmalar Mini App’da bajariladi.
+- Chek rasmi bot chatida qabul qilinadi va `file_id` orqali payment ID’ga bog‘lanadi; serverda rasm nusxasi saqlanmaydi.
+- Admin chekni Admin Mini App’da ko‘rib approve/reject qiladi; admin chat callback’lari ishlatilmaydi.
+- Balans credit/debit, refund va retry backend biznes qoidalari, ledger va idempotency orqali ishlaydi.
 - Barcha billing testlari izolyatsiyalangan test DB’da o‘tadi; production balansiga ta’sir qilmaydi.
 
 ---
@@ -1286,7 +1289,7 @@ Ushbu bo‘lim mahsulotning foydalanuvchi, admin, to‘lov va monetizatsiya tala
 
 1. `/start` foydalanuvchini ro‘yxatdan o‘tkazadi yoki profilini yangilaydi; `telegram_id` yagona identifikator bo‘ladi.
 2. Foydalanuvchi bot menyusidagi **Tez Slayd** Mini App tugmasini bosadi; Telegram WebApp `initData` serverda tekshiriladi.
-3. Taqdimot yaratish, balansni ko‘rish/to‘ldirish, buyurtmalar, preview, support va admin boshqaruvi Mini App ichida bajariladi. Bot chatida taqdimot yaratish uchun alohida dialog yoki `/create` oqimi bo‘lmaydi.
+3. Taqdimot yaratish, balansni ko‘rish, to‘ldirish summasi/payment so‘rovini yaratish, buyurtmalar, preview va support Mini App’da bajariladi. Bot chatida taqdimot yaratish uchun alohida dialog yoki `/create` oqimi bo‘lmaydi. Chek rasmi bot chatida qabul qilinadi; admin uni Admin Mini App’da ko‘rib chiqadi.
 4. **Birinchi qadam — mavzu:** foydalanuvchi avval mavzuni kiritadi. Dizayn yoki slayd soni undan oldin so‘ralmaydi.
 5. **Ikkinchi qadam — slayd soni:** foydalanuvchi 10–25 oralig‘idagi istalgan butun qiymatni tanlaydi.
 6. **Uchinchi qadam — dizayn:** foydalanuvchi HTML/CSS katalogidan dizaynni preview qilib tanlaydi.
@@ -1302,12 +1305,13 @@ Ushbu bo‘lim mahsulotning foydalanuvchi, admin, to‘lov va monetizatsiya tala
 
 - Asosiy to‘lov modeli — UZS ichki balans + admin tomonidan qo‘lda tasdiqlanadigan to‘ldirish.
 - Minimal to‘ldirish summasi 5 000 so‘m; maksimal summa mahsulot egasi tomonidan cheklanmagan, ammo fraud/risk monitoring va payment review qoidalari amal qiladi.
-- Foydalanuvchi summani kiritadi, tizim unikal payment ID va amaldagi to‘lov rekvizitlarini ko‘rsatadi, foydalanuvchi chek/receipt yuboradi.
-- Receipt yuborilishi balans to‘ldirildi degani emas. Status pending_review bo‘ladi.
+- Foydalanuvchi summani Mini App’da kiritadi; tizim unikal payment ID va amaldagi to‘lov rekvizitlarini ko‘rsatadi.
+- Mini App’dagi chek yuborish amali bot chatini payment ID bilan ochadi. Foydalanuvchi chek rasmini bot chatiga yuboradi; bot Telegram `file_id` ni payment’ga bog‘laydi.
+- Receipt yuborilishi balans to‘ldirildi degani emas. Status `pending_review` bo‘ladi.
 - Payment faqat vakolatli admin tasdiqlagandan keyin ledger’ga bir marta credit yozadi. Bir nechta admin bo‘lsa, birinchi muvaffaqiyatli tasdiqlash yakuniy; qolgan approve urinishlari idempotent rad etiladi.
 - Rad etishda admin sabab kiritadi; sabab foydalanuvchiga yuboriladi.
 - Receipt shaxsiy ma’lumot bo‘lishi mumkin: ruxsat cheklanadi, loglarda to‘liq receipt saqlanmaydi, retention muddati belgilanadi.
-- Balansni ko‘rish va to‘ldirish faqat Mini App ichidagi **Balans** bo‘limida bajariladi. Bot chatida alohida balans boshqaruv dialogi bo‘lmaydi.
+- Balansni ko‘rish, summa/payment so‘rovini yaratish faqat Mini App ichidagi **Balans** bo‘limida bajariladi. Bot chatida summa yoki balans boshqaruvi yo‘q; chat faqat payment ID bilan bog‘langan chek rasmini qabul qiladi.
 - Balans yetarli bo‘lmaganda foydalanuvchi har bir order uchun alohida karta to‘lovi qilmaydi; avval umumiy balansini to‘ldiradi.
 - Telegram Stars birinchi release’da ishlatilmaydi.
 - Click/Payme yoki boshqa avtomatik provayder faqat alohida tasdiqlangan keyingi bosqichda qo‘shiladi.
@@ -1378,7 +1382,8 @@ Referral birinchi release’da yoqilishi shart bo‘lmasa ham, arxitektura va DB
 ### 16.9. Bot menyusi va Mini App UX
 
 - Bot keyboard’i ikki qatordan oshmaydigan ixcham ko‘rinishda bo‘lsin; emoji ishlatilishi mumkin, lekin matn tushunarli qolishi kerak.
-- Bot chatidagi asosiy tugma **Tez Slayd Mini App’ni ochish** bo‘lsin. Taqdimot yaratish, Balans, Buyurtmalarim va Yordam/Support bo‘limlari Mini App ichida joylashadi; bot chatida parallel buyurtma yoki balans menyusi bo‘lmaydi.
+- Bot chatidagi asosiy tugma **Tez Slayd Mini App’ni ochish** bo‘lsin. Taqdimot yaratish, Balans, Buyurtmalarim va Yordam/Support bo‘limlari Mini App ichida joylashadi.
+- Bot chatida taqdimot yaratish yoki balans summasini boshqarish yo‘q. Faqat Mini App yaratgan payment ID bo‘yicha chek rasmi qabul qilinadi; chek rasm fayli server diskiga ko‘chirib saqlanmaydi.
 - Mini App dizayni trust blue + white, balans uchun yashil aksent; og‘ir qora fon va ortiqcha matn ishlatilmasin.
 - Admin tugmasi oddiy user’ga ko‘rsatilmasin, backend’da ham role check bo‘lsin.
 - Mobil ekranda topic yuqorida, step indikatori ixcham, input/design maydoni ustuvor bo‘lsin. Umumiy scroll faqat zarur joyda; picker ichki scroll’i mustaqil bo‘lishi mumkin.
