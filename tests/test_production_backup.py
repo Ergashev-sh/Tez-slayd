@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.backup_production import create_backup
+from scripts.backup_production import _archive_application, create_backup
 
 
 class ProductionBackupTests(unittest.TestCase):
@@ -33,9 +33,6 @@ class ProductionBackupTests(unittest.TestCase):
             with sqlite3.connect(database) as connection:
                 connection.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)")
                 connection.execute("INSERT INTO users (name) VALUES ('student')")
-            Path(str(database) + "-wal").write_bytes(b"live-wal-placeholder")
-            Path(str(database) + "-shm").write_bytes(b"live-shm-placeholder")
-
             backup = create_backup(app, backup_root)
             self.assertEqual(backup.parent, backup_root)
             self.assertEqual(backup.stat().st_mode & 0o777, 0o700)
@@ -50,8 +47,6 @@ class ProductionBackupTests(unittest.TestCase):
             self.assertIn(".env", names)
             self.assertIn("uploads/receipt.bin", names)
             self.assertNotIn("data/tez_slayd.sqlite3", names)
-            self.assertNotIn("data/tez_slayd.sqlite3-wal", names)
-            self.assertNotIn("data/tez_slayd.sqlite3-shm", names)
             self.assertFalse(any(name.startswith(".venv/") for name in names))
             self.assertFalse(any(name.startswith(".git/") for name in names))
             self.assertFalse(any(name.startswith("logs/") for name in names))
@@ -60,6 +55,26 @@ class ProductionBackupTests(unittest.TestCase):
             self.assertIn('"integrity_check": "ok"', manifest)
             self.assertIn('"restore_test"', manifest)
             self.assertNotIn("not-a-real-secret", manifest)
+
+    def test_application_archive_excludes_live_sqlite_wal_and_shm_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            app = root / "app"
+            (app / "data").mkdir(parents=True)
+            (app / ".env").write_text("DATABASE_PATH=data/tez_slayd.sqlite3\\n", encoding="utf-8")
+            database = app / "data" / "tez_slayd.sqlite3"
+            database.write_bytes(b"sqlite-placeholder")
+            Path(str(database) + "-wal").write_bytes(b"live-wal-placeholder")
+            Path(str(database) + "-shm").write_bytes(b"live-shm-placeholder")
+            archive_path = root / "app-files.tar.gz"
+
+            _archive_application(app, database, archive_path)
+
+            with tarfile.open(archive_path, "r:gz") as archive:
+                names = set(archive.getnames())
+            self.assertNotIn("data/tez_slayd.sqlite3", names)
+            self.assertNotIn("data/tez_slayd.sqlite3-wal", names)
+            self.assertNotIn("data/tez_slayd.sqlite3-shm", names)
 
     def test_uses_custom_absolute_database_path(self):
         with tempfile.TemporaryDirectory() as temporary:
