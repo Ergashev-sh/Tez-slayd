@@ -211,7 +211,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
 
 def render_deck_html(
     slides: list[dict],
-    theme: str = "academic",
+    theme: str = "academic-blue",
     title: str = "Tez Slayd",
     layout_plan: dict | None = None,
 ) -> str:
