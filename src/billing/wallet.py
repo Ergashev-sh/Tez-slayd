@@ -97,6 +97,12 @@ def ensure_wallet_schema(conn: sqlite3.Connection) -> None:
             updated_at TEXT NOT NULL
         )
     """)
+    now = _iso()
+    conn.executemany(
+        """INSERT OR IGNORE INTO app_settings
+           (setting_key, setting_value, updated_at) VALUES (?, ?, ?)""",
+        [("base_price_uzs", "4000", now), ("extra_slide_uzs", "500", now)],
+    )
 
 
 def create_topup(conn: sqlite3.Connection, telegram_id: int, amount_uzs: int) -> dict:
