@@ -12,7 +12,7 @@ from aiogram import F, Router
 from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import Message
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
 import main_bot
 from src.billing import wallet
@@ -83,10 +83,17 @@ async def start_miniapp(message: Message, state: FSMContext) -> None:
         return
 
     await state.clear()
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(
+            text="🚀 Mini App’ni ochish",
+            web_app=WebAppInfo(url=MINIAPP_URL),
+        )
+    ]])
     await message.answer(
         "👋 <b>Tez Slayd’ga xush kelibsiz!</b>\n\n"
         "Taqdimot yaratish, balans, to‘lov va buyurtmalar Mini App ichida boshqariladi.\n"
-        "Chek rasmini esa faqat Mini App bergan to‘lov havolasi orqali shu chatga yuboring."
+        "Chek rasmini esa faqat Mini App bergan to‘lov havolasi orqali shu chatga yuboring.",
+        reply_markup=keyboard,
     )
 
 
