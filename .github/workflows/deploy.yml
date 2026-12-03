@@ -56,6 +56,8 @@ jobs:
 
             echo "[5/6] Running validation..."
             "$VENV/bin/python" -m compileall -q src tests quality_engine.py
+            "$VENV/bin/python" -m py_compile main_bot.py webhook_app.py wsgi.py miniapp_routes.py
+            "$VENV/bin/python" -c "from wsgi import application; assert application; print('WSGI import OK')"
             "$VENV/bin/python" -m unittest discover -s tests -v
             "$VENV/bin/python" -c "from src.config import settings; print('Config OK; BOT_TOKEN configured:', bool(settings.bot_token))"
 
