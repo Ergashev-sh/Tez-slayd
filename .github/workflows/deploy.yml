@@ -7,6 +7,9 @@ concurrency:
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
   workflow_dispatch:
 
 jobs:
@@ -53,8 +56,23 @@ jobs:
             cd "$APP"
             test -f .env || { echo "ERROR: .env is missing; refusing to continue."; exit 1; }
             df -Pk "$APP" "$HOME"
+            df -iPk "$APP" "$HOME" || true
             if command -v quota >/dev/null 2>&1; then quota -s || true; fi
+            if command -v userShowLimits >/dev/null 2>&1; then userShowLimits --json || true; fi
             mkdir -p "$BROWSER_CACHE"
+            echo "Account storage overview (read-only):"
+            du -sh "$HOME" "$APP" "$VENV" "$BROWSER_CACHE" "$HOME/backups/tez-slayd" "$HOME/.cache/pip" "$HOME/admin/tmp" 2>/dev/null || true
+            du -h -d 2 "$HOME" 2>/dev/null | sort -h | tail -20 || true
+            echo "File count: $(find "$HOME" -xdev -type f 2>/dev/null | wc -l)"
+            SYSTEM_CHROMIUM=""
+            for candidate in /usr/bin/chromium /usr/bin/chromium-browser /usr/bin/google-chrome /usr/bin/google-chrome-stable /usr/bin/chrome; do
+              if [ -x "$candidate" ]; then SYSTEM_CHROMIUM="$candidate"; break; fi
+            done
+            if [ -n "$SYSTEM_CHROMIUM" ]; then
+              echo "System Chromium candidate: $SYSTEM_CHROMIUM"
+            else
+              echo "No system Chromium executable found."
+            fi
 
             echo "[2/8] Preparing persistent virtual environment..."
             if [ ! -x "$VENV/bin/python" ]; then python -m venv "$VENV"; fi
@@ -80,9 +98,13 @@ jobs:
             rmdir "$STAGING"
             git worktree add --detach "$STAGING" origin/main
 
-            echo "[6/8] Installing dependencies and the lightweight headless browser..."
+            echo "[6/8] Installing dependencies and selecting the smallest available browser..."
             "$VENV/bin/python" -m pip install --disable-pip-version-check -r "$STAGING/requirements.txt"
-            PLAYWRIGHT_BROWSERS_PATH="$BROWSER_CACHE" "$VENV/bin/python" -m playwright install chromium --only-shell
+            if [ -z "$SYSTEM_CHROMIUM" ]; then
+              echo "Clearing disposable pip download cache before browser installation..."
+              "$VENV/bin/python" -m pip cache purge || true
+              PLAYWRIGHT_BROWSERS_PATH="$BROWSER_CACHE" "$VENV/bin/python" -m playwright install chromium --only-shell
+            fi
 
             echo "[7/8] Running source, WSGI and test validation before activation..."
             cd "$APP"
