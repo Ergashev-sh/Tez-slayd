@@ -32,9 +32,9 @@ async def _remember_user(message: Message) -> None:
 async def start_miniapp(message: Message) -> None:
     await _remember_user(message)
     await message.answer(
-        "👋 <b>Tez Slayd’ga xush kelibsiz!</b>\\n\\n"
+        "👋 <b>Tez Slayd’ga xush kelibsiz!</b>\n\n"
         "Taqdimot yaratish va buyurtmalarni boshqarish Telegram chatida emas, "
-        "Mini App orqali amalga oshiriladi.\\n\\n"
+        "Mini App orqali amalga oshiriladi.\n\n"
         f"🌐 <a href=\"{MINIAPP_URL}\">Tez Slayd Mini App</a>"
     )
 
@@ -42,7 +42,7 @@ async def start_miniapp(message: Message) -> None:
 @router.message(lambda message: message.text and message.text.strip().lower() in {"/help", "yordam"})
 async def help_miniapp(message: Message) -> None:
     await message.answer(
-        "<b>Tez Slayd yordam</b>\\n\\n"
-        "Taqdimot yaratish, balans, to‘lovlar va buyurtmalar holati Mini App ichida.\\n"
+        "<b>Tez Slayd yordam</b>\n\n"
+        "Taqdimot yaratish, balans, to‘lovlar va buyurtmalar holati Mini App ichida.\n"
         f"🌐 <a href=\"{MINIAPP_URL}\">Tez Slayd Mini App</a>"
     )
