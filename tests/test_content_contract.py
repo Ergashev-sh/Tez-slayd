@@ -7,7 +7,11 @@ from src.ai.content_contract import ContractError, validate_presentation
 def make_payload(count=10):
     slides = []
     for index in range(count):
-        role = "cover" if index == 0 else "concept"
+        fixed_roles = {
+            0: "cover", 1: "agenda", 2: "introduction",
+            count - 3: "conclusion", count - 2: "references", count - 1: "thanks",
+        }
+        role = fixed_roles.get(index, "concept")
         slides.append({
             "slide_id": f"slide-{index + 1}",
             "role": role,
@@ -47,6 +51,12 @@ class ContentContractTests(unittest.TestCase):
     def test_rejects_slide_count_mismatch(self):
         with self.assertRaises(ContractError):
             validate_presentation(make_payload(10), expected_slide_count=12)
+
+    def test_rejects_missing_fixed_slide_role(self):
+        payload = make_payload()
+        payload["slides"][-2]["role"] = "concept"
+        with self.assertRaises(ContractError):
+            validate_presentation(payload)
 
     def test_rejects_duplicate_slide_ids(self):
         payload = make_payload()
