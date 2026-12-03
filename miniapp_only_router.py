@@ -1,34 +1,18 @@
-"""Telegram chat entrypoints: presentation creation is Mini App only.
+"""Telegram chat entrypoints: presentation creation is available in the Mini App only.
 
-Legacy presentation/payment code and database records are intentionally retained,
-but are no longer registered in the production webhook dispatcher.
+No chat creation command or Mini App reply-keyboard button is exposed.
+Legacy presentation/payment code and database records remain untouched.
 """
 from __future__ import annotations
 
 from aiogram import Router
-from aiogram.filters import Command, CommandStart
-from aiogram.types import (
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    KeyboardButton,
-    Message,
-    ReplyKeyboardMarkup,
-    WebAppInfo,
-)
+from aiogram.filters import CommandStart
+from aiogram.types import Message
 
 import main_bot
 
 router = Router(name="miniapp_only")
 MINIAPP_URL = "https://tez-slayd-bot.alwaysdata.net/miniapp"
-
-OPEN_APP_KEYBOARD = ReplyKeyboardMarkup(
-    keyboard=[
-        [KeyboardButton(text="🚀 Mini App’ni ochish", web_app=WebAppInfo(url=MINIAPP_URL))]
-    ],
-    resize_keyboard=True,
-    is_persistent=True,
-    input_field_placeholder="Mini App’ni oching",
-)
 
 
 async def _remember_user(message: Message) -> None:
@@ -49,41 +33,16 @@ async def start_miniapp(message: Message) -> None:
     await _remember_user(message)
     await message.answer(
         "👋 <b>Tez Slayd’ga xush kelibsiz!</b>\n\n"
-        "Taqdimot yaratish, dizayn tanlash va buyurtmalarni boshqarish "
-        "faqat Mini App orqali amalga oshiriladi.\n\n"
-        "Quyidagi tugmani bosing:",
-        reply_markup=OPEN_APP_KEYBOARD,
+        "Taqdimot yaratish va buyurtmalarni boshqarish Telegram chatida emas, "
+        "Mini App orqali amalga oshiriladi.\n\n"
+        f"🌐 <a href=\"{MINIAPP_URL}\">Tez Slayd Mini App</a>"
     )
 
 
-@router.message(Command("create"))
-async def create_redirect(message: Message) -> None:
-    await message.answer(
-        "📝 Slayd yaratish endi faqat Mini App orqali amalga oshiriladi. "
-        "Mini App’ni ochib, yangi taqdimot yarating.",
-        reply_markup=OPEN_APP_KEYBOARD,
-    )
-
-
-@router.message(Command("help"))
+@router.message(lambda message: message.text and message.text.strip().lower() in {"/help", "yordam"})
 async def help_miniapp(message: Message) -> None:
     await message.answer(
         "<b>Tez Slayd yordam</b>\n\n"
-        "🚀 Taqdimot yaratish — Mini App ichida.\n"
-        "💰 Balans va to‘lovlar — Mini App ichida.\n"
-        "📂 Buyurtmalar holati — Mini App ichida.\n\n"
-        "Mini App’ni ochish uchun quyidagi tugmani bosing.",
-        reply_markup=OPEN_APP_KEYBOARD,
-    )
-
-
-@router.message(lambda message: message.text == "🚀 Mini App’ni ochish")
-async def open_miniapp(message: Message) -> None:
-    await message.answer(
-        "Mini App’ni ochish uchun quyidagi havolani bosing:",
-        reply_markup=InlineKeyboardMarkup(
-            inline_keyboard=[
-                [InlineKeyboardButton(text="🚀 Mini App’ni ochish", url=MINIAPP_URL)]
-            ]
-        ),
+        "Taqdimot yaratish, balans, to‘lovlar va buyurtmalar holati Mini App ichida.\n"
+        f"🌐 <a href=\"{MINIAPP_URL}\">Tez Slayd Mini App</a>"
     )
