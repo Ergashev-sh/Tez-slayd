@@ -56,7 +56,7 @@ class GenerationQueueTests(unittest.TestCase):
 
     def test_abandoned_processing_job_is_recovered_after_lease(self):
         enqueue_generation_job(self.conn, 14, {"topic": "Recovery"})
-        first = claim_next_job(self.conn, now=100)
+        first = claim_next_job(self.conn, now=self.now + 1)
         recovered = claim_next_job(self.conn, now=self.now + 182)
         self.assertEqual(recovered["id"], first["id"])
         self.assertEqual(recovered["attempt"], 2)
