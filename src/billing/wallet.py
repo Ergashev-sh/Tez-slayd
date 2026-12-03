@@ -78,6 +78,9 @@ def ensure_wallet_schema(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_manual_payments_status "
         "ON manual_payments(status, id DESC)"
     )
+    payment_columns = {row["name"] for row in conn.execute("PRAGMA table_info(manual_payments)")}
+    if "receipt_file_unique_id" not in payment_columns:
+        conn.execute("ALTER TABLE manual_payments ADD COLUMN receipt_file_unique_id TEXT")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS audit_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -161,7 +164,7 @@ def create_topup(conn: sqlite3.Connection, telegram_id: int, amount_uzs: int) ->
 
 
 def attach_receipt(conn: sqlite3.Connection, payment_id: str, telegram_id: int,
-                   file_id: str) -> str:
+                   file_id: str, file_unique_id: str | None = None) -> str:
     now = utc_now()
     row = conn.execute(
         "SELECT status, expires_at, receipt_file_id FROM manual_payments "
@@ -173,8 +176,12 @@ def attach_receipt(conn: sqlite3.Connection, payment_id: str, telegram_id: int,
     if row["status"] != "awaiting_receipt":
         return "already_submitted"
     duplicate = conn.execute(
-        "SELECT 1 FROM manual_payments WHERE receipt_file_id=? AND payment_id<>? LIMIT 1",
-        (file_id, payment_id),
+        """SELECT 1 FROM manual_payments
+           WHERE payment_id<>? AND (
+             receipt_file_id=? OR
+             (? IS NOT NULL AND receipt_file_unique_id=?)
+           ) LIMIT 1""",
+        (payment_id, file_id, file_unique_id, file_unique_id),
     ).fetchone()
     if duplicate:
         return "duplicate_receipt"
@@ -186,10 +193,10 @@ def attach_receipt(conn: sqlite3.Connection, payment_id: str, telegram_id: int,
         )
         return "expired"
     cur = conn.execute(
-        """UPDATE manual_payments SET receipt_file_id=?, status='pending_review',
-           updated_at=? WHERE payment_id=? AND telegram_id=?
+        """UPDATE manual_payments SET receipt_file_id=?, receipt_file_unique_id=?,
+           status='pending_review', updated_at=? WHERE payment_id=? AND telegram_id=?
            AND status='awaiting_receipt' AND receipt_file_id IS NULL""",
-        (file_id, _iso(now), payment_id, telegram_id),
+        (file_id, file_unique_id, _iso(now), payment_id, telegram_id),
     )
     return "submitted" if cur.rowcount == 1 else "already_submitted"
 
