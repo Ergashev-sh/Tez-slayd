@@ -118,6 +118,26 @@ def ensure_wallet_schema(conn: sqlite3.Connection) -> None:
            (setting_key, setting_value, updated_at) VALUES (?, ?, ?)""",
         [("base_price_uzs", "0", now), ("extra_slide_uzs", "0", now)],
     )
+    migrated = conn.execute(
+        "SELECT 1 FROM app_settings WHERE setting_key='wallet_opening_balances_migrated'"
+    ).fetchone()
+    if not migrated:
+        conn.execute(
+            """INSERT OR IGNORE INTO wallet_ledger
+               (telegram_id,amount_uzs,direction,reason,reference_type,reference_id,
+                idempotency_key,created_at)
+               SELECT telegram_id,balance_uzs,'credit','opening_balance','migration',
+                      CAST(telegram_id AS TEXT),
+                      'opening-balance:' || CAST(telegram_id AS TEXT),?
+               FROM users WHERE COALESCE(balance_uzs,0)>0""",
+            (now,),
+        )
+        conn.execute(
+            """INSERT OR REPLACE INTO app_settings
+               (setting_key,setting_value,updated_at)
+               VALUES('wallet_opening_balances_migrated','1',?)""",
+            (now,),
+        )
 
 
 def create_topup(conn: sqlite3.Connection, telegram_id: int, amount_uzs: int) -> dict:
