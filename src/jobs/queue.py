@@ -44,7 +44,8 @@ def enqueue_generation_job(conn: sqlite3.Connection, order_id: int,
 
 def claim_next_job(conn: sqlite3.Connection, now: float | None = None) -> dict | None:
     current = time.time() if now is None else now
-    conn.execute("BEGIN IMMEDIATE")
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
     # Recover abandoned jobs after a worker/process crash. Attempts remain counted.
     conn.execute(
         """UPDATE generation_jobs SET status='queued',locked_at=NULL,updated_at=CURRENT_TIMESTAMP
