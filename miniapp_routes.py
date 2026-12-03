@@ -11,6 +11,7 @@ import secrets
 import sqlite3
 import time
 from datetime import datetime, timezone
+from html import escape as html_escape
 from pathlib import Path
 from urllib.parse import parse_qsl
 
@@ -210,9 +211,9 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
         pptx_name = f"{safe_topic}.pptx"
         pdf_name = f"{safe_topic}.pdf"
         caption = (
-            f"✅ <b>{topic}</b>\n"
+            f"✅ <b>{html_escape(topic)}</b>\n"
             f"📊 {deck.slide_count} ta slayd tayyor!\n"
-            f"🎨 Dizayn: {template_name}\n\n"
+            f"🎨 Dizayn: {html_escape(template_name)}\n\n"
             "Taqdimot HTML/CSS dizaynidan eksport qilindi. PPTX va PDF bir xil ko‘rinishda."
         )
         await bot.send_media_group(
