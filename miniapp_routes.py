@@ -292,7 +292,7 @@ def register_miniapp_routes(app) -> None:
                 "is_blocked": bool(row["is_blocked"]) if row else False,
             },
             "is_admin": is_admin,
-            "admin_enabled": False,
+            "admin_enabled": is_admin,
         })
 
     @app.get("/api/admin/me")
