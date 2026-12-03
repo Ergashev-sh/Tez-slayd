@@ -129,7 +129,7 @@ jobs:
             PYTHONPATH="$STAGING" "$VENV/bin/python" -m compileall -q "$STAGING/src" "$STAGING/tests" "$STAGING/scripts" "$STAGING/quality_engine.py"
             PYTHONPATH="$STAGING" "$VENV/bin/python" -c "from wsgi import application; assert application; print('Staged WSGI import OK')"
             PYTHONPATH="$STAGING" "$VENV/bin/python" -m unittest discover -s "$STAGING/tests" -v
-            PYTHONPATH="$STAGING" "$VENV/bin/python" -c "from src.config import settings; print('Staged config OK; BOT_TOKEN configured:', bool(settings.bot_token))"
+            PYTHONPATH="$STAGING" "$VENV/bin/python" -c "from main_bot import settings; print('Staged config OK; BOT_TOKEN configured:', bool(settings.bot_token))"
 
             echo "[8/8] Confirming the tested commit is still the latest main..."
             git fetch --prune origin main
