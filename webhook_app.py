@@ -230,7 +230,6 @@ def _pending_count() -> int:
 
 def _claim_generation_job():
     with _queue_connection() as connection:
-        generation_queue.ensure_generation_jobs(connection)
         return generation_queue.claim_next_job(connection)
 
 
@@ -245,7 +244,6 @@ def _fail_generation_job(job_id: int, attempt: int, error_name: str) -> bool:
 
 def _pending_failed_generation_jobs():
     with _queue_connection() as connection:
-        generation_queue.ensure_generation_jobs(connection)
         return generation_queue.pending_failed_jobs(connection)
 
 
@@ -352,6 +350,8 @@ async def _initialize_runtime() -> None:
     main_bot.settings.validate()
     main_bot.init_db()
     _init_webhook_queue()
+    with _queue_connection() as connection:
+        generation_queue.ensure_generation_jobs(connection)
 
     _bot = Bot(
         token=main_bot.settings.bot_token,
