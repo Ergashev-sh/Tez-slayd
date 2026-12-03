@@ -1,0 +1,118 @@
+"""SQLite-backed generation queue with leases, retries and restart recovery."""
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+from typing import Any
+
+MAX_ATTEMPTS = 3
+LEASE_SECONDS = 180
+
+
+def ensure_generation_jobs(conn: sqlite3.Connection) -> None:
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS generation_jobs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id INTEGER NOT NULL UNIQUE,
+            payload TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'queued'
+                CHECK(status IN ('queued','processing','completed','failed')),
+            attempts INTEGER NOT NULL DEFAULT 0,
+            next_run_at REAL NOT NULL DEFAULT 0,
+            locked_at REAL,
+            last_error TEXT,
+            refund_done INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_generation_jobs_ready "
+        "ON generation_jobs(status, next_run_at, id)"
+    )
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(generation_jobs)")}
+    if "refund_done" not in columns:
+        conn.execute("ALTER TABLE generation_jobs ADD COLUMN refund_done INTEGER NOT NULL DEFAULT 0")
+
+
+def enqueue_generation_job(conn: sqlite3.Connection, order_id: int,
+                           payload: dict[str, Any]) -> None:
+    ensure_generation_jobs(conn)
+    conn.execute(
+        """INSERT INTO generation_jobs(order_id,payload,status,next_run_at)
+           VALUES(?,?,'queued',?)""",
+        (order_id, json.dumps(payload, ensure_ascii=False, separators=(",", ":")), time.time()),
+    )
+
+
+def claim_next_job(conn: sqlite3.Connection, now: float | None = None) -> dict | None:
+    current = time.time() if now is None else now
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    # Recover abandoned jobs after a worker/process crash. Attempts remain counted.
+    conn.execute(
+        """UPDATE generation_jobs
+           SET status=CASE WHEN attempts>=? THEN 'failed' ELSE 'queued' END,
+               locked_at=NULL,updated_at=CURRENT_TIMESTAMP
+           WHERE status='processing' AND locked_at IS NOT NULL AND locked_at<?""",
+        (MAX_ATTEMPTS, current - LEASE_SECONDS),
+    )
+    row = conn.execute(
+        """SELECT id,order_id,payload,attempts FROM generation_jobs
+           WHERE status='queued' AND next_run_at<=? ORDER BY id LIMIT 1""",
+        (current,),
+    ).fetchone()
+    if row is None:
+        return None
+    cur = conn.execute(
+        """UPDATE generation_jobs SET status='processing',attempts=attempts+1,
+           locked_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='queued'""",
+        (current, int(row["id"])),
+    )
+    if cur.rowcount != 1:
+        return None
+    return {
+        "id": int(row["id"]),
+        "order_id": int(row["order_id"]),
+        "payload": json.loads(row["payload"]),
+        "attempt": int(row["attempts"]) + 1,
+    }
+
+
+def complete_job(conn: sqlite3.Connection, job_id: int) -> None:
+    conn.execute(
+        """UPDATE generation_jobs SET status='completed',locked_at=NULL,last_error=NULL,
+           updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'""",
+        (job_id,),
+    )
+
+
+def fail_job(conn: sqlite3.Connection, job_id: int, attempt: int,
+             error_name: str, now: float | None = None) -> bool:
+    """Return True when the job is permanently failed and needs a refund."""
+    current = time.time() if now is None else now
+    final = attempt >= MAX_ATTEMPTS
+    next_run = current + min(300, 10 * (2 ** max(0, attempt - 1)))
+    conn.execute(
+        """UPDATE generation_jobs SET status=?,next_run_at=?,locked_at=NULL,last_error=?,
+           updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'""",
+        ("failed" if final else "queued", next_run, error_name[:80], job_id),
+    )
+    return final
+
+
+def pending_failed_jobs(conn: sqlite3.Connection, limit: int = 20) -> list[dict]:
+    rows = conn.execute(
+        """SELECT id,order_id FROM generation_jobs
+           WHERE status='failed' AND refund_done=0 ORDER BY id LIMIT ?""",
+        (limit,),
+    ).fetchall()
+    return [{"id": int(row["id"]), "order_id": int(row["order_id"])} for row in rows]
+
+
+def mark_refund_done(conn: sqlite3.Connection, job_id: int) -> None:
+    conn.execute(
+        "UPDATE generation_jobs SET refund_done=1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='failed'",
+        (job_id,),
+    )

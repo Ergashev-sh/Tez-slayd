@@ -97,15 +97,17 @@
   const state = {
     balance: 0,
     isAdmin: false,
+    userBlocked: false,
     topic: "",
     designType: "html",
     selectedDesignId: "academic-blue",
     slideCount: 10,
     pricing: {
       baseSlides: 10,
-      basePrice: 4000,
-      increment: 500,
-      maxSlides: 25
+      basePrice: 0,
+      increment: 0,
+      maxSlides: 25,
+      configured: false
     },
     subscription: {
       monthlyPrice: 35000,
@@ -128,12 +130,7 @@
       monthlyUsers: 0,
       activeSubs: 0
     },
-    users: [
-      { id: 1001, telegramId: "781234567", name: "Shoxrux Ergashev", username: "@shoxrux", phone: "+998 90 123 45 67", joined: "2026-09-12", balance: 45000, blocked: false, subscription: { planId: "pro", startedAt: "2026-11-20", expiresAt: "2026-12-20", limit: 15, used: 4 } },
-      { id: 1002, telegramId: "782345678", name: "Dostonbek M.", username: "@dostonbek", phone: "+998 91 234 56 78", joined: "2026-10-03", balance: 12500, blocked: false, subscription: { planId: "standard", startedAt: "2026-11-10", expiresAt: "2026-12-10", limit: 10, used: 10 } },
-      { id: 1003, telegramId: "783456789", name: "Madina Karimova", username: "@madina_k", phone: "+998 93 345 67 89", joined: "2026-10-18", balance: 30000, blocked: false, subscription: null },
-      { id: 1004, telegramId: "784567890", name: "Azizbek T.", username: "@azizbek", phone: "+998 94 456 78 90", joined: "2026-11-05", balance: 5000, blocked: true, subscription: { planId: "max", startedAt: "2026-11-01", expiresAt: "2026-12-01", limit: 25, used: 8 } }
-    ]
+    users: []
   };
 
   function escapeHtml(str) {
@@ -217,6 +214,7 @@
     });
     const view = document.getElementById(`admin-view-${pageName}`);
     if (view) view.classList.add("active");
+    if (pageName === "orders") loadAdminOrders();
     document.querySelectorAll(".admin-section-tab").forEach((tab) => {
       tab.classList.toggle("active", tab.dataset.adminPage === pageName);
     });
@@ -264,8 +262,11 @@
 
     if (designNameEl && tpl) designNameEl.textContent = tpl.name;
     if (slideCountEl) slideCountEl.textContent = `${state.slideCount} ta slayd`;
-    if (totalPriceEl) totalPriceEl.textContent = formatSom(price);
-    if (genBtnLabel) genBtnLabel.textContent = `Taqdimot yaratish (${formatSom(price)})`;
+    const priceText = state.pricing.basePrice > 0 ? formatSom(price) : "Narx sozlanmagan";
+    if (totalPriceEl) totalPriceEl.textContent = priceText;
+    if (genBtnLabel) genBtnLabel.textContent = state.pricing.basePrice > 0
+      ? `Taqdimot yaratish (${formatSom(price)})`
+      : "Narxlar sozlanmagan";
 
     const slider = document.getElementById("slideCountSlider");
     const rangeValue = document.getElementById("slideRangeValue");
@@ -279,7 +280,7 @@
       slider.style.setProperty("--range-progress", `${progress}%`);
     }
     if (rangeValue) rangeValue.textContent = `${state.slideCount} ta slayd`;
-    if (rangePrice) rangePrice.textContent = formatSom(price);
+    if (rangePrice) rangePrice.textContent = priceText;
   }
 
   function renderTemplateCard(tpl) {
@@ -538,6 +539,249 @@
     state.selectedUserId = null;
   }
 
+
+  function apiHeaders() {
+    return {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": tg && tg.initData ? tg.initData : ""
+    };
+  }
+
+  async function loadMiniAppProfile() {
+    if (!tg || !tg.initData) return;
+    try {
+      const response = await fetch("/api/miniapp/me", { headers: apiHeaders() });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "Profil yuklanmadi");
+      state.balance = Number(data.user.balance_uzs || 0);
+      state.userBlocked = Boolean(data.user.is_blocked);
+      updateBalanceUI();
+      const generateButton = document.getElementById("startGenerateBtn");
+      if (generateButton && state.userBlocked) generateButton.disabled = true;
+    } catch (error) {
+      showToast(error.message || "Balansni yuklashda xatolik.");
+    }
+  }
+
+  async function loadMiniAppConfig() {
+    try {
+      const response = await fetch("/api/miniapp/config");
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "Sozlamalar yuklanmadi.");
+      state.pricing.basePrice = Number(data.pricing.base_price_uzs);
+      state.pricing.increment = Number(data.pricing.extra_slide_uzs);
+      state.pricing.baseSlides = Number(data.pricing.min_slides);
+      state.pricing.maxSlides = Number(data.pricing.max_slides);
+      state.pricing.configured = Boolean(data.pricing.configured);
+      const generateButton = document.getElementById("startGenerateBtn");
+      if (generateButton) generateButton.disabled = !tg || !tg.initData || !data.pricing.configured || state.userBlocked;
+      renderSlideCountOptions();
+      updateOrderSummary();
+    } catch (error) {
+      showToast(error.message || "Narxlarni yuklashda xatolik.");
+    }
+  }
+
+  async function loadAdminDashboard() {
+    if (!state.isAdmin || !tg || !tg.initData) return;
+    try {
+      const response = await fetch("/api/admin/dashboard", { headers: apiHeaders() });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "Statistika yuklanmadi.");
+      state.adminStats.todaySlides = data.stats.today_slides;
+      state.adminStats.todayRevenue = data.stats.today_revenue;
+      state.adminStats.monthlyUsers = data.stats.monthly_users;
+      state.adminStats.activeSubs = data.stats.pending_payments;
+      renderAdminDashboard();
+      document.getElementById("adminActiveSubs").textContent = String(data.stats.pending_payments);
+    } catch (error) {
+      showToast(error.message || "Admin statistikasi yuklanmadi.");
+    }
+  }
+
+  async function loadAdminUsers(query = "") {
+    if (!state.isAdmin || !tg || !tg.initData) return;
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    try {
+      const response = await fetch("/api/admin/users" + (params.size ? "?" + params.toString() : ""), {
+        headers: apiHeaders()
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "Foydalanuvchilar yuklanmadi.");
+      state.users = data.users;
+      renderAdminUsers(query);
+    } catch (error) {
+      showToast(error.message || "Foydalanuvchilar ro‘yxatini yuklashda xatolik.");
+    }
+  }
+
+  async function createTopupRequest() {
+    const input = document.getElementById("topupAmountInput");
+    const result = document.getElementById("topupResult");
+    const button = document.getElementById("createTopupBtn");
+    const amount = Number(input.value);
+    if (!Number.isSafeInteger(amount) || amount < 5000) {
+      showToast("Eng kam to‘ldirish summasi 5 000 so‘m.");
+      return;
+    }
+    if (!tg || !tg.initData) {
+      showToast("Mini App’ni Telegram bot ichidan oching.");
+      return;
+    }
+    button.disabled = true;
+    button.textContent = "So‘rov yaratilmoqda...";
+    try {
+      const response = await fetch("/api/wallet/topups", {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({ amount_uzs: amount })
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "To‘lov so‘rovi yaratilmadi.");
+      const payment = data.payment;
+      const card = String(data.card_number || "").replace(/\D/g, "");
+      const formattedCard = card.replace(/(.{4})/g, "$1 ").trim();
+      result.innerHTML = `
+        <div class="topup-instructions">
+          <strong>To‘lov so‘rovi yaratildi</strong>
+          <p>To‘lov ID: <code>${escapeHtml(payment.payment_id)}</code></p>
+          <p>Summa: <strong>${formatSom(payment.amount_uzs)}</strong></p>
+          <p>Karta: <strong>${escapeHtml(formattedCard)}</strong></p>
+          <p>Karta egasi: <strong>${escapeHtml(data.card_holder || "")}</strong></p>
+          <button type="button" id="sendTopupReceiptBtn" class="btn btn-primary btn-block">Chekni Telegram chatga yuborish</button>
+        </div>`;
+      result.classList.remove("hidden");
+      document.getElementById("sendTopupReceiptBtn").addEventListener("click", () => {
+        if (tg && typeof tg.openTelegramLink === "function") tg.openTelegramLink(data.receipt_url);
+        else window.open(data.receipt_url, "_blank", "noopener");
+      });
+      showToast("To‘lov so‘rovi yaratildi. Chekni bot chatiga yuboring.");
+    } catch (error) {
+      showToast(error.message || "To‘lov so‘rovida xatolik.");
+    } finally {
+      button.disabled = false;
+      button.textContent = "To‘lov so‘rovini yaratish";
+    }
+  }
+
+  async function loadAdminOrders() {
+    const container = document.getElementById("adminOrdersList");
+    if (!container || !state.isAdmin || !tg || !tg.initData) return;
+    const filter = document.getElementById("adminOrderStatusFilter")?.value || "";
+    container.innerHTML = '<p class="empty-state">Buyurtmalar yuklanmoqda...</p>';
+    try {
+      const query = filter ? "?status=" + encodeURIComponent(filter) : "";
+      const response = await fetch("/api/admin/orders" + query, { headers: apiHeaders() });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "Buyurtmalar yuklanmadi.");
+      if (!data.orders.length) {
+        container.innerHTML = '<p class="empty-state">Buyurtmalar topilmadi.</p>';
+        return;
+      }
+      const labels = { queued: "Navbatda", processing: "Jarayonda", sent: "Yuborilgan", failed: "Xatolik" };
+      container.innerHTML = data.orders.map((order) => `
+        <article class="admin-payment-card">
+          <div class="admin-payment-meta">
+            <strong>Buyurtma #${Number(order.id)}</strong>
+            <span>${escapeHtml(labels[order.status] || order.status)}</span>
+          </div>
+          <p><strong>Mavzu:</strong> ${escapeHtml(order.topic)}</p>
+          <p>Telegram ID: <code>${escapeHtml(order.telegram_id)}</code></p>
+          <p>${Number(order.slide_count)} ta slayd • ${escapeHtml(order.template_name || "—")}</p>
+          <p><strong>${formatSom(order.amount_uzs)}</strong> • ${escapeHtml(order.created_at || "")}</p>
+          ${order.file_name ? `<p>Fayl: ${escapeHtml(order.file_name)} (+ PDF)</p>` : ""}
+          ${order.error_message ? `<p class="order-error">${escapeHtml(order.error_message)}</p>` : ""}
+        </article>`).join("");
+    } catch (error) {
+      container.innerHTML = `<p class="empty-state">${escapeHtml(error.message || "Xatolik")}</p>`;
+    }
+  }
+
+  async function loadAdminPayments() {
+    const container = document.getElementById("adminPaymentsList");
+    if (!container || !state.isAdmin || !tg || !tg.initData) return;
+    container.innerHTML = '<p class="empty-state">To‘lovlar yuklanmoqda...</p>';
+    try {
+      const response = await fetch("/api/admin/payments", { headers: apiHeaders() });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "To‘lovlar yuklanmadi.");
+      if (!data.payments.length) {
+        container.innerHTML = '<p class="empty-state">Hozircha to‘lov so‘rovlari yo‘q.</p>';
+        return;
+      }
+      container.innerHTML = data.payments.map((payment) => {
+        const pending = payment.status === "pending_review";
+        const status = {
+          awaiting_receipt: "Chek kutilmoqda",
+          pending_review: "Tekshiruvda",
+          approved: "Tasdiqlangan",
+          rejected: "Rad etilgan",
+          expired: "Muddati tugagan"
+        }[payment.status] || payment.status;
+        return `
+          <article class="admin-payment-card" data-payment-id="${escapeHtml(payment.payment_id)}">
+            <div class="admin-payment-meta">
+              <strong>${formatSom(payment.amount_uzs)}</strong>
+              <span>${escapeHtml(status)}</span>
+            </div>
+            <p>To‘lov ID: <code>${escapeHtml(payment.payment_id)}</code></p>
+            <p>Telegram ID: <code>${escapeHtml(payment.telegram_id)}</code></p>
+            <p>Yaratilgan: ${escapeHtml(payment.created_at)}</p>
+            ${pending ? `
+              <img class="admin-payment-receipt" alt="To‘lov cheki" data-receipt-id="${escapeHtml(payment.payment_id)}" />
+              <label class="input-group"><span>Rad etish sababi</span><input class="form-input" data-reject-reason placeholder="Sababni kiriting" /></label>
+              <div class="balance-control-actions">
+                <button type="button" class="btn btn-primary btn-sm" data-review-action="approve">Tasdiqlash</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-review-action="reject">Rad etish</button>
+              </div>` : ""}
+            ${payment.rejection_reason ? `<p>Sabab: ${escapeHtml(payment.rejection_reason)}</p>` : ""}
+          </article>`;
+      }).join("");
+      container.querySelectorAll("[data-receipt-id]").forEach(async (img) => {
+        try {
+          const response = await fetch(`/api/admin/payments/${encodeURIComponent(img.dataset.receiptId)}/receipt`, {
+            headers: { "X-Telegram-Init-Data": tg.initData }
+          });
+          if (!response.ok) throw new Error("Chekni ochib bo‘lmadi");
+          const blob = await response.blob();
+          img.src = URL.createObjectURL(blob);
+        } catch (_) {
+          img.alt = "Chekni yuklab bo‘lmadi";
+        }
+      });
+      container.querySelectorAll("[data-review-action]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          const card = button.closest("[data-payment-id]");
+          const paymentId = card.dataset.paymentId;
+          const action = button.dataset.reviewAction;
+          const reason = card.querySelector("[data-reject-reason]")?.value.trim() || "";
+          if (action === "reject" && !reason) {
+            showToast("Rad etish sababini kiriting.");
+            return;
+          }
+          button.disabled = true;
+          try {
+            const response = await fetch(`/api/admin/payments/${encodeURIComponent(paymentId)}/review`, {
+              method: "POST",
+              headers: apiHeaders(),
+              body: JSON.stringify({ action, reason })
+            });
+            const result = await response.json();
+            if (!response.ok || !result.ok) throw new Error(result.error || "Amal bajarilmadi.");
+            showToast(action === "approve" ? "To‘lov tasdiqlandi." : "To‘lov rad etildi.");
+            await loadAdminPayments();
+          } catch (error) {
+            showToast(error.message || "To‘lovni ko‘rib chiqishda xatolik.");
+            button.disabled = false;
+          }
+        });
+      });
+    } catch (error) {
+      container.innerHTML = `<p class="empty-state">${escapeHtml(error.message || "Xatolik")}</p>`;
+    }
+  }
+
   async function checkAdminAccess() {
     const adminHeaderBtn = document.getElementById("adminHeaderBtn");
     const adminNavBtn = document.getElementById("adminNavBtn");
@@ -553,6 +797,22 @@
       state.isAdmin = Boolean(data.is_admin && data.admin_enabled);
       adminHeaderBtn.classList.toggle("hidden", !state.isAdmin);
       adminNavBtn.classList.toggle("hidden", !state.isAdmin);
+      if (state.isAdmin) {
+        loadAdminPayments();
+        loadAdminDashboard();
+        loadAdminUsers();
+        fetch("/api/admin/pricing", { headers: apiHeaders() })
+          .then((response) => response.json())
+          .then((data) => {
+            if (data.ok) {
+              state.pricing.basePrice = data.pricing.base_price_uzs;
+              state.pricing.increment = data.pricing.extra_slide_uzs;
+              document.getElementById("priceBaseInput").value = state.pricing.basePrice;
+              document.getElementById("priceIncrementInput").value = state.pricing.increment;
+              updateOrderSummary();
+            }
+          }).catch(() => {});
+      }
     } catch (_) {
       state.isAdmin = false;
     }
@@ -727,22 +987,34 @@
       selectDesign(id, true);
     });
 
-    // Topup via Telegram
-    document.getElementById("topupTelegramBtn").addEventListener("click", () => {
-      if (tg && typeof tg.openTelegramLink === "function") {
-        tg.openTelegramLink("https://t.me/TezSlayd_roBot?start=topup");
-      } else {
-        showToast("Balansni to‘ldirish uchun @TezSlayd_roBot chatiga o‘ting.");
-      }
-    });
+    // Balance top-up is created inside the Mini App; only the receipt is sent in chat.
+    document.getElementById("createTopupBtn").addEventListener("click", createTopupRequest);
+    document.getElementById("refreshAdminPaymentsBtn").addEventListener("click", loadAdminPayments);
+    document.getElementById("refreshAdminOrdersBtn").addEventListener("click", loadAdminOrders);
+    document.getElementById("adminOrderStatusFilter").addEventListener("change", loadAdminOrders);
 
     // Admin actions
-    document.getElementById("savePricesBtn").addEventListener("click", () => {
-      state.pricing.basePrice = Math.max(0, Number(document.getElementById("priceBaseInput").value) || 0);
-      state.pricing.increment = Math.max(0, Number(document.getElementById("priceIncrementInput").value) || 0);
-      renderSlideCountOptions();
-      updateOrderSummary();
-      showToast("Slayd narxlari yangilandi!");
+    document.getElementById("savePricesBtn").addEventListener("click", async () => {
+      const base = Number(document.getElementById("priceBaseInput").value);
+      const extra = Number(document.getElementById("priceIncrementInput").value);
+      try {
+        const response = await fetch("/api/admin/pricing", {
+          method: "PUT", headers: apiHeaders(),
+          body: JSON.stringify({ base_price_uzs: base, extra_slide_uzs: extra })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "Narxlarni saqlab bo‘lmadi.");
+        state.pricing.basePrice = data.pricing.base_price_uzs;
+        state.pricing.increment = data.pricing.extra_slide_uzs;
+        state.pricing.configured = Boolean(data.pricing.configured);
+        renderSlideCountOptions();
+        updateOrderSummary();
+        const generateButton = document.getElementById("startGenerateBtn");
+        if (generateButton) generateButton.disabled = !tg || !tg.initData || !data.pricing.configured || state.userBlocked;
+        showToast("Narxlar serverda saqlandi.");
+      } catch (error) {
+        showToast(error.message || "Narxlarni saqlashda xatolik.");
+      }
     });
 
     document.getElementById("saveSubsBtn").addEventListener("click", () => {
@@ -764,7 +1036,7 @@
     });
 
     document.getElementById("adminUserSearch").addEventListener("input", (e) => {
-      renderAdminUsers(e.target.value);
+      loadAdminUsers(e.target.value);
     });
 
     document.getElementById("adminUsersList").addEventListener("click", (e) => {
@@ -779,9 +1051,16 @@
       const userId = Number(btn.dataset.userId);
       const user = state.users.find((u) => u.id === userId);
       if (!user) return;
-      user.blocked = !user.blocked;
-      renderAdminUsers(document.getElementById("adminUserSearch").value);
-      showToast(`${user.name} ${user.blocked ? "bloklandi" : "blokdan chiqarildi"}.`);
+      const nextBlocked = !user.blocked;
+      fetch(`/api/admin/users/${userId}/block`, {
+        method: "POST", headers: apiHeaders(),
+        body: JSON.stringify({ blocked: nextBlocked })
+      }).then(async (response) => {
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "Foydalanuvchini yangilab bo‘lmadi.");
+        showToast(`${user.name} ${nextBlocked ? "bloklandi" : "blokdan chiqarildi"}.`);
+        loadAdminUsers(document.getElementById("adminUserSearch").value);
+      }).catch((error) => showToast(error.message));
     });
 
     document.getElementById("closeUserDetailsBtn").addEventListener("click", closeUserDetails);
@@ -789,22 +1068,30 @@
       if (e.target.id === "userDetailsModal") closeUserDetails();
     });
 
-    function changeSelectedUserBalance(direction) {
+    async function changeSelectedUserBalance(direction) {
       const user = state.users.find((item) => item.id === state.selectedUserId);
       if (!user) return;
-      const amount = Math.max(0, Number(document.getElementById("userBalanceAmount").value) || 0);
-      if (amount <= 0) {
-        showToast("Balans miqdorini kiriting.");
+      const amount = Number(document.getElementById("userBalanceAmount").value);
+      const reason = document.getElementById("userBalanceReason").value.trim();
+      if (!Number.isSafeInteger(amount) || amount <= 0 || !reason) {
+        showToast("To‘g‘ri summa va amal sababini kiriting.");
         return;
       }
-      if (direction === "subtract" && amount > user.balance) {
-        showToast("Ayiriladigan summa balansdan katta.");
-        return;
+      try {
+        const response = await fetch(`/api/admin/users/${user.id}/balance`, {
+          method: "POST", headers: apiHeaders(),
+          body: JSON.stringify({ amount_uzs: amount, direction: direction === "add" ? "credit" : "debit", reason })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "Balansni o‘zgartirib bo‘lmadi.");
+        user.balance = data.balance_uzs;
+        document.getElementById("userDetailsBalance").textContent = formatSom(user.balance);
+        document.getElementById("userBalanceReason").value = "";
+        await loadAdminUsers(document.getElementById("adminUserSearch").value);
+        showToast(`Balans yangilandi: ${formatSom(user.balance)}`);
+      } catch (error) {
+        showToast(error.message || "Balansni o‘zgartirishda xatolik.");
       }
-      user.balance += direction === "add" ? amount : -amount;
-      document.getElementById("userDetailsBalance").textContent = formatSom(user.balance);
-      renderAdminUsers(document.getElementById("adminUserSearch").value);
-      showToast(`Balans ${direction === "add" ? "to‘ldirildi" : "ayirildi"}: ${formatSom(amount)}`);
     }
 
     document.getElementById("addUserBalanceBtn").addEventListener("click", () => changeSelectedUserBalance("add"));
@@ -849,6 +1136,8 @@
     renderAdminDashboard();
     bindEvents();
     checkAdminAccess();
+    loadMiniAppProfile();
+    loadMiniAppConfig();
     fetchDesignCatalog();
   }
 

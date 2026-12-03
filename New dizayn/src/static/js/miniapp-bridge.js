@@ -89,7 +89,7 @@
     const title = document.getElementById("genStatusTitle");
     const sub = document.getElementById("genStatusSub");
     if (title) title.textContent = "Buyurtma qabul qilindi";
-    if (sub) sub.textContent = "Taqdimot tayyorlanmoqda. Tayyor PPTX Telegram chatga yuboriladi.";
+    if (sub) sub.textContent = "Taqdimot tayyorlanmoqda. Tayyor PPTX va PDF Telegram chatga yuboriladi.";
     const newButton = document.getElementById("newPresentationBtn");
     if (newButton) newButton.classList.add("hidden");
   }
@@ -99,7 +99,12 @@
     const percent = document.getElementById("genPercentValue");
     const title = document.getElementById("genStatusTitle");
     const sub = document.getElementById("genStatusSub");
-    if (status === "processing") {
+    if (status === "queued") {
+      if (ring) ring.style.strokeDashoffset = String(389.56 - 389.56 * 0.28);
+      if (percent) percent.textContent = "28%";
+      if (title) title.textContent = "Buyurtma navbatda";
+      if (sub) sub.textContent = "Server navbatida. Ish boshlanishi bilan jarayon yangilanadi.";
+    } else if (status === "processing") {
       if (ring) ring.style.strokeDashoffset = String(389.56 - 389.56 * 0.62);
       if (percent) percent.textContent = "62%";
       if (title) title.textContent = "Slaydlar yaratilmoqda...";
@@ -108,7 +113,7 @@
       if (ring) ring.style.strokeDashoffset = "0";
       if (percent) percent.textContent = "100%";
       if (title) title.textContent = "Taqdimot tayyor!";
-      if (sub) sub.textContent = "PPTX fayli Telegram chatga yuborildi. Chatdan yuklab olishingiz mumkin.";
+      if (sub) sub.textContent = "PPTX va PDF fayllari Telegram chatga yuborildi. Chatdan yuklab olishingiz mumkin.";
       const newButton = document.getElementById("newPresentationBtn");
       if (newButton) newButton.classList.remove("hidden");
     } else if (status === "failed") {
@@ -143,7 +148,7 @@
       }
     }
     const sub = document.getElementById("genStatusSub");
-    if (sub) sub.textContent = "Jarayon serverda davom etmoqda. Tayyor fayl Telegram chatga yuboriladi.";
+    if (sub) sub.textContent = "Jarayon serverda davom etmoqda. Tayyor PPTX va PDF fayllari Telegram chatga yuboriladi.";
     if (generateButton) generateButton.disabled = false;
   }
 
