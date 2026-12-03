@@ -5,6 +5,7 @@ The chat accepts a receipt only after a user opens a payment-specific deep link.
 """
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 from html import escape
 
@@ -39,7 +40,7 @@ async def _remember_user(message: Message) -> None:
     user = message.from_user
     if user is None:
         return
-    await __import__("asyncio").to_thread(
+    await asyncio.to_thread(
         main_bot.upsert_user,
         telegram_id=user.id,
         username=user.username,
@@ -59,7 +60,7 @@ async def start_miniapp(message: Message, state: FSMContext) -> None:
             await message.answer("To‘lov havolasi noto‘g‘ri. Mini App orqali qayta urinib ko‘ring.")
             return
         try:
-            payment = await __import__("asyncio").to_thread(
+            payment = await asyncio.to_thread(
                 _get_payment, payment_id, user.id
             )
         except sqlite3.Error:
