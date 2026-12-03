@@ -21,12 +21,12 @@ from typing import Any
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import MenuButtonWebApp, Update, WebAppInfo
 from flask import Flask, jsonify, request
 
 import main_bot
 import miniapp_only_router
+from src.bot.storage import SQLiteStorage
 from src.jobs import queue as generation_queue
 
 log = logging.getLogger("tez-slayd.webhook")
@@ -36,10 +36,32 @@ WEBHOOK_URL = os.getenv(
     "WEBHOOK_URL",
     "https://tez-slayd-bot.alwaysdata.net" + WEBHOOK_PATH,
 ).strip()
-# Stable secret derived from the private bot token; never expose it in logs.
-WEBHOOK_SECRET = hashlib.sha256(
-    ("tez-slayd-webhook-v1:" + main_bot.settings.bot_token).encode("utf-8")
-).hexdigest()
+
+
+def _resolve_webhook_secret() -> str:
+    """Prefer an independent, rotatable WEBHOOK_SECRET from .env.
+
+    Falls back to a value deterministically derived from BOT_TOKEN only for
+    backward compatibility with deployments that have not set WEBHOOK_SECRET
+    yet. The fallback cannot be rotated without also rotating BOT_TOKEN, so a
+    warning is logged to make the gap visible in production logs instead of
+    passing silently.
+    """
+    configured = main_bot.settings.webhook_secret
+    if configured:
+        return configured
+    log.warning(
+        "WEBHOOK_SECRET .env da sozlanmagan; BOT_TOKEN'dan hosil qilingan "
+        "zaxira qiymat ishlatilmoqda. Bu qiymat BOT_TOKEN'ni almashtirmasdan "
+        "rotatsiya qilinmaydi — iloji boricha tezroq mustaqil WEBHOOK_SECRET qo'ying."
+    )
+    return hashlib.sha256(
+        ("tez-slayd-webhook-v1:" + main_bot.settings.bot_token).encode("utf-8")
+    ).hexdigest()
+
+
+# Never exposed in logs.
+WEBHOOK_SECRET = _resolve_webhook_secret()
 
 app = Flask(__name__)
 _runtime_lock = threading.Lock()
@@ -357,7 +379,10 @@ async def _initialize_runtime() -> None:
         token=main_bot.settings.bot_token,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
-    _dispatcher = Dispatcher(storage=MemoryStorage())
+    # SQLite-backed FSM storage: a worker restart or redeploy must not drop a
+    # user mid-flow (e.g. waiting for a top-up receipt photo). MemoryStorage
+    # would silently reset that state to "no state" on every restart.
+    _dispatcher = Dispatcher(storage=SQLiteStorage(main_bot._db_connection))
     # Production chat is intentionally limited to Mini App entrypoints.
     # Legacy presentation/payment routers remain in source and their DB records
     # remain untouched, but chat-based creation and card-payment callbacks are disabled.
