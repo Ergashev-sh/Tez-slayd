@@ -259,7 +259,12 @@ async def _generation_queue_worker() -> None:
     import miniapp_routes
 
     while True:
-        failed_jobs = await asyncio.to_thread(_pending_failed_generation_jobs)
+        try:
+            failed_jobs = await asyncio.to_thread(_pending_failed_generation_jobs)
+        except Exception:
+            log.exception("Could not read failed generation jobs")
+            await asyncio.sleep(2)
+            continue
         for failed in failed_jobs:
             try:
                 await asyncio.to_thread(
@@ -270,7 +275,12 @@ async def _generation_queue_worker() -> None:
                 await asyncio.to_thread(_mark_generation_refund_done, int(failed["id"]))
             except Exception:
                 log.exception("Generation refund recovery failed: order_id=%s", failed["order_id"])
-        job = await asyncio.to_thread(_claim_generation_job)
+        try:
+            job = await asyncio.to_thread(_claim_generation_job)
+        except Exception:
+            log.exception("Could not claim generation job")
+            await asyncio.sleep(2)
+            continue
         if job is None:
             await asyncio.sleep(0.5)
             continue
@@ -301,12 +311,16 @@ async def _generation_queue_worker() -> None:
                 "Generation job failed: order_id=%s attempt=%s",
                 order_id, job["attempt"],
             )
-            final = await asyncio.to_thread(
-                _fail_generation_job, int(job["id"]), int(job["attempt"]),
-                type(exc).__name__,
-            )
-            if not final:
-                await asyncio.to_thread(miniapp_routes._update_order, order_id, "queued")
+            try:
+                final = await asyncio.to_thread(
+                    _fail_generation_job, int(job["id"]), int(job["attempt"]),
+                    type(exc).__name__,
+                )
+                if not final:
+                    await asyncio.to_thread(miniapp_routes._update_order, order_id, "queued")
+            except Exception:
+                log.exception("Could not persist generation retry: order_id=%s", order_id)
+                await asyncio.sleep(2)
 
 
 async def _queue_worker(bot: Bot, dispatcher: Dispatcher) -> None:
