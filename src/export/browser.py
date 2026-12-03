@@ -124,6 +124,24 @@ def _build_pptx(slide_images: list[bytes], topic: str, theme: str) -> bytes:
     return result
 
 
+def _chromium_executable() -> str | None:
+    """Prefer an explicitly configured or host-provided Chromium binary."""
+    configured = os.getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH")
+    if configured:
+        return configured
+    for candidate in (
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        "/usr/bin/google-chrome",
+        "/usr/bin/google-chrome-stable",
+        "/usr/bin/chrome",
+    ):
+        path = Path(candidate)
+        if path.is_file() and os.access(path, os.X_OK):
+            return str(path)
+    return None
+
+
 async def export_deck(outline: Any, theme: str) -> ExportedDeck:
     """Render once in Chromium; derive both PDF and image-based PPTX from that DOM."""
     if theme not in THEMES:
@@ -141,7 +159,7 @@ async def export_deck(outline: Any, theme: str) -> ExportedDeck:
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(
             headless=True,
-            executable_path=os.getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH") or None,
+            executable_path=_chromium_executable(),
             args=["--no-sandbox", "--disable-dev-shm-usage"],
         )
         try:
