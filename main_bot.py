@@ -371,7 +371,7 @@ def _parse_outline(
         elif index == expected_slide_count:
             if bullets:
                 raise ValueError("Yakuniy rahmat slaydida bullet matnlari bo‘lmasligi kerak.")
-            normalized_title = re.sub(r"[^a-z]+", " ", title.casefold().replace("‘", "'").replace("’", "'"))
+            normalized_title = re.sub(r"[^a-z]+", " ", title.casefold().replace("‘", "").replace("’", "").replace("'", ""))
             if "etiboringiz uchun rahmat" not in " ".join(normalized_title.split()):
                 raise ValueError("Oxirgi slayd sarlavhasi 'E’tiboringiz uchun rahmat' bo‘lishi kerak.")
         elif not 3 <= len(bullets) <= 5:
