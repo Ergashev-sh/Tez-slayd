@@ -95,8 +95,8 @@
   ];
 
   const state = {
-    balance: 25000,
-    isAdmin: true,
+    balance: 0,
+    isAdmin: false,
     topic: "",
     designType: "html",
     selectedDesignId: "academic-blue",
@@ -123,10 +123,10 @@
     selectedUserId: null,
     selectedPlanId: null,
     adminStats: {
-      todaySlides: 342,
-      todayRevenue: 1710000,
-      monthlyUsers: 4820,
-      activeSubs: 315
+      todaySlides: 0,
+      todayRevenue: 0,
+      monthlyUsers: 0,
+      activeSubs: 0
     },
     users: [
       { id: 1001, telegramId: "781234567", name: "Shoxrux Ergashev", username: "@shoxrux", phone: "+998 90 123 45 67", joined: "2026-09-12", balance: 45000, blocked: false, subscription: { planId: "pro", startedAt: "2026-11-20", expiresAt: "2026-12-20", limit: 15, used: 4 } },
@@ -378,56 +378,6 @@
     }
   }
 
-  function runGenerationSimulation(payload) {
-    setWizardStep(3);
-    const circle = document.getElementById("progressRingCircle");
-    const percentText = document.getElementById("genPercentValue");
-    const titleEl = document.getElementById("genStatusTitle");
-    const subEl = document.getElementById("genStatusSub");
-    const newBtn = document.getElementById("newPresentationBtn");
-    const circumference = 2 * Math.PI * 62;
-
-    newBtn.classList.add("hidden");
-    titleEl.textContent = "Slaydlar generatsiya qilinmoqda...";
-    subEl.textContent = "Iltimos, sahifani yopmang. Jarayon bir necha soniya davom etadi.";
-
-    let percent = 0;
-    const timer = setInterval(() => {
-      percent += Math.floor(Math.random() * 14) + 9;
-      if (percent >= 100) percent = 100;
-
-      const offset = circumference - (percent / 100) * circumference;
-      circle.style.strokeDashoffset = String(offset);
-      percentText.textContent = `${percent}%`;
-
-      document.querySelectorAll("#genStepsList .gen-step").forEach((stepEl) => {
-        const threshold = Number(stepEl.dataset.threshold);
-        stepEl.classList.remove("active", "done");
-        if (percent >= threshold) {
-          stepEl.classList.add("done");
-        } else if (percent >= threshold - 30) {
-          stepEl.classList.add("active");
-        }
-      });
-
-      if (percent >= 100) {
-        clearInterval(timer);
-        titleEl.textContent = "Taqdimot tayyor!";
-        subEl.textContent = "Fayl Telegram bot chatiga muvaffaqiyatli yuborildi.";
-        newBtn.classList.remove("hidden");
-        showToast("Taqdimot Telegram bot chatiga yuborildi!");
-
-        if (tg && typeof tg.sendData === "function") {
-          try {
-            tg.sendData(JSON.stringify(payload));
-          } catch (err) {
-            console.warn("Telegram sendData:", err);
-          }
-        }
-      }
-    }, 450);
-  }
-
   function renderAdminDashboard() {
     document.getElementById("adminTodaySlides").textContent = String(state.adminStats.todaySlides);
     document.getElementById("adminTodayRevenue").textContent = formatSom(state.adminStats.todayRevenue);
@@ -591,26 +541,20 @@
   async function checkAdminAccess() {
     const adminHeaderBtn = document.getElementById("adminHeaderBtn");
     const adminNavBtn = document.getElementById("adminNavBtn");
-
-    if (state.isAdmin) {
-      adminHeaderBtn.classList.remove("hidden");
-      adminNavBtn.classList.remove("hidden");
-    }
-
-    if (tg && tg.initData) {
-      try {
-        const res = await fetch("/api/admin/me", {
-          headers: { "X-Telegram-Init-Data": tg.initData }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          state.isAdmin = Boolean(data.is_admin);
-          adminHeaderBtn.classList.toggle("hidden", !state.isAdmin);
-          adminNavBtn.classList.toggle("hidden", !state.isAdmin);
-        }
-      } catch (_) {
-        // Offline / local preview fallback
-      }
+    adminHeaderBtn.classList.add("hidden");
+    adminNavBtn.classList.add("hidden");
+    if (!tg || !tg.initData) return;
+    try {
+      const res = await fetch("/api/admin/me", {
+        headers: { "X-Telegram-Init-Data": tg.initData }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      state.isAdmin = Boolean(data.is_admin && data.admin_enabled);
+      adminHeaderBtn.classList.toggle("hidden", !state.isAdmin);
+      adminNavBtn.classList.toggle("hidden", !state.isAdmin);
+    } catch (_) {
+      state.isAdmin = false;
     }
   }
 
@@ -746,57 +690,6 @@
     document.getElementById("slideCountSlider").addEventListener("input", (e) => {
       state.slideCount = Number(e.target.value);
       updateOrderSummary();
-    });
-
-    // Start generation
-    document.getElementById("startGenerateBtn").addEventListener("click", () => {
-      const tpl = getSelectedTemplate();
-      const price = getSlidePrice(state.slideCount);
-      reconcileSubscriptions();
-      const subscribedUser = state.users.find((user) => getSubscriptionStatus(user).active);
-      const subscriptionStatus = subscribedUser ? getSubscriptionStatus(subscribedUser) : null;
-      const subscribedPlan = subscribedUser?.subscription
-        ? state.subscriptionPlans.find((plan) => plan.id === subscribedUser.subscription.planId)
-        : null;
-      const subscriptionDiscount = subscribedPlan?.discount || 0;
-      const paymentPrice =
-        subscriptionStatus?.discounted
-          ? Math.round(price * (100 - subscriptionDiscount) / 100)
-          : subscribedUser
-            ? 0
-            : price;
-
-      if (state.balance < paymentPrice) {
-        showToast("Balans yetarli emas! Iltimos, hisobingizni to‘ldiring.");
-        switchPage("balance");
-        return;
-      }
-
-      if (subscribedUser && !subscriptionStatus.discounted) {
-        subscribedUser.subscription.used += 1;
-        showToast(`${subscribedUser.subscription?.planId || "Obuna"} limiti hisobidan taqdimot yaratildi.`);
-      } else if (subscribedUser?.subscription && subscriptionStatus.discounted) {
-        state.balance -= paymentPrice;
-        showToast(`Limit tugagan • ${subscriptionDiscount}% chegirma bilan ${formatSom(paymentPrice)} yechildi.`);
-      } else {
-        state.balance -= price;
-      }
-      state.adminStats.todaySlides += state.slideCount;
-      state.adminStats.todayRevenue += paymentPrice;
-      updateBalanceUI();
-      renderAdminDashboard();
-
-      const payload = {
-        action: "create_presentation",
-        topic: state.topic,
-        design_type: tpl.type,
-        design_id: tpl.id,
-        design_name: tpl.name,
-        slides_count: state.slideCount,
-        price_uzs: paymentPrice
-      };
-
-      runGenerationSimulation(payload);
     });
 
     // Reset after generation
