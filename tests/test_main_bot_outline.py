@@ -1,0 +1,93 @@
+"""Regression tests for the production Gemini outline contract.
+
+The final-slide check deliberately treats Uzbek apostrophes as orthographic marks.
+"""
+
+import json
+import unittest
+
+from main_bot import _parse_outline
+
+
+def make_outline(count: int) -> dict:
+    slides = []
+    for number in range(1, count + 1):
+        if number == 1:
+            slides.append({
+                "title": "Sun’iy intellekt asoslari",
+                "bullets": ["Ilmiy taqdimot"],
+                "speaker_note": "Kirish",
+            })
+        elif number == count:
+            slides.append({
+                "title": "E’tiboringiz uchun rahmat!",
+                "bullets": [],
+                "speaker_note": "",
+            })
+        else:
+            slides.append({
+                "title": f"{number}-slayd mavzusi",
+                "bullets": ["Birinchi mazmunli fikr", "Ikkinchi mazmunli fikr", "Uchinchi mazmunli fikr"],
+                "speaker_note": "Taqdimotchi uchun izoh",
+            })
+    return {"slides": slides}
+
+
+class MainBotOutlineTests(unittest.TestCase):
+    def test_accepts_every_supported_slide_count(self):
+        for count in range(10, 26):
+            with self.subTest(slide_count=count):
+                result = _parse_outline(
+                    json.dumps(make_outline(count), ensure_ascii=False),
+                    "Sun’iy intellekt",
+                    count,
+                )
+                self.assertEqual(result.slide_count, count)
+                self.assertEqual(len(result.slides), count)
+                self.assertEqual(result.slides[-1].bullets, [])
+
+    def test_rejects_slide_count_outside_supported_range(self):
+        for count in (9, 26):
+            with self.subTest(slide_count=count):
+                with self.assertRaisesRegex(ValueError, "10 dan 25"):
+                    _parse_outline("{}", "Mavzu", count)
+
+    def test_rejects_wrong_number_of_generated_slides(self):
+        with self.assertRaisesRegex(ValueError, "aynan 10 ta slayd"):
+            _parse_outline(
+                json.dumps(make_outline(9), ensure_ascii=False),
+                "Mavzu",
+                10,
+            )
+
+    def test_rejects_empty_title_and_invalid_bullet_types(self):
+        data = make_outline(10)
+        data["slides"][3]["title"] = " "
+        with self.assertRaisesRegex(ValueError, "sarlavhasi"):
+            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+
+        data = make_outline(10)
+        data["slides"][3]["bullets"] = ["To‘g‘ri matn", 42, "Yana matn"]
+        with self.assertRaisesRegex(ValueError, "noto‘g‘ri bullet"):
+            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+
+    def test_rejects_short_body_content_and_nonempty_thanks_slide(self):
+        data = make_outline(10)
+        data["slides"][4]["bullets"] = ["Faqat bitta fikr"]
+        with self.assertRaisesRegex(ValueError, "3 tadan 5 tagacha"):
+            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+
+        data = make_outline(10)
+        data["slides"][-1]["bullets"] = ["Ortiqcha matn"]
+        with self.assertRaisesRegex(ValueError, "bullet matnlari"):
+            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+
+    def test_requires_the_final_thanks_title(self):
+        data = make_outline(10)
+        data["slides"][-1]["title"] = "Yakun"
+        with self.assertRaisesRegex(ValueError, "E’tiboringiz uchun rahmat"):
+            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+
+
+if __name__ == "__main__":
+    unittest.main()
