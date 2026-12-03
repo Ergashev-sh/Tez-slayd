@@ -1063,7 +1063,7 @@ Ushbu hujjatni loyiha uchun yagona texnik yo‘riqnoma sifatida qabul qil.
 
 ---
 
-## 15. 2026-12-03: Production webhook 502 xatosi — yangi majburiy tuzatish
+## 15. 2026-12-03: Production webhook 502 incidenti — post-fix audit
 
 Ushbu bo‘lim 2026-12-03 kuni Alwaysdata server terminalidan olingan haqiqiy natijalar asosida qo‘shildi. U yuqoridagi umumiy webhook talablarini aniq production holatiga bog‘laydi.
 
@@ -1139,7 +1139,7 @@ Production sayt quyidagi WSGI sozlamasiga ega bo‘lishi shart:
 PR #19 ochiq qolgan, ammo uning webhook implementatsiyasining asosiy qismi keyingi `main` commitlari orqali allaqachon olib kirilgan. Uni yana merge qilish kerak emas. Hozirgi `main` runtime uchun quyidagi audit bandlari bajarilsin:
 
 1. `webhook_app.py` ning importlari va routerlari yakuniy tanlangan bot arxitekturasi bilan moslashtirilsin. Hozirgi PR `main_bot.py` dagi `basic_router`, `presentation_router`, `admin_router` ga tayanadi. Agar production’da Gamma modullari tanlansa, webhook Dispatcher aynan shu canonical routerlarni ulashi shart; eski va yangi handlerlar ikki marta ulanmasin.
-2. Runtime initialization faqat to‘g‘ri secret bilan kelgan webhook request uchun kerak bo‘ladigan joyda ishga tushsin. Noto‘g‘ri secret yuborilgan so‘rov bot runtime’ni ishga tushirmasligi kerak. Health endpoint esa runtime va DB holatini tekshirsin, lekin har qanday noma’lum request botni ishga tushirib yubormasin.
+2. Hozirgi `webhook_app.py` dagi `@app.before_request` `_ensure_runtime()` ni barcha route’lardan oldin chaqiradi. Shu sabab noto‘g‘ri secretli webhook yoki oddiy HTTP request ham runtime startup’ni trigger qilishi mumkin. Bu xatti-harakatni alohida tekshirib, faqat kerakli route’lar runtime’ni ishga tushiradigan qilib cheklash kerak.
 3. WSGI serverning haqiqiy worker/thread modelida event loop va background queue worker barqaror ishlashi sinovdan o‘tkazilsin. Dastlab bitta process/worker ishlatilsin; ko‘p workerga o‘tish alohida arxitektura va test talab qiladi.
 4. SQLite queue’da update ID unique bo‘lsin; update Telegram’ga HTTP 200 qaytarishdan oldin durable saqlansin. Restart’dan keyin processing holatidagi yozuvlar tiklansin.
 5. Queue at-least-once ishlashi mumkin. Shuning uchun order yaratish, balans yechish, refund, chek tasdiqlash va fayl yuborish kabi biznes amallari alohida idempotency kalitlari va DB transaction bilan himoyalansin.
@@ -1147,7 +1147,7 @@ PR #19 ochiq qolgan, ammo uning webhook implementatsiyasining asosiy qismi keyin
 7. `/health` faqat Flask javob berayotganini emas, bot runtime, DB va queue holatini ham xavfsiz ko‘rsatsin. Secret, bot token yoki foydalanuvchi ma’lumotlari health response/log’ga chiqmasin.
 8. CI’da compile, unit test, webhook auth test, duplicate update test, queue recovery test, dispatcher integration test va WSGI import test muvaffaqiyatli o‘tsin. Faqat test yozilgani yetarli emas — GitHub Actions natijasi muvaffaqiyatli bo‘lishi shart.
 9. `BOT_TOKEN`, `GEMINI_API_KEY`, `ADMIN_ID` va boshqa maxfiy qiymatlar faqat serverdagi `.env`/GitHub Secrets’da saqlansin. `.env` GitHub’ga yuborilmasin.
-10. PR #19 ni Gamma arxitekturasi bilan ko‘r-ko‘rona merge qilish mumkin emas. Avval canonical production bot runtime tanlanadi, kerakli handlerlar moslashtiriladi, keyin integration branch’da test qilinadi.
+10. PR #19 ni yana merge qilish kerak emas: uning asosiy runtime kodi keyingi commitlar bilan `main`ga kirgan. PR #19 ochiq qolgan stale PR sifatida qayd etilsin; uning branch’i alohida integratsiya manbasi sifatida ishlatilmasin.
 
 ### 15.5. Deploy va tekshirish ketma-ketligi
 
