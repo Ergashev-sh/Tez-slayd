@@ -281,16 +281,31 @@ Qoidalar:
 - Oxirgi slayd — "E'tiboringiz uchun rahmat" (hech qanday matn yo'q, faqat shu sarlavha).
 - Oxiridan oldingi slayd — xulosa.
 - Qolgan slaydlar — asosiy kontent, mantiqiy ketma-ketlikda.
-- Har bir slaydda 3–5 ta qisqa bullet nuqta bo'lsin (muqova va yakuniy slayddan tashqari).
-- Bullet nuqtalar lo'nda, aniq va ma'lumotli bo'lsin.
-- Barcha matn o'zbek tilida bo'lsin.
+- Har bir kontent slaydida 3–5 ta qisqa, aniq va takrorlanmaydigan bullet bo'lsin.
+- Faqat bullet ro'yxati bilan cheklanma: mazmunga mos 2–4 slaydda vizual tuzilma tanla.
+- visual_type qiymati: content, comparison, process, timeline, table, chart yoki image.
+- comparison uchun comparison_sides ichida aynan 2 ta obyekt: title, body, bullets.
+- process/timeline uchun steps ichida 2–8 ta obyekt: date (ixtiyoriy), title, body.
+- table uchun rows ichida 2–8 qator, har qatorda bir xil 2–5 ustun bo'lsin.
+- chart uchun values ichida 2–8 obyekt: label, numeric value, unit (ixtiyoriy). Raqamlarni o'ylab topma; mavzuda ishonchli raqam bo'lmasa chart tanlama.
+- image uchun image_alt maydonida slaydga mos rasm mazmunini qisqa tasvirla; URL yaratma.
+- Kerak bo'lmagan strukturaviy maydonlarni umuman yuborma. Har bir slayd uchun speaker_note ham yoz.
+- Birinchi slayd — muqova. Oxirgi slayd — faqat "E'tiboringiz uchun rahmat". Oxiridan oldingi slayd — xulosa.
+- Barcha matn o'zbek tilida bo'lsin. Fakt va statistikani to'qib chiqarmagin.
 
 Faqat JSON qaytarasan, boshqa hech narsa yozma. Format:
 {{
   "slides": [
     {{
       "title": "Slayd sarlavhasi",
-      "bullets": ["birinchi nuqta", "ikkinchi nuqta"],
+      "subtitle": "Muqova uchun qisqa izoh",
+      "visual_type": "content",
+      "bullets": ["birinchi nuqta", "ikkinchi nuqta", "uchinchi nuqta"],
+      "comparison_sides": [],
+      "steps": [],
+      "rows": [],
+      "values": [],
+      "image_alt": "",
       "speaker_note": "Slayd bo'yicha qisqa izoh"
     }}
   ]
@@ -303,6 +318,15 @@ class SlideContent:
     title: str
     bullets: list[str] = field(default_factory=list)
     speaker_note: str = ""
+    subtitle: str = ""
+    visual_type: str = "content"
+    rows: list[list[str]] = field(default_factory=list)
+    comparison_sides: list[dict] = field(default_factory=list)
+    steps: list[dict] = field(default_factory=list)
+    values: list[dict] = field(default_factory=list)
+    quote: str = ""
+    attribution: str = ""
+    image_alt: str = ""
 
 
 @dataclass
@@ -378,9 +402,88 @@ def _parse_outline(
                 raise ValueError("Oxirgi slayd sarlavhasi 'E’tiboringiz uchun rahmat' bo‘lishi kerak.")
         elif not 3 <= len(bullets) <= 5:
             raise ValueError(f"{index}-slaydda 3 tadan 5 tagacha mazmunli bullet bo‘lishi kerak.")
-        slides.append(
-            SlideContent(title=title.strip(), bullets=bullets, speaker_note=note.strip())
-        )
+        visual_type = item.get("visual_type", "content")
+        if visual_type not in {"content", "comparison", "process", "timeline", "table", "chart", "image"}:
+            visual_type = "content"
+
+        raw_rows = item.get("rows", [])
+        rows: list[list[str]] = []
+        if isinstance(raw_rows, list) and 2 <= len(raw_rows) <= 8:
+            candidate = [[str(cell).strip() for cell in row[:5]] for row in raw_rows
+                         if isinstance(row, list)]
+            if (len(candidate) == len(raw_rows) and 2 <= len(candidate[0]) <= 5
+                    and all(len(row) == len(candidate[0]) for row in candidate)
+                    and all(any(cell for cell in row) for row in candidate)):
+                rows = candidate
+
+        raw_sides = item.get("comparison_sides", [])
+        comparison_sides: list[dict] = []
+        if isinstance(raw_sides, list) and len(raw_sides) == 2:
+            for side in raw_sides:
+                if not isinstance(side, dict):
+                    comparison_sides = []
+                    break
+                side_title = str(side.get("title") or "").strip()
+                side_body = str(side.get("body") or side.get("text") or "").strip()
+                side_bullets = side.get("bullets", [])
+                if not isinstance(side_bullets, list):
+                    comparison_sides = []
+                    break
+                comparison_sides.append({
+                    "title": side_title,
+                    "body": side_body,
+                    "bullets": [str(value).strip() for value in side_bullets[:5]
+                                if isinstance(value, str) and value.strip()],
+                })
+            if len(comparison_sides) != 2 or not all(
+                side["title"] or side["body"] or side["bullets"] for side in comparison_sides
+            ):
+                comparison_sides = []
+
+        raw_steps = item.get("steps", [])
+        steps: list[dict] = []
+        if isinstance(raw_steps, list) and 2 <= len(raw_steps) <= 8:
+            for step in raw_steps:
+                if not isinstance(step, dict):
+                    steps = []
+                    break
+                date = str(step.get("date") or step.get("year") or "").strip()
+                step_title = str(step.get("title") or step.get("label") or "").strip()
+                body = str(step.get("body") or step.get("text") or "").strip()
+                if not (date or step_title or body):
+                    steps = []
+                    break
+                steps.append({"date": date, "title": step_title, "body": body})
+
+        raw_values = item.get("values", [])
+        values: list[dict] = []
+        if isinstance(raw_values, list) and 2 <= len(raw_values) <= 8:
+            for value in raw_values:
+                if not isinstance(value, dict):
+                    values = []
+                    break
+                number = value.get("value")
+                label = str(value.get("label") or "").strip()
+                unit = str(value.get("unit") or "").strip()
+                if isinstance(number, bool) or not isinstance(number, (int, float)) or not label:
+                    values = []
+                    break
+                values.append({"label": label, "value": number, "unit": unit})
+
+        slides.append(SlideContent(
+            title=title.strip(),
+            bullets=bullets,
+            speaker_note=note.strip(),
+            subtitle=str(item.get("subtitle") or "").strip(),
+            visual_type=visual_type,
+            rows=rows,
+            comparison_sides=comparison_sides,
+            steps=steps,
+            values=values,
+            quote=str(item.get("quote") or "").strip(),
+            attribution=str(item.get("attribution") or "").strip(),
+            image_alt=str(item.get("image_alt") or "").strip(),
+        ))
 
     return PresentationOutline(
         topic=topic,
