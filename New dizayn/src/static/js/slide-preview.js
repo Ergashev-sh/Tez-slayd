@@ -106,7 +106,8 @@
       baseSlides: 10,
       basePrice: 0,
       increment: 0,
-      maxSlides: 25
+      maxSlides: 25,
+      configured: false
     },
     subscription: {
       monthlyPrice: 35000,
@@ -554,6 +555,8 @@
       state.balance = Number(data.user.balance_uzs || 0);
       state.userBlocked = Boolean(data.user.is_blocked);
       updateBalanceUI();
+      const generateButton = document.getElementById("startGenerateBtn");
+      if (generateButton && state.userBlocked) generateButton.disabled = true;
     } catch (error) {
       showToast(error.message || "Balansni yuklashda xatolik.");
     }
@@ -568,6 +571,7 @@
       state.pricing.increment = Number(data.pricing.extra_slide_uzs);
       state.pricing.baseSlides = Number(data.pricing.min_slides);
       state.pricing.maxSlides = Number(data.pricing.max_slides);
+      state.pricing.configured = Boolean(data.pricing.configured);
       const generateButton = document.getElementById("startGenerateBtn");
       if (generateButton) generateButton.disabled = !tg || !tg.initData || !data.pricing.configured || state.userBlocked;
       renderSlideCountOptions();
@@ -966,6 +970,7 @@
         if (!response.ok || !data.ok) throw new Error(data.error || "Narxlarni saqlab bo‘lmadi.");
         state.pricing.basePrice = data.pricing.base_price_uzs;
         state.pricing.increment = data.pricing.extra_slide_uzs;
+        state.pricing.configured = Boolean(data.pricing.configured);
         renderSlideCountOptions();
         updateOrderSummary();
         const generateButton = document.getElementById("startGenerateBtn");
