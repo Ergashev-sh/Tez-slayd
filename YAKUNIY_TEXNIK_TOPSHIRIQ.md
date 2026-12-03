@@ -3,7 +3,7 @@
 > **Hujjat turi:** loyiha arxitekturasi, texnik audit, ishlab chiqish topshirig‘i va release mezonlari  
 > **Audit sanasi:** 2026-12-03  
 > **Repo:** `Ergashev-sh/Tez-slayd`  
-> **GitHub qayta tekshiruvi:** `main` — `4789c2a1e38af9b8ecfa730d44c0c203077ac21b` (2026-12-03, 06:45 UTC)  
+> **GitHub qayta tekshiruvi:** `main` — `02685f0f7ca65fe80083c9590905c01342bb87b5` (2026-12-03, 06:53 UTC)  
 > **Gamma/AI arxitekturasining ko‘rilgan eng so‘nggi bosqichi:** `feature/gamma-online-slide-editor` — `d1823c7b1fcebc3593e31848480f72913a2a9a16`  
 > **Hujjat joylashuvi:** `YAKUNIY_TEXNIK_TOPSHIRIQ.md`  
 > **Oxirgi texnik yangilanish:** 2026-12-03 (dual eksport, yagona user journey, modul chegaralari va audit yangiligi tuzatildi)
@@ -12,7 +12,7 @@
 
 ## 0. Ushbu hujjatning vazifasi
 
-**Audit yangiligi (2026-12-03, 06:46 UTC):** `main` SHA `4789c2a1e38af9b8ecfa730d44c0c203077ac21b`. PR #30 Mini App generatoridagi argument uzatish xatosini tuzatdi, regression testlar va PR CI workflow qo‘shdi; PR testlari muvaffaqiyatli. Merge’dan keyingi `Tests` run #47052464092 va `Deploy to Alwaysdata` run #47052465267 ikkalasi ham `completed/success`. PR #14–#18 Gamma branch’lari hali ham ochiq, zanjirlangan va `main` bilan diverged; ularni to‘g‘ridan-to‘g‘ri merge qilish taqiqlanadi. PR #19 webhook runtime kodi `main`ga keyingi commitlar bilan kiritilgan, PRning o‘zi eskirgan. PR #22 ushbu hujjat PR’i. Production serverda live `/health`, Telegram webhook info, WSGI panel sozlamasi, process/worker, backup va DB holati mustaqil tasdiqlanmagan.
+**Audit yangiligi (2026-12-03, 06:53 UTC):** `main` SHA `02685f0f7ca65fe80083c9590905c01342bb87b5`. PR #30 Mini App generator argument xatosini tuzatdi; PR #31 layout planner modullarini, PR #32 esa New dizayn bilan mos HTML/CSS slide renderer’ni olib kirdi. PR #31 uchun 53 ta, PR #32 uchun 63 ta test muvaffaqiyatli o‘tdi. PR #31 dan keyingi main deploy muvaffaqiyatli; PR #32 dan keyingi main test/deploy run’lari audit vaqtida davom etmoqda. PR #14–#18 Gamma branch’lari hali ham ochiq, zanjirlangan va `main` bilan diverged; ularni to‘g‘ridan-to‘g‘ri merge qilish taqiqlanadi. PR #19 webhook runtime kodi `main`ga keyingi commitlar bilan kiritilgan, PRning o‘zi eskirgan. PR #22 yakuniy texnik hujjat sifatida merge qilingan. Production serverda live `/health`, Telegram webhook info, WSGI panel sozlamasi, process/worker, backup va DB holati mustaqil tasdiqlanmagan.
 
 Ushbu hujjat Tez Slayd loyihasini noldan qayta yozish uchun emas. Maqsad — GitHub’dagi mavjud kod, alohida feature branch’lar, dizayn prototiplari, bot oqimlari, ma’lumotlar bazasi, to‘lov va deploy mexanizmlarini tekshirib, ularni yagona, izchil va production’ga tayyor mahsulotga aylantirish.
 
@@ -67,6 +67,16 @@ Quyidagi holatlar `main` branch kodini ko‘rib chiqish orqali aniqlandi. Bularn
 **Production dalil chegarasi:** deploy workflow serverda dependency, compile, WSGI import va unittest’larni bajargan. Mustaqil live `/health`, Telegram `getWebhookInfo`, haqiqiy Mini App session/order, admin top-up approval va backup restore sinovlari hali qayd etilmagan.
 
 ---
+
+### 0.3. 2026-12-03: amalga oshirilgan ishlar va joriy holat
+
+| PR / commit | Amalga oshirilgan ish | Tekshiruv |
+|---|---|---|
+| #30 / `4789c2a` | Mini App generation task’iga template argumentlarini to‘liq uzatish; regression test va CI workflow | PR test, main CI va deploy muvaffaqiyatli |
+| #31 / `2ca440c` | Universal layout planner, slide structure, design system, content validation va geometry analyzer | 53 ta test muvaffaqiyatli; deploy muvaffaqiyatli |
+| #32 / `02685f0` | New dizayn’ning 6 theme ID’siga mos HTML/CSS renderer va alohida 16:9 stylesheet | 63 ta test muvaffaqiyatli; main deploy natijasi audit vaqtida kutilmoqda |
+
+**Muhim cheklov:** PR #31 va #32 dagi yangi modullar hozircha Mini App order pipeline’iga ulanmagan. Ular generatorning amaldagi `main_bot.build_presentation()` oqimini almashtirmaydi. Hozirgi order oqimi hanuz native PPTX yaratadi; PDF eksport yoqilmagan. HTML renderer uchun haqiqiy brauzer screenshot/vizual QA, PPTX/PDF eksport adapterlari va real Telegram end-to-end test keyingi ishlar hisoblanadi.
 
 ---
 
