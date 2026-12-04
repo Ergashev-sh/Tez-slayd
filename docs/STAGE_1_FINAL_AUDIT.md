@@ -75,7 +75,7 @@ wsgi.py
 - [x] PPTtoHTML importer texnik qo‘shimchasi branchga qo‘shildi.
 - [x] Lokal polling entrypoint Mini App-only qilib cheklangan.
 - [x] Main baseline CI muvaffaqiyatli.
-- [ ] Ushbu PR commitida CI muvaffaqiyatli.
+- [x] Ushbu PR commitida CI muvaffaqiyatli: run `47370269593`, Python compile passed, `110` unit-test passed (commit `b636abe2cd8bfb7f8c7389142bf7a311ab1b26dc`).
 - [ ] Alwaysdata SSH foydalanuvchisining login shell holati tiklandi va GitHub Deploy workflow SSH bosqichidan o‘tdi.
 - [ ] PR merge/deploy'dan keyin avtomatik `/health` va `/miniapp` live smoke-check muvaffaqiyatli tugadi; Telegram webhook, worker queue va DB/backup loglari ko‘rib chiqildi.
 
