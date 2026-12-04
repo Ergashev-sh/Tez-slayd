@@ -76,12 +76,17 @@ wsgi.py
 - [x] Lokal polling entrypoint Mini App-only qilib cheklangan.
 - [x] Main baseline CI muvaffaqiyatli.
 - [ ] Ushbu PR commitida CI muvaffaqiyatli.
+- [ ] Alwaysdata SSH foydalanuvchisining login shell holati tiklandi va GitHub Deploy workflow SSH bosqichidan o‘tdi.
 - [ ] PR merge/deploy'dan keyin avtomatik `/health` va `/miniapp` live smoke-check muvaffaqiyatli tugadi; Telegram webhook, worker queue va DB/backup loglari ko‘rib chiqildi.
 
-## Muhim cheklov
+## Muhim cheklov va hozirgi deploy blokatori
 
-GitHub Actions testlari production serverning ishlayotganini isbotlamaydi. Ushbu audit bajarilayotgan muhitdan Alwaysdata hostiga DNS/HTTP ulanish mavjud bo‘lmagani sababli live smoke-test hozir mustaqil tasdiqlanmadi. Shuning uchun kod va hujjat bosqichi tayyor bo‘lsa ham, production release yakunlandi deb noto‘g‘ri belgilash mumkin emas.
+GitHub Actions testlari production serverning ishlayotganini isbotlamaydi. Joriy `main` commit uchun Tests run `47186456237` muvaffaqiyatli, ammo unga bog‘langan Deploy run `47186652954` SSH bosqichida muvaffaqiyatsiz tugagan. Remote javobi: `This account is currently not available.`
+
+Bu javob koddagi Python xatosi emas; SSH sessiyasi ochilgach remote login shell ishga tushmayotganini bildiradi. Alwaysdata boshqaruv panelidagi `Remote access → SSH/SFTP` bo‘limida GitHub Actions ishlatayotgan SSH foydalanuvchisining shell turi/holati tekshirilishi kerak. Ushbu muhitdan Alwaysdata hisob sozlamasini o‘zgartirish imkoniyati yo‘q. Mustaqil DNS/HTTP tekshiruvi ham ushbu ish muhitida bajarilmadi.
+
+Deploy workflow'ga `/health` va `/miniapp` live smoke-check qo‘shildi; u SSH kirishi tiklangandan keyin ishlaydi. Shuning uchun hozircha production release yakunlandi deb belgilash mumkin emas.
 
 ## Yakuniy qaror
 
-**1-bosqichning repository/code/documentation ishlari ushbu PR orqali yopishga tayyor.** Rasmiy to‘liq release yopilishi uchun PR CI, merge/deploy va production smoke-test natijalari talab qilinadi. Test yoki live tekshiruv muvaffaqiyatsiz bo‘lsa, bosqich yopilmaydi va muammo shu branchda tuzatiladi.
+**1-bosqichning repository/code/documentation ishlari tayyorlanmoqda, lekin 1-bosqich hozircha yopilmagan.** PR CI, Alwaysdata SSH deploy, production smoke-test va server holati tasdiqlanmaguncha PR merge qilinmaydi. Deploy blokatori tuzatilgach, test va live tekshiruv qayta bajariladi.
