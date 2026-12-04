@@ -24,6 +24,11 @@ class MiniAppOnlyEntrypointTests(unittest.TestCase):
         settings_class = source.split("class Settings:", 1)[1].split("\n\nsettings =", 1)[0]
         self.assertNotIn("CARD_NUMBER", settings_class)
         self.assertNotIn("CARD_HOLDER", settings_class)
+        self.assertNotIn("card_number", source)
+        self.assertNotIn("card_holder", source)
+        self.assertNotIn("presentation_router", source)
+        self.assertNotIn("admin_router", source)
+        self.assertNotIn("Command(\"create\")", source)
 
     def test_readme_does_not_document_create_wizard_or_card_payment(self):
         readme = pathlib.Path("README.md").read_text(encoding="utf-8").lower()
