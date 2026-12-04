@@ -53,7 +53,8 @@ wsgi.py
 - Joriy `main` baseline commit `f529dd35a981a7370094fdf07723752a6a1602f4` uchun GitHub Actions run `47186456237` muvaffaqiyatli tugagan.
 - Ushbu branch yangi regression test qo‘shadi: `main_bot.py` lokal polling entrypoint legacy `/create` yoki karta routerlarini mount qilmasligi.
 - PR branchining CI natijasi merge'dan oldin muvaffaqiyatli bo‘lishi shart.
-- Deploy workflow test workflow muvaffaqiyatidan keyin ishlashi kerak; SSH secret nomi `SSH_PRIVATE_KEY`.
+- Deploy workflow test workflow muvaffaqiyatidan keyin ishlaydi; SSH secret nomi `SSH_PRIVATE_KEY`.
+- Deploy script yangilandi: source aktivatsiyasidan keyin `/health` va `/miniapp` uchun live HTTP smoke-check bajaradi. `/health` JSON javobida `ok=true` va `runtime=ready` bo‘lishi shart; tekshiruv muvaffaqiyatsiz bo‘lsa deploy rollback qiladi.
 
 ## Ushbu branchdagi o‘zgarishlar
 
@@ -75,7 +76,7 @@ wsgi.py
 - [x] Lokal polling entrypoint Mini App-only qilib cheklangan.
 - [x] Main baseline CI muvaffaqiyatli.
 - [ ] Ushbu PR commitida CI muvaffaqiyatli.
-- [ ] Merge/deploy'dan keyin production `/health`, `/miniapp`, Telegram webhook, worker queue va DB/backup holati live tekshirildi.
+- [ ] PR merge/deploy'dan keyin avtomatik `/health` va `/miniapp` live smoke-check muvaffaqiyatli tugadi; Telegram webhook, worker queue va DB/backup loglari ko‘rib chiqildi.
 
 ## Muhim cheklov
 
