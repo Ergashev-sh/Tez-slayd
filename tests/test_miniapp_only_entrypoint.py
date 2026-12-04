@@ -27,7 +27,7 @@ class MiniAppOnlyEntrypointTests(unittest.TestCase):
 
     def test_readme_does_not_document_create_wizard_or_card_payment(self):
         readme = pathlib.Path("README.md").read_text(encoding="utf-8").lower()
-        self.assertNotIn("`/create` buyrug‘i", readme)
+        self.assertNotIn("boshlash uchun: /create", readme)
         self.assertNotIn("card_number", readme)
         self.assertIn("mini app", readme)
         self.assertIn("manual", readme)
