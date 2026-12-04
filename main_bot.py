@@ -1,25 +1,11 @@
-"""
-Tez Slayd Bot — bitta faylda to'liq amalga oshirish.
+"""Tez Slayd core services and local development entrypoint.
 
-Ishga tushirish:
-    pip install aiogram python-dotenv google-genai python-pptx Pillow --break-system-packages
-    python main_bot.py
+Production runtime is the single WSGI application:
+    wsgi.py -> webhook_app.py -> miniapp_only_router.py
 
-.env fayli (loyiha papkasida):
-    BOT_TOKEN=...
-    GEMINI_API_KEY=...
-    ADMIN_ID=...                           # admin Telegram ID (majburiy — to'lov tasdiqlash uchun)
-    CARD_NUMBER=8600123412341234           # to'lov qabul qilinadigan karta raqami
-    CARD_HOLDER=Shoxrux E.                # karta egasining ismi
-    DATABASE_PATH=data/tez_slayd.sqlite3   # ixtiyoriy
-    LOG_LEVEL=INFO                         # ixtiyoriy
-
-To'lov oqimi:
-    1. Foydalanuvchi /create → mavzu → slayd soni → tasdiqlash
-    2. Bot to'lov ma'lumotlarini yuboradi (karta raqam, summa)
-    3. Foydalanuvchi chek (screenshot) yuboradi
-    4. Admin chekni ko'rib ✅ yoki ❌ bosmdi
-    5. Tasdiqlansa — taqdimot yaratiladi va yuboriladi
+Presentation creation, wallet operations and administration are Mini App-only.
+The optional local polling entrypoint mounts only the Mini App chat router; it
+never mounts the retired /create/card-payment handlers.
 """
 
 from __future__ import annotations
@@ -91,8 +77,6 @@ class Settings:
     bot_token: str = _env("BOT_TOKEN")
     admin_id: int | None = int(_env("ADMIN_ID")) if _env("ADMIN_ID").isdigit() else None
     gemini_api_key: str = _env("GEMINI_API_KEY")
-    card_number: str = _env("CARD_NUMBER", "0000 0000 0000 0000")
-    card_holder: str = _env("CARD_HOLDER", "Karta egasi")
     app_env: str = _env("APP_ENV", "production")
     # Independent Telegram webhook secret. Set explicitly in .env so it can be
     # rotated without touching BOT_TOKEN. Left empty here on purpose: webhook_app.py
@@ -1301,31 +1285,39 @@ async def admin_reject(callback: CallbackQuery, bot: Bot) -> None:
 
 
 # ============================================================
-# ISHGA TUSHIRISH
+# LOCAL DEVELOPMENT ENTRYPOINT — MINI APP ONLY
 # ============================================================
 
 async def run_bot() -> None:
+    """Run the Mini App-only chat router for local development.
+
+    Production must use the WSGI webhook runtime. This polling entrypoint is
+    guarded by Settings.require_polling_allowed() to prevent Telegram update
+    conflicts and duplicate wallet/order processing.
+    """
     settings.validate()
     settings.require_polling_allowed()
     init_db()
+
+    # Import lazily to avoid a circular import: miniapp_only_router uses
+    # main_bot's database/settings helpers.
+    import miniapp_only_router
 
     bot = Bot(
         token=settings.bot_token,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
     dp = Dispatcher(storage=MemoryStorage())
-    dp.include_router(basic_router)
-    dp.include_router(presentation_router)
-    dp.include_router(admin_router)
+    dp.include_router(miniapp_only_router.router)
 
     log = logging.getLogger(__name__)
     try:
         bot_info = await bot.get_me()
-        log.info("Bot ishga tushdi: @%s (id=%s)", bot_info.username, bot_info.id)
+        log.info("Mini App-only local bot started: @%s (id=%s)", bot_info.username, bot_info.id)
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
         await bot.session.close()
-        log.info("Bot sessiyasi yopildi.")
+        log.info("Bot session closed.")
 
 
 def main() -> None:
@@ -1333,7 +1325,7 @@ def main() -> None:
     try:
         asyncio.run(run_bot())
     except KeyboardInterrupt:
-        logging.getLogger(__name__).info("Bot to'xtatildi.")
+        logging.getLogger(__name__).info("Bot stopped.")
 
 
 if __name__ == "__main__":
