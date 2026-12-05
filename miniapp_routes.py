@@ -897,7 +897,7 @@ def register_miniapp_routes(app) -> None:
         return jsonify({
             "ok": True, "order_id": order_id, "status": "queued",
             "amount_uzs": amount, "balance_uzs": new_balance,
-            "message": "Buyurtma navbatga olindi. Tayyor PPTX va PDF Telegram chatga yuboriladi.",
+            "message": "Buyurtma navbatga olindi. Tahrirlash mumkin bo‘lgan PPTX Telegram chatga yuboriladi.",
         }), 202
 
     @app.get("/api/presentation/status/<int:order_id>")
