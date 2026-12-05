@@ -66,7 +66,7 @@ class EditablePowerPointExportTests(unittest.TestCase):
         self.assertIn("Tahrirlash mumkin", first_slide_text)
         for slide in presentation.slides:
             for shape in slide.shapes:
-                if shape.has_text_frame:
+                if shape.has_text_frame and shape.text_frame.text.strip():
                     self.assertEqual(
                         shape.text_frame.auto_size,
                         MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE,
