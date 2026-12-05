@@ -375,14 +375,20 @@ class PresentationOutline:
 
 
 def _is_retryable(exc: Exception) -> bool:
-    err = str(exc)
-    for code in _RETRYABLE_CODES:
-        if str(code) in err:
-            return True
-    for kw in ("DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED", "UNAVAILABLE", "timeout"):
-        if kw.lower() in err.lower():
-            return True
-    return False
+    """Classify transient provider/network failures without matching partial codes."""
+    err = str(exc).casefold()
+    if re.search(r"(?<!\\d)(?:429|500|502|503|504)(?!\\d)", err):
+        return True
+    transient_markers = (
+        "deadline_exceeded",
+        "resource_exhausted",
+        "unavailable",
+        "timeout",
+        "timed out",
+        "connection reset",
+        "temporarily unavailable",
+    )
+    return any(marker in err for marker in transient_markers)
 
 
 def _parse_outline(
