@@ -66,6 +66,17 @@ class CanonicalRuntimeTests(unittest.TestCase):
                     "(unused prototype superseded by main_bot.py/webhook_app.py)",
                 )
 
+    def test_dispatcher_factory_uses_one_miniapp_router_and_sqlite_fsm(self):
+        from main_bot import create_dispatcher
+        from src.bot.storage import SQLiteStorage
+
+        dispatcher = create_dispatcher()
+        self.assertIsInstance(dispatcher.storage, SQLiteStorage)
+        self.assertEqual(
+            [router.name for router in dispatcher.sub_routers],
+            ["miniapp_only"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
