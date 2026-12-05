@@ -647,12 +647,30 @@ def _parse_outline(
     )
 
 
+def _build_outline_repair_prompt(base_prompt: str, validation_error: str) -> str:
+    """Ask Gemini for one clean regeneration without echoing untrusted JSON."""
+    # Validation messages can contain model-controlled field values. Keep only
+    # the fixed error category before the first colon and strip markup/JSON.
+    raw_reason = str(validation_error).split(":", 1)[0]
+    reason = re.sub(r"[^A-Za-z0-9_ .'-]", "", " ".join(raw_reason.split()))[:160]
+    return (
+        base_prompt
+        + "\n\nOldingi JSON natija validatsiyadan o'tmadi: "
+        + reason
+        + "\nBarcha slaydlarni boshidan qayta yarat. Xatoni tuzat, "
+          "barcha qat'iy format va slayd tartibi qoidalariga rioya qil. "
+          "Faqat to'liq, parse qilinadigan JSON qaytar; izoh yoki markdown qo'shma."
+    )
+
+
 async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
     """Gemini orqali taqdimot tarkibini yaratadi (avtomatik retry bilan)."""
     log = logging.getLogger("tez-slayd.gemini")
     get_slide_structure(slide_count)
     client = _gemini_client()
-    prompt = _OUTLINE_PROMPT.format(topic=topic, slide_count=slide_count)
+    base_prompt = _OUTLINE_PROMPT.format(topic=topic, slide_count=slide_count)
+    prompt = base_prompt
+    repair_used = False
     last_exc: Exception | None = None
 
     for attempt in range(_MAX_RETRIES):
@@ -664,7 +682,7 @@ async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
                     model="gemini-3.5-flash-lite",
                     contents=prompt,
                     config=genai_types.GenerateContentConfig(
-                        max_output_tokens=4096,
+                        max_output_tokens=8192,
                     ),
                 ),
             )
@@ -674,7 +692,15 @@ async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
             log.info("Outline tayyor: %d ta slayd.", len(outline.slides))
             return outline
 
-        except ValueError:
+        except ValueError as exc:
+            if not repair_used and attempt < _MAX_RETRIES - 1:
+                repair_used = True
+                prompt = _build_outline_repair_prompt(base_prompt, str(exc))
+                log.warning(
+                    "Gemini outline validatsiyadan o'tmadi; bitta tuzatish so'rovi yuboriladi: %s",
+                    str(exc)[:300],
+                )
+                continue
             raise
         except Exception as exc:
             last_exc = exc

@@ -1,8 +1,8 @@
 # Tez Slayd — 2-bosqich: Template va AI kontent arxitekturasi
 
 Sana: 2026-12-04
-Branch: `stage-2a/contract-on-current-main`
-Holat: 2A kontrakt va validatsiya qatlami ishlab chiqildi; generatorga ulash 2C bosqichida.
+Branch: `stage-2d/ai-validation-repair`
+Holat: 2A kontrakt `main`ga birlashtirilgan; 2C kontrakt Gemini generatori va eksportga ulangan; 2D doirasida bitta bounded repair urinishini qo‘shish ishlanmoqda. 2B provider adapteri hali production pipeline’ga ulanmagan.
 
 ## 1. Maqsad
 
@@ -13,7 +13,7 @@ Bu bosqichda importer yoki final rendererning parallel/ikkinchi nusxasi yaratilm
 ## 2. Qat’iy arxitektura chegaralari
 
 - Mini App — foydalanuvchi yaratish jarayonining asosiy interfeysi. Yangi mahsulot oqimida alohida `/create` wizard qo‘shilmaydi.
-- AI provider adapter orqali chaqiriladi; model nomi va provider konfiguratsiyasi kod bo‘ylab tarqatilmaydi.
+- Yakuniy arxitekturada AI provider adapter orqali chaqiriladi. Hozirgi production kod Gemini SDK’ni bevosita `main_bot.py` ichida chaqiradi; adapter hali alohida bosqich.
 - AI chiqishi faqat validatsiyalanadigan JSON contract bo‘ladi; erkin matnni to‘g‘ridan-to‘g‘ri rendererga uzatish mumkin emas.
 - AI kontent yaratadi va semantic layout intent taklif qiladi. U mavjud bo‘lmagan template/layout ID’ni o‘ylab topa olmaydi.
 - Layout tanlovi faqat katalogdan kelgan ruxsat etilgan ID’lar orqali bajariladi.
@@ -137,30 +137,36 @@ AI kontenti qabul qilinishidan oldin:
 - [x] Deterministic boundary tests for 10, 12, 17, 20 and 25 slides.
 
 ### 2B — AI provider adapter
-- [x] Provider-neutral interface (`AIProvider` protocol).
-- [x] Gemini model va parametrlar environment/config orqali boshqariladi.
-- [x] Timeout, bounded retry/backoff, rate-limit mapping va JSON structured output adapterda mavjud.
-- [x] Deterministic mock testlar: muvaffaqiyat, 429/503, timeout, noto‘g‘ri JSON va konfiguratsiya.
-- [ ] CI run natijasi muvaffaqiyatli bo‘lishi va adapter production generation pipeline’ga 2C da ulanishi.
+- [ ] Provider-neutral interface (`AIProvider` protocol) production kodga qo‘shish.
+- [ ] Gemini model va parametrlarni environment/config orqali boshqarish.
+- [ ] Timeout, bounded retry/backoff, rate-limit mapping va JSON structured output adapterga ko‘chirish.
+- [ ] Deterministic mock testlar: muvaffaqiyat, 429/503, timeout, noto‘g‘ri JSON va konfiguratsiya.
+- [ ] Adapter production generation pipeline’ga ulanishi.
+
+**Holat:** production hali `main_bot.py` ichidagi Gemini SDK chaqiruvini ishlatadi. Provider adapteri bor deb hisoblanmaydi.
 
 ### 2C — Content generation
-- [ ] Uzbek-first prompt builder.
-- [ ] Slide plan generation.
-- [ ] Slide content generation.
-- [ ] References va source provenance.
-- [ ] Quality validator va bounded repair.
+- [x] Uzbek-first prompt qoidalari va fixed role’lar (cover, agenda, introduction, conclusion, references, thanks).
+- [x] Gemini outline natijasini `Presentation Content Contract v1` orqali eksportdan oldin validatsiya qilish.
+- [x] Semantic role/archetype mapping va 10–25 slaydli parser regression testlari.
+- [ ] Alohida slide plan generation va keyin slide-by-slide content generation.
+- [ ] Haqiqiy references/source provenance; hozirgi references slaydi AI yozgan nomlardan iborat bo‘lishi mumkin, tashqi manba verifikatsiyasi hali yo‘q.
+- [x] Schema/visual-data quality gate; noto‘g‘ri chart/table/timeline/diagram/comparison/image payload’ni rad etish.
+- [x] Bir martalik bounded repair prompt (2D branchda, CI tasdig‘i kutilmoqda).
 
 ### 2D — Template compatibility mapping
 - [ ] Layout catalog interface.
-- [ ] Semantic intent → available layout ID mapping.
+- [x] Semantic intent → renderer tomonidan tanilgan archetype mapping (minimal bridge).
+- [ ] Active template’ning mavjud layout ID’lariga to‘liq mapping.
 - [ ] Region capacity/overflow policy.
-- [ ] Template version snapshot.
+- [ ] Template version/hash snapshot.
 
 ### 2E — Test fixtures va regression
-- [ ] 10, 12, 17, 20 va 25 slaydli fixture.
-- [ ] Uzbek Latin glyph/apostrophe fixture.
-- [ ] Invalid JSON, hallucinated source, repeated slide va over-capacity fixture.
-- [ ] Provider unavailable/rate-limit fixture.
+- [x] 10 va 25 slaydli Gemini contract integration fixture; umumiy contract testlarida 10/12/17/20/25 chegaralari.
+- [ ] Uzbek Latin glyph/apostrophe va termin fixture’larini kengaytirish.
+- [x] Noto‘g‘ri chart/table/visual type va fixed role regression fixture’lari.
+- [ ] Hallucinated source va over-capacity fixture.
+- [ ] Provider unavailable/rate-limit fixture (adapter hali ulanmagan).
 
 ## 10. Qabul mezonlari
 
@@ -177,4 +183,4 @@ AI kontenti qabul qilinishidan oldin:
 
 1-bosqich Mini App-only runtime kodi GitHub `main`ga birlashtirilgan. HTML/CSS katalogi ham 3-bosqich sifatida `main`ga birlashtirildi. Biroq Alwaysdata deploy SSH login bosqichida `This account is currently not available` javobi bilan to‘xtamoqda; shu sabab production source SHA va real Telegram oqimi hali tasdiqlanmagan. Ushbu SSH blokatori AI contract ishlab chiqishiga to‘sqinlik qilmaydi, lekin hech qanday kod production’da ishga tushdi deb hisoblanmaydi.
 
-2A contract validator hozir mustaqil modul va testlar sifatida tayyorlanadi. U amaldagi Gemini parser yoki PPTX renderer bilan hali ulanmagan; bu ataylab ajratilgan integratsiya 2C bosqichida, eski `PresentationOutline` interfeysiga mos bridge va regressiya testlari bilan bajariladi.
+2A contract validator `main`ga birlashtirilgan va 2C orqali amaldagi `main_bot.generate_outline()` parseriga ulangan. `src/export/browser.py` endi fixed agenda/introduction/conclusion/references role’larini shu tartibda render qiladi. 2D branchda noto‘g‘ri AI natijasi uchun bir martalik bounded repair qo‘shilmoqda; u CI tasdig‘idan o‘tmaguncha `main` tarkibi hisoblanmaydi.
