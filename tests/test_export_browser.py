@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
+from pptx.enum.text import MSO_AUTO_SIZE
 
 from src.export.browser import export_deck
 
@@ -63,6 +64,13 @@ class EditablePowerPointExportTests(unittest.TestCase):
         )
         self.assertIn("Slayd 1", first_slide_text)
         self.assertIn("Tahrirlash mumkin", first_slide_text)
+        for slide in presentation.slides:
+            for shape in slide.shapes:
+                if shape.has_text_frame and shape.text_frame.text.strip():
+                    self.assertEqual(
+                        shape.text_frame.auto_size,
+                        MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE,
+                    )
 
         content_slide_text = " ".join(
             shape.text for shape in presentation.slides[6].shapes if shape.has_text_frame
@@ -83,6 +91,10 @@ class EditablePowerPointExportTests(unittest.TestCase):
         self.assertEqual(len(tables), 1)
         self.assertEqual(tables[0].cell(1, 0).text, "A")
         self.assertEqual(tables[0].cell(2, 1).text, "20")
+        self.assertEqual(
+            tables[0].cell(1, 0).text_frame.auto_size,
+            MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE,
+        )
 
     def test_chart_and_comparison_are_editable_shapes_and_text(self):
         deck = asyncio.run(export_deck(self._outline(), "royal-indigo"))
