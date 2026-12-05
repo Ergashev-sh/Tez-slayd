@@ -3,7 +3,7 @@
 > **Hujjat turi:** loyiha arxitekturasi, texnik audit, ishlab chiqish topshirig‘i va release mezonlari  
 > **Audit sanasi:** 2026-12-05  
 > **Repo:** `Ergashev-sh/Tez-slayd`  
-> **GitHub qayta tekshiruvi:** `main` — `5fd1c8a975ba36f426bb376922e72ace728f55a8` (2026-12-05)  
+> **GitHub qayta tekshiruvi:** `main` — `20983cdc174097f11c11e55440db8391a4fddd10` (2026-12-05)  
 > **AI arxitekturasining joriy holati:** Stage 2A–2D `main`ga birlashtirilgan; native editable PPTX export ham `main`da. Eski Gamma branch’lari joriy source of truth emas.  
 > **Hujjat joylashuvi:** `YAKUNIY_TEXNIK_TOPSHIRIQ.md`  
 > **Oxirgi texnik yangilanish:** 2026-12-05 (AI contract/provider, layout compatibility, native editable PPTX-only output va Chromium dependency removal)
@@ -12,7 +12,7 @@
 
 ## 0. Ushbu hujjatning vazifasi
 
-**Audit yangiligi (2026-12-05):** `main` SHA `5fd1c8a975ba36f426bb376922e72ace728f55a8`. PR #53 Mini App-only arxitekturani, PR #55 HTML/CSS template catalog lifecycle'ni, PR #56 AI content contract'ni, PR #58 bounded repair'ni, PR #59 Gemini provider adapter'ni, PR #61 layout ID/region metadata'ni va PR #64 native editable PPTX export'ni birlashtirdi. PR #65 Playwright/pypdf/Chromium runtime dependency'larini olib tashladi. Oxirgi code PR #64 va #65 CI'da 179/179 testdan o'tdi. Alwaysdata SSH login `This account is currently not available` xatosi sabab production deploy hali tasdiqlanmagan; serverdagi kod `main`ga teng deb hisoblanmaydi.
+**Audit yangiligi (2026-12-05):** `main` SHA `20983cdc174097f11c11e55440db8391a4fddd10`. PR #53 Mini App-only arxitekturani, PR #55 template catalog lifecycle'ni, PR #56 AI content contract'ni, PR #58 bounded repair'ni, PR #59 Gemini provider adapter'ni, PR #61 layout ID/region metadata'ni, PR #64 native editable PPTX export'ni, PR #65 Playwright/pypdf/Chromium removal'ni va PR #67 PowerPoint text auto-fit'ni birlashtirdi. Code CI 179/179 testdan o'tdi. PR #66 va #68 texnik hujjatlarni yangiladi. Alwaysdata SSH login `This account is currently not available` xatosi sabab production deploy hali tasdiqlanmagan; serverdagi kod `main`ga teng deb hisoblanmaydi.
 
 Ushbu hujjat Tez Slayd loyihasini noldan qayta yozish uchun emas. Maqsad — GitHub’dagi mavjud kod, alohida feature branch’lar, dizayn prototiplari, bot oqimlari, ma’lumotlar bazasi, to‘lov va deploy mexanizmlarini tekshirib, ularni yagona, izchil va production’ga tayyor mahsulotga aylantirish.
 
