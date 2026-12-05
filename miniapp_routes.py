@@ -297,7 +297,9 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
         bot = webhook_app._bot
         if bot is None:
             raise RuntimeError("Telegram bot runtime is not ready")
-        _update_order(order_id, "processing")
+        transition = _update_order(order_id, "processing")
+        if transition not in {"updated", "unchanged"}:
+            raise RuntimeError(f"order_not_processable:{transition}")
         outline = await main_bot.generate_outline(topic, slide_count)
         deck = await export_deck(outline, template_id)
         safe_topic = re.sub(r"[^A-Za-z0-9А-Яа-яЁё _-]+", "", topic).strip()[:48] or "Taqdimot"
@@ -308,13 +310,21 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
             f"🎨 Dizayn: {html_escape(template_name)}\n\n"
             "Tahrirlash mumkin bo‘lgan PowerPoint taqdimoti tayyor."
         )
+        with _db_connection() as conn:
+            current_order = conn.execute(
+                "SELECT status FROM miniapp_orders WHERE id=?", (order_id,)
+            ).fetchone()
+        if current_order is None or current_order["status"] != "processing":
+            raise RuntimeError("order_no_longer_processing")
         await bot.send_document(
             chat_id=telegram_id,
             document=BufferedInputFile(deck.pptx, filename=pptx_name),
             caption=caption,
             parse_mode="HTML",
         )
-        _update_order(order_id, "sent", file_name=pptx_name)
+        delivered = _update_order(order_id, "sent", file_name=pptx_name)
+        if delivered not in {"updated", "unchanged"}:
+            raise RuntimeError(f"order_delivery_transition_failed:{delivered}")
     except Exception:
         log.exception("Mini App order generation failed: order_id=%s", order_id)
         raise
