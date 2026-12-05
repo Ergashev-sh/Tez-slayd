@@ -294,13 +294,22 @@ def post_wallet_entry(conn: sqlite3.Connection, telegram_id: int, amount_uzs: in
     if not conn.in_transaction:
         conn.execute("BEGIN IMMEDIATE")
     existing = conn.execute(
-        "SELECT telegram_id, amount_uzs, direction FROM wallet_ledger WHERE idempotency_key=?",
+        """SELECT telegram_id,amount_uzs,direction,reason,reference_type,
+                  reference_id,actor_telegram_id
+           FROM wallet_ledger WHERE idempotency_key=?""",
         (idempotency_key,),
     ).fetchone()
     if existing:
-        if (int(existing["telegram_id"]), int(existing["amount_uzs"]), existing["direction"]) != (
-            telegram_id, amount_uzs, direction
-        ):
+        existing_identity = (
+            int(existing["telegram_id"]), int(existing["amount_uzs"]),
+            existing["direction"], existing["reason"], existing["reference_type"],
+            existing["reference_id"], existing["actor_telegram_id"],
+        )
+        requested_identity = (
+            telegram_id, amount_uzs, direction, reason, reference_type,
+            reference_id, actor_telegram_id,
+        )
+        if existing_identity != requested_identity:
             raise ValueError("Idempotency key was already used for another transaction.")
         row = conn.execute("SELECT balance_uzs FROM users WHERE telegram_id=?", (telegram_id,)).fetchone()
         return int(row["balance_uzs"] or 0) if row else 0
