@@ -82,6 +82,19 @@ class NewDizaynHtmlRendererTests(unittest.TestCase):
         self.assertIn('data-layout="two_column"', html)
         self.assertIn('data-template-slide="11"', html)
 
+    def test_manifest_layout_id_is_embedded_in_each_rendered_slide(self) -> None:
+        html = render_deck_html(sample_slides(), "academic-blue")
+        self.assertIn('data-layout-id="academic-blue:title:v1"', html)
+        self.assertIn('data-layout-id="academic-blue:agenda:v1"', html)
+        self.assertIn('data-layout-id="academic-blue:thanks:v1"', html)
+
+    def test_capacity_overflow_is_reported_in_rendered_slide_metadata(self) -> None:
+        slides = sample_slides()
+        slides[3]["bullets"] = ["uzun mazmun " * 30]
+        html = render_deck_html(slides, "academic-blue")
+        self.assertIn('data-layout-overflow="true"', html)
+        self.assertIn('data-layout-id="academic-blue:single_focus:v1"', html)
+
     def test_invalid_layout_plan_uses_safe_generated_plan(self) -> None:
         html = render_deck_html(
             sample_slides(),
