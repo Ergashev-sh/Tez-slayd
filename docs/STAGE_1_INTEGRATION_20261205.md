@@ -48,4 +48,4 @@ CI run #47538351363 da compile bosqichi muvaffaqiyatli bo‘ldi, lekin eski `tes
 
 ## Qabul holati
 
-**Kod integratsiyasi bajarildi; birinchi CI urinishida eskirgan test assertion’i topildi va tuzatildi. Yangi CI/PR tasdig‘i kutilmoqda.** Testlar muvaffaqiyatli bo‘lmaguncha bosqich complete deb belgilanmaydi.
+**1-bosqich kod integratsiyasi yakunlandi.** CI run #47538437934 — success, 180/180 test; PR #71 main’ga birlashtirildi. Live Telegram E2E, backup/restore va Alwaysdata deploy alohida production release gate bo‘lib qoladi.
