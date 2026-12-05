@@ -649,7 +649,10 @@ def _parse_outline(
 
 def _build_outline_repair_prompt(base_prompt: str, validation_error: str) -> str:
     """Ask Gemini for one clean regeneration without echoing untrusted JSON."""
-    reason = " ".join(str(validation_error).split())[:500]
+    # Validation messages can contain model-controlled field values. Keep only
+    # the fixed error category before the first colon and strip markup/JSON.
+    raw_reason = str(validation_error).split(":", 1)[0]
+    reason = re.sub(r"[^A-Za-z0-9_ .'-]", "", " ".join(raw_reason.split()))[:160]
     return (
         base_prompt
         + "\n\nOldingi JSON natija validatsiyadan o'tmadi: "
