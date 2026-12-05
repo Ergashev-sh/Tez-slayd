@@ -243,6 +243,56 @@ class TemplateAdminRoutesTests(unittest.TestCase):
         self.assertEqual(orders.status_code, 200)
         self.assertEqual(orders.get_json()["orders"], [])
 
+    def test_order_failure_refunds_exactly_once_and_closes_order(self):
+        from src.billing.wallet import post_wallet_entry
+
+        main_bot.upsert_user(
+            telegram_id=777, username=None, first_name="Test", last_name="User"
+        )
+        with main_bot._db_connection() as conn:
+            miniapp_routes._ensure_orders_table(conn)
+            post_wallet_entry(
+                conn, 777, 7000, "credit", "test_funding", "test", "refund",
+                "test-refund-funding:777",
+            )
+            cur = conn.execute(
+                """INSERT INTO miniapp_orders
+                   (telegram_id,topic,slide_count,template_id,template_name,amount_uzs,status)
+                   VALUES(777,'Refund test',10,'academic-blue','Academic',5000,'queued')"""
+            )
+            order_id = int(cur.lastrowid)
+            miniapp_routes._record_order_event(
+                conn, order_id, None, "queued", actor_telegram_id=777,
+                details="order_created_and_debited",
+            )
+            post_wallet_entry(
+                conn, 777, 5000, "debit", "presentation_order", "order",
+                str(order_id), f"order-debit:{order_id}",
+            )
+            self.assertEqual(
+                miniapp_routes._transition_order(conn, order_id, "processing"),
+                "updated",
+            )
+
+        miniapp_routes._fail_and_refund(order_id, "Test failure")
+        miniapp_routes._fail_and_refund(order_id, "Repeated test failure")
+
+        with main_bot._db_connection() as conn:
+            balance = conn.execute(
+                "SELECT balance_uzs FROM users WHERE telegram_id=777"
+            ).fetchone()["balance_uzs"]
+            refunds = conn.execute(
+                """SELECT COUNT(*) FROM wallet_ledger
+                   WHERE telegram_id=777 AND idempotency_key=?""",
+                (f"order-refund:{order_id}",),
+            ).fetchone()[0]
+            status = conn.execute(
+                "SELECT status FROM miniapp_orders WHERE id=?", (order_id,)
+            ).fetchone()["status"]
+        self.assertEqual(balance, 7000)
+        self.assertEqual(refunds, 1)
+        self.assertEqual(status, "failed")
+
     def test_order_creation_rejects_unpublished_template(self):
         with main_bot._db_connection() as conn:
             conn.execute(
