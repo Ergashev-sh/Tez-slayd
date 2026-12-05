@@ -104,6 +104,58 @@ class ValidateManifestTests(unittest.TestCase):
         self.assertEqual(errors, [])
 
 
+class LayoutCompatibilityTests(unittest.TestCase):
+    def test_builtin_manifest_has_stable_layout_ids_and_region_metadata(self):
+        manifest = _valid_manifest()
+        self.assertEqual(manifest["version"], "1.1.0")
+        ids = [entry["layout_id"] for entry in manifest["layout_catalog"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue(all(entry["regions"] for entry in manifest["layout_catalog"]))
+
+    def test_resolves_semantic_archetype_to_manifest_layout_id(self):
+        manifest = _valid_manifest()
+        plans = [{
+            "output_slide": 4,
+            "selected_archetype": "comparison",
+            "content_metrics": {"word_count": 40},
+        }]
+        resolved = catalog.resolve_layout_compatibility(manifest, plans)
+        self.assertEqual(resolved[0]["layout_id"], "academic-blue:comparison:v1")
+        self.assertEqual(resolved[0]["archetype"], "comparison")
+        self.assertEqual(resolved[0]["overflow"], False)
+        self.assertEqual(len(resolved[0]["regions"]), 2)
+
+    def test_reports_capacity_overflow_without_silently_changing_layout(self):
+        manifest = _valid_manifest()
+        plans = [{
+            "output_slide": 4,
+            "selected_archetype": "comparison",
+            "content_metrics": {"word_count": 90},
+        }]
+        resolved = catalog.resolve_layout_compatibility(manifest, plans)
+        self.assertTrue(resolved[0]["overflow"])
+        self.assertEqual(resolved[0]["layout_id"], "academic-blue:comparison:v1")
+        self.assertEqual(resolved[0]["overflow_policy"], "report")
+
+    def test_rejects_archetype_without_declared_template_layout(self):
+        manifest = _valid_manifest()
+        manifest["layout_catalog"] = [
+            entry for entry in manifest["layout_catalog"]
+            if entry["archetype"] != "comparison"
+        ]
+        plans = [{"output_slide": 4, "selected_archetype": "comparison"}]
+        with self.assertRaisesRegex(ValueError, "mos template layout"):
+            catalog.resolve_layout_compatibility(manifest, plans)
+
+    def test_manifest_rejects_duplicate_layout_ids_and_invalid_capacity(self):
+        manifest = _valid_manifest()
+        manifest["layout_catalog"][1]["layout_id"] = manifest["layout_catalog"][0]["layout_id"]
+        manifest["layout_catalog"][2]["capacity"]["max_total_words"] = 0
+        errors = catalog.validate_manifest(manifest, REPO_ROOT)
+        self.assertTrue(any("layout_id takrorlangan" in error for error in errors))
+        self.assertTrue(any("max_total_words" in error for error in errors))
+
+
 class ContentHashTests(unittest.TestCase):
     def test_hash_is_stable_for_identical_manifest(self):
         manifest = _valid_manifest()
