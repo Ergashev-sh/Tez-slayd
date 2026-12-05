@@ -311,7 +311,6 @@ Qoidalar:
 - chart uchun values ichida 2–8 obyekt: label, numeric value, unit (ixtiyoriy). Raqamlarni o'ylab topma; mavzuda ishonchli raqam bo'lmasa chart tanlama.
 - image uchun image_alt maydonida slaydga mos rasm mazmunini qisqa tasvirla; URL yaratma.
 - Kerak bo'lmagan strukturaviy maydonlarni umuman yuborma. Har bir slayd uchun speaker_note ham yoz.
-- Birinchi slayd — muqova. Oxirgi slayd — faqat "E'tiboringiz uchun rahmat". Oxiridan oldingi slayd — xulosa.
 - Barcha matn o'zbek lotin tilida bo'lsin. Fakt, statistikani, manba nomi yoki URL'ni to'qib chiqarmagin. Aniq manbani bilmasang, manba nomini umumiy ko'rsat va raqamli da'vo qilma.
 
 Faqat JSON qaytarasan, boshqa hech narsa yozma. Format:
