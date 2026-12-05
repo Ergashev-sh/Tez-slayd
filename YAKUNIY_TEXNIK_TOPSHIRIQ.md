@@ -2179,7 +2179,7 @@ Oldingi eksport HTML slaydlarning har birini screenshot qilib PPTX ichiga bitta 
 - Native PPTX theme palitralari HTML/CSS gradientlarini hozircha solid-color native shakllar bilan yaqinlashtiradi; vizual parity hali PowerPoint'da qo'lda/avtomatik tekshirilishi kerak.
 - Image-intent slaydlar hozircha tahrirlash mumkin bo'lgan vector placeholder va image_alt matnini ishlatadi; real image discovery/embedding hali yo'q.
 - Chart'lar native editable chart object emas, editable PowerPoint shapes sifatida chiziladi.
-- Uzun matn va region capacity overflow hozir report qilinadi; automatic font fitting, bounded content shortening yoki reject/repair hali ochiq.
+- Har bir native text box va jadval cell uchun PowerPoint TEXT_TO_FIT_SHAPE auto-fit yoqilgan; bu matnni shakl ichiga moslab kichraytiradi. Region capacity overflow baribir report qilinadi; bounded AI content shortening yoki qat'iy reject/repair hali ochiq.
 - Template manifest version/hash order yaratilganda snapshot qilinmaydi; worker active manifest o'zgarishidan himoyalanishi kerak.
 
 ### 31.5. Joriy release contract — eski PDF talablaridan ustun
@@ -2193,8 +2193,18 @@ PR #64 va #65 GitHub main'ga birlashtirilgan. Alwaysdata SSH user avvalgi deploy
 ### 31.7. Keyingi eng muhim ishlar
 
 1. PowerPoint desktop/LibreOffice real open/render test; 10, 15 va 25 slayd, barcha 6 theme.
-2. Uzun title, 5–8 bullet, table 10x6, comparison, process/timeline va chart overflow fixture'lari; text-fit yoki bounded repair.
+2. Uzun title, 5–8 bullet, table 10x6, comparison, process/timeline va chart overflow fixture'lari; native PowerPoint auto-fit bor, region-specific bounded AI repair/rejection qolgan.
 3. Image retrieval/asset pipeline va haqiqiy rasmni alohida picture sifatida qo'shish (full-slide screenshot emas).
 4. Template manifest version/hash snapshot'ini order bilan bog'lash.
 5. References source discovery va citation verification.
 6. Alwaysdata SSH access'ni tiklash va verified main deploy + /health + /miniapp + real Telegram smoke test.
+
+
+### 31.8. 2026-12-05: PowerPoint text auto-fit
+
+- PR #67 main'ga squash merge qilindi: 8c20886ab1853bfdc8d486895d0e4fec4bbff239.
+- Har bir populated native text box va jadval cell uchun MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE yoqildi.
+- Bu PowerPoint ochilganda matnni mavjud shape ichiga moslash uchun font size'ni kamaytirish imkonini beradi; matnni kesib tashlamaydi.
+- Testlar text box va native table cell auto-fit sozlamasini tekshiradi.
+- CI: **179/179 test muvaffaqiyatli**.
+- Bu AI content repair yoki region-specific capacity reject o'rnini bosmaydi; overflow marker/report saqlanadi.

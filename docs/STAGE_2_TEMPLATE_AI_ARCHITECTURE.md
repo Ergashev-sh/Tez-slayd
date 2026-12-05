@@ -197,6 +197,7 @@ AI kontenti qabul qilinishidan oldin:
 - [x] Native PowerPoint text box, shape, table, comparison card, sequence diagram va chart bar renderer.
 - [x] Telegram delivery faqat bitta tahrirlash mumkin bo'lgan PPTX yuboradi; PDF yaratilmaydi.
 - [x] PPTX integrity, exact slide count, text extraction, native table va zero picture-shape regression test.
+- [x] Har bir text box va table cell uchun PowerPoint native TEXT_TO_FIT_SHAPE auto-fit.
 - [x] Playwright/pypdf dependencies, CI Chromium install va deploy Chromium download/cache bosqichlari olib tashlandi.
 
 **CI dalili:** PR #64 va #65 — 179/179 test muvaffaqiyatli.
