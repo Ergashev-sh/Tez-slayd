@@ -15,7 +15,7 @@ from html import escape as html_escape
 from pathlib import Path
 from urllib.parse import parse_qsl
 
-from aiogram.types import BufferedInputFile, InputMediaDocument
+from aiogram.types import BufferedInputFile
 from flask import Response, jsonify, request, send_from_directory
 
 import main_bot
@@ -198,7 +198,7 @@ def _create_generation_task(
 
 async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
                                 slide_count: int, template_id: str, template_name: str) -> None:
-    """Generate HTML/CSS once and deliver matching PPTX and PDF exports."""
+    """Generate a native editable PPTX and deliver only that presentation file."""
     try:
         import webhook_app
         from src.export.browser import export_deck
@@ -211,24 +211,17 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
         deck = await export_deck(outline, template_id)
         safe_topic = re.sub(r"[^A-Za-z0-9А-Яа-яЁё _-]+", "", topic).strip()[:48] or "Taqdimot"
         pptx_name = f"{safe_topic}.pptx"
-        pdf_name = f"{safe_topic}.pdf"
         caption = (
             f"✅ <b>{html_escape(topic)}</b>\n"
             f"📊 {deck.slide_count} ta slayd tayyor!\n"
             f"🎨 Dizayn: {html_escape(template_name)}\n\n"
-            "Taqdimot HTML/CSS dizaynidan eksport qilindi. PPTX va PDF bir xil ko‘rinishda."
+            "Tahrirlash mumkin bo‘lgan PowerPoint taqdimoti tayyor."
         )
-        await bot.send_media_group(
+        await bot.send_document(
             chat_id=telegram_id,
-            media=[
-                InputMediaDocument(
-                    media=BufferedInputFile(deck.pptx, filename=pptx_name),
-                    caption=caption,
-                ),
-                InputMediaDocument(
-                    media=BufferedInputFile(deck.pdf, filename=pdf_name),
-                ),
-            ],
+            document=BufferedInputFile(deck.pptx, filename=pptx_name),
+            caption=caption,
+            parse_mode="HTML",
         )
         _update_order(order_id, "sent", file_name=pptx_name)
     except Exception:
