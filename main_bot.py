@@ -652,9 +652,9 @@ def _build_outline_repair_prompt(base_prompt: str, validation_error: str) -> str
     reason = " ".join(str(validation_error).split())[:500]
     return (
         base_prompt
-        + "\\n\\nOldingi JSON natija validatsiyadan o'tmadi: "
+        + "\n\nOldingi JSON natija validatsiyadan o'tmadi: "
         + reason
-        + "\\nBarcha slaydlarni boshidan qayta yarat. Xatoni tuzat, "
+        + "\nBarcha slaydlarni boshidan qayta yarat. Xatoni tuzat, "
           "barcha qat'iy format va slayd tartibi qoidalariga rioya qil. "
           "Faqat to'liq, parse qilinadigan JSON qaytar; izoh yoki markdown qo'shma."
     )
