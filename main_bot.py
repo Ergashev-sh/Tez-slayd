@@ -59,6 +59,7 @@ from pptx.util import Inches, Pt
 
 from slide_structure import get_slide_structure
 from src.billing import wallet
+from src.ai.content_contract import ContractError, validate_presentation
 
 # ============================================================
 # SOZLAMALAR
@@ -293,21 +294,24 @@ PowerPoint taqdimot uchun tarkib yaratib ber.
 Mavzu: {topic}
 
 Qoidalar:
-- Birinchi slayd — muqova (sarlavha + qisqa tavsif).
-- Oxirgi slayd — "E'tiboringiz uchun rahmat" (hech qanday matn yo'q, faqat shu sarlavha).
-- Oxiridan oldingi slayd — xulosa.
+- 1-slayd — muqova (qisqa sarlavha + mavzuni tushuntiruvchi subtitle).
+- 2-slayd — "Reja": taqdimot bo'limlari tartiblangan 3–5 punkt.
+- 3-slayd — mavzuga kirish va asosiy tushunchalar.
+- Oxirgi slayd — "E'tiboringiz uchun rahmat" (faqat shu sarlavha, bullets bo'sh).
+- Oxiridan 2-slayd — "Foydalanilgan manbalar": faqat haqiqiy va ishonchli manba nomlari/tashkilotlar; URL yoki bibliografik ma'lumotni to'qima.
+- Oxiridan 3-slayd — xulosa va asosiy natijalar.
 - Qolgan slaydlar — asosiy kontent, mantiqiy ketma-ketlikda.
+- Har bir slayd sarlavhasi o'ziga xos bo'lsin; mazmunni takrorlama.
 - Oddiy kontent slaydida 3–5 ta, vizual tuzilmali slaydda 1–3 ta qisqa va takrorlanmaydigan bullet bo'lsin.
 - Faqat bullet ro'yxati bilan cheklanma: mazmunga mos 2–4 slaydda vizual tuzilma tanla.
 - visual_type qiymati: content, comparison, process, timeline, table, chart yoki image.
 - comparison uchun comparison_sides ichida aynan 2 ta obyekt: title, body, bullets.
 - process/timeline uchun steps ichida 2–8 ta obyekt: date (ixtiyoriy), title, body.
-- table uchun rows ichida 2–8 qator, har qatorda bir xil 2–5 ustun bo'lsin.
+- table uchun rows ichida 3–8 qator bo'lsin: birinchi qator ustun sarlavhalari, keyingi kamida 2 qator ma'lumot; har qatorda bir xil 2–5 ustun.
 - chart uchun values ichida 2–8 obyekt: label, numeric value, unit (ixtiyoriy). Raqamlarni o'ylab topma; mavzuda ishonchli raqam bo'lmasa chart tanlama.
 - image uchun image_alt maydonida slaydga mos rasm mazmunini qisqa tasvirla; URL yaratma.
 - Kerak bo'lmagan strukturaviy maydonlarni umuman yuborma. Har bir slayd uchun speaker_note ham yoz.
-- Birinchi slayd — muqova. Oxirgi slayd — faqat "E'tiboringiz uchun rahmat". Oxiridan oldingi slayd — xulosa.
-- Barcha matn o'zbek tilida bo'lsin. Fakt va statistikani to'qib chiqarmagin.
+- Barcha matn o'zbek lotin tilida bo'lsin. Fakt, statistikani, manba nomi yoki URL'ni to'qib chiqarmagin. Aniq manbani bilmasang, manba nomini umumiy ko'rsat va raqamli da'vo qilma.
 
 Faqat JSON qaytarasan, boshqa hech narsa yozma. Format:
 {{
@@ -441,7 +445,7 @@ def _parse_outline(
         if not isinstance(visual_type, str) or visual_type not in {
             "content", "comparison", "process", "timeline", "table", "chart", "image"
         }:
-            visual_type = "content"
+            raise ValueError(f"{index}-slaydda visual_type ruxsat etilmagan.")
 
         raw_rows = item.get("rows", [])
         rows: list[list[str]] = []
@@ -466,14 +470,21 @@ def _parse_outline(
                 if not isinstance(side_bullets, list):
                     comparison_sides = []
                     break
-                comparison_sides.append({
-                    "title": side_title,
-                    "body": side_body,
-                    "bullets": [str(value).strip() for value in side_bullets[:5]
-                                if isinstance(value, str) and value.strip()],
-                })
+                clean_side = {}
+                if side_title:
+                    clean_side["title"] = side_title
+                if side_body:
+                    clean_side["body"] = side_body
+                clean_side_bullets = [
+                    value.strip() for value in side_bullets[:5]
+                    if isinstance(value, str) and value.strip()
+                ]
+                if clean_side_bullets:
+                    clean_side["bullets"] = clean_side_bullets
+                comparison_sides.append(clean_side)
             if len(comparison_sides) != 2 or not all(
-                side["title"] or side["body"] or side["bullets"] for side in comparison_sides
+                side.get("title") or side.get("body") or side.get("bullets")
+                for side in comparison_sides
             ):
                 comparison_sides = []
 
@@ -490,7 +501,14 @@ def _parse_outline(
                 if not (date or step_title or body):
                     steps = []
                     break
-                steps.append({"date": date, "title": step_title, "body": body})
+                clean_step = {}
+                if date:
+                    clean_step["date"] = date
+                if step_title:
+                    clean_step["title"] = step_title
+                if body:
+                    clean_step["body"] = body
+                steps.append(clean_step)
 
         raw_values = item.get("values", [])
         values: list[dict] = []
@@ -505,7 +523,11 @@ def _parse_outline(
                 if isinstance(number, bool) or not isinstance(number, (int, float)) or not label:
                     values = []
                     break
-                values.append({"label": label, "value": number, "unit": unit})
+                values.append({
+                    "label": label,
+                    "value": number,
+                    **({"unit": unit} if unit else {}),
+                })
 
         slides.append(SlideContent(
             title=title.strip(),
@@ -521,6 +543,102 @@ def _parse_outline(
             attribution=str(item.get("attribution") or "").strip(),
             image_alt=str(item.get("image_alt") or "").strip(),
         ))
+
+    # Validate the complete Gemini result against the shared semantic contract
+    # before the renderer can consume it. This catches malformed structured data
+    # that the legacy parser previously could silently drop.
+    role_by_position = {
+        0: "cover",
+        1: "agenda",
+        2: "introduction",
+        expected_slide_count - 3: "conclusion",
+        expected_slide_count - 2: "references",
+        expected_slide_count - 1: "thanks",
+    }
+    archetype_by_visual = {
+        "content": "single_focus",
+        "comparison": "comparison",
+        "process": "process",
+        "timeline": "timeline",
+        "table": "data_table",
+        "chart": "chart",
+        "image": "visual_story",
+    }
+    intent_by_visual = {
+        "content": "none",
+        "comparison": "comparison",
+        "process": "diagram",
+        "timeline": "timeline",
+        "table": "table",
+        "chart": "chart",
+        "image": "image",
+    }
+    contract_slides = []
+    for index, slide in enumerate(slides):
+        role = role_by_position.get(index)
+        if role is None:
+            role = {
+                "comparison": "comparison",
+                "process": "process",
+                "timeline": "process",
+                "chart": "statistic",
+                "table": "case_study",
+                "image": "concept",
+            }.get(slide.visual_type, "concept")
+        body_blocks = (
+            [{"type": "bullets", "items": slide.bullets}]
+            if slide.bullets else []
+        )
+        visual_data = None
+        if slide.visual_type == "image":
+            visual_data = {"image_alt": slide.image_alt}
+        elif slide.visual_type == "chart":
+            visual_data = {"values": slide.values}
+        elif slide.visual_type == "table":
+            if len(slide.rows) < 3:
+                raise ValueError(
+                    f"{index + 1}-slayddagi jadvalda sarlavha va kamida 2 ta ma'lumot qatori bo'lishi kerak."
+                )
+            visual_data = {"headers": slide.rows[0], "rows": slide.rows[1:]}
+        elif slide.visual_type in {"process", "timeline"}:
+            visual_data = {
+                "steps" if slide.visual_type == "process" else "events": slide.steps
+            }
+        elif slide.visual_type == "comparison":
+            visual_data = {"comparison_sides": slide.comparison_sides}
+        archetype = {
+            "cover": "title",
+            "agenda": "agenda",
+            "introduction": "introduction",
+            "conclusion": "conclusion",
+            "references": "references",
+            "thanks": "thanks",
+        }.get(role, archetype_by_visual[slide.visual_type])
+        contract_slides.append({
+            "slide_id": f"slide-{index + 1}",
+            "role": role,
+            "title": slide.title,
+            "key_message": slide.bullets[0] if slide.bullets else (slide.subtitle or slide.title),
+            "body_blocks": body_blocks,
+            "visual_intent": intent_by_visual[slide.visual_type],
+            "visual_data": visual_data,
+            "layout_intent": {"semantic_archetype": archetype},
+            "speaker_notes": slide.speaker_note,
+        })
+    contract_payload = {
+        "schema_version": "1.0",
+        "language": "uz-Latn",
+        "topic": topic,
+        "slide_count": expected_slide_count,
+        "title": slides[0].title,
+        "audience_level": "Talabalar",
+        "slides": contract_slides,
+        "sources": [],
+    }
+    try:
+        validate_presentation(contract_payload, expected_slide_count=expected_slide_count)
+    except ContractError as exc:
+        raise ValueError(f"AI kontent kontrakti buzildi: {exc}") from exc
 
     return PresentationOutline(
         topic=topic,
