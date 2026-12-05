@@ -87,6 +87,8 @@ class NewDizaynHtmlRendererTests(unittest.TestCase):
         self.assertIn('data-layout-id="academic-blue:title:v1"', html)
         self.assertIn('data-layout-id="academic-blue:agenda:v1"', html)
         self.assertIn('data-layout-id="academic-blue:thanks:v1"', html)
+        self.assertIn('data-layout-regions="title,subtitle"', html)
+        self.assertIn('data-layout-capacity-words="44"', html)
 
     def test_capacity_overflow_is_reported_in_rendered_slide_metadata(self) -> None:
         slides = sample_slides()
