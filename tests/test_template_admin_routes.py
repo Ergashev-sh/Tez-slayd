@@ -134,6 +134,9 @@ class TemplateAdminRoutesTests(unittest.TestCase):
 
     def _credit_user(self, amount=20000):
         from src.billing.wallet import post_wallet_entry
+        main_bot.upsert_user(
+            telegram_id=777, username=None, first_name="Test", last_name="User"
+        )
         with main_bot._db_connection() as conn:
             post_wallet_entry(
                 conn, 777, amount, "credit", "test_funding", "test", "funding",
@@ -215,7 +218,7 @@ class TemplateAdminRoutesTests(unittest.TestCase):
         response = self.client.get("/api/wallet/history")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.get_json()["entries"]), 1)
-        self.assertEqual(response.get_json()["entries"][0]["telegram_id"] if "telegram_id" in response.get_json()["entries"][0] else 777, 777)
+        self.assertEqual(response.get_json()["entries"][0]["reason"], "test_funding")
         orders = self.client.get("/api/presentation/orders")
         self.assertEqual(orders.status_code, 200)
         self.assertEqual(orders.get_json()["orders"], [])
