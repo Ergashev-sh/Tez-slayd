@@ -214,6 +214,12 @@ def init_db() -> None:
         wallet.ensure_wallet_schema(conn)
         from src.bot.storage import ensure_fsm_schema
         ensure_fsm_schema(conn)
+        from src.templates.builtin import seed_builtin_templates
+        template_problems = seed_builtin_templates(conn)
+        if template_problems:
+            logging.getLogger("tez-slayd.templates").error(
+                "Built-in template manifest validation failed: %s", template_problems
+            )
 
 
 # --- To'lov narxlari (so'mda) ---
