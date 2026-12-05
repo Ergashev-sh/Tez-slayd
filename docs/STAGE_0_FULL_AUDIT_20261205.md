@@ -5,6 +5,8 @@
 - Audit qilingan branch: main
 - Audit qilingan HEAD: 7591a5522d304cb2c49ac97eef43e8fc5fae6c72
 - Audit turi: GitHub source, branch/PR, runtime, billing, queue, AI, template, export, CI/deploy va hujjatlar
+- Audit PR: #70 — squash merge qilingan; merge commit: 245f5e3d7245a5063e8de3ce0de49b6b8ce1eae2
+- PR CI: run #47537663803 — success (head 9785639c7f090a6d164644431ec056e3da6f1cc5)
 - Natija: **Repository auditi bajarildi; production access/backup/restore dalili yo‘qligi sabab 0-bosqichning production qismi ochiq qoladi.**
 
 ## 1. GitHub source-of-truth
@@ -129,7 +131,9 @@ Dalil:
 - Main code commit 8c20886ab1853bfdc8d486895d0e4fec4bbff239 uchun Tests run #47492653227 — **success**.
 - Main deploy run #47492693620 — **failure**.
 - Keyingi docs-only PR #69 CI run #47492829663 — **success**.
-- Deploy run’lari takroran muvaffaqiyatsiz bo‘lgan. Avvalgi texnik dalolatnomada Alwaysdata SSH remote javobi “This account is currently not available” deb qayd qilingan.
+- 0-bosqich audit PR #70 CI run #47537663803 — **success**; PR #70 `main`ga squash merge qilindi (merge commit `245f5e3d7245a5063e8de3ce0de49b6b8ce1eae2`).
+- Deploy run #47492693620 job logida SSH host `ssh-tez-slayd-bot.alwaysdata.net`, username `tez-slayd-bot` bilan ulanishdan keyin remote `This account is currently not available` deb chiqargan. Deploy skripti [1/8] qadamiga ham yetib bormagan; demak backup, staging, source activation va live smoke-check bajarilmagan.
+- Bu login shell/account access muammosi; deploy logida private key maskalangan va autentifikatsiya xatosi emas, remote account shell javobi qayd etilgan.
 - GitHub CI muvaffaqiyati production server ishlayotganini isbotlamaydi.
 
 ## 8. Auditda aniqlangan muhim hujjat/code ziddiyatlari
