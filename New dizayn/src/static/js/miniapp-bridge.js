@@ -6,6 +6,16 @@
   const adminNav = document.getElementById("adminNavBtn");
   const generateButton = document.getElementById("startGenerateBtn");
   let initData = "";
+  let pendingOrderRequest = null;
+
+  function makeIdempotencyKey() {
+    const bytes = new Uint8Array(16);
+    if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+      window.crypto.getRandomValues(bytes);
+      return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+    }
+    return "tez-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  }
 
   function toast(message) {
     const container = document.getElementById("toastContainer");
@@ -169,20 +179,35 @@
       return;
     }
     if (generateButton) generateButton.disabled = true;
+    const requestFingerprint = JSON.stringify({ topic, slide_count: count, template_id: templateId });
+    if (!pendingOrderRequest || pendingOrderRequest.fingerprint !== requestFingerprint) {
+      pendingOrderRequest = {
+        fingerprint: requestFingerprint,
+        key: makeIdempotencyKey()
+      };
+    }
     try {
       const data = await api("/api/presentation/create", {
         method: "POST",
         body: JSON.stringify({
           topic,
           slide_count: count,
-          template_id: templateId
+          template_id: templateId,
+          idempotency_key: pendingOrderRequest.key
         })
       });
+      pendingOrderRequest = null;
       setBalance(data.balance_uzs);
       showGenerationView();
       toast("Buyurtma #" + data.order_id + " qabul qilindi.");
       pollOrder(data.order_id);
     } catch (error) {
+      // Keep the same key after network/5xx failures: the server may already
+      // have committed the order even if the response did not reach this client.
+      // A definite client error is safe to retry with a fresh key.
+      if (error.status && error.status >= 400 && error.status < 500) {
+        pendingOrderRequest = null;
+      }
       if (error.data && Number.isFinite(Number(error.data.balance_uzs))) {
         setBalance(error.data.balance_uzs);
       }
