@@ -2208,3 +2208,15 @@ PR #64 va #65 GitHub main'ga birlashtirilgan. Alwaysdata SSH user avvalgi deploy
 - Testlar text box va native table cell auto-fit sozlamasini tekshiradi.
 - CI: **179/179 test muvaffaqiyatli**.
 - Bu AI content repair yoki region-specific capacity reject o'rnini bosmaydi; overflow marker/report saqlanadi.
+
+---
+
+## 2026-12-05 — 0-bosqich qayta auditi (ustuvor yangilanish)
+
+**Joriy audit hisoboti:** [docs/STAGE_0_FULL_AUDIT_20261205.md](docs/STAGE_0_FULL_AUDIT_20261205.md)
+
+Audit main HEAD 7591a5522d304cb2c49ac97eef43e8fc5fae6c72 bo‘yicha qayta bajarildi. Repository/source audit qismi tugallandi: 95 tracked file, canonical WSGI/webhook + Mini App-only runtime, wallet ledger, durable generation queue, SQLite FSM, AI contract/provider, template catalog, native editable PPTX export, CI/deploy workflow va ochiq PR’lar tekshirildi.
+
+Oldingi hujjatdagi ayrim xulosalar eskirgan: billing ledger, durable queue, SQLite FSM, admin API va webhook route guard endi mavjud. PDF + image-based PPTX talabi bekor qilingan; amaldagi mahsulot — faqat editable PPTX. Batafsil dalillar yangi audit hisobotida.
+
+**0-bosqich qarori:** repository/source audit — bajarildi. Production server SHA, backup/restore, live smoke-test va Telegram E2E — Alwaysdata SSH login blokatori sabab ochiq. GitHub Tests run #47492653227 muvaffaqiyatli, ammo Deploy run #47492693620 muvaffaqiyatsiz. Shuning uchun butun 0-bosqichni 100% yopilgan deb belgilash mumkin emas; production release bloklangan.
