@@ -248,7 +248,8 @@ def _fail_and_refund(order_id: int, message: str) -> None:
     with _db_connection() as conn:
         wallet.ensure_wallet_schema(conn)
         _ensure_orders_table(conn)
-        conn.execute("BEGIN IMMEDIATE")
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
         order = conn.execute(
             "SELECT telegram_id, amount_uzs, status FROM miniapp_orders WHERE id=?",
             (order_id,),
