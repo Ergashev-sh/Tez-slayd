@@ -132,6 +132,9 @@ class ContentContractTests(unittest.TestCase):
         payload["slides"][3]["visual_data"]["values"][0]["value"] = True
         with self.assertRaises(ContractError):
             validate_presentation(payload)
+        payload["slides"][3]["visual_data"]["values"][0]["value"] = 10 ** 400
+        with self.assertRaises(ContractError):
+            validate_presentation(payload)
 
     def test_validates_comparison_requires_exactly_two_sides(self):
         payload = make_payload()
