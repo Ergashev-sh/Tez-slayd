@@ -300,7 +300,7 @@ class SeedBuiltinTemplatesTests(unittest.TestCase):
     def test_unpublished_builtin_remains_unpublished_after_restart_seed(self):
         builtin.seed_builtin_templates(self.conn, REPO_ROOT)
         catalog.unpublish_package(
-            self.conn, "academic-blue", manifest["version"], admin_id=9
+            self.conn, "academic-blue", builtin._PACKAGE_VERSION, admin_id=9
         )
 
         problems = builtin.seed_builtin_templates(self.conn, REPO_ROOT)
