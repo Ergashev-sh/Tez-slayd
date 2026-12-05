@@ -56,6 +56,27 @@ def ensure_wallet_schema(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_wallet_ledger_user "
         "ON wallet_ledger(telegram_id, id DESC)"
     )
+    # Keep receipt identifiers globally unique when legacy data permits it.
+    # Existing duplicate records are preserved; new writes are serialized below.
+    duplicate_file_id = conn.execute(
+        """SELECT 1 FROM manual_payments WHERE receipt_file_id IS NOT NULL
+           GROUP BY receipt_file_id HAVING COUNT(*) > 1 LIMIT 1"""
+    ).fetchone()
+    if not duplicate_file_id:
+        conn.execute(
+            """CREATE UNIQUE INDEX IF NOT EXISTS uq_manual_payments_receipt_file_id
+               ON manual_payments(receipt_file_id) WHERE receipt_file_id IS NOT NULL"""
+        )
+    duplicate_unique_id = conn.execute(
+        """SELECT 1 FROM manual_payments WHERE receipt_file_unique_id IS NOT NULL
+           GROUP BY receipt_file_unique_id HAVING COUNT(*) > 1 LIMIT 1"""
+    ).fetchone()
+    if not duplicate_unique_id:
+        conn.execute(
+            """CREATE UNIQUE INDEX IF NOT EXISTS uq_manual_payments_receipt_unique_id
+               ON manual_payments(receipt_file_unique_id)
+               WHERE receipt_file_unique_id IS NOT NULL"""
+        )
     conn.execute("""
         CREATE TABLE IF NOT EXISTS manual_payments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -165,6 +186,11 @@ def create_topup(conn: sqlite3.Connection, telegram_id: int, amount_uzs: int) ->
 
 def attach_receipt(conn: sqlite3.Connection, payment_id: str, telegram_id: int,
                    file_id: str, file_unique_id: str | None = None) -> str:
+    """Attach a receipt under a write lock so duplicate checks cannot race."""
+    if not isinstance(file_id, str) or not file_id.strip():
+        raise ValueError("Chek fayli identifikatori noto‘g‘ri.")
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
     now = utc_now()
     row = conn.execute(
         "SELECT status, expires_at, receipt_file_id FROM manual_payments "
@@ -192,17 +218,22 @@ def attach_receipt(conn: sqlite3.Connection, payment_id: str, telegram_id: int,
             (_iso(now), payment_id),
         )
         return "expired"
-    cur = conn.execute(
-        """UPDATE manual_payments SET receipt_file_id=?, receipt_file_unique_id=?,
-           status='pending_review', updated_at=? WHERE payment_id=? AND telegram_id=?
-           AND status='awaiting_receipt' AND receipt_file_id IS NULL""",
-        (file_id, file_unique_id, _iso(now), payment_id, telegram_id),
-    )
+    try:
+        cur = conn.execute(
+            """UPDATE manual_payments SET receipt_file_id=?, receipt_file_unique_id=?,
+               status='pending_review', updated_at=? WHERE payment_id=? AND telegram_id=?
+               AND status='awaiting_receipt' AND receipt_file_id IS NULL""",
+            (file_id, file_unique_id, _iso(now), payment_id, telegram_id),
+        )
+    except sqlite3.IntegrityError:
+        return "duplicate_receipt"
     return "submitted" if cur.rowcount == 1 else "already_submitted"
 
 
 def review_topup(conn: sqlite3.Connection, payment_id: str, admin_id: int,
                  approve: bool, rejection_reason: str = "") -> dict:
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
     if not approve and not rejection_reason.strip():
         raise ValueError("Rad etish sababi majburiy.")
     now = _iso()
@@ -254,6 +285,12 @@ def post_wallet_entry(conn: sqlite3.Connection, telegram_id: int, amount_uzs: in
                       reference_id: str, idempotency_key: str,
                       actor_telegram_id: int | None = None) -> int:
     """Post one credit/debit atomically; returns the resulting balance."""
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    if isinstance(amount_uzs, bool) or not isinstance(amount_uzs, int):
+        raise ValueError("Wallet amount must be a positive integer.")
+    if not isinstance(idempotency_key, str) or not idempotency_key.strip():
+        raise ValueError("Wallet idempotency key is required.")
     if direction not in {"credit", "debit"} or amount_uzs <= 0:
         raise ValueError("Wallet entry is invalid.")
     existing = conn.execute(
@@ -290,3 +327,34 @@ def post_wallet_entry(conn: sqlite3.Connection, telegram_id: int, amount_uzs: in
          reference_id, idempotency_key, actor_telegram_id, _iso()),
     )
     return balance + delta
+
+
+def wallet_reconciliation_report(conn: sqlite3.Connection) -> list[dict]:
+    """Return accounts whose cached balance differs from the immutable ledger."""
+    rows = conn.execute(
+        """SELECT u.telegram_id,
+                  COALESCE(u.balance_uzs, 0) AS snapshot_balance,
+                  COALESCE(SUM(
+                      CASE WHEN l.direction='credit' THEN l.amount_uzs
+                           WHEN l.direction='debit' THEN -l.amount_uzs
+                           ELSE 0 END
+                  ), 0) AS ledger_balance
+           FROM users AS u
+           LEFT JOIN wallet_ledger AS l ON l.telegram_id=u.telegram_id
+           GROUP BY u.telegram_id, u.balance_uzs
+           HAVING COALESCE(u.balance_uzs, 0) != COALESCE(SUM(
+               CASE WHEN l.direction='credit' THEN l.amount_uzs
+                    WHEN l.direction='debit' THEN -l.amount_uzs
+                    ELSE 0 END
+           ), 0)
+           ORDER BY u.telegram_id"""
+    ).fetchall()
+    return [
+        {
+            "telegram_id": int(row["telegram_id"]),
+            "snapshot_balance": int(row["snapshot_balance"]),
+            "ledger_balance": int(row["ledger_balance"]),
+            "difference": int(row["snapshot_balance"]) - int(row["ledger_balance"]),
+        }
+        for row in rows
+    ]
