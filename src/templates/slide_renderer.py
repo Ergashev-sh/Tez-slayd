@@ -230,6 +230,36 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     )
 
 
+SAMPLE_PREVIEW_SLIDES: list[dict] = [
+    {"role": "title", "title": "Namuna taqdimot", "subtitle": "Dizayn ko'rinishi"},
+    {"role": "agenda", "title": "Reja", "bullets": ["Kirish", "Asosiy qism", "Xulosa"]},
+    {"role": "introduction", "title": "Kirish", "body": "Mavzuning qisqacha tavsifi va maqsadi."},
+    {"role": "content", "title": "Taqqoslash",
+     "comparison_sides": [{"title": "A varianti", "body": "Birinchi yondashuv"},
+                           {"title": "B varianti", "body": "Ikkinchi yondashuv"}]},
+    {"role": "content", "title": "Jarayon bosqichlari",
+     "steps": ["Tahlil", "Loyihalash", "Amalga oshirish", "Tekshirish"]},
+    {"role": "image", "title": "Vizual izoh", "image_alt": "Mavzuga mos sxema"},
+    {"role": "chart", "title": "Raqamlar",
+     "values": [{"label": "2023", "value": 10}, {"label": "2024", "value": 18},
+                {"label": "2025", "value": 27}]},
+    {"role": "table", "title": "Ma'lumotlar jadvali",
+     "rows": [["Ko'rsatkich", "Qiymat"], ["Birinchi", "12"], ["Ikkinchi", "27"]]},
+    {"role": "conclusion", "title": "Xulosa", "body": "Asosiy natijalar va tavsiyalar."},
+    {"role": "references", "title": "Manbalar", "bullets": ["Manba 1", "Manba 2"]},
+]
+
+
+def render_preview_html(theme: str) -> str:
+    """Render the same canonical sample deck through the production renderer.
+
+    Used so a catalog/admin preview is never a hand-maintained mockup: it is
+    pixel-for-pixel the HTML the real export pipeline would produce for this
+    theme (doc 3-bosqich: "Preview asset'lari final renderer'dan olinadi").
+    """
+    return render_deck_html(SAMPLE_PREVIEW_SLIDES, theme=theme, title="Namuna taqdimot")
+
+
 def render_deck_html(
     slides: list[dict],
     theme: str = "academic-blue",

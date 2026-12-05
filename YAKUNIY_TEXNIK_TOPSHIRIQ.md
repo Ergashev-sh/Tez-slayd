@@ -1640,7 +1640,7 @@ Yangi deploy workflow branch `fix/deploy-staging-chromium-headless-shell`da tayy
 | 0. Xavfsiz tayyorgarlik | Qisman | 2026-12-03 backup va SQLite integrity dalili bor; alohida restore rehearsal va production SHA solishtiruvi hali talab qilinadi |
 | 1. Runtime integratsiyasi | Qisman | PR #41 integratsiyalangan; production webhook/worker holati real smoke-test bilan tasdiqlanmagan |
 | 2. DB va billing | Qisman | Ledger/idempotency/atomic order va refund poydevori hamda unit testlar bor; real payment/top-up E2E qilinmagan |
-| 3. Template catalog | Qisman | Server catalog va Mini App ulanishi bor; import/publish/preview to‘liq qabul sinovi kerak |
+| 3. Template catalog | Yopildi (27-bo'lim) | Manifest schema, validator, hash/license/version, admin publish/unpublish, final-renderer preview, faqat active template ko'rinishi — testlar bilan tasdiqlangan; haqiqiy fayl/zip yuklash hali yo'q |
 | 4–6. AI, layout, visual | Qisman / ochiq | Mavjud modul va testlar bor; barcha acceptance criteria yopilmagan |
 | 7. Dual export | Bloklangan | Renderer kodi bor; Alwaysdata Chromium/headless shell install va real PPTX+PDF render sinovi kutilmoqda |
 | 8. Quality Control | Qisman | File integrity tekshiruvlari bor; golden visual regression va scoring gate to‘liq isbotlanmagan |
@@ -1848,3 +1848,177 @@ schema — allaqachon shunday edi, o'zgarmadi; eski ma'lumotlar saqlangan —
 ✅ (hech narsa o'chirilmadi); import/startup smoke-test qo'shildi — ✅
 (`tests/test_canonical_runtime.py`). Real Telegram/production tasdiqlovi —
 ochiq, keyingi bosqichlarda va real deploy orqali yopiladi.
+
+
+---
+
+## 27. 2026-12-05: 3-bosqich yopildi — HTML/CSS template catalog
+
+Ushbu bo'lim 9-bo'limdagi **3-bosqich — HTML/CSS template catalog**
+natijasini qayd etadi. Branch: `stage-3/template-catalog`. Base commit:
+`f529dd35a981a7370094fdf07723752a6a1602f4`.
+
+### 27.1. Audit natijasi
+
+Auditda tasdiqlandi: production kodida (`slide_renderer.py`,
+`miniapp_routes.py`) oltita HTML/CSS tema (`academic-blue`, `business-pro`,
+`minimalist-light`, `tech-cyan`, `emerald-edu`, `royal-indigo`) allaqachon
+`New dizayn/src/static/css/slide-themes.css` (rang/token) va
+`slide-renderer.css` + `slide_renderer.py` (barcha 15 semantik arxetip:
+`title, agenda, introduction, single_focus, two_column, comparison, process,
+timeline, data_table, chart, visual_story, quote, conclusion, references,
+thanks` — umumiy, temadan mustaqil renderer) orqali ishlayotgan edi. Lekin
+ular faqat Python lug'atlarida (`TEMPLATES`, `THEMES`) qattiq kodlangan edi:
+manifest JSON, versiya/hash/litsenziya qaydi, admin publish/unpublish
+oqimi va "faqat active template ko'rinadi" qoidasi yo'q edi — 2.2-bo'limda
+HIGH deb belgilangan muammoning bir qismi.
+
+### 27.2. Qaror: manifest-based catalog, mavjud renderer ustida
+
+Yangi dizayn yozilmadi — mavjud 6 ta sifatli HTML/CSS tema rasmiy
+"paket"larga o'raldi:
+
+```text
+src/templates/catalog.py    manifest schema validatori, SHA-256 content hash,
+                             xavfsiz asset yo'l tekshiruvi, DB lifecycle
+                             (register -> draft -> publish -> active /
+                             unpublish -> archived), har bir holat
+                             o'zgarishi audit_logs'ga yoziladi
+src/templates/builtin.py    6 ta built-in temaning manifestini quradi va
+                             idempotent ravishda seed/publish qiladi
+                             (init_db() ichidan chaqiriladi)
+```
+
+`template_packages` jadvali: `template_id, version, status
+(draft/active/archived/rejected), display_name, license_type, license_holder,
+source, content_hash, manifest_json, uploaded_by, published_by,
+published_at, created_at, updated_at`, `UNIQUE(template_id, version)`.
+
+**Manifest schema** har bir paket uchun talab qiladi: `template_id` (slug),
+`version` (semver), `display_name`, `license{type,holder}`, `source`
+(bu 6 tema uchun `"original"` — tashqi saytdan olinmagan, litsenziyasi
+Tez Slayd'ga tegishli, doc 1.2-bo'limiga mos), `theme_tokens`,
+`layout_catalog` (har bir yozuv: `archetype` ∈ `universal_layout_engine.ARCHETYPES`,
+`content_schema`, `repeat_policy{max_per_deck,min_gap,variant_group}`) va
+`assets` (nom -> repo-relative fayl yo'li).
+
+**Repeat policy:** struktura slotlari (`title, agenda, conclusion,
+references, thanks`) uchun `max_per_deck=1`; qayta ishlatiladigan kontent
+slotlari (`single_focus, two_column, comparison, process, timeline,
+data_table, chart, visual_story, quote`) uchun `max_per_deck=null,
+min_gap=1` — doc 1.3-bo'limidagi "bir xil ko'rinishni ketma-ket takrorlash
+cheklanadi" qoidasini mashinaga o'qiladigan shaklda yozib qo'yadi.
+**Eslatma:** bu metadata hozircha faqat katalogda saqlanadi; uni real
+layout tanlovida qat'iy majburlash (runtime enforcement) 5-bosqich
+(Universal Dynamic Layout Planner) ishi — bugungi `builtin_html` planner
+kontent semantikasidan arxetip tanlaydi, lekin `min_gap`/`max_per_deck`ni
+hali o'qimaydi.
+
+**Asset xavfsizligi:** `catalog._is_safe_relative_asset()` mutlaq yo'l,
+`..` bilan chiqib ketish va repo ildizidan tashqariga chiqadigan har qanday
+yo'lni rad etadi; fayl diskda mavjud bo'lmasa ham rad etiladi. Bu
+"noto'g'ri package rad etiladi" qabul mezonini qamrab oladi.
+
+**Qamrov majburiyati:** validator cover/agenda/content/comparison/
+timeline-yoki-process/image/data-yoki-chart/conclusion/references/thanks
+guruhlarining har birida kamida bitta mos arxetip borligini yoki
+`manifest["fallbacks"][guruh]` ko'rsatilganini talab qiladi (doc 3-bosqich:
+"Har template'da ... layout'lari bo'lsin yoki tegishli fallback belgilang").
+
+### 27.3. Qasddan cheklangan doira
+
+Admin endpoint orqali ro'yxatdan o'tkaziladigan "paket" — xom HTML/CSS/JS
+fayllarni yuklab ishonchli renderga ulash emas (bu alohida, sandboxed
+importer talab qiladi va xavfsizlik nuqtai nazaridan ancha kattaroq ish —
+doc 1.2-bo'limidagi "Tashqi saytlardan olingan dizaynlar faqat litsenziyasi
+ruxsat bergan bo'lsa" qoidasiga mos, kelgusi bosqichda alohida ko'rib
+chiqiladi). Hozirgi admin oqimi manifestni **allaqachon serverda mavjud,
+ko'rib chiqilgan** asset'larga (masalan yangi CSS fayl avval repo'ga qo'lda
+qo'shilgan bo'lsa) ishora qiladi va faqat ko'rinish/buyurtma huquqini
+(draft -> active) boshqaradi. Haqiqiy fayl yuklash (zip/multipart ingestion)
+hali yo'q — bu cheklov ushbu bo'limda ochiq yozib qo'yilgan.
+
+### 27.4. API o'zgarishlari
+
+- `GET /api/design-catalog` — endi faqat DB'da `status='active'` bo'lgan
+  template'larni qaytaradi (oldin qattiq kodlangan 6 tasi so'zsiz
+  qaytardi); har biri uchun `preview_url` qo'shildi.
+- `GET /api/design-catalog/<id>/preview` — **final renderer orqali**
+  (`slide_renderer.render_preview_html`) 10 slaydli namuna HTML qaytaradi —
+  qo'lda yozilgan mockup emas, xuddi buyurtma eksport qiladigan renderer
+  (doc: "Preview asset'lari final renderer'dan olinadi"). Faol bo'lmagan
+  yoki noma'lum `template_id` uchun 404.
+- `GET /api/admin/templates` — barcha paketlar (har qanday status), faqat
+  admin.
+- `POST /api/admin/templates` — manifestni validatsiya qiladi; xato bo'lsa
+  422 + sabablar ro'yxati, to'g'ri bo'lsa `draft` sifatida yoziladi (201).
+- `POST /api/admin/templates/<id>/<version>/publish` — oldingi faol
+  versiyani `archived`ga o'tkazadi, yangisini `active` qiladi (bir vaqtda
+  faqat bitta faol versiya).
+- `POST /api/admin/templates/<id>/<version>/unpublish` — `active ->
+  archived`.
+- `POST /api/presentation/create` — `template_id` endi DB katalogidagi
+  `active` to'plamiga tekshiriladi (avvalgi qattiq kodlangan `TEMPLATES`
+  tekshiruviga qo'shimcha); nofaol dizayn bilan buyurtma 400 bilan rad
+  etiladi.
+- Har bir register/publish/unpublish `audit_logs`ga yoziladi
+  (`target_type='template'`).
+
+### 27.5. Test dalili
+
+- Yangi: `tests/test_template_catalog.py` — 20 test: schema idempotentligi,
+  manifest validatori (to'g'ri/xato holatlar: yo'q maydon, path traversal,
+  mavjud bo'lmagan asset, noma'lum arxetip, repeat_policy maydonlari,
+  qamrov/fallback), content-hash barqarorligi, register/publish/unpublish
+  sikli, faqat bitta faol versiya, har bir holat audit qilinishi, 6 ta
+  built-in temaning har biri real disk asset'lari bilan **haqiqiy** valid
+  ekanligi, seed funksiyasining idempotentligi.
+- Yangi: `tests/test_template_admin_routes.py` — 6 ta HTTP darajasidagi
+  test (`wsgi.application.test_client()`, vaqtinchalik SQLite fayl bilan):
+  `/api/design-catalog` faqat active'larni qaytarishi, preview final
+  renderer orqali kelishi va unpublish'dan keyin 404 qaytarishi, admin
+  register/publish/unpublish to'liq HTTP sikli, xato manifest 422,
+  admin bo'lmagan foydalanuvchi 403, buyurtma yaratish nofaol dizaynni
+  rad etishi.
+- To'liq regression: `python3 -m unittest discover -s tests` —
+  **133/133 o'tgan** (oldingi 107 + yangi 26). `python3 -m compileall -q .`
+  — xatosiz. `python3 -c "from wsgi import application; assert
+  application"` — xatosiz.
+- Bu tekshiruvlar sandbox muhitida, production kredensiallarisiz
+  bajarildi. GitHub Actions `Tests` workflow va Alwaysdata real deploy
+  natijasi bu ssessiyadan tasdiqlanmagan.
+
+### 27.6. Migratsiya va ma'lumotlar
+
+Yangi `template_packages` jadvali qo'shildi (`CREATE TABLE IF NOT EXISTS`,
+boshqa jadvallarga ta'sir qilmaydi). `init_db()` ichida
+`seed_builtin_templates()` chaqiriladi — birinchi ishga tushishda 6 ta
+paket `draft` sifatida yoziladi va darhol `active` qilinadi; keyingi har
+bir restart'da mavjud yozuvlar o'zgarmaydi (faqat yo'q bo'lsa qo'shiladi).
+Mavjud foydalanuvchi, buyurtma, balans yoki to'lov yozuvlariga ta'sir yo'q.
+
+### 27.7. Qolgan ish (3-bosqichdan tashqarida)
+
+- Haqiqiy fayl/zip yuklash orqali yangi (hali serverda yo'q) dizayn
+  qo'shish — keyingi, alohida ko'rib chiqiladigan ish.
+- `repeat_policy.max_per_deck` / `min_gap`ni runtime'da majburlash —
+  5-bosqich (Universal Dynamic Layout Planner) doirasida.
+- `New dizayn` papkasi endi `Hozirgi dizayn`dan farq qiladi (audit
+  vaqtidagi bir xil Git tree SHA holati o'zgargan); ikkalasi hali ham
+  repo'da saqlanmoqda — `Hozirgi dizayn`ni arxivlash/olib tashlash haqida
+  qaror alohida qabul qilinishi kerak, bu hujjat doirasida hal qilinmadi.
+- Admin Mini App frontend'ida yangi endpoint'lar uchun UI (ro'yxat,
+  publish/unpublish tugmalari) — 9-bosqich (Mini App/admin integratsiyasi)
+  ishi.
+
+**3-bosqich qabul mezoni (9-bo'lim):** manifest JSON schema — ✅; har
+template uchun theme token va layout catalog — ✅; repeat policy/
+max_per_deck/min_gap/variant_group — ✅ (metadata darajasida, runtime
+enforcement 5-bosqichda); asset yo'llari xavfsiz tekshiriladi — ✅;
+version/hash/license/source saqlanadi — ✅; 3-5(+) ta sifatli template —
+✅ (6 ta, oldindan mavjud va sinovdan o'tgan dizayn); har template'da
+talab qilingan layout'lar yoki fallback — ✅; preview final renderer'dan —
+✅; admin upload/publish/unpublish — ✅ (cheklangan doirada, 27.3-ga
+qarang); "faqat valid/active template ko'rinadi" — ✅ (katalog, preview va
+buyurtma yaratishning barchasida). Real production/Telegram tasdiqlovi —
+ochiq, 11–12-bosqichlarda yopiladi.

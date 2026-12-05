@@ -21,6 +21,7 @@ from flask import Response, jsonify, request, send_from_directory
 import main_bot
 from src.billing import wallet
 from src.jobs import queue as generation_queue
+from src.templates import catalog as template_catalog
 
 log = logging.getLogger("tez-slayd.miniapp")
 ROOT = Path(__file__).resolve().parent
@@ -320,31 +321,142 @@ def register_miniapp_routes(app) -> None:
             "emerald-edu": ("education", "Tabiat va ekologiya mavzulari"),
             "royal-indigo": ("business", "Strategiya va tahliliy hisobotlar"),
         }
+        try:
+            with _db_connection() as conn:
+                template_catalog.ensure_template_catalog_schema(conn)
+                active_ids = template_catalog.active_template_ids(conn)
+        except sqlite3.Error:
+            app.logger.exception("Design catalog query failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
         templates = []
+        # Only a published/active catalog entry is ever shown, per doc 3-bosqich
+        # qabul mezoni: "katalog va preview'da faqat valid/active template ko'rinadi".
         for template_id, name in TEMPLATES.items():
-            category, description = descriptions[template_id]
+            if template_id not in active_ids:
+                continue
+            category, description = descriptions.get(template_id, ("html", name))
             templates.append({
                 "id": template_id, "name": name, "category": category,
                 "description": description, "type": "html",
-                "slides": [
-                    {"title": name, "body": description},
-                    {"title": "Asosiy tushunchalar", "body": "Mavzuning muhim jihatlari va tahlili"},
-                    {"title": "Xulosa", "body": "Asosiy natijalar va tavsiyalar"},
-                ],
+                "preview_url": f"/api/design-catalog/{template_id}/preview",
             })
         return jsonify({"ok": True, "templates": templates})
+
+    @app.get("/api/design-catalog/<template_id>/preview")
+    def miniapp_design_catalog_preview(template_id: str):
+        try:
+            with _db_connection() as conn:
+                template_catalog.ensure_template_catalog_schema(conn)
+                active_ids = template_catalog.active_template_ids(conn)
+        except sqlite3.Error:
+            app.logger.exception("Design catalog preview query failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        if template_id not in active_ids or template_id not in TEMPLATES:
+            return jsonify({"ok": False, "error": "Dizayn topilmadi yoki faol emas."}), 404
+        from src.templates.slide_renderer import render_preview_html
+        return Response(render_preview_html(template_id), content_type="text/html; charset=utf-8")
+
+    @app.get("/api/admin/templates")
+    def miniapp_admin_list_templates():
+        try:
+            admin = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        try:
+            with _db_connection() as conn:
+                template_catalog.ensure_template_catalog_schema(conn)
+                if not _is_admin(conn, admin["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                packages = template_catalog.list_packages(conn)
+        except sqlite3.Error:
+            app.logger.exception("Admin template listing failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        for package in packages:
+            package.pop("manifest_json", None)
+        return jsonify({"ok": True, "templates": packages})
+
+    @app.post("/api/admin/templates")
+    def miniapp_admin_register_template():
+        try:
+            admin = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        manifest = request.get_json(silent=True)
+        if not isinstance(manifest, dict):
+            return jsonify({"ok": False, "error": "manifest JSON tanasi majburiy."}), 400
+        try:
+            with _db_connection() as conn:
+                template_catalog.ensure_template_catalog_schema(conn)
+                if not _is_admin(conn, admin["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                conn.execute("BEGIN IMMEDIATE")
+                result = template_catalog.register_package(
+                    conn, manifest, ROOT, uploaded_by=int(admin["id"]),
+                )
+        except sqlite3.Error:
+            app.logger.exception("Admin template registration failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        if not result["ok"]:
+            return jsonify({"ok": False, "errors": result["errors"]}), 422
+        return jsonify({"ok": True, "id": result["id"], "content_hash": result["content_hash"]}), 201
+
+    @app.post("/api/admin/templates/<template_id>/<version>/publish")
+    def miniapp_admin_publish_template(template_id: str, version: str):
+        try:
+            admin = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        try:
+            with _db_connection() as conn:
+                template_catalog.ensure_template_catalog_schema(conn)
+                if not _is_admin(conn, admin["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                conn.execute("BEGIN IMMEDIATE")
+                result = template_catalog.publish_package(
+                    conn, template_id, version, admin_id=int(admin["id"])
+                )
+        except sqlite3.Error:
+            app.logger.exception("Admin template publish failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        if not result["ok"]:
+            return jsonify(result), 404
+        return jsonify(result)
+
+    @app.post("/api/admin/templates/<template_id>/<version>/unpublish")
+    def miniapp_admin_unpublish_template(template_id: str, version: str):
+        try:
+            admin = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        try:
+            with _db_connection() as conn:
+                template_catalog.ensure_template_catalog_schema(conn)
+                if not _is_admin(conn, admin["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                conn.execute("BEGIN IMMEDIATE")
+                result = template_catalog.unpublish_package(
+                    conn, template_id, version, admin_id=int(admin["id"])
+                )
+        except sqlite3.Error:
+            app.logger.exception("Admin template unpublish failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        if not result["ok"]:
+            return jsonify(result), 404
+        return jsonify(result)
 
     @app.get("/api/miniapp/config")
     def miniapp_config():
         try:
             with _db_connection() as conn:
                 wallet.ensure_wallet_schema(conn)
+                template_catalog.ensure_template_catalog_schema(conn)
+                active_ids = template_catalog.active_template_ids(conn)
                 pricing = _pricing(conn)
         except sqlite3.Error:
             return jsonify({"ok": False, "error": "database_unavailable"}), 503
         return jsonify({"ok": True, "pricing": pricing, "templates": [
             {"id": key, "name": value, "type": "html"}
-            for key, value in TEMPLATES.items()
+            for key, value in TEMPLATES.items() if key in active_ids
         ]})
 
     @app.get("/api/admin/dashboard")
@@ -743,6 +855,9 @@ def register_miniapp_routes(app) -> None:
                 _ensure_orders_table(conn)
                 conn.execute("BEGIN IMMEDIATE")
                 wallet.ensure_wallet_schema(conn)
+                template_catalog.ensure_template_catalog_schema(conn)
+                if template_id not in template_catalog.active_template_ids(conn):
+                    return jsonify({"ok": False, "error": "Tanlangan dizayn hozircha faol emas."}), 400
                 pricing = _pricing(conn)
                 if not pricing["configured"]:
                     return jsonify({"ok": False, "error": "Taqdimot narxlari admin tomonidan hali sozlanmagan."}), 503
