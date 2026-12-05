@@ -33,7 +33,7 @@
 
 ## Tekshiruvlar
 
-CI run #47538351363 da compile bosqichi muvaffaqiyatli bo‘ldi, lekin eski `test_miniapp_only_entrypoint.py` assertion’i router ro‘yxatdan o‘tishini `run_bot()` ichidan qidirgani uchun 1 ta test yiqildi. Yangi arxitekturada ro‘yxatga olish `create_dispatcher()` factory’ga ko‘chgan; test shu yangi contract’ga moslab tuzatildi. Keyingi CI run natijasi bilan tasdiqlanadi. Asosiy tegishli testlar:
+CI run #47538351363 da compile bosqichi muvaffaqiyatli bo‘ldi, lekin eski `test_miniapp_only_entrypoint.py` assertion’i router ro‘yxatdan o‘tishini `run_bot()` ichidan qidirgani uchun 1 ta test yiqildi. Assertion yangi `create_dispatcher()` contract’iga moslandi. Tuzatilgan branch CI run #47538437934 da JavaScript syntax, Python compileall va **180/180 unit test** muvaffaqiyatli o‘tdi. Asosiy tegishli testlar:
 - `tests/test_canonical_runtime.py`
 - `tests/test_polling_guard.py`
 - `tests/test_webhook_startup_guard.py`
