@@ -471,12 +471,18 @@ def _parse_outline(
                 if not isinstance(side_bullets, list):
                     comparison_sides = []
                     break
-                comparison_sides.append({
-                    "title": side_title,
-                    "body": side_body,
-                    "bullets": [str(value).strip() for value in side_bullets[:5]
-                                if isinstance(value, str) and value.strip()],
-                })
+                clean_side = {}
+                if side_title:
+                    clean_side["title"] = side_title
+                if side_body:
+                    clean_side["body"] = side_body
+                clean_side_bullets = [
+                    value.strip() for value in side_bullets[:5]
+                    if isinstance(value, str) and value.strip()
+                ]
+                if clean_side_bullets:
+                    clean_side["bullets"] = clean_side_bullets
+                comparison_sides.append(clean_side)
             if len(comparison_sides) != 2 or not all(
                 side["title"] or side["body"] or side["bullets"] for side in comparison_sides
             ):
@@ -495,7 +501,14 @@ def _parse_outline(
                 if not (date or step_title or body):
                     steps = []
                     break
-                steps.append({"date": date, "title": step_title, "body": body})
+                clean_step = {}
+                if date:
+                    clean_step["date"] = date
+                if step_title:
+                    clean_step["title"] = step_title
+                if body:
+                    clean_step["body"] = body
+                steps.append(clean_step)
 
         raw_values = item.get("values", [])
         values: list[dict] = []
@@ -510,7 +523,11 @@ def _parse_outline(
                 if isinstance(number, bool) or not isinstance(number, (int, float)) or not label:
                     values = []
                     break
-                values.append({"label": label, "value": number, "unit": unit})
+                values.append({
+                    "label": label,
+                    "value": number,
+                    **({"unit": unit} if unit else {}),
+                })
 
         slides.append(SlideContent(
             title=title.strip(),
