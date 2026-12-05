@@ -1,18 +1,18 @@
 # TEZ SLAYD — YAKUNIY TEXNIK TOPSHIRIQ VA TO‘LIQ TAKOMILLASHTIRISH REJASI
 
 > **Hujjat turi:** loyiha arxitekturasi, texnik audit, ishlab chiqish topshirig‘i va release mezonlari  
-> **Audit sanasi:** 2026-12-03  
+> **Audit sanasi:** 2026-12-05  
 > **Repo:** `Ergashev-sh/Tez-slayd`  
-> **GitHub qayta tekshiruvi:** `main` — `02685f0f7ca65fe80083c9590905c01342bb87b5` (2026-12-03, 06:53 UTC)  
-> **Gamma/AI arxitekturasining ko‘rilgan eng so‘nggi bosqichi:** `feature/gamma-online-slide-editor` — `d1823c7b1fcebc3593e31848480f72913a2a9a16`  
+> **GitHub qayta tekshiruvi:** `main` — `5fd1c8a975ba36f426bb376922e72ace728f55a8` (2026-12-05)  
+> **AI arxitekturasining joriy holati:** Stage 2A–2D `main`ga birlashtirilgan; native editable PPTX export ham `main`da. Eski Gamma branch’lari joriy source of truth emas.  
 > **Hujjat joylashuvi:** `YAKUNIY_TEXNIK_TOPSHIRIQ.md`  
-> **Oxirgi texnik yangilanish:** 2026-12-03 (dual eksport, yagona user journey, modul chegaralari va audit yangiligi tuzatildi)
+> **Oxirgi texnik yangilanish:** 2026-12-05 (AI contract/provider, layout compatibility, native editable PPTX-only output va Chromium dependency removal)
 
 ---
 
 ## 0. Ushbu hujjatning vazifasi
 
-**Audit yangiligi (2026-12-03, 06:53 UTC):** `main` SHA `02685f0f7ca65fe80083c9590905c01342bb87b5`. PR #30 Mini App generator argument xatosini tuzatdi; PR #31 layout planner modullarini, PR #32 esa New dizayn bilan mos HTML/CSS slide renderer’ni olib kirdi. PR #31 uchun 53 ta, PR #32 uchun 63 ta test muvaffaqiyatli o‘tdi. PR #31 dan keyingi main deploy muvaffaqiyatli; PR #32 dan keyingi main test/deploy run’lari audit vaqtida davom etmoqda. PR #14–#18 Gamma branch’lari hali ham ochiq, zanjirlangan va `main` bilan diverged; ularni to‘g‘ridan-to‘g‘ri merge qilish taqiqlanadi. PR #19 webhook runtime kodi `main`ga keyingi commitlar bilan kiritilgan, PRning o‘zi eskirgan. PR #22 yakuniy texnik hujjat sifatida merge qilingan. Production serverda live `/health`, Telegram webhook info, WSGI panel sozlamasi, process/worker, backup va DB holati mustaqil tasdiqlanmagan.
+**Audit yangiligi (2026-12-05):** `main` SHA `5fd1c8a975ba36f426bb376922e72ace728f55a8`. PR #53 Mini App-only arxitekturani, PR #55 HTML/CSS template catalog lifecycle'ni, PR #56 AI content contract'ni, PR #58 bounded repair'ni, PR #59 Gemini provider adapter'ni, PR #61 layout ID/region metadata'ni va PR #64 native editable PPTX export'ni birlashtirdi. PR #65 Playwright/pypdf/Chromium runtime dependency'larini olib tashladi. Oxirgi code PR #64 va #65 CI'da 179/179 testdan o'tdi. Alwaysdata SSH login `This account is currently not available` xatosi sabab production deploy hali tasdiqlanmagan; serverdagi kod `main`ga teng deb hisoblanmaydi.
 
 Ushbu hujjat Tez Slayd loyihasini noldan qayta yozish uchun emas. Maqsad — GitHub’dagi mavjud kod, alohida feature branch’lar, dizayn prototiplari, bot oqimlari, ma’lumotlar bazasi, to‘lov va deploy mexanizmlarini tekshirib, ularni yagona, izchil va production’ga tayyor mahsulotga aylantirish.
 
@@ -27,7 +27,7 @@ Ushbu hujjatni bajaradigan dasturchi yoki AI agent quyidagi qoidalarga qat’iy 
 7. Ishlab chiqish davomida production botni ikki nusxada ishga tushirib yubormaslik kerak.
 8. Yakuniy natija faqat kod yozilgani bilan “tayyor” hisoblanmaydi. Test, render, to‘lov, Telegram yetkazib berish, backup va real smoke-testlardan o‘tishi shart.
 
-**Yakuniy maqsad:** yagona tartibda **avval mavzu → keyin slayd soni → so‘ng HTML/CSS dizayni** tanlanadi; muallif/guruh ixtiyoriy. AI mazmunni tayyorlaydi va HTML/CSS orqali slaydlarni render qiladi. Birinchi tijoriy versiyada bitta HTML/CSS manbadan **16:9 PPTX va PDF ikkalasi ham** eksport qilinib foydalanuvchiga yuboriladi.
+**Joriy mahsulot oqimi:** foydalanuvchi Telegram Mini App’da mavzu, 10–25 slayd va dizaynni tanlaydi. Gemini provider AI kontentni shared contract bo‘yicha yaratadi; layout planner va template manifest mosligini tekshiradi; HTML renderer semantik modelni tekshiradi; native PowerPoint renderer matn, shakl, jadval va diagrammalarni tahrirlash mumkin bo‘lgan 16:9 `.pptx` ichiga joylaydi. Telegram chatga **faqat PPTX** yuboriladi. PDF mahsulot deliverable’i emas va generatsiya qilinmaydi.
 
 ---
 
@@ -50,8 +50,8 @@ Quyidagi holatlar `main` branch kodini ko‘rib chiqish orqali aniqlandi. Bularn
 
 | Yo‘nalish | Hozirgi `main` holati | Yakuniy talab |
 |---|---|---|
-| Generator | Mini App `main_bot.generate_outline()` va `main_bot.build_presentation()` orqali native PPTX yaratadi | HTML/CSS canonical render manbasi |
-| Eksport | Mini App order oqimi faqat PPTX yuboradi | Bitta HTML/CSS manbadan PPTX + PDF |
+| Generator | GeminiProvider + validated content contract + bounded repair | Provider-neutral, contract-validated AI output |
+| Eksport | Native editable PPTX; text/shapes/tables/chart bars native PowerPoint objects | 16:9 editable PPTX only; no PDF generation or delivery |
 | AI research | Hozirgi order oqimida manba qidirish va claim-level citation pipeline ko‘rinmaydi | Tekshiriladigan manbalar, fakt va reference QA |
 | Admin panel | `/api/admin/me` `admin_enabled=false` qaytaradi; to‘liq admin boshqaruvi yoqilmagan | Role-based, ishlaydigan admin panel |
 | Buyurtma worker | Generation `asyncio.run_coroutine_threadsafe` bilan WSGI runtime loop’iga bevosita schedule qilinadi | Durable job queue, lease, retry/backoff va restart recovery |
@@ -2146,3 +2146,55 @@ Ushbu merge'lar GitHub main kodini yangilaydi. Alwaysdata SSH login avvalgi depl
 ### 30.5. Production cheklovi
 
 PR #61 GitHub main'ga birlashtirilgan, ammo Alwaysdata SSH login blokatori hal bo'lmagan. Serverda package 1.1.0 seed bo'lganini yoki renderer metadata production'da ishlayotganini tasdiqlamaymiz. Deploy va real Telegram order/PPTX smoke test SSH kirishi tiklangandan keyin bajariladi.
+
+
+---
+
+## 31. 2026-12-05: native editable PPTX — joriy eksport qarori
+
+### 31.1. Nega eksport qayta yozildi
+
+Oldingi eksport HTML slaydlarning har birini screenshot qilib PPTX ichiga bitta katta rasm sifatida joylashtirgan. Bu PowerPoint'da matn va elementlarni alohida tahrirlash talabiga javob bermaydi. Bundan tashqari, Mini App foydalanuvchiga PDF ham yuborayotgan edi. Bu loyiha egasining PPTX-only talabiga mos emas edi.
+
+### 31.2. Amalga oshirilgan yechim
+
+- PR #64 main'ga squash merge qilindi: 421e824e9a6e843177b600d838afb901643d8685.
+- src/export/pptx_native.py native PowerPoint renderer yaratadi.
+- Matnlar text box; comparison card, process/timeline, accent va chart bar'lar native shapes; jadvallar PowerPoint table sifatida yaratiladi.
+- PPTX ichida full-slide screenshot yoki p:pic rasm obyektlari bo'lmasligi eksport vaqtida tekshiriladi.
+- HTML semantic renderer kontent modelini va layout mapping'ni tekshiradi; native PPTX renderer xuddi shu normalized slide object'lardan foydalanadi.
+- Mini App endi Telegram chatga bitta .pptx hujjat yuboradi; PDF yaratish va yuborish oqimdan olib tashlandi.
+- ExportedDeck API'da PDF artifact yo'q.
+- PR #65 requirements'dan Playwright va pypdf'ni olib tashladi, CI'dan Chromium install'ni va deploy workflow'dan Chromium download/cache bosqichlarini olib tashladi.
+- README va deploy yo'riqnomasi PPTX-only oqimga moslandi.
+
+### 31.3. CI dalili
+
+- PR #64: 179/179 test muvaffaqiyatli; native editable PPTX testlari 10 slayd, text extraction, native table, chart shapes, comparison shapes va nol picture-shape shartlarini tekshiradi.
+- PR #65: 179/179 test muvaffaqiyatli; Python compile va Mini App JavaScript syntax check ham o'tdi.
+- Main merge SHA PR #65: 5fd1c8a975ba36f426bb376922e72ace728f55a8.
+
+### 31.4. Hozirgi chegaralar
+
+- Native PPTX theme palitralari HTML/CSS gradientlarini hozircha solid-color native shakllar bilan yaqinlashtiradi; vizual parity hali PowerPoint'da qo'lda/avtomatik tekshirilishi kerak.
+- Image-intent slaydlar hozircha tahrirlash mumkin bo'lgan vector placeholder va image_alt matnini ishlatadi; real image discovery/embedding hali yo'q.
+- Chart'lar native editable chart object emas, editable PowerPoint shapes sifatida chiziladi.
+- Uzun matn va region capacity overflow hozir report qilinadi; automatic font fitting, bounded content shortening yoki reject/repair hali ochiq.
+- Template manifest version/hash order yaratilganda snapshot qilinmaydi; worker active manifest o'zgarishidan himoyalanishi kerak.
+
+### 31.5. Joriy release contract — eski PDF talablaridan ustun
+
+**Foydalanuvchiga faqat tahrirlash mumkin bo'lgan 16:9 PPTX yuboriladi. PDF yaratilmaydi va yuborilmaydi.** Ushbu qaror hujjatning oldingi bo'limlaridagi PPTX+PDF, dual export, PDF page count, PDF delivery yoki PDF arxiviga oid eski bandlarni bekor qiladi; ular tarixiy reja sifatida o'qilsin, amaldagi acceptance criteria emas.
+
+### 31.6. Production holati
+
+PR #64 va #65 GitHub main'ga birlashtirilgan. Alwaysdata SSH user avvalgi deploy urinishlarida `This account is currently not available` qaytargan. Shu sababli native editable PPTX production'da ishlayapti deb tasdiqlanmaydi. Server deploy, PowerPoint desktop open/repair smoke test, real Telegram order, wallet debit/refund va delivery testlari SSH tiklangandan keyin bajariladi.
+
+### 31.7. Keyingi eng muhim ishlar
+
+1. PowerPoint desktop/LibreOffice real open/render test; 10, 15 va 25 slayd, barcha 6 theme.
+2. Uzun title, 5–8 bullet, table 10x6, comparison, process/timeline va chart overflow fixture'lari; text-fit yoki bounded repair.
+3. Image retrieval/asset pipeline va haqiqiy rasmni alohida picture sifatida qo'shish (full-slide screenshot emas).
+4. Template manifest version/hash snapshot'ini order bilan bog'lash.
+5. References source discovery va citation verification.
+6. Alwaysdata SSH access'ni tiklash va verified main deploy + /health + /miniapp + real Telegram smoke test.

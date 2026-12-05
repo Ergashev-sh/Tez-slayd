@@ -2,7 +2,7 @@
 
 Sana: 2026-12-04
 Branch: `main`
-Holat: 2A contract, 2B Gemini adapter, 2C contract integration, 2D bounded repair va 2D layout ID/region mapping `main`ga birlashtirilgan. 2D order-level version/hash snapshot va 2E overflow repair/source quality fixture’lari hali ochiq. Production deploy Alwaysdata SSH blokatori sabab tasdiqlanmagan.
+Holat: 2A contract, 2B Gemini adapter, 2C contract integration, 2D bounded repair/layout mapping va 2F native editable PPTX-only export `main`ga birlashtirilgan. Order-level manifest snapshot, overflow repair, real image assets va source quality fixture’lari hali ochiq. PDF generatsiya/yuborish mahsulot talabiga kirmaydi. Production deploy Alwaysdata SSH blokatori sabab tasdiqlanmagan.
 
 ## 1. Maqsad
 
@@ -189,3 +189,18 @@ AI kontenti qabul qilinishidan oldin:
 1-bosqich Mini App-only runtime kodi GitHub `main`ga birlashtirilgan. HTML/CSS katalogi ham 3-bosqich sifatida `main`ga birlashtirildi. Biroq Alwaysdata deploy SSH login bosqichida `This account is currently not available` javobi bilan to‘xtamoqda; shu sabab production source SHA va real Telegram oqimi hali tasdiqlanmagan. Ushbu SSH blokatori AI contract ishlab chiqishiga to‘sqinlik qilmaydi, lekin hech qanday kod production’da ishga tushdi deb hisoblanmaydi.
 
 2A contract validator `main`ga birlashtirilgan va 2C orqali amaldagi `main_bot.generate_outline()` parseriga ulangan. 2B Gemini adapteri production generation oqimida ishlatiladi. 2D bounded repair va built-in template layout ID/region mapping ham `main`ga birlashtirilgan. Hozirgi layout resolver code-defined built-in manifestdan foydalanadi; order-level DB manifest version/hash snapshot hali bajarilmagan. Capacity overflow log/HTML metadata sifatida report qilinadi, lekin avtomatik repair/reject qilinmaydi. Source provenance va production deploy hali ochiq.
+
+
+### 2F — Native editable PPTX output
+
+- [x] Full-slide screenshot PPTX export olib tashlandi.
+- [x] Native PowerPoint text box, shape, table, comparison card, sequence diagram va chart bar renderer.
+- [x] Telegram delivery faqat bitta tahrirlash mumkin bo'lgan PPTX yuboradi; PDF yaratilmaydi.
+- [x] PPTX integrity, exact slide count, text extraction, native table va zero picture-shape regression test.
+- [x] Playwright/pypdf dependencies, CI Chromium install va deploy Chromium download/cache bosqichlari olib tashlandi.
+
+**CI dalili:** PR #64 va #65 — 179/179 test muvaffaqiyatli.
+
+**Chegaralar:** image intent hozir vector placeholder bilan ifodalanadi; chart native PowerPoint shape bars, native chart object emas. HTML/CSS gradientlar native solid-color palette bilan yaqinlashtiriladi. PowerPoint desktop/LibreOffice visual QA va overflow font fitting hali bajarilmagan.
+
+**Output contract:** faqat editable 16:9 PPTX. PDF yaratish yoki yuborish yo'q.
