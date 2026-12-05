@@ -224,6 +224,7 @@ class TemplateAdminRoutesTests(unittest.TestCase):
         )
         from src.billing.wallet import post_wallet_entry
         with main_bot._db_connection() as conn:
+            miniapp_routes._ensure_orders_table(conn)
             post_wallet_entry(
                 conn, 888, 7000, "credit", "other_funding", "test", "other",
                 "test-funding:888",
