@@ -7,6 +7,7 @@
 - Audit turi: GitHub source, branch/PR, runtime, billing, queue, AI, template, export, CI/deploy va hujjatlar
 - Audit PR: #70 — squash merge qilingan; merge commit: 245f5e3d7245a5063e8de3ce0de49b6b8ce1eae2
 - PR CI: run #47537663803 — success (head 9785639c7f090a6d164644431ec056e3da6f1cc5)
+- Keyingi hujjat-only main commitlar: 245f5e3d7245a5063e8de3ce0de49b6b8ce1eae2 va c40164a8018a7accd0fa04959f24ddf0d7af1629; source code o‘zgarmagan
 - Natija: **Repository auditi bajarildi; production access/backup/restore dalili yo‘qligi sabab 0-bosqichning production qismi ochiq qoladi.**
 
 ## 1. GitHub source-of-truth
