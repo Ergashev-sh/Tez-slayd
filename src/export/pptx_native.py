@@ -1,0 +1,376 @@
+"""Native, editable PowerPoint renderer for Tez Slayd HTML/CSS semantic slides.
+
+All text, tables, bars, cards and diagram shapes are native PowerPoint objects.
+No full-slide screenshots are embedded, so users can edit slide content in PowerPoint.
+"""
+from __future__ import annotations
+
+import io
+import zipfile
+from typing import Any
+
+from pptx import Presentation
+from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.util import Inches, Pt
+
+
+SLIDE_W = Inches(13.333333)
+SLIDE_H = Inches(7.5)
+
+THEME_PALETTES = {
+    "academic-blue": {
+        "bg": "1E3A8A", "accent": "93C5FD", "text": "FFFFFF",
+        "muted": "DBEAFE", "card": "244A9A", "border": "5B8CE0",
+    },
+    "business-pro": {
+        "bg": "0F172A", "accent": "2DD4BF", "text": "F8FAFC",
+        "muted": "CBD5E1", "card": "1E293B", "border": "475569",
+    },
+    "minimalist-light": {
+        "bg": "F8FAFC", "accent": "2563EB", "text": "0F172A",
+        "muted": "475569", "card": "FFFFFF", "border": "CBD5E1",
+    },
+    "tech-cyan": {
+        "bg": "083344", "accent": "67E8F9", "text": "ECFEFF",
+        "muted": "CFFAFE", "card": "164E63", "border": "0E7490",
+    },
+    "emerald-edu": {
+        "bg": "064E3B", "accent": "6EE7B7", "text": "ECFDF5",
+        "muted": "D1FAE5", "card": "065F46", "border": "10B981",
+    },
+    "royal-indigo": {
+        "bg": "312E81", "accent": "C4B5FD", "text": "EEF2FF",
+        "muted": "E0E7FF", "card": "3730A3", "border": "6366F1",
+    },
+}
+
+
+def _rgb(value: str) -> RGBColor:
+    return RGBColor.from_string(value)
+
+
+def _add_text(
+    slide,
+    text: Any,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    *,
+    size: float = 18,
+    color: str = "FFFFFF",
+    bold: bool = False,
+    align=PP_ALIGN.LEFT,
+    valign=MSO_ANCHOR.MIDDLE,
+    font: str = "Aptos",
+):
+    box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+    frame = box.text_frame
+    frame.clear()
+    frame.word_wrap = True
+    frame.vertical_anchor = valign
+    frame.margin_left = Inches(0.04)
+    frame.margin_right = Inches(0.04)
+    frame.margin_top = Inches(0.02)
+    frame.margin_bottom = Inches(0.02)
+    paragraph = frame.paragraphs[0]
+    paragraph.alignment = align
+    paragraph.space_before = Pt(0)
+    paragraph.space_after = Pt(0)
+    run = paragraph.add_run()
+    run.text = str(text if text is not None else "")
+    run.font.name = font
+    run.font.size = Pt(size)
+    run.font.bold = bold
+    run.font.color.rgb = _rgb(color)
+    return box
+
+
+def _add_rect(slide, x, y, w, h, fill, *, line=None, rounded=False):
+    kind = MSO_SHAPE.ROUNDED_RECTANGLE if rounded else MSO_SHAPE.RECTANGLE
+    shape = slide.shapes.add_shape(kind, Inches(x), Inches(y), Inches(w), Inches(h))
+    shape.fill.solid()
+    shape.fill.fore_color.rgb = _rgb(fill)
+    if line:
+        shape.line.color.rgb = _rgb(line)
+        shape.line.width = Pt(1)
+    else:
+        shape.line.fill.background()
+    return shape
+
+
+def _add_oval(slide, x, y, size, fill):
+    shape = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x), Inches(y), Inches(size), Inches(size))
+    shape.fill.solid()
+    shape.fill.fore_color.rgb = _rgb(fill)
+    shape.line.fill.background()
+    return shape
+
+
+def _add_bullets(slide, items, palette, *, top=2.0, font_size=16, max_items=8):
+    values = [str(value).strip() for value in (items or []) if str(value).strip()][:max_items]
+    if not values:
+        return
+    row_h = min(0.62, 4.55 / len(values))
+    for index, value in enumerate(values):
+        y = top + index * row_h
+        _add_oval(slide, 0.86, y + 0.20, 0.09, palette["accent"])
+        _add_text(
+            slide, value, 1.12, y, 11.35, row_h,
+            size=font_size, color=palette["text"],
+        )
+
+
+def _add_header(slide, title, number, total, palette):
+    _add_text(slide, f"TEZ SLAYD · {number:02d}", 0.72, 0.22, 4.8, 0.28,
+              size=9, color=palette["muted"], bold=True)
+    _add_text(slide, f"{number:02d} / {total:02d}", 11.3, 0.22, 1.25, 0.28,
+              size=9, color=palette["muted"], bold=True, align=PP_ALIGN.RIGHT)
+    _add_text(slide, title, 0.72, 0.62, 11.9, 0.92,
+              size=29, color=palette["text"], bold=True)
+    _add_rect(slide, 0.76, 1.55, 1.15, 0.045, palette["accent"])
+    _add_rect(slide, 0.72, 6.98, 11.9, 0.012, palette["border"])
+    _add_text(slide, "TEZ SLAYD", 0.75, 7.03, 2.2, 0.22,
+              size=8, color=palette["muted"], bold=True)
+    _add_text(slide, f"{number:02d} / {total:02d}", 11.2, 7.03, 1.35, 0.22,
+              size=8, color=palette["muted"], align=PP_ALIGN.RIGHT)
+
+
+def _render_cover(slide, item, topic, palette):
+    _add_text(slide, "TEZ SLAYD", 0.8, 1.45, 11.75, 0.4,
+              size=12, color=palette["accent"], bold=True, align=PP_ALIGN.CENTER)
+    _add_text(slide, item.get("title") or topic, 0.85, 2.25, 11.65, 1.65,
+              size=38, color=palette["text"], bold=True, align=PP_ALIGN.CENTER)
+    _add_rect(slide, 5.25, 4.12, 2.8, 0.055, palette["accent"])
+    subtitle = item.get("subtitle") or topic
+    _add_text(slide, subtitle, 1.2, 4.42, 10.9, 0.95,
+              size=19, color=palette["muted"], align=PP_ALIGN.CENTER)
+
+
+def _render_comparison(slide, item, palette):
+    sides = item.get("comparison_sides") or []
+    if len(sides) != 2:
+        _add_bullets(slide, item.get("bullets"), palette)
+        return
+    card_y, card_h, card_w = 2.0, 4.45, 5.75
+    for index, side in enumerate(sides):
+        x = 0.78 + index * 5.98
+        _add_rect(slide, x, card_y, card_w, card_h, palette["card"],
+                  line=palette["border"], rounded=True)
+        if isinstance(side, dict):
+            heading = side.get("title") or f"{index + 1}-variant"
+            body = side.get("body") or side.get("text") or ""
+            bullets = side.get("bullets") or []
+        else:
+            heading, body, bullets = str(side), "", []
+        _add_text(slide, heading, x + 0.28, card_y + 0.25, card_w - 0.56, 0.55,
+                  size=20, color=palette["accent"], bold=True)
+        if body:
+            _add_text(slide, body, x + 0.28, card_y + 0.95, card_w - 0.56, 1.15,
+                      size=15, color=palette["text"], valign=MSO_ANCHOR.TOP)
+        if bullets:
+            text = "\n".join(f"• {str(value)}" for value in bullets[:4])
+            _add_text(slide, text, x + 0.3, card_y + 2.15, card_w - 0.6, 1.85,
+                      size=14, color=palette["muted"], valign=MSO_ANCHOR.TOP)
+
+
+def _render_sequence(slide, item, palette):
+    steps = item.get("steps") or item.get("events") or item.get("dates") or []
+    values = []
+    for step in steps[:8]:
+        if isinstance(step, dict):
+            label = " — ".join(
+                str(step.get(key)).strip()
+                for key in ("date", "year", "title", "label", "body", "text")
+                if step.get(key)
+            )
+        else:
+            label = str(step)
+        if label.strip():
+            values.append(label.strip())
+    if not values:
+        _add_bullets(slide, item.get("bullets"), palette)
+        return
+    row_h = min(0.57, 4.55 / len(values))
+    for index, label in enumerate(values):
+        y = 1.95 + index * row_h
+        _add_oval(slide, 0.9, y + 0.12, 0.34, palette["accent"])
+        _add_text(slide, str(index + 1), 0.9, y + 0.12, 0.34, 0.34,
+                  size=10, color=palette["bg"], bold=True, align=PP_ALIGN.CENTER)
+        _add_rect(slide, 1.45, y + 0.06, 10.95, row_h - 0.08,
+                  palette["card"], line=palette["border"], rounded=True)
+        _add_text(slide, label, 1.68, y + 0.07, 10.5, row_h - 0.1,
+                  size=14, color=palette["text"])
+
+
+def _render_table(slide, item, palette):
+    rows = item.get("rows") or []
+    if not rows or not all(isinstance(row, (list, tuple)) for row in rows):
+        _add_bullets(slide, item.get("bullets"), palette)
+        return
+    row_count = min(len(rows), 10)
+    col_count = min(max((len(row) for row in rows[:row_count]), default=0), 6)
+    if row_count < 2 or col_count < 2:
+        _add_bullets(slide, item.get("bullets"), palette)
+        return
+    table_shape = slide.shapes.add_table(
+        row_count, col_count, Inches(0.78), Inches(2.0), Inches(11.78), Inches(4.45)
+    )
+    table = table_shape.table
+    for col in range(col_count):
+        table.columns[col].width = Inches(11.78 / col_count)
+    for row_index in range(row_count):
+        table.rows[row_index].height = Inches(4.45 / row_count)
+        for col_index in range(col_count):
+            cell = table.cell(row_index, col_index)
+            cell.text = str(rows[row_index][col_index]) if col_index < len(rows[row_index]) else ""
+            cell.fill.solid()
+            cell.fill.fore_color.rgb = _rgb(
+                palette["accent"] if row_index == 0 else palette["card"]
+            )
+            cell.margin_left = Inches(0.08)
+            cell.margin_right = Inches(0.08)
+            cell.margin_top = Inches(0.04)
+            cell.margin_bottom = Inches(0.04)
+            for paragraph in cell.text_frame.paragraphs:
+                paragraph.alignment = PP_ALIGN.LEFT
+                for run in paragraph.runs:
+                    run.font.name = "Aptos"
+                    run.font.size = Pt(12 if row_index else 13)
+                    run.font.bold = row_index == 0
+                    run.font.color.rgb = _rgb(palette["bg"] if row_index == 0 else palette["text"])
+
+
+def _render_chart(slide, item, palette):
+    values = item.get("values") or []
+    parsed = []
+    for value in values[:8]:
+        if isinstance(value, dict):
+            label, number = value.get("label", ""), value.get("value")
+        else:
+            label, number = str(value), value
+        if isinstance(number, bool) or not isinstance(number, (int, float)):
+            continue
+        parsed.append((str(label), float(number)))
+    if len(parsed) < 2:
+        _add_bullets(slide, item.get("bullets"), palette)
+        return
+    max_value = max(abs(value) for _, value in parsed) or 1
+    row_h = min(0.52, 4.45 / len(parsed))
+    for index, (label, number) in enumerate(parsed):
+        y = 2.0 + index * row_h
+        _add_text(slide, label, 0.82, y, 2.0, row_h,
+                  size=13, color=palette["text"], bold=True)
+        bar_w = max(0.12, 7.6 * abs(number) / max_value)
+        _add_rect(slide, 2.95, y + 0.11, bar_w, row_h - 0.2,
+                  palette["accent"], rounded=True)
+        _add_text(slide, f"{number:g}", 10.75, y, 1.5, row_h,
+                  size=13, color=palette["muted"], align=PP_ALIGN.RIGHT)
+
+
+def _render_image_placeholder(slide, item, palette):
+    _add_rect(slide, 3.3, 2.0, 6.75, 3.55, palette["card"],
+              line=palette["border"], rounded=True)
+    _add_oval(slide, 8.55, 2.28, 0.95, palette["border"])
+    _add_oval(slide, 3.72, 4.45, 1.35, palette["border"])
+    _add_rect(slide, 4.35, 2.85, 2.2, 1.85, palette["bg"],
+              line=palette["accent"], rounded=True)
+    _add_rect(slide, 4.7, 3.2, 1.45, 0.12, palette["accent"], rounded=True)
+    _add_rect(slide, 4.7, 3.55, 1.15, 0.1, palette["border"], rounded=True)
+    _add_rect(slide, 4.7, 3.85, 1.35, 0.1, palette["border"], rounded=True)
+    _add_text(slide, item.get("image_alt") or "Mavzuga mos vizual izoh",
+              3.55, 5.65, 6.25, 0.55, size=13, color=palette["muted"],
+              align=PP_ALIGN.CENTER)
+
+
+def _render_quote(slide, item, palette):
+    quote = str(item.get("quote") or item.get("body") or "")
+    attribution = str(item.get("attribution") or "")
+    _add_rect(slide, 1.1, 2.0, 11.1, 3.75, palette["card"],
+              line=palette["border"], rounded=True)
+    _add_text(slide, f"“{quote}”", 1.55, 2.55, 10.2, 2.0,
+              size=24, color=palette["text"], bold=True, align=PP_ALIGN.CENTER)
+    if attribution:
+        _add_text(slide, attribution, 1.6, 4.85, 10.1, 0.5,
+                  size=14, color=palette["accent"], align=PP_ALIGN.CENTER)
+
+
+def _render_slide(slide, item, index, total, theme, topic):
+    palette = THEME_PALETTES[theme]
+    slide.background.fill.solid()
+    slide.background.fill.fore_color.rgb = _rgb(palette["bg"])
+    role = str(item.get("role") or "content")
+    title = str(item.get("title") or topic)
+
+    if role == "title":
+        _render_cover(slide, item, topic, palette)
+        return
+    if role == "thanks":
+        _add_text(slide, title or "E’tiboringiz uchun rahmat", 0.85, 2.75, 11.65, 1.25,
+                  size=36, color=palette["text"], bold=True, align=PP_ALIGN.CENTER)
+        _add_rect(slide, 5.25, 4.15, 2.8, 0.055, palette["accent"])
+        return
+
+    _add_header(slide, title, index, total, palette)
+    intent = str(item.get("intent") or "")
+    if role == "table" or intent == "table" or item.get("rows"):
+        _render_table(slide, item, palette)
+    elif role == "chart" or intent == "chart" or item.get("values"):
+        _render_chart(slide, item, palette)
+    elif role == "image" or intent in {"image", "visual_story"} or item.get("image_alt"):
+        _render_image_placeholder(slide, item, palette)
+    elif item.get("comparison_sides") or intent in {"comparison", "two_column"}:
+        _render_comparison(slide, item, palette)
+    elif item.get("steps") or item.get("events") or intent in {"process", "timeline"}:
+        _render_sequence(slide, item, palette)
+    elif item.get("quote"):
+        _render_quote(slide, item, palette)
+    else:
+        body = str(item.get("body") or "")
+        if body:
+            _add_text(slide, body, 0.9, 2.0, 11.5, 1.1,
+                      size=17, color=palette["text"], valign=MSO_ANCHOR.TOP)
+            _add_bullets(slide, item.get("bullets"), palette, top=3.15, font_size=15)
+        else:
+            _add_bullets(slide, item.get("bullets"), palette, top=2.0, font_size=16)
+
+
+def build_editable_pptx(slides: list[dict], theme: str, topic: str) -> bytes:
+    """Build a 16:9 PPTX with editable native PowerPoint elements."""
+    if theme not in THEME_PALETTES:
+        raise ValueError(f"Noma’lum dizayn: {theme}")
+    if not isinstance(slides, list) or not 10 <= len(slides) <= 25:
+        raise ValueError("Taqdimot 10–25 slayd oralig'ida bo'lishi kerak.")
+
+    presentation = Presentation()
+    presentation.slide_width = SLIDE_W
+    presentation.slide_height = SLIDE_H
+    presentation.core_properties.title = str(topic)[:250]
+    presentation.core_properties.subject = f"Tez Slayd • {theme}"
+    presentation.core_properties.author = "Tez Slayd"
+    blank = presentation.slide_layouts[6]
+    total = len(slides)
+    for index, item in enumerate(slides, start=1):
+        slide = presentation.slides.add_slide(blank)
+        _render_slide(slide, item if isinstance(item, dict) else {},
+                      index, total, theme, topic)
+
+    buffer = io.BytesIO()
+    presentation.save(buffer)
+    result = buffer.getvalue()
+    with zipfile.ZipFile(io.BytesIO(result)) as archive:
+        if archive.testzip() is not None:
+            raise RuntimeError("PPTX arxivi buzilgan.")
+        slide_xml = [
+            name for name in archive.namelist()
+            if name.startswith("ppt/slides/slide") and name.endswith(".xml")
+        ]
+        if len(slide_xml) != total:
+            raise RuntimeError("PPTX slaydlar soni tekshiruvdan o'tmadi.")
+        for name in slide_xml:
+            xml = archive.read(name).decode("utf-8")
+            if "<p:pic>" in xml:
+                raise RuntimeError("Editable PPTX ichida full-slide rasm topildi.")
+    return result
