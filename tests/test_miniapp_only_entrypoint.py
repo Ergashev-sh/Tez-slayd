@@ -8,16 +8,28 @@ class MiniAppOnlyEntrypointTests(unittest.TestCase):
     def test_main_bot_does_not_mount_legacy_create_or_card_routers(self):
         source = pathlib.Path("main_bot.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
-        run_bot = next(
+        factory = next(
             node for node in tree.body
-            if isinstance(node, ast.AsyncFunctionDef) and node.name == "run_bot"
+            if isinstance(node, ast.FunctionDef) and node.name == "create_dispatcher"
         )
         mounted = []
-        for node in ast.walk(run_bot):
+        for node in ast.walk(factory):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                 if node.func.attr == "include_router" and node.args:
                     mounted.append(ast.unparse(node.args[0]))
         self.assertEqual(mounted, ["miniapp_only_router.router"])
+
+        run_bot = next(
+            node for node in tree.body
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == "run_bot"
+        )
+        calls_factory = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "create_dispatcher"
+            for node in ast.walk(run_bot)
+        )
+        self.assertTrue(calls_factory, "local polling must use the canonical dispatcher factory")
 
     def test_old_card_settings_are_not_part_of_runtime_settings(self):
         source = pathlib.Path("main_bot.py").read_text(encoding="utf-8")
