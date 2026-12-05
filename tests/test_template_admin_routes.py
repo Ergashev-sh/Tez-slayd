@@ -219,6 +219,25 @@ class TemplateAdminRoutesTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.get_json()["entries"]), 1)
         self.assertEqual(response.get_json()["entries"][0]["reason"], "test_funding")
+        main_bot.upsert_user(
+            telegram_id=888, username=None, first_name="Other", last_name="User"
+        )
+        from src.billing.wallet import post_wallet_entry
+        with main_bot._db_connection() as conn:
+            post_wallet_entry(
+                conn, 888, 7000, "credit", "other_funding", "test", "other",
+                "test-funding:888",
+            )
+            conn.execute(
+                """INSERT INTO miniapp_orders
+                   (telegram_id,topic,slide_count,template_id,template_name,amount_uzs,status)
+                   VALUES(888,'Private topic',10,'academic-blue','Academic',5000,'queued')"""
+            )
+        response_after_other_user = self.client.get("/api/wallet/history")
+        self.assertEqual(
+            [entry["reason"] for entry in response_after_other_user.get_json()["entries"]],
+            ["test_funding"],
+        )
         orders = self.client.get("/api/presentation/orders")
         self.assertEqual(orders.status_code, 200)
         self.assertEqual(orders.get_json()["orders"], [])
