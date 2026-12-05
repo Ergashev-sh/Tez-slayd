@@ -130,7 +130,14 @@ jobs:
             import urllib.request
 
             base = "https://tezkorslayd.alwaysdata.net"
-            checks = (("/health", "health"), ("/miniapp", "miniapp"))
+            checks = (
+                ("/health", "health"),
+                ("/miniapp", "page"),
+                ("/miniapp/static/js/slide-preview.js", "asset"),
+                ("/miniapp/static/js/miniapp-bridge.js", "asset"),
+                ("/api/design-catalog", "json"),
+                ("/api/miniapp/config", "json"),
+            )
             for path, kind in checks:
                 last_error = None
                 for attempt in range(12):
@@ -147,6 +154,12 @@ jobs:
                             payload = json.loads(body.decode("utf-8"))
                             if payload.get("ok") is not True or payload.get("runtime") != "ready":
                                 raise RuntimeError(f"/health returned unhealthy payload: {payload}")
+                        elif kind == "json":
+                            payload = json.loads(body.decode("utf-8"))
+                            if payload.get("ok") is not True:
+                                raise RuntimeError(f"{path} returned unhealthy payload: {payload}")
+                        elif kind == "asset" and not body:
+                            raise RuntimeError(f"{path} returned an empty asset")
                         print(f"PASS {path}")
                         break
                     except Exception as exc:
