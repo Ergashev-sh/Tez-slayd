@@ -484,7 +484,8 @@ def _parse_outline(
                     clean_side["bullets"] = clean_side_bullets
                 comparison_sides.append(clean_side)
             if len(comparison_sides) != 2 or not all(
-                side["title"] or side["body"] or side["bullets"] for side in comparison_sides
+                side.get("title") or side.get("body") or side.get("bullets")
+                for side in comparison_sides
             ):
                 comparison_sides = []
 
