@@ -39,6 +39,12 @@ class TemplateAdminRoutesTests(unittest.TestCase):
     def tearDown(self):
         object.__setattr__(main_bot.settings, "database_path", self._original_database_path)
 
+    def test_miniapp_database_context_closes_connection(self):
+        with miniapp_routes._db_connection() as conn:
+            conn.execute("SELECT 1")
+        with self.assertRaises(sqlite3.ProgrammingError):
+            conn.execute("SELECT 1")
+
     def test_design_catalog_lists_only_active_builtin_templates(self):
         response = self.client.get("/api/design-catalog")
         self.assertEqual(response.status_code, 200)
