@@ -3,10 +3,10 @@
 > **Hujjat turi:** loyiha arxitekturasi, texnik audit, ishlab chiqish topshirig‘i va release mezonlari  
 > **Audit sanasi:** 2026-12-05  
 > **Repo:** `Ergashev-sh/Tez-slayd`  
-> **GitHub qayta tekshiruvi:** `main` — `e8d23cbfc23b14b0dba332c61f19dd9cebc46420` (2026-12-05)  
-> **AI arxitekturasining joriy holati:** Stage 2A–2D `main`ga birlashtirilgan; native editable PPTX export ham `main`da. PR #71 orqali webhook va local rejim uchun yagona dispatcher + SQLite FSM birlashtirildi. Eski Gamma branch’lari joriy source of truth emas.  
+> **GitHub qayta tekshiruvi:** `main` — `568350594a26a1c1b9c216b9c8c55685e077c01b` (2026-12-05)  
+> **AI arxitekturasining joriy holati:** Stage 2A–2D AI/template arxitekturasi va native editable PPTX export `main`da. Alohida loyiha 2-bosqichining 2A qismi — wallet/receipt/ledger integrity — PR #72 orqali `main`ga birlashtirildi. PR #71 webhook va local rejim uchun yagona dispatcher + SQLite FSM’ni birlashtirdi. Eski Gamma branch’lari joriy source of truth emas.  
 > **Hujjat joylashuvi:** `YAKUNIY_TEXNIK_TOPSHIRIQ.md`  
-> **Oxirgi texnik yangilanish:** 2026-12-05 (AI contract/provider, layout compatibility, native editable PPTX-only output, Chromium dependency removal va shared dispatcher/SQLite FSM)
+> **Oxirgi texnik yangilanish:** 2026-12-05 (AI contract/provider, native editable PPTX, shared dispatcher/SQLite FSM, transactional wallet writes, receipt uniqueness va ledger reconciliation)
 
 
 
@@ -16,7 +16,7 @@
 
 ## 0. Ushbu hujjatning vazifasi
 
-**Audit yangiligi (2026-12-05):** `main` SHA `e8d23cbfc23b14b0dba332c61f19dd9cebc46420`. 0-bosqich repository audit PR #70 squash merge qilindi; PR CI run #47537663803 muvaffaqiyatli. 1-bosqich runtime PR #71 squash merge qilindi; PR CI run #47538437934 muvaffaqiyatli (180/180 test). PR #53 Mini App-only arxitekturani, PR #55 template catalog lifecycle'ni, PR #56 AI content contract'ni, PR #58 bounded repair'ni, PR #59 Gemini provider adapter'ni, PR #61 layout ID/region metadata'ni, PR #64 native editable PPTX export'ni, PR #65 Playwright/pypdf/Chromium removal'ni va PR #67 PowerPoint text auto-fit'ni birlashtirdi. Oldingi main CI 179/179 testdan o'tgan; 1-bosqich PR CI 180/180 testdan o'tdi. PR #66 va #68 texnik hujjatlarni yangiladi. Alwaysdata SSH login `This account is currently not available` xatosi sabab production deploy hali tasdiqlanmagan; serverdagi kod `main`ga teng deb hisoblanmaydi.
+**Audit yangiligi (2026-12-05):** `main` SHA `568350594a26a1c1b9c216b9c8c55685e077c01b`. 0-bosqich repository audit PR #70 squash merge qilindi; PR CI run #47537663803 muvaffaqiyatli. 1-bosqich runtime PR #71 squash merge qilindi; PR CI run #47538437934 muvaffaqiyatli (180/180 test). 2-bosqich 2A wallet/receipt/ledger integrity PR #72 squash merge qilindi; PR CI run #47539077096 muvaffaqiyatli. PR #53 Mini App-only arxitekturani, PR #55 template catalog lifecycle'ni, PR #56 AI content contract'ni, PR #58 bounded repair'ni, PR #59 Gemini provider adapter'ni, PR #61 layout ID/region metadata'ni, PR #64 native editable PPTX export'ni, PR #65 Playwright/pypdf/Chromium removal'ni va PR #67 PowerPoint text auto-fit'ni birlashtirdi. Oldingi main CI 179/179 testdan o'tgan; 1-bosqich PR CI 180/180 testdan o'tdi. PR #66 va #68 texnik hujjatlarni yangiladi. Alwaysdata SSH login `This account is currently not available` xatosi sabab production deploy hali tasdiqlanmagan; serverdagi kod `main`ga teng deb hisoblanmaydi.
 
 Ushbu hujjat Tez Slayd loyihasini noldan qayta yozish uchun emas. Maqsad — GitHub’dagi mavjud kod, alohida feature branch’lar, dizayn prototiplari, bot oqimlari, ma’lumotlar bazasi, to‘lov va deploy mexanizmlarini tekshirib, ularni yagona, izchil va production’ga tayyor mahsulotga aylantirish.
 
@@ -552,6 +552,8 @@ Kamida quyidagi logical jadvallar bo‘lishi kerak (hozirgi mavjud jadvallar aud
 8. Har qanday manual adjustment ledger’da admin ID va sabab bilan qayd etilsin.
 9. Balans hech qachon manfiy bo‘lmasin.
 10. Balans ko‘rsatkichini faqat ledger’dan yoki transaction bilan yangilanadigan balance snapshot’dan olish mumkin.
+
+**2-bosqich 2A mustahkamlash (PR #72):** chek `file_id` va `file_unique_id` uchun legacy duplicate’larni saqlagan holda partial unique index qo‘shiladi; receipt attachment, payment review va wallet ledger yozuvlari transaction tashqarisida chaqirilganda `BEGIN IMMEDIATE` bilan serializatsiya qilinadi. Wallet idempotency key bo‘sh yoki noto‘g‘ri turdagi summa bilan qabul qilinmaydi. `wallet_reconciliation_report()` cached `users.balance_uzs` va immutable ledger yig‘indisi o‘rtasidagi tafovutlarni aniqlaydi. Bu bosqich production deploy yoki real payment testini anglatmaydi.
 
 ### 5.3.1. Business Intelligence — buyurtma iqtisodiyoti va analitika
 
