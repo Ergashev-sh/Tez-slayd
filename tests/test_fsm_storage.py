@@ -3,7 +3,7 @@ import asyncio
 import sqlite3
 import tempfile
 import unittest
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from aiogram.fsm.storage.base import StorageKey
@@ -39,9 +39,10 @@ class SQLiteFSMStorageTests(unittest.TestCase):
         self._tmpdir.cleanup()
 
     def _row_count(self) -> int:
-        with sqlite3.connect(self.db_path) as conn:
-            ensure_fsm_schema(conn)
-            return conn.execute("SELECT COUNT(*) FROM fsm_storage").fetchone()[0]
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            with conn:
+                ensure_fsm_schema(conn)
+                return conn.execute("SELECT COUNT(*) FROM fsm_storage").fetchone()[0]
 
     def test_state_and_data_round_trip(self):
         storage = SQLiteStorage(self.factory)
