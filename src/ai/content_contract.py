@@ -84,11 +84,13 @@ def _normalize_visual_data(intent: str, value: Any, field: str) -> dict | None:
             _require(isinstance(item, dict), f"{prefix} obyekt bo‘lishi kerak.")
             label = _text(item.get("label"), f"{prefix}.label", maximum=100)
             number = item.get("value")
-            _require(
-                isinstance(number, (int, float)) and not isinstance(number, bool)
-                and math.isfinite(float(number)),
-                f"{prefix}.value chekli son bo‘lishi kerak.",
-            )
+            finite_number = False
+            if isinstance(number, (int, float)) and not isinstance(number, bool):
+                try:
+                    finite_number = math.isfinite(float(number))
+                except (OverflowError, ValueError):
+                    finite_number = False
+            _require(finite_number, f"{prefix}.value chekli son bo‘lishi kerak.")
             unit = item.get("unit")
             if unit is not None:
                 unit = _text(unit, f"{prefix}.unit", maximum=40)
