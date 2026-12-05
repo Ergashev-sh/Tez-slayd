@@ -606,10 +606,14 @@ def _parse_outline(
             }
         elif slide.visual_type == "comparison":
             visual_data = {"comparison_sides": slide.comparison_sides}
-        archetype = (
-            role if role in {"cover", "agenda", "introduction", "conclusion", "references", "thanks"}
-            else archetype_by_visual[slide.visual_type]
-        )
+        archetype = {
+            "cover": "title",
+            "agenda": "agenda",
+            "introduction": "introduction",
+            "conclusion": "conclusion",
+            "references": "references",
+            "thanks": "thanks",
+        }.get(role, archetype_by_visual[slide.visual_type])
         contract_slides.append({
             "slide_id": f"slide-{index + 1}",
             "role": role,
