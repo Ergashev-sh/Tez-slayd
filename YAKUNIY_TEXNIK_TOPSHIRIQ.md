@@ -2146,3 +2146,55 @@ Ushbu merge'lar GitHub main kodini yangilaydi. Alwaysdata SSH login avvalgi depl
 ### 30.5. Production cheklovi
 
 PR #61 GitHub main'ga birlashtirilgan, ammo Alwaysdata SSH login blokatori hal bo'lmagan. Serverda package 1.1.0 seed bo'lganini yoki renderer metadata production'da ishlayotganini tasdiqlamaymiz. Deploy va real Telegram order/PPTX smoke test SSH kirishi tiklangandan keyin bajariladi.
+
+
+---
+
+## 31. 2026-12-05: native editable PPTX — joriy eksport qarori
+
+### 31.1. Nega eksport qayta yozildi
+
+Oldingi eksport HTML slaydlarning har birini screenshot qilib PPTX ichiga bitta katta rasm sifatida joylashtirgan. Bu PowerPoint'da matn va elementlarni alohida tahrirlash talabiga javob bermaydi. Bundan tashqari, Mini App foydalanuvchiga PDF ham yuborayotgan edi. Bu loyiha egasining PPTX-only talabiga mos emas edi.
+
+### 31.2. Amalga oshirilgan yechim
+
+- PR #64 main'ga squash merge qilindi: 421e824e9a6e843177b600d838afb901643d8685.
+- src/export/pptx_native.py native PowerPoint renderer yaratadi.
+- Matnlar text box; comparison card, process/timeline, accent va chart bar'lar native shapes; jadvallar PowerPoint table sifatida yaratiladi.
+- PPTX ichida full-slide screenshot yoki p:pic rasm obyektlari bo'lmasligi eksport vaqtida tekshiriladi.
+- HTML semantic renderer kontent modelini va layout mapping'ni tekshiradi; native PPTX renderer xuddi shu normalized slide object'lardan foydalanadi.
+- Mini App endi Telegram chatga bitta .pptx hujjat yuboradi; PDF yaratish va yuborish oqimdan olib tashlandi.
+- ExportedDeck API'da PDF artifact yo'q.
+- PR #65 requirements'dan Playwright va pypdf'ni olib tashladi, CI'dan Chromium install'ni va deploy workflow'dan Chromium download/cache bosqichlarini olib tashladi.
+- README va deploy yo'riqnomasi PPTX-only oqimga moslandi.
+
+### 31.3. CI dalili
+
+- PR #64: 179/179 test muvaffaqiyatli; native editable PPTX testlari 10 slayd, text extraction, native table, chart shapes, comparison shapes va nol picture-shape shartlarini tekshiradi.
+- PR #65: 179/179 test muvaffaqiyatli; Python compile va Mini App JavaScript syntax check ham o'tdi.
+- Main merge SHA PR #65: 5fd1c8a975ba36f426bb376922e72ace728f55a8.
+
+### 31.4. Hozirgi chegaralar
+
+- Native PPTX theme palitralari HTML/CSS gradientlarini hozircha solid-color native shakllar bilan yaqinlashtiradi; vizual parity hali PowerPoint'da qo'lda/avtomatik tekshirilishi kerak.
+- Image-intent slaydlar hozircha tahrirlash mumkin bo'lgan vector placeholder va image_alt matnini ishlatadi; real image discovery/embedding hali yo'q.
+- Chart'lar native editable chart object emas, editable PowerPoint shapes sifatida chiziladi.
+- Uzun matn va region capacity overflow hozir report qilinadi; automatic font fitting, bounded content shortening yoki reject/repair hali ochiq.
+- Template manifest version/hash order yaratilganda snapshot qilinmaydi; worker active manifest o'zgarishidan himoyalanishi kerak.
+
+### 31.5. Joriy release contract — eski PDF talablaridan ustun
+
+**Foydalanuvchiga faqat tahrirlash mumkin bo'lgan 16:9 PPTX yuboriladi. PDF yaratilmaydi va yuborilmaydi.** Ushbu qaror hujjatning oldingi bo'limlaridagi PPTX+PDF, dual export, PDF page count, PDF delivery yoki PDF arxiviga oid eski bandlarni bekor qiladi; ular tarixiy reja sifatida o'qilsin, amaldagi acceptance criteria emas.
+
+### 31.6. Production holati
+
+PR #64 va #65 GitHub main'ga birlashtirilgan. Alwaysdata SSH user avvalgi deploy urinishlarida `This account is currently not available` qaytargan. Shu sababli native editable PPTX production'da ishlayapti deb tasdiqlanmaydi. Server deploy, PowerPoint desktop open/repair smoke test, real Telegram order, wallet debit/refund va delivery testlari SSH tiklangandan keyin bajariladi.
+
+### 31.7. Keyingi eng muhim ishlar
+
+1. PowerPoint desktop/LibreOffice real open/render test; 10, 15 va 25 slayd, barcha 6 theme.
+2. Uzun title, 5–8 bullet, table 10x6, comparison, process/timeline va chart overflow fixture'lari; text-fit yoki bounded repair.
+3. Image retrieval/asset pipeline va haqiqiy rasmni alohida picture sifatida qo'shish (full-slide screenshot emas).
+4. Template manifest version/hash snapshot'ini order bilan bog'lash.
+5. References source discovery va citation verification.
+6. Alwaysdata SSH access'ni tiklash va verified main deploy + /health + /miniapp + real Telegram smoke test.
