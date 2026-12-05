@@ -3,8 +3,8 @@
 > **Hujjat turi:** loyiha arxitekturasi, texnik audit, ishlab chiqish topshirig‘i va release mezonlari  
 > **Audit sanasi:** 2026-12-05  
 > **Repo:** `Ergashev-sh/Tez-slayd`  
-> **GitHub qayta tekshiruvi:** `main` — `c40164a8018a7accd0fa04959f24ddf0d7af1629` (2026-12-05)  
-> **AI arxitekturasining joriy holati:** Stage 2A–2D `main`ga birlashtirilgan; native editable PPTX export ham `main`da. Eski Gamma branch’lari joriy source of truth emas.  
+> **GitHub qayta tekshiruvi:** `main` — `e8d23cbfc23b14b0dba332c61f19dd9cebc46420` (2026-12-05)  
+> **AI arxitekturasining joriy holati:** Stage 2A–2D `main`ga birlashtirilgan; native editable PPTX export ham `main`da. PR #71 orqali webhook va local rejim uchun yagona dispatcher + SQLite FSM birlashtirildi. Eski Gamma branch’lari joriy source of truth emas.  
 > **Hujjat joylashuvi:** `YAKUNIY_TEXNIK_TOPSHIRIQ.md`  
 > **Oxirgi texnik yangilanish:** 2026-12-05 (AI contract/provider, layout compatibility, native editable PPTX-only output va Chromium dependency removal)
 
@@ -16,7 +16,7 @@
 
 ## 0. Ushbu hujjatning vazifasi
 
-**Audit yangiligi (2026-12-05):** `main` SHA `c40164a8018a7accd0fa04959f24ddf0d7af1629`. 0-bosqich repository audit PR #70 squash merge qilindi; PR CI run #47537663803 muvaffaqiyatli.  PR #53 Mini App-only arxitekturani, PR #55 template catalog lifecycle'ni, PR #56 AI content contract'ni, PR #58 bounded repair'ni, PR #59 Gemini provider adapter'ni, PR #61 layout ID/region metadata'ni, PR #64 native editable PPTX export'ni, PR #65 Playwright/pypdf/Chromium removal'ni va PR #67 PowerPoint text auto-fit'ni birlashtirdi. Code CI 179/179 testdan o'tdi. PR #66 va #68 texnik hujjatlarni yangiladi. Alwaysdata SSH login `This account is currently not available` xatosi sabab production deploy hali tasdiqlanmagan; serverdagi kod `main`ga teng deb hisoblanmaydi.
+**Audit yangiligi (2026-12-05):** `main` SHA `e8d23cbfc23b14b0dba332c61f19dd9cebc46420`. 0-bosqich repository audit PR #70 squash merge qilindi; PR CI run #47537663803 muvaffaqiyatli. 1-bosqich runtime PR #71 squash merge qilindi; PR CI run #47538437934 muvaffaqiyatli (180/180 test). PR #53 Mini App-only arxitekturani, PR #55 template catalog lifecycle'ni, PR #56 AI content contract'ni, PR #58 bounded repair'ni, PR #59 Gemini provider adapter'ni, PR #61 layout ID/region metadata'ni, PR #64 native editable PPTX export'ni, PR #65 Playwright/pypdf/Chromium removal'ni va PR #67 PowerPoint text auto-fit'ni birlashtirdi. Code CI 179/179 testdan o'tdi. PR #66 va #68 texnik hujjatlarni yangiladi. Alwaysdata SSH login `This account is currently not available` xatosi sabab production deploy hali tasdiqlanmagan; serverdagi kod `main`ga teng deb hisoblanmaydi.
 
 Ushbu hujjat Tez Slayd loyihasini noldan qayta yozish uchun emas. Maqsad — GitHub’dagi mavjud kod, alohida feature branch’lar, dizayn prototiplari, bot oqimlari, ma’lumotlar bazasi, to‘lov va deploy mexanizmlarini tekshirib, ularni yagona, izchil va production’ga tayyor mahsulotga aylantirish.
 
@@ -809,10 +809,10 @@ Har bir bosqich quyidagi formatda bajarilsin: **audit → implement → unit tes
 - [x] Manual UZS wallet yagona amaldagi billing yo‘li; eski card checkout branch’lari amaldagi user flow’ga qo‘shilmaydi.
 - [x] Lazy import orqali `main_bot` ↔ `miniapp_only_router` circular import xavfi nazorat qilinadi.
 - [x] Import smoke, canonical runtime, polling guard, webhook startup guard, FSM restart persistence, wallet migration va generation queue testlari mavjud.
-- [ ] Ushbu branch CI to‘liq muvaffaqiyatli yakunlanishi va PR main’ga birlashtirilishi.
-- [ ] Real Telegram webhook va Mini App E2E production tekshiruvi (0-bosqichdagi Alwaysdata SSH blokatori yechilmaguncha bajarilmaydi).
+- [x] CI run #47538437934 muvaffaqiyatli: JavaScript syntax, Python compileall va 180/180 unit test; PR #71 `main`ga squash merge qilindi (`e8d23cbfc23b14b0dba332c61f19dd9cebc46420`).
+- [ ] Real Telegram webhook va Mini App E2E production tekshiruvi — 0-bosqichdagi Alwaysdata SSH blokatori yechilmaguncha bajarilmaydi.
 
-**Qabul mezoni:** bitta dispatcher factory, bitta production WSGI entrypoint, yagona Mini App router, restart-safe SQLite FSM, legacy prototype runtime yo‘qligi va CI testlari muvaffaqiyatli. Production E2E alohida release gate bo‘lib qoladi.
+**1-bosqich qarori:** kod integratsiyasi va CI qabul mezonlari bajarildi. Bitta dispatcher factory, bitta production WSGI entrypoint, yagona Mini App router, restart-safe SQLite FSM va legacy prototype runtime yo‘qligi tasdiqlandi. Production E2E alohida release gate bo‘lib qoladi; bu 1-bosqich kod integratsiyasini ortga qaytarmaydi.
 
 ### 2-bosqich — database, order state va billing’ni mustahkamlash
 
