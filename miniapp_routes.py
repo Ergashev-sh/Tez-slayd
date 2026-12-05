@@ -580,6 +580,7 @@ def register_miniapp_routes(app) -> None:
                 payments = conn.execute(
                     "SELECT COUNT(*) AS total FROM manual_payments WHERE status='pending_review'"
                 ).fetchone()
+                wallet_mismatches = wallet.wallet_reconciliation_report(conn)
         except sqlite3.Error:
             app.logger.exception("Admin dashboard query failed")
             return jsonify({"ok": False, "error": "database_unavailable"}), 503
@@ -588,7 +589,31 @@ def register_miniapp_routes(app) -> None:
             "today_revenue": int(stats["today_revenue"] or 0),
             "monthly_users": int(users["total"] or 0),
             "pending_payments": int(payments["total"] or 0),
+            "wallet_reconciliation_issues": len(wallet_mismatches),
         }})
+
+    @app.get("/api/admin/wallet/reconciliation")
+    def miniapp_admin_wallet_reconciliation():
+        try:
+            user = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                if not _is_admin(conn, user["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                mismatches = wallet.wallet_reconciliation_report(conn)
+        except sqlite3.Error:
+            app.logger.exception("Admin wallet reconciliation query failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        return jsonify({
+            "ok": True,
+            "count": len(mismatches),
+            "mismatches": mismatches[:200],
+            "truncated": len(mismatches) > 200,
+            "action": "manual_review_required",
+        })
 
     @app.get("/api/admin/orders")
     def miniapp_admin_orders():

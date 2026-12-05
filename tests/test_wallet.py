@@ -140,6 +140,15 @@ class WalletTests(unittest.TestCase):
                 self.conn, 123, 9000, "credit", "test", "test", "2", "same-key"
             )
 
+    def test_wallet_idempotency_key_cannot_be_reused_for_another_reference(self):
+        post_wallet_entry(
+            self.conn, 123, 8000, "credit", "test", "test", "reference-a", "same-reference-key"
+        )
+        with self.assertRaises(ValueError):
+            post_wallet_entry(
+                self.conn, 123, 8000, "credit", "test", "test", "reference-b", "same-reference-key"
+            )
+
     def test_wallet_ledger_reconciliation_detects_snapshot_drift(self):
         from src.billing.wallet import wallet_reconciliation_report
 
