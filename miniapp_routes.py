@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 import hashlib
 import hmac
 import json
@@ -86,10 +87,22 @@ def _authenticated_user() -> dict:
     return _verify_init_data(request.headers.get("X-Telegram-Init-Data", ""))["user"]
 
 
+@contextmanager
 def _db_connection():
-    conn = sqlite3.connect(main_bot.settings.resolved_database_path(), timeout=20)
+    """Open one SQLite connection per request scope and always close it.
+
+    sqlite3.Connection.__exit__ commits/rolls back but does not close the
+    connection. Wrapping it here prevents leaked handles and WAL/SHM files.
+    """
+    database_path = main_bot.settings.resolved_database_path()
+    database_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(database_path, timeout=20)
     conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 def _ensure_orders_table(conn: sqlite3.Connection) -> None:
