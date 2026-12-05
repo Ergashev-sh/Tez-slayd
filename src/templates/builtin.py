@@ -119,11 +119,13 @@ def seed_builtin_templates(conn: sqlite3.Connection,
             "SELECT status FROM template_packages WHERE template_id=? AND version=?",
             (template_id, manifest["version"]),
         ).fetchone()
-        if existing is None:
-            result = catalog.register_package(conn, manifest, assets_root, uploaded_by=None)
-            if not result["ok"]:
-                problems.extend(f"{template_id}: {err}" for err in result["errors"])
-                continue
-        if existing is None or existing["status"] != "active":
-            catalog.publish_package(conn, template_id, manifest["version"], admin_id=None)
+        if existing is not None:
+            # Respect an administrator's archived/unpublished decision across restarts.
+            # Built-ins are seeded once; startup must never silently republish them.
+            continue
+        result = catalog.register_package(conn, manifest, assets_root, uploaded_by=None)
+        if not result["ok"]:
+            problems.extend(f"{template_id}: {err}" for err in result["errors"])
+            continue
+        catalog.publish_package(conn, template_id, manifest["version"], admin_id=None)
     return problems
