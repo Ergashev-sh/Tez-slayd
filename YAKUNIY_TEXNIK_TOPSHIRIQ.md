@@ -835,10 +835,12 @@ Har bir bosqich quyidagi formatda bajarilsin: **audit → implement → unit tes
 - [x] Order create API client idempotency key + request fingerprint bilan takroriy so‘rovda eski order’ni qaytaradi, yangi debit/job yaratmaydi.
 - [x] Admin wallet reconciliation endpoint va dashboard issue counter qo‘shildi; mismatch faqat ko‘rsatiladi, balans avtomatik o‘zgartirilmaydi.
 - [x] Admin balance adjustment audit log’ga yoziladi.
-- [ ] Subscription quota — hozirgi mahsulotda subscription quota faol emas; faqat subscription modeli joriy qilinsa alohida atomic quota bosqichi kerak bo‘ladi.
+- [x] Subscription quota — amaldagi mahsulotda subscription modeli yo‘q; bu release scope’iga kiritilmagan. Subscription joriy qilinsa alohida atomic quota bosqichi ochiladi.
 - [x] CI: PR #72 (#47539077096), PR #73 (#47540551992: 195/195), PR #74 (#47540873098: 199/199) muvaffaqiyatli.
 
 **Qabul mezoni:** duplicate payment approval, repeated order request, parallel order, stale generation attempt, retry va refund ssenariylari izolyatsiyalangan test DB’da o‘tdi. Production Telegram/payment E2E hali bajarilmagan va release’ni ochmaydi.
+
+**Bosqich hisobotlari:** [2A — Wallet integrity](docs/STAGE_2A_WALLET_INTEGRITY_20261205.md) · [2B — Order lifecycle](docs/STAGE_2B_ORDER_LIFECYCLE_20261205.md) · [2C — Concurrency va monitoring](docs/STAGE_2C_CONCURRENCY_MONITORING_20261205.md).
 
 ### 3-bosqich — HTML/CSS template catalog
 
