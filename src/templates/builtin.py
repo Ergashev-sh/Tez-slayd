@@ -27,7 +27,7 @@ _SHARED_ASSETS = {
     "layout_css": "New dizayn/src/static/css/slide-renderer.css",
 }
 
-_PACKAGE_VERSION = "1.0.0"
+_PACKAGE_VERSION = "1.1.0"
 _LICENSE = {"type": "proprietary", "holder": "Tez Slayd"}
 _SOURCE = "original"
 
@@ -54,6 +54,32 @@ _THEMES: dict[str, dict[str, str]] = {
 # xil ko'rinishni ketma-ket takrorlash cheklanadi").
 _ONCE = {"max_per_deck": 1, "min_gap": 0}
 _REUSABLE = {"max_per_deck": None, "min_gap": 1}
+
+_LAYOUT_CAPACITY = {
+    "title": 44, "agenda": 65, "introduction": 90, "single_focus": 100,
+    "two_column": 82, "comparison": 82, "process": 90, "timeline": 90,
+    "data_table": 100, "chart": 65, "visual_story": 55, "quote": 60,
+    "conclusion": 90, "references": 100, "thanks": 12,
+}
+
+_LAYOUT_REGIONS = {
+    "title": [("title", "title", ".slide h1", 20), ("subtitle", "subtitle", ".slide-subtitle", 24)],
+    "agenda": [("title", "title", ".slide h1", 15), ("items", "bullets", ".role-agenda ul", 50)],
+    "introduction": [("title", "title", ".slide h1", 15), ("body", "body", ".slide-copy", 75)],
+    "single_focus": [("title", "title", ".slide h1", 15), ("body", "body", ".slide-copy", 85)],
+    "two_column": [("title", "title", ".slide h1", 15), ("sides", "comparison_sides", ".comparison-grid", 67)],
+    "comparison": [("title", "title", ".slide h1", 15), ("sides", "comparison_sides", ".comparison-grid", 67)],
+    "process": [("title", "title", ".slide h1", 15), ("steps", "steps", ".sequence-list", 75)],
+    "timeline": [("title", "title", ".slide h1", 15), ("events", "events", ".sequence-list", 75)],
+    "data_table": [("title", "title", ".slide h1", 15), ("table", "rows", ".table-wrap", 85)],
+    "chart": [("title", "title", ".slide h1", 15), ("chart", "values", ".chart-bars", 50)],
+    "visual_story": [("title", "title", ".slide h1", 15), ("image", "image_alt", ".image-placeholder", 40)],
+    "quote": [("quote", "quote", ".slide-quote", 60)],
+    "conclusion": [("title", "title", ".slide h1", 15), ("items", "bullets", ".slide-copy ul", 75)],
+    "references": [("title", "title", ".slide h1", 15), ("items", "bullets", ".role-references ul", 85)],
+    "thanks": [("title", "title", ".slide h1", 12)],
+}
+
 
 _LAYOUT_CATALOG = [
     {"archetype": "title", "content_schema": ["title", "subtitle"],
@@ -98,7 +124,27 @@ def build_manifest(template_id: str) -> dict:
         "license": dict(_LICENSE),
         "source": _SOURCE,
         "theme_tokens": {"css_class": meta["theme_class"]},
-        "layout_catalog": _LAYOUT_CATALOG,
+        "layout_catalog": [
+            {
+                **entry,
+                "layout_id": f"{template_id}:{entry['archetype']}:v1",
+                "regions": [
+                    {
+                        "region_id": region_id,
+                        "binding_type": binding_type,
+                        "selector": selector,
+                        "max_words": max_words,
+                    }
+                    for region_id, binding_type, selector, max_words
+                    in _LAYOUT_REGIONS[entry["archetype"]]
+                ],
+                "capacity": {
+                    "max_total_words": _LAYOUT_CAPACITY[entry["archetype"]],
+                    "overflow_policy": "report",
+                },
+            }
+            for entry in _LAYOUT_CATALOG
+        ],
         "assets": dict(_SHARED_ASSETS),
     }
 
