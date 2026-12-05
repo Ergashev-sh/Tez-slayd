@@ -449,12 +449,14 @@ def register_miniapp_routes(app) -> None:
         try:
             with _db_connection() as conn:
                 wallet.ensure_wallet_schema(conn)
+                template_catalog.ensure_template_catalog_schema(conn)
+                active_ids = template_catalog.active_template_ids(conn)
                 pricing = _pricing(conn)
         except sqlite3.Error:
             return jsonify({"ok": False, "error": "database_unavailable"}), 503
         return jsonify({"ok": True, "pricing": pricing, "templates": [
             {"id": key, "name": value, "type": "html"}
-            for key, value in TEMPLATES.items()
+            for key, value in TEMPLATES.items() if key in active_ids
         ]})
 
     @app.get("/api/admin/dashboard")
