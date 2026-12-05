@@ -361,6 +361,30 @@ class TemplateAdminRoutesTests(unittest.TestCase):
         self.assertEqual(balance, 9000)
         self.assertEqual(credits, 1)
 
+    def test_admin_wallet_reconciliation_reports_drift_without_auto_repair(self):
+        self._credit_user(7000)
+        with main_bot._db_connection() as conn:
+            conn.execute(
+                "UPDATE users SET balance_uzs=balance_uzs+5 WHERE telegram_id=777"
+            )
+
+        response = self.client.get("/api/admin/wallet/reconciliation")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        body = response.get_json()
+        self.assertEqual(body["count"], 1)
+        self.assertEqual(body["mismatches"][0]["difference"], 5)
+        self.assertEqual(body["action"], "manual_review_required")
+
+        dashboard = self.client.get("/api/admin/dashboard")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertEqual(dashboard.get_json()["stats"]["wallet_reconciliation_issues"], 1)
+
+        with main_bot._db_connection() as conn:
+            unchanged_balance = conn.execute(
+                "SELECT balance_uzs FROM users WHERE telegram_id=777"
+            ).fetchone()["balance_uzs"]
+        self.assertEqual(unchanged_balance, 7005)
+
     def test_order_creation_rejects_unpublished_template(self):
         with main_bot._db_connection() as conn:
             conn.execute(
