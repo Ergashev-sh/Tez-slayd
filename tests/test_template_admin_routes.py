@@ -5,6 +5,8 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from pathlib import Path
 from unittest.mock import patch
 
@@ -292,6 +294,72 @@ class TemplateAdminRoutesTests(unittest.TestCase):
         self.assertEqual(balance, 7000)
         self.assertEqual(refunds, 1)
         self.assertEqual(status, "failed")
+
+    def test_parallel_order_requests_create_only_one_active_order_and_debit(self):
+        self._configure_price()
+        self._credit_user()
+        barrier = Barrier(2)
+        payloads = [
+            self._create_payload("parallel-order-request-key-0001"),
+            self._create_payload("parallel-order-request-key-0002"),
+        ]
+
+        def submit(payload):
+            client = wsgi.application.test_client()
+            barrier.wait(timeout=5)
+            return client.post(
+                "/api/presentation/create", data=json.dumps(payload),
+                content_type="application/json",
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(submit, payloads))
+
+        self.assertEqual(sorted(response.status_code for response in responses), [202, 409])
+        with main_bot._db_connection() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM miniapp_orders").fetchone()[0], 1)
+            self.assertEqual(
+                conn.execute(
+                    "SELECT COUNT(*) FROM wallet_ledger WHERE direction='debit'"
+                ).fetchone()[0],
+                1,
+            )
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM generation_jobs").fetchone()[0], 1)
+
+    def test_parallel_payment_approval_credits_wallet_once(self):
+        from src.billing.wallet import attach_receipt, create_topup, review_topup
+
+        main_bot.upsert_user(
+            telegram_id=777, username=None, first_name="Test", last_name="User"
+        )
+        with main_bot._db_connection() as conn:
+            payment = create_topup(conn, 777, 9000)
+            self.assertEqual(
+                attach_receipt(conn, payment["payment_id"], 777, "parallel-receipt"),
+                "submitted",
+            )
+        barrier = Barrier(2)
+
+        def approve():
+            barrier.wait(timeout=5)
+            with main_bot._db_connection() as conn:
+                return review_topup(conn, payment["payment_id"], 777, True)["result"]
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: approve(), range(2)))
+
+        self.assertEqual(sorted(results), ["already_reviewed", "approved"])
+        with main_bot._db_connection() as conn:
+            balance = conn.execute(
+                "SELECT balance_uzs FROM users WHERE telegram_id=777"
+            ).fetchone()["balance_uzs"]
+            credits = conn.execute(
+                """SELECT COUNT(*) FROM wallet_ledger
+                   WHERE telegram_id=777 AND idempotency_key=?""",
+                (f"topup:{payment['payment_id']}",),
+            ).fetchone()[0]
+        self.assertEqual(balance, 9000)
+        self.assertEqual(credits, 1)
 
     def test_order_creation_rejects_unpublished_template(self):
         with main_bot._db_connection() as conn:
