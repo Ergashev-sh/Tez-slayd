@@ -2074,3 +2074,37 @@ GitHub \`main\` yangilangan, ammo Alwaysdata SSH kirishi \`This account is curre
 - Template importer: PPTX/POTX → HTML → normalized Template Package oqimini yakunlash.
 - Admin Mini App: template upload/publish boshqaruv interfeysi.
 - Alwaysdata SSH blokatorini hal qilish, keyin test-gated deploy va production smoke test.
+
+
+---
+
+## 29. 2026-12-05: 2D bounded repair va 2B provider adapter yakunlandi
+
+### 29.1. 2D — noto'g'ri AI natijasini bir marta tuzatish
+
+- PR #58 main'ga squash merge qilindi: 4d671871a8ca924559d882ebd05c2cf1052fda8d.
+- JSON parse yoki shared content contract xatosidan keyin Gemini'ga faqat bitta repair so'rovi yuboriladi.
+- Repair prompt original mavzu, slayd soni va barcha qat'iy prompt qoidalarini saqlaydi.
+- Oldingi noto'g'ri JSON matni repair promptga qo'shilmaydi; faqat qisqartirilgan/sanitizatsiya qilingan xato sababi beriladi.
+- Provider timeout/429/503 retry siyosati repair urinishidan alohida va cheklangan.
+- PR CI: **163/163 test muvaffaqiyatli**.
+
+### 29.2. 2B — provider adapter
+
+- PR #59 main'ga squash merge qilindi: 864472508116650edb99b2fb7a8aea3311ccd74b.
+- src/ai/provider.py ichida provider-neutral AIProvider protokoli va GeminiProvider implementatsiyasi yaratildi.
+- Google GenAI SDK chaqiruvi main_bot.py dan adapterga ko'chirildi; presentation parser va renderer provider SDK tafsilotlarini bilmaydi.
+- Model nomi GEMINI_MODEL, output token limiti GEMINI_MAX_OUTPUT_TOKENS orqali boshqariladi; .env.example yangilandi.
+- Adapter JSON MIME output so'raydi, prompt/token limitlarini tekshiradi va provider exception'larini yuqori qatlamdagi bounded retry siyosatiga uzatadi.
+- Deterministic mock testlar tashqi Gemini API chaqiruvisiz bajariladi.
+- PR CI: **170/170 test muvaffaqiyatli**.
+
+### 29.3. Joriy AI pipeline holati
+
+Mini App → generate_outline → GeminiProvider → JSON parse → Presentation Content Contract → bounded repair (zarur bo'lsa) → PresentationOutline → HTML/CSS export
+
+**Hali bajarilmagan:** alohida slide-plan va slide-by-slide generation; references uchun real source discovery/verifikatsiya; active template layout ID va region capacity mapping; overflow-aware content repair; Uzbek typography va hallucinated-source fixture'lari.
+
+### 29.4. Production holati
+
+Ushbu merge'lar GitHub main kodini yangilaydi. Alwaysdata SSH login avvalgi deploy urinishlarida "This account is currently not available" deb qaytargan. Shu sabab yangi provider adapter yoki repair mexanizmi production serverda ishlayapti deb hisoblanmaydi. Deploy faqat SSH kirishi tiklanib, workflow serverga ulana olgach va /health, /miniapp, Telegram webhook hamda test order smoke-check'lari o'tgach tasdiqlanadi.
