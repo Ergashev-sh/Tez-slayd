@@ -72,13 +72,23 @@ def _env(name: str, default: str = "") -> str:
     return os.getenv(name, default).strip()
 
 
+def _env_int(name: str, default: int) -> int:
+    raw = _env(name)
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return -1
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     bot_token: str = _env("BOT_TOKEN")
     admin_id: int | None = int(_env("ADMIN_ID")) if _env("ADMIN_ID").isdigit() else None
     gemini_api_key: str = _env("GEMINI_API_KEY")
     gemini_model: str = _env("GEMINI_MODEL", "gemini-3.5-flash-lite")
-    gemini_max_output_tokens: int = int(_env("GEMINI_MAX_OUTPUT_TOKENS", "8192"))
+    gemini_max_output_tokens: int = _env_int("GEMINI_MAX_OUTPUT_TOKENS", 8192)
     app_env: str = _env("APP_ENV", "production")
     # Independent Telegram webhook secret. Set explicitly in .env so it can be
     # rotated without touching BOT_TOKEN. Left empty here on purpose: webhook_app.py
