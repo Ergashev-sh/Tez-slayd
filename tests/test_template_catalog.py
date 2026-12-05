@@ -245,6 +245,17 @@ class SeedBuiltinTemplatesTests(unittest.TestCase):
         audit_count = self.conn.execute("SELECT COUNT(*) AS c FROM audit_logs").fetchone()["c"]
         self.assertEqual(audit_count, len(RENDERER_THEMES) * 2)  # register + publish, each once
 
+    def test_unpublished_builtin_remains_unpublished_after_restart_seed(self):
+        builtin.seed_builtin_templates(self.conn, REPO_ROOT)
+        catalog.unpublish_package(
+            self.conn, "academic-blue", "1.0.0", admin_id=9
+        )
+
+        problems = builtin.seed_builtin_templates(self.conn, REPO_ROOT)
+
+        self.assertEqual(problems, [])
+        self.assertNotIn("academic-blue", catalog.active_template_ids(self.conn))
+
 
 if __name__ == "__main__":
     unittest.main()
