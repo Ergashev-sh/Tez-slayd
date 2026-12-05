@@ -43,10 +43,10 @@ Alwaysdata (Python WSGI)
 
 ## Mahsulot chegaralari
 
-- Yakuniy fayl: tahrirlash mumkin bo‘lgan `.pptx`.
+- Yakuniy fayl: native PowerPoint matn, shakl, jadval va diagrammalaridan tuzilgan tahrirlash mumkin bo‘lgan `.pptx`; foydalanuvchiga faqat shu fayl yuboriladi.
 - Slaydlar: 10–25.
 - Asosiy til: o‘zbek (lotin).
-- PDF eksporti hozirgi tasdiqlangan deliverable emas.
+- PDF yaratish/yuborish yo‘q; PDF mahsulot deliverable’i emas.
 - Template importer uchun qat’iy texnik oqim: tashqi PPTX/POTX → `ppttohtml.app` → HTML → Tez Slayd Template Importer → normallashtirilgan template package. Batafsil hujjat: [PPTtoHTML Template Importer](docs/TEMPLATE_IMPORTER_PPTTOHTML.md).
 - `New dizayn/` ichidagi dizayn fayllari vizual source of truth hisoblanadi; ularni sababsiz almashtirmaslik kerak.
 
@@ -74,7 +74,6 @@ Alwaysdata (Python WSGI)
 GitHub Actions `.github/workflows/tests.yml` quyidagilarni bajaradi:
 
 - Python dependency o‘rnatish;
-- eksport integratsiyasi uchun headless Chromium o‘rnatish;
 - `compileall`;
 - `unittest discover -s tests -v`.
 
