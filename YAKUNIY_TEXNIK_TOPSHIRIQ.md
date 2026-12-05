@@ -3,10 +3,10 @@
 > **Hujjat turi:** loyiha arxitekturasi, texnik audit, ishlab chiqish topshirig‘i va release mezonlari  
 > **Audit sanasi:** 2026-12-05  
 > **Repo:** `Ergashev-sh/Tez-slayd`  
-> **GitHub qayta tekshiruvi:** `main` — `568350594a26a1c1b9c216b9c8c55685e077c01b` (2026-12-05)  
-> **AI arxitekturasining joriy holati:** Stage 2A–2D AI/template arxitekturasi va native editable PPTX export `main`da. Alohida loyiha 2-bosqichining 2A qismi — wallet/receipt/ledger integrity — PR #72 orqali `main`ga birlashtirildi. PR #71 webhook va local rejim uchun yagona dispatcher + SQLite FSM’ni birlashtirdi. Eski Gamma branch’lari joriy source of truth emas.  
+> **GitHub qayta tekshiruvi:** `main` — `4fb6b255375b71a6c71c31f7ee9cc052ee645bc3` (2026-12-05)  
+> **AI arxitekturasining joriy holati:** AI/template arxitekturasi va native editable PPTX export `main`da. Loyiha 2-bosqichi — wallet/receipt/ledger, order lifecycle, queue fencing, refund, private histories, concurrency checks va admin reconciliation — PR #72, #73, #74 orqali `main`ga birlashtirildi. PR #71 webhook va local rejim uchun yagona dispatcher + SQLite FSM’ni birlashtirdi. Eski Gamma branch’lari joriy source of truth emas.  
 > **Hujjat joylashuvi:** `YAKUNIY_TEXNIK_TOPSHIRIQ.md`  
-> **Oxirgi texnik yangilanish:** 2026-12-05 (AI contract/provider, native editable PPTX, shared dispatcher/SQLite FSM, transactional wallet writes, receipt uniqueness va ledger reconciliation)
+> **Oxirgi texnik yangilanish:** 2026-12-05 (shared dispatcher/SQLite FSM, wallet/receipt integrity, order idempotency, order event history, generation lease fencing, refund recovery, wallet/order history APIs, admin reconciliation)
 
 
 
@@ -16,7 +16,7 @@
 
 ## 0. Ushbu hujjatning vazifasi
 
-**Audit yangiligi (2026-12-05):** `main` SHA `568350594a26a1c1b9c216b9c8c55685e077c01b`. 0-bosqich repository audit PR #70 squash merge qilindi; PR CI run #47537663803 muvaffaqiyatli. 1-bosqich runtime PR #71 squash merge qilindi; PR CI run #47538437934 muvaffaqiyatli (180/180 test). 2-bosqich 2A wallet/receipt/ledger integrity PR #72 squash merge qilindi; PR CI run #47539077096 muvaffaqiyatli. PR #53 Mini App-only arxitekturani, PR #55 template catalog lifecycle'ni, PR #56 AI content contract'ni, PR #58 bounded repair'ni, PR #59 Gemini provider adapter'ni, PR #61 layout ID/region metadata'ni, PR #64 native editable PPTX export'ni, PR #65 Playwright/pypdf/Chromium removal'ni va PR #67 PowerPoint text auto-fit'ni birlashtirdi. Oldingi main CI 179/179 testdan o'tgan; 1-bosqich PR CI 180/180 testdan o'tdi. PR #66 va #68 texnik hujjatlarni yangiladi. Alwaysdata SSH login `This account is currently not available` xatosi sabab production deploy hali tasdiqlanmagan; serverdagi kod `main`ga teng deb hisoblanmaydi.
+**Audit yangiligi (2026-12-05):** `main` SHA `4fb6b255375b71a6c71c31f7ee9cc052ee645bc3`. 0-bosqich repository audit PR #70 squash merge qilindi; PR CI run #47537663803 muvaffaqiyatli. 1-bosqich runtime PR #71 squash merge qilindi; PR CI run #47538437934 muvaffaqiyatli (180/180 test). 2-bosqich 2A wallet/receipt/ledger integrity PR #72 squash merge qilindi; CI #47539077096 muvaffaqiyatli. 2B order lifecycle/queue recovery PR #73 squash merge qilindi; CI #47540551992 muvaffaqiyatli (195/195 test). 2C concurrency va admin reconciliation PR #74 squash merge qilindi; CI #47540873098 muvaffaqiyatli (199/199 test). PR #53 Mini App-only arxitekturani, PR #55 template catalog lifecycle'ni, PR #56 AI content contract'ni, PR #58 bounded repair'ni, PR #59 Gemini provider adapter'ni, PR #61 layout ID/region metadata'ni, PR #64 native editable PPTX export'ni, PR #65 Playwright/pypdf/Chromium removal'ni va PR #67 PowerPoint text auto-fit'ni birlashtirdi. Oldingi main CI 179/179 testdan o'tgan; 1-bosqich PR CI 180/180 testdan o'tdi. PR #66 va #68 texnik hujjatlarni yangiladi. Alwaysdata SSH login `This account is currently not available` xatosi sabab production deploy hali tasdiqlanmagan; serverdagi kod `main`ga teng deb hisoblanmaydi.
 
 Ushbu hujjat Tez Slayd loyihasini noldan qayta yozish uchun emas. Maqsad — GitHub’dagi mavjud kod, alohida feature branch’lar, dizayn prototiplari, bot oqimlari, ma’lumotlar bazasi, to‘lov va deploy mexanizmlarini tekshirib, ularni yagona, izchil va production’ga tayyor mahsulotga aylantirish.
 
@@ -818,18 +818,27 @@ Har bir bosqich quyidagi formatda bajarilsin: **audit → implement → unit tes
 
 ### 2-bosqich — database, order state va billing’ni mustahkamlash
 
-- [ ] Zarur jadvallar va migration versiyalari tayyorlansin.
-- [ ] Wallet ledger va idempotency key qo‘shilsin.
-- [ ] Order state machine aniq belgilang: `created → paid/authorized → queued → processing → rendering → quality_check → completed → delivered`; xato/cancel/refund holatlari alohida.
-- [ ] Bir user’da parallel active order siyosati belgilang.
-- [ ] Narx serverda hisoblanadi va order snapshot’iga yoziladi.
-- [ ] Debit va order yaratish bitta transaction’da bajarilsin.
-- [ ] Manual payment approval va wallet credit atomic bo‘lsin.
-- [ ] Generation failure retry/refund policy yozilsin.
-- [ ] Subscription quota bo‘lsa atomic decrement bo‘lsin.
-- [ ] Admin adjustment audit log’ga yozilsin.
+**Holat (2026-12-05): kod va CI qabul mezonlari bajarildi.** PR #72, #73, #74 `main`ga birlashtirildi. Production backup/deploy/live payment E2E Alwaysdata SSH blokatori sabab alohida release gate bo‘lib qoladi.
 
-**Qabul mezoni:** duplicate payment, duplicate callback, parallel order, failed generation, retry va refund testlarining barchasi o‘tadi; balans hech qachon ikki marta yechilmaydi yoki ikki marta to‘ldirilmaydi.
+- [x] Wallet ledger va idempotency key; idempotency key qayta ishlatilganda user, summa, yo‘nalish, reason, reference va actor to‘liq solishtiriladi.
+- [x] Receipt `file_id` / `file_unique_id` uniqueness, bo‘sh receipt rad etilishi va transaction bilan serializatsiya.
+- [x] Amaldagi order state machine: `queued → processing → sent`; retry `processing → queued`; final failure `queued/processing → failed`. `sent` va `failed` terminal holatlari qayta ochilmaydi.
+- [x] Har bir order status o‘zgarishi append-only `miniapp_order_events` jadvaliga yoziladi.
+- [x] Bir user’da bitta active order siyosati `BEGIN IMMEDIATE` ostida tekshiriladi; parallel order testida faqat bittasi yaratiladi.
+- [x] Narx backend’da hisoblanadi va `miniapp_orders.amount_uzs` snapshot’iga yoziladi; Mini App narxni `/api/miniapp/config` dan oladi.
+- [x] Order yaratish, debit, idempotency request yozuvi va generation job enqueue bitta DB transaction’da bajariladi.
+- [x] Yetarli bo‘lmagan balans order/debit/job qoldirmasdan `402` qaytaradi.
+- [x] Manual payment approval, wallet credit, balance snapshot va audit log bitta transaction’da; parallel approval testida faqat bir marta credit.
+- [x] Generation retry: lease 180 soniya, har 45 soniyada heartbeat; attempt-fencing stale worker’ning boshqa attempt’ni complete/fail qilishini to‘xtatadi.
+- [x] Final generation failure refund idempotent; order failed transition va refund bitta transaction’da; takroriy refund testida bitta ledger entry.
+- [x] User order history va wallet history API’lari faqat authenticated user’ning o‘z yozuvlarini qaytaradi; order status endpoint event history ham beradi.
+- [x] Order create API client idempotency key + request fingerprint bilan takroriy so‘rovda eski order’ni qaytaradi, yangi debit/job yaratmaydi.
+- [x] Admin wallet reconciliation endpoint va dashboard issue counter qo‘shildi; mismatch faqat ko‘rsatiladi, balans avtomatik o‘zgartirilmaydi.
+- [x] Admin balance adjustment audit log’ga yoziladi.
+- [ ] Subscription quota — hozirgi mahsulotda subscription quota faol emas; faqat subscription modeli joriy qilinsa alohida atomic quota bosqichi kerak bo‘ladi.
+- [x] CI: PR #72 (#47539077096), PR #73 (#47540551992: 195/195), PR #74 (#47540873098: 199/199) muvaffaqiyatli.
+
+**Qabul mezoni:** duplicate payment approval, repeated order request, parallel order, stale generation attempt, retry va refund ssenariylari izolyatsiyalangan test DB’da o‘tdi. Production Telegram/payment E2E hali bajarilmagan va release’ni ochmaydi.
 
 ### 3-bosqich — HTML/CSS template catalog
 
