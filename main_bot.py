@@ -377,7 +377,7 @@ class PresentationOutline:
 def _is_retryable(exc: Exception) -> bool:
     """Classify transient provider/network failures without matching partial codes."""
     err = str(exc).casefold()
-    if re.search(r"(?<!\\d)(?:429|500|502|503|504)(?!\\d)", err):
+    if re.search(r"(?<!\d)(?:429|500|502|503|504)(?!\d)", err):
         return True
     transient_markers = (
         "deadline_exceeded",
