@@ -24,13 +24,19 @@ class AIProvider(Protocol):
 class GeminiProvider:
     """Google Gemini implementation of the AIProvider protocol."""
 
-    def __init__(self, *, api_key: str, model: str, client=None) -> None:
+    def __init__(self, *, api_key: str, model: str, timeout_seconds: int = 90, client=None) -> None:
         if client is None and not (isinstance(api_key, str) and api_key.strip()):
             raise ValueError("GEMINI_API_KEY sozlanmagan.")
         if not isinstance(model, str) or not model.strip():
             raise ValueError("GEMINI_MODEL bo'sh bo'lmasligi kerak.")
+        if type(timeout_seconds) is not int or not 10 <= timeout_seconds <= 300:
+            raise ValueError("timeout_seconds 10–300 oralig‘ida bo‘lishi kerak.")
         self.model = model.strip()
-        self._client = client or genai.Client(api_key=api_key.strip())
+        self.timeout_seconds = timeout_seconds
+        self._client = client or genai.Client(
+            api_key=api_key.strip(),
+            http_options=genai_types.HttpOptions(timeout=timeout_seconds * 1000),
+        )
 
     def _generate_sync(self, prompt: str, max_output_tokens: int) -> str:
         response = self._client.models.generate_content(

@@ -89,6 +89,7 @@ class Settings:
     gemini_api_key: str = _env("GEMINI_API_KEY")
     gemini_model: str = _env("GEMINI_MODEL", "gemini-3.5-flash-lite")
     gemini_max_output_tokens: int = _env_int("GEMINI_MAX_OUTPUT_TOKENS", 8192)
+    gemini_timeout_seconds: int = _env_int("GEMINI_TIMEOUT_SECONDS", 90)
     app_env: str = _env("APP_ENV", "production")
     # Independent Telegram webhook secret. Set explicitly in .env so it can be
     # rotated without touching BOT_TOKEN. Left empty here on purpose: webhook_app.py
@@ -111,6 +112,8 @@ class Settings:
             raise RuntimeError("GEMINI_MODEL bo'sh bo'lmasligi kerak.")
         if not 1024 <= self.gemini_max_output_tokens <= 32768:
             raise RuntimeError("GEMINI_MAX_OUTPUT_TOKENS 1024–32768 oralig'ida bo'lishi kerak.")
+        if not 10 <= self.gemini_timeout_seconds <= 300:
+            raise RuntimeError("GEMINI_TIMEOUT_SECONDS 10–300 oralig'ida bo'lishi kerak.")
         if not self.admin_id:
             raise RuntimeError("ADMIN_ID .env faylida sozlanmagan (to'lov tasdiqlash uchun kerak).")
         if self.log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
@@ -372,14 +375,20 @@ class PresentationOutline:
 
 
 def _is_retryable(exc: Exception) -> bool:
-    err = str(exc)
-    for code in _RETRYABLE_CODES:
-        if str(code) in err:
-            return True
-    for kw in ("DEADLINE_EXCEEDED", "RESOURCE_EXHAUSTED", "UNAVAILABLE", "timeout"):
-        if kw.lower() in err.lower():
-            return True
-    return False
+    """Classify transient provider/network failures without matching partial codes."""
+    err = str(exc).casefold()
+    if re.search(r"(?<!\d)(?:429|500|502|503|504)(?!\d)", err):
+        return True
+    transient_markers = (
+        "deadline_exceeded",
+        "resource_exhausted",
+        "unavailable",
+        "timeout",
+        "timed out",
+        "connection reset",
+        "temporarily unavailable",
+    )
+    return any(marker in err for marker in transient_markers)
 
 
 def _parse_outline(
@@ -678,7 +687,11 @@ async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
     """Gemini orqali taqdimot tarkibini yaratadi (avtomatik retry bilan)."""
     log = logging.getLogger("tez-slayd.gemini")
     get_slide_structure(slide_count)
-    provider = GeminiProvider(api_key=settings.gemini_api_key, model=settings.gemini_model)
+    provider = GeminiProvider(
+        api_key=settings.gemini_api_key,
+        model=settings.gemini_model,
+        timeout_seconds=settings.gemini_timeout_seconds,
+    )
     base_prompt = _OUTLINE_PROMPT.format(topic=topic, slide_count=slide_count)
     prompt = base_prompt
     repair_used = False
