@@ -33,7 +33,7 @@
 
 ## Tekshiruvlar
 
-CI hali ushbu branch uchun bajarilmoqda / yakuniy PR check natijasi bilan tasdiqlanishi kerak. Asosiy tegishli testlar:
+CI run #47538351363 da compile bosqichi muvaffaqiyatli bo‘ldi, lekin eski `test_miniapp_only_entrypoint.py` assertion’i router ro‘yxatdan o‘tishini `run_bot()` ichidan qidirgani uchun 1 ta test yiqildi. Yangi arxitekturada ro‘yxatga olish `create_dispatcher()` factory’ga ko‘chgan; test shu yangi contract’ga moslab tuzatildi. Keyingi CI run natijasi bilan tasdiqlanadi. Asosiy tegishli testlar:
 - `tests/test_canonical_runtime.py`
 - `tests/test_polling_guard.py`
 - `tests/test_webhook_startup_guard.py`
@@ -48,4 +48,4 @@ CI hali ushbu branch uchun bajarilmoqda / yakuniy PR check natijasi bilan tasdiq
 
 ## Qabul holati
 
-**Kod integratsiyasi bajarildi; 1-bosqich CI/PR tasdig‘ini kutmoqda.** CI muvaffaqiyatli bo‘lmaguncha bosqich complete deb belgilanmaydi.
+**Kod integratsiyasi bajarildi; birinchi CI urinishida eskirgan test assertion’i topildi va tuzatildi. Yangi CI/PR tasdig‘i kutilmoqda.** Testlar muvaffaqiyatli bo‘lmaguncha bosqich complete deb belgilanmaydi.
