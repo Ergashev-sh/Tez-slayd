@@ -114,7 +114,8 @@ async def receive_topup_receipt(message: Message, state: FSMContext) -> None:
     try:
         with main_bot._db_connection() as conn:
             wallet.ensure_wallet_schema(conn)
-            conn.execute("BEGIN IMMEDIATE")
+            if not conn.in_transaction:
+                conn.execute("BEGIN IMMEDIATE")
             result = wallet.attach_receipt(
                 conn, payment_id, user.id, file_id, file_unique_id
             )

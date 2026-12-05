@@ -9,18 +9,27 @@ const modalPreview=document.getElementById("modal-preview");
 const status=document.getElementById("catalog-status");
 const countLabel=document.getElementById("catalog-count");
 let catalog={simple:[],pptx:[]},kind="simple",selected=null,previewItem=null,currentStep=0;
+let pricing={base_price_uzs:0,extra_slide_uzs:0,configured:false};
+let pendingOrderKey="",pendingOrderSignature="";
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const currentItems=()=>catalog[kind]||[];
 const count=()=>Number(slideCount.value)||10;
-const price=()=>((kind==="pptx"?5000:4000)+Math.max(0,count()-10)*500);
+const price=()=>Number(pricing.base_price_uzs||0)+Math.max(0,count()-10)*Number(pricing.extra_slide_uzs||0);
+slideCount.innerHTML=Array.from({length:16},(_,i)=>10+i).map(n=>'<option value="'+n+'"'+(n===10?' selected':'')+'>'+n+' ta slayd</option>').join("");
 function money(value){return Number(value).toLocaleString("uz-UZ")+" so‘m";}
 function updatePrice(){
  $("price-caption").textContent=count()+" ta slayd uchun";
- const base=kind==="pptx"?5000:4000, extra=Math.max(0,count()-10);
- $("price-breakdown").textContent=extra?money(base)+" + "+extra+" × 500 so‘m":"Boshlang‘ich narx";
- $("price-value").innerHTML=money(price()).replace(" so‘m","")+" <small>so‘m</small>";
- $("review-price").textContent=money(price());
+ if(!pricing.configured){
+  $("price-breakdown").textContent="Narx admin tomonidan sozlanmagan";
+  $("price-value").textContent="—";
+  $("review-price").textContent="Narx sozlanmagan";
+ }else{
+  const base=Number(pricing.base_price_uzs||0),extra=Math.max(0,count()-10);
+  $("price-breakdown").textContent=extra?money(base)+" + "+extra+" × "+money(pricing.extra_slide_uzs||0):"Server belgilagan boshlang‘ich narx";
+  $("price-value").innerHTML=money(price()).replace(" so‘m","")+" <small>so‘m</small>";
+  $("review-price").textContent=money(price());
+ }
  $("review-count").textContent=count()+" ta slayd";
  $("review-design").textContent=selected?selected.name:"Tanlanmagan";
  $("review-topic").textContent=topic.value.trim()||"—";
@@ -44,14 +53,14 @@ function showStep(index){
   section.classList.toggle("active",active);
  });
  $("back-step").disabled=currentStep===0;
- $("next-step").innerHTML=currentStep===3?'Botga yuborish <span>✓</span>':'Davom etish <span>→</span>';
+ $("next-step").innerHTML=currentStep===3?'Buyurtmani yuborish <span>✓</span>':'Davom etish <span>→</span>';
  $("next-step").classList.toggle("submit-order",currentStep===3);
  renderProgress();updatePrice();
  window.scrollTo({top:0,behavior:"smooth"});
 }
 function cardVisual(item){
  if(kind==="pptx")return item.preview_url?'<img class="real-template-preview" src="'+esc(item.preview_url)+'" alt="'+esc(item.name)+' shablonining ko‘rinishi" loading="lazy">':'<div class="no-preview">Ko‘rish rasmi hozircha yuklanmagan</div>';
- return '<img class="real-template-preview" src="/api/design-catalog/themes/'+encodeURIComponent(item.code)+'/cover.svg?v=3" alt="'+esc(item.name)+' dizayni" loading="lazy">';
+ return '<div class="no-preview template-preview-placeholder"><b>TS</b><span>HTML / CSS dizayn</span></div>';
 }
 function renderCatalog(){
  const items=currentItems();
@@ -74,30 +83,17 @@ function renderCatalog(){
  $("selection-note").textContent=selected?"✓ Tanlangan dizayn: "+selected.name:"Dizaynni tanlash uchun kartani bosing";
  $("selection-note").classList.toggle("has-selection",!!selected);
 }
-function appendPreviewSlides(){
- if(!previewItem||kind!=="simple")return;
- const total=count();let next=Number(modalPreview.dataset.nextSlide||1);
- if(next>total)return;
- const end=Math.min(next+2,total);let markup="";
- for(let number=next;number<=end;number++){
-  markup+='<figure class="vertical-slide-preview"><figcaption>'+number+' / '+total+'-slayd</figcaption><img class="modal-real-preview" src="/api/design-catalog/themes/'+encodeURIComponent(previewItem.code)+'/slides/'+number+'.svg?count='+total+'&v=5" alt="'+esc(previewItem.name)+' — '+number+'-slayd" loading="eager"></figure>';
- }
- modalPreview.insertAdjacentHTML("beforeend",markup);modalPreview.dataset.nextSlide=String(end+1);
-}
-function renderThemeSlides(){
- if(!previewItem||kind!=="simple")return;
- modalPreview.innerHTML="";modalPreview.dataset.nextSlide="1";modalPreview.scrollTop=0;
- while(Number(modalPreview.dataset.nextSlide||1)<=Math.min(6,count()))appendPreviewSlides();
- $("modal-slide-label").textContent=count()+" ta slayd · pastga aylantiring";
-}
-modalPreview.addEventListener("scroll",()=>{
- if(modalPreview.scrollTop+modalPreview.clientHeight>=modalPreview.scrollHeight-250&&Number(modalPreview.dataset.nextSlide||1)<=count())appendPreviewSlides();
-},{passive:true});
 function openPreview(item){
  previewItem=item;$("modal-title").textContent=item.name;
  modal.classList.add("open");modal.setAttribute("aria-hidden","false");
  document.body.classList.add("modal-open");
- if(kind==="simple"){renderThemeSlides();$("choose-template").hidden=false;return;}
+ if(kind==="simple"){
+  modalPreview.innerHTML=item.preview_url
+   ?'<iframe title="'+esc(item.name)+' dizayn previewsi" sandbox="allow-same-origin" style="width:100%;height:62vh;border:0;background:#fff;border-radius:12px" src="'+esc(item.preview_url)+'"></iframe>'
+   :'<div class="no-preview modal-no-preview">Bu dizayn uchun preview mavjud emas.</div>';
+  $("modal-slide-label").textContent="HTML/CSS dizayn previewsi";
+  $("choose-template").hidden=false;return;
+ }
  modalPreview.innerHTML=item.preview_url?'<img class="modal-real-preview" src="'+esc(item.preview_url)+'" alt="'+esc(item.name)+' shablonining ko‘rinishi">':'<div class="no-preview modal-no-preview">Bu shablon uchun admin preview rasmi mavjud emas.</div>';
  $("modal-slide-label").textContent="PowerPoint shabloni previewsi";$("choose-template").hidden=false;
 }
@@ -112,37 +108,68 @@ function validateStep(){
  if(currentStep===1&&!selected){
   alert("Davom etishdan oldin bitta dizaynni tanlang.");return false;
  }
- if(currentStep===2&&![10,15,20].includes(count())){
-  slideCount.focus();alert("10, 15 yoki 20 slaydli formatlardan birini tanlang.");return false;
+ if(currentStep===2&&(count()<10||count()>25)){
+  slideCount.focus();alert("10–25 oralig‘ida slayd sonini tanlang.");return false;
  }
  return true;
 }
-function submitOrder(){
+function makeIdempotencyKey(){
+ if(window.crypto&&typeof window.crypto.randomUUID==="function")return window.crypto.randomUUID();
+ const bytes=new Uint8Array(16);window.crypto.getRandomValues(bytes);
+ return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function submitOrder(){
  const value=topic.value.trim();
  if(value.length<3||!selected){showStep(value.length<3?0:1);return;}
  const app=window.Telegram&&window.Telegram.WebApp;
- if(!app||typeof app.sendData!=="function"){
+ if(!app||typeof app.initData!=="string"||!app.initData){
   alert("Buyurtmani yuborish uchun Mini App’ni Telegram ichidan oching.");return;
  }
- const payload={action:"create_presentation",slide_count:count(),topic:value,design_type:kind};
- if(kind==="simple")payload.theme_code=selected.code;else payload.template_id=selected.id;
- const encoded=JSON.stringify(payload);
- if(new TextEncoder().encode(encoded).length>4096){alert("Mavzu juda uzun. Uni qisqartiring.");return;}
+ const templateId=selected.id||selected.code;
+ if(!templateId){alert("Tanlangan dizayn identifikatori topilmadi.");return;}
+ const signature=JSON.stringify({topic:value,slide_count:count(),template_id:templateId});
+ if(signature!==pendingOrderSignature){pendingOrderSignature=signature;pendingOrderKey=makeIdempotencyKey();}
  const button=$("next-step");button.disabled=true;button.textContent="Yuborilmoqda…";
- try{app.sendData(encoded);}
- catch(error){
-  button.disabled=false;button.innerHTML='Botga yuborish <span>✓</span>';
-  alert("Yuborishda xatolik. Qaytadan urinib ko‘ring.");
+ try{
+  const response=await fetch("/api/presentation/create",{
+   method:"POST",cache:"no-store",
+   headers:{"Content-Type":"application/json","X-Telegram-Init-Data":app.initData},
+   body:JSON.stringify({topic:value,slide_count:count(),template_id:templateId,idempotency_key:pendingOrderKey})
+  });
+  const data=await response.json().catch(()=>({ok:false,error:"invalid_response"}));
+  if(response.status===202&&data.ok===true){
+   button.textContent="Buyurtma qabul qilindi";
+   const message="Buyurtma #"+data.order_id+" qabul qilindi. "+money(data.amount_uzs)+". Tayyor fayl bot chatiga yuboriladi.";
+   if(typeof app.showAlert==="function")app.showAlert(message);else alert(message);
+   return;
+  }
+  button.disabled=false;button.innerHTML='Buyurtmani yuborish <span>✓</span>';
+  let message=data.error||"Buyurtmani yaratishda xatolik.";
+  if(response.status===402)message="Balans yetarli emas. Kerak: "+money(data.required_uzs)+", mavjud: "+money(data.balance_uzs)+". Avval balansni to‘ldiring.";
+  else if(response.status===409&&data.error==="active_order_exists")message="Avvalgi buyurtmangiz hali tayyorlanmoqda.";
+  if(typeof app.showAlert==="function")app.showAlert(message);else alert(message);
+ }catch(error){
+  button.disabled=false;button.innerHTML='Qayta urinish <span>↻</span>';
+  const message="Aloqa uzildi. Qayta urinishda ayni so‘rov ID’si ishlatiladi.";
+  if(typeof app.showAlert==="function")app.showAlert(message);else alert(message);
  }
 }
 async function loadCatalog(){
  try{
-  const response=await fetch("/api/design-catalog",{headers:{"Accept":"application/json"},cache:"no-store"});
-  if(!response.ok)throw new Error("Katalogni olish imkoni bo‘lmadi.");
-  const data=await response.json();
-  catalog.simple=(data.themes||[]).map(item=>({...item,key:"theme:"+item.code}));
-  catalog.pptx=(data.templates||[]).map(item=>({...item,key:"template:"+item.id}));
-  renderCatalog();
+  const responses=await Promise.all([
+   fetch("/api/design-catalog",{headers:{"Accept":"application/json"},cache:"no-store"}),
+   fetch("/api/miniapp/config",{headers:{"Accept":"application/json"},cache:"no-store"})
+  ]);
+  if(!responses[0].ok)throw new Error("Katalogni olish imkoni bo‘lmadi.");
+  const data=await responses[0].json();
+  if(responses[1].ok){
+   const config=await responses[1].json();
+   pricing=config.pricing||pricing;
+  }
+  const templates=data.templates||[];
+  catalog.simple=templates.filter(item=>item.type==="html").map(item=>({...item,code:item.id,key:"theme:"+item.id}));
+  catalog.pptx=templates.filter(item=>item.type==="pptx").map(item=>({...item,key:"template:"+item.id}));
+  renderCatalog();updatePrice();
  }catch(error){
   status.hidden=false;status.textContent="Dizaynlarni yuklab bo‘lmadi. Internetni tekshirib, qayta oching.";
   countLabel.textContent="Xatolik";
@@ -172,7 +199,7 @@ $("slide-count-grid").addEventListener("click",event=>{
 });
 slideCount.addEventListener("change",()=>{
  updatePrice();
- if(modal.classList.contains("open")&&kind==="simple")renderThemeSlides();
+ 
 });
 topic.addEventListener("input",()=>{
  $("topic-counter").textContent=topic.value.length+" / 900";

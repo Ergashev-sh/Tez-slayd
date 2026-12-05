@@ -253,14 +253,28 @@ def _claim_generation_job():
         return generation_queue.claim_next_job(connection)
 
 
-def _complete_generation_job(job_id: int) -> None:
+def _complete_generation_job(job_id: int, attempt: int) -> bool:
     with _queue_connection() as connection:
-        generation_queue.complete_job(connection, job_id)
+        return generation_queue.complete_job(connection, job_id, attempt)
 
 
-def _fail_generation_job(job_id: int, attempt: int, error_name: str) -> bool:
+def _renew_generation_job_lease(job_id: int, attempt: int) -> bool:
+    with _queue_connection() as connection:
+        return generation_queue.renew_lease(connection, job_id, attempt)
+
+
+def _fail_generation_job(job_id: int, attempt: int, error_name: str) -> bool | None:
     with _queue_connection() as connection:
         return generation_queue.fail_job(connection, job_id, attempt, error_name)
+
+
+async def _generation_job_lease_heartbeat(job_id: int, attempt: int) -> None:
+    """Renew a long-running generation lease and stop stale workers."""
+    while True:
+        await asyncio.sleep(45)
+        renewed = await asyncio.to_thread(_renew_generation_job_lease, job_id, attempt)
+        if not renewed:
+            raise RuntimeError("generation_job_lease_lost")
 
 def _pending_failed_generation_jobs():
     with _queue_connection() as connection:
@@ -313,7 +327,9 @@ async def _generation_queue_worker() -> None:
             if order is None:
                 raise RuntimeError("order_not_found")
             if order["status"] in {"sent", "failed"}:
-                await asyncio.to_thread(_complete_generation_job, int(job["id"]))
+                await asyncio.to_thread(
+                    _complete_generation_job, int(job["id"]), int(job["attempt"])
+                )
                 continue
             coroutine = miniapp_routes._create_generation_task(
                 order_id,
@@ -322,8 +338,33 @@ async def _generation_queue_worker() -> None:
                 int(order["slide_count"]),
                 str(order["template_id"]),
             )
-            await coroutine
-            await asyncio.to_thread(_complete_generation_job, int(job["id"]))
+            generation_task = asyncio.create_task(coroutine)
+            heartbeat_task = asyncio.create_task(
+                _generation_job_lease_heartbeat(int(job["id"]), int(job["attempt"]))
+            )
+            try:
+                done, _ = await asyncio.wait(
+                    {generation_task, heartbeat_task},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if heartbeat_task in done:
+                    await heartbeat_task
+                await generation_task
+            finally:
+                heartbeat_task.cancel()
+                if not generation_task.done():
+                    generation_task.cancel()
+                await asyncio.gather(
+                    heartbeat_task, generation_task, return_exceptions=True
+                )
+            completed = await asyncio.to_thread(
+                _complete_generation_job, int(job["id"]), int(job["attempt"])
+            )
+            if not completed:
+                log.warning(
+                    "Generation completion ignored for stale attempt: order_id=%s attempt=%s",
+                    order_id, job["attempt"],
+                )
         except Exception as exc:
             log.exception(
                 "Generation job failed: order_id=%s attempt=%s",
@@ -334,8 +375,13 @@ async def _generation_queue_worker() -> None:
                     _fail_generation_job, int(job["id"]), int(job["attempt"]),
                     type(exc).__name__,
                 )
-                if not final:
+                if final is False:
                     await asyncio.to_thread(miniapp_routes._update_order, order_id, "queued")
+                elif final is None:
+                    log.warning(
+                        "Ignoring stale generation failure: order_id=%s attempt=%s",
+                        order_id, job["attempt"],
+                    )
             except Exception:
                 log.exception("Could not persist generation retry: order_id=%s", order_id)
                 await asyncio.sleep(2)

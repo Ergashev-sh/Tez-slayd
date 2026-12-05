@@ -117,6 +117,182 @@ class TemplateAdminRoutesTests(unittest.TestCase):
             response = self.client.get("/api/admin/templates")
         self.assertEqual(response.status_code, 403)
 
+    def _configure_price(self, base=5000, extra=500):
+        with main_bot._db_connection() as conn:
+            conn.execute(
+                """INSERT INTO app_settings(setting_key,setting_value,updated_at)
+                   VALUES ('base_price_uzs',?,datetime('now'))
+                   ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value""",
+                (str(base),),
+            )
+            conn.execute(
+                """INSERT INTO app_settings(setting_key,setting_value,updated_at)
+                   VALUES ('extra_slide_uzs',?,datetime('now'))
+                   ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value""",
+                (str(extra),),
+            )
+
+    def _credit_user(self, amount=20000):
+        from src.billing.wallet import post_wallet_entry
+        main_bot.upsert_user(
+            telegram_id=777, username=None, first_name="Test", last_name="User"
+        )
+        with main_bot._db_connection() as conn:
+            post_wallet_entry(
+                conn, 777, amount, "credit", "test_funding", "test", "funding",
+                "test-funding:777",
+            )
+
+    def _create_payload(self, key="stage2b-order-request-0001", topic="Test mavzu"):
+        return {
+            "topic": topic,
+            "slide_count": 10,
+            "template_id": "academic-blue",
+            "idempotency_key": key,
+        }
+
+    def test_insufficient_balance_does_not_leave_an_unpaid_order(self):
+        self._configure_price()
+        response = self.client.post(
+            "/api/presentation/create", data=json.dumps(self._create_payload()),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 402, response.get_json())
+        with main_bot._db_connection() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM miniapp_orders").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM wallet_ledger").fetchone()[0], 0)
+            self.assertEqual(
+                conn.execute(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='generation_jobs'"
+                ).fetchone()[0],
+                0,
+            )
+
+    def test_order_creation_is_idempotent_and_debits_once(self):
+        self._configure_price()
+        self._credit_user()
+        payload = self._create_payload()
+        first = self.client.post(
+            "/api/presentation/create", data=json.dumps(payload),
+            content_type="application/json",
+        )
+        second = self.client.post(
+            "/api/presentation/create", data=json.dumps(payload),
+            content_type="application/json",
+        )
+        self.assertEqual(first.status_code, 202, first.get_json())
+        self.assertEqual(second.status_code, 202, second.get_json())
+        self.assertEqual(first.get_json()["order_id"], second.get_json()["order_id"])
+        self.assertFalse(first.get_json()["idempotent_replay"])
+        self.assertTrue(second.get_json()["idempotent_replay"])
+        with main_bot._db_connection() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM miniapp_orders").fetchone()[0], 1)
+            self.assertEqual(
+                conn.execute(
+                    "SELECT COUNT(*) FROM wallet_ledger WHERE direction='debit'"
+                ).fetchone()[0],
+                1,
+            )
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM generation_jobs").fetchone()[0], 1)
+
+    def test_idempotency_key_cannot_be_reused_for_different_payload(self):
+        self._configure_price()
+        self._credit_user()
+        first_payload = self._create_payload()
+        first = self.client.post(
+            "/api/presentation/create", data=json.dumps(first_payload),
+            content_type="application/json",
+        )
+        changed_payload = self._create_payload(topic="Boshqa mavzu")
+        second = self.client.post(
+            "/api/presentation/create", data=json.dumps(changed_payload),
+            content_type="application/json",
+        )
+        self.assertEqual(first.status_code, 202, first.get_json())
+        self.assertEqual(second.status_code, 409, second.get_json())
+        self.assertEqual(second.get_json()["error"], "idempotency_key_reused")
+
+    def test_user_order_and_wallet_histories_are_scoped_to_authenticated_user(self):
+        self._configure_price()
+        self._credit_user()
+        response = self.client.get("/api/wallet/history")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.get_json()["entries"]), 1)
+        self.assertEqual(response.get_json()["entries"][0]["reason"], "test_funding")
+        main_bot.upsert_user(
+            telegram_id=888, username=None, first_name="Other", last_name="User"
+        )
+        from src.billing.wallet import post_wallet_entry
+        with main_bot._db_connection() as conn:
+            miniapp_routes._ensure_orders_table(conn)
+            post_wallet_entry(
+                conn, 888, 7000, "credit", "other_funding", "test", "other",
+                "test-funding:888",
+            )
+            conn.execute(
+                """INSERT INTO miniapp_orders
+                   (telegram_id,topic,slide_count,template_id,template_name,amount_uzs,status)
+                   VALUES(888,'Private topic',10,'academic-blue','Academic',5000,'queued')"""
+            )
+        response_after_other_user = self.client.get("/api/wallet/history")
+        self.assertEqual(
+            [entry["reason"] for entry in response_after_other_user.get_json()["entries"]],
+            ["test_funding"],
+        )
+        orders = self.client.get("/api/presentation/orders")
+        self.assertEqual(orders.status_code, 200)
+        self.assertEqual(orders.get_json()["orders"], [])
+
+    def test_order_failure_refunds_exactly_once_and_closes_order(self):
+        from src.billing.wallet import post_wallet_entry
+
+        main_bot.upsert_user(
+            telegram_id=777, username=None, first_name="Test", last_name="User"
+        )
+        with main_bot._db_connection() as conn:
+            miniapp_routes._ensure_orders_table(conn)
+            post_wallet_entry(
+                conn, 777, 7000, "credit", "test_funding", "test", "refund",
+                "test-refund-funding:777",
+            )
+            cur = conn.execute(
+                """INSERT INTO miniapp_orders
+                   (telegram_id,topic,slide_count,template_id,template_name,amount_uzs,status)
+                   VALUES(777,'Refund test',10,'academic-blue','Academic',5000,'queued')"""
+            )
+            order_id = int(cur.lastrowid)
+            miniapp_routes._record_order_event(
+                conn, order_id, None, "queued", actor_telegram_id=777,
+                details="order_created_and_debited",
+            )
+            post_wallet_entry(
+                conn, 777, 5000, "debit", "presentation_order", "order",
+                str(order_id), f"order-debit:{order_id}",
+            )
+            self.assertEqual(
+                miniapp_routes._transition_order(conn, order_id, "processing"),
+                "updated",
+            )
+
+        miniapp_routes._fail_and_refund(order_id, "Test failure")
+        miniapp_routes._fail_and_refund(order_id, "Repeated test failure")
+
+        with main_bot._db_connection() as conn:
+            balance = conn.execute(
+                "SELECT balance_uzs FROM users WHERE telegram_id=777"
+            ).fetchone()["balance_uzs"]
+            refunds = conn.execute(
+                """SELECT COUNT(*) FROM wallet_ledger
+                   WHERE telegram_id=777 AND idempotency_key=?""",
+                (f"order-refund:{order_id}",),
+            ).fetchone()[0]
+            status = conn.execute(
+                "SELECT status FROM miniapp_orders WHERE id=?", (order_id,)
+            ).fetchone()["status"]
+        self.assertEqual(balance, 7000)
+        self.assertEqual(refunds, 1)
+        self.assertEqual(status, "failed")
+
     def test_order_creation_rejects_unpublished_template(self):
         with main_bot._db_connection() as conn:
             conn.execute(
@@ -128,7 +304,8 @@ class TemplateAdminRoutesTests(unittest.TestCase):
         response = self.client.post(
             "/api/presentation/create",
             data=json.dumps({"topic": "Test mavzu", "slide_count": 10,
-                             "template_id": "academic-blue"}),
+                             "template_id": "academic-blue",
+                             "idempotency_key": "test-unpublished-template-01"}),
             content_type="application/json",
         )
         self.assertEqual(response.status_code, 400)
