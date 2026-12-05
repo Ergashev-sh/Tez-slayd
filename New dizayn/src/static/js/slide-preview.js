@@ -7,100 +7,13 @@
     tg.expand();
   }
 
-  const DEFAULT_TEMPLATES = [
-    {
-      id: "academic-blue",
-      name: "Akademik Ko‘k",
-      category: "education",
-      type: "html",
-      themeClass: "theme-academic-blue",
-      description: "Ilmiy ishlar, dars va ma’ruzalar uchun",
-      slides: [
-        { title: "Kirish va asosiy tushunchalar", body: "Mavzuning dolzarbligi, maqsadi va asosiy yo‘nalishlari tahlili." },
-        { title: "Nazariy asoslar", body: "Asosiy qonuniyatlar, statistik ko‘rsatkichlar va ilmiy yondashuvlar." },
-        { title: "Amaliy natijalar", body: "Tadqiqot davomida olingan asosiy xulosalar va taqqoslashlar." },
-        { title: "Xulosa va tavsiyalar", body: "Kelgusidagi rivojlanish istiqbollari va amaliy takliflar." }
-      ]
-    },
-    {
-      id: "business-pro",
-      name: "Biznes Pro",
-      category: "business",
-      type: "html",
-      themeClass: "theme-business-pro",
-      description: "Startap, hisobot va taqdimotlar uchun",
-      slides: [
-        { title: "Loyiha taqdimoti", body: "Muammo, yechim va bozor imkoniyatlarining qisqacha sharhi." },
-        { title: "Biznes model", body: "Daromad manbalari, mijozlar segmenti va o‘sish strategiyasi." },
-        { title: "Moliyaviy ko‘rsatkichlar", body: "Asosiy KPIlar va kutilayotgan iqtisodiy samaradorlik." },
-        { title: "Yo‘l xaritasi", body: "Keyingi bosqichlar va jamoa oldidagi ustuvor vazifalar." }
-      ]
-    },
-    {
-      id: "minimalist-light",
-      name: "Minimalist",
-      category: "minimal",
-      type: "html",
-      themeClass: "theme-minimalist-light",
-      description: "Toza, yorug‘ va tushunarli dizayn",
-      slides: [
-        { title: "Asosiy g‘oya", body: "Ortiqcha bezaklarsiz, faqat muhim faktlar va aniq tuzilma." },
-        { title: "Asosiy bosqichlar", body: "Jarayonning ketma-ketligi va har bir bosqichning vazifasi." },
-        { title: "Taqqoslama tahlil", body: "Samaradorlik mezonlari va ustunlik jihatlari." },
-        { title: "Yakuniy xulosa", body: "Qisqa va lo‘nda asosiy fikrlar jamlanmasi." }
-      ]
-    },
-    {
-      id: "tech-cyan",
-      name: "Texnologiya",
-      category: "tech",
-      type: "html",
-      themeClass: "theme-tech-cyan",
-      description: "IT, sun’iy intellekt va innovatsiyalar",
-      slides: [
-        { title: "Texnologik yechim", body: "Zamonaviy raqamli arxitektura va innovatsion yondashuv." },
-        { title: "Ishlash mexanizmi", body: "Tizim komponentlari va ma’lumotlar almashinuvi jarayoni." },
-        { title: "Afzalliklar va xavfsizlik", body: "Tezkorlik, ishonchlilik va miqyoslashuv imkoniyatlari." },
-        { title: "Kelajak istiqbollari", body: "Yangi avlod texnologiyalarining amaliy tatbiqi." }
-      ]
-    },
-    {
-      id: "emerald-edu",
-      name: "Ekologiya va Tabiat",
-      category: "education",
-      type: "html",
-      themeClass: "theme-emerald-edu",
-      description: "Tabiiy fanlar va ekologik loyihalar",
-      slides: [
-        { title: "Ekologik muvozanat", body: "Atrof-muhitni muhofaza qilish va barqaror rivojlanish." },
-        { title: "Qayta tiklanuvchi manbalar", body: "Yashil energiya texnologiyalari va ularning samarasi." },
-        { title: "Global va mahalliy tahlil", body: "Mintaqaviy ko‘rsatkichlar va ekologik tashabbuslar." },
-        { title: "Barqaror kelajak", body: "Ekologik madaniyat va amaliy qadamlar." }
-      ]
-    },
-    {
-      id: "royal-indigo",
-      name: "Strategiya Indigo",
-      category: "business",
-      type: "html",
-      themeClass: "theme-royal-indigo",
-      description: "Tahliliy hisobot va loyiha himoyasi",
-      slides: [
-        { title: "Strategik maqsad", body: "Uzoq muddatli rejalashtirish va asosiy yo‘nalishlar." },
-        { title: "Tahlil va tadqiqot", body: "Bozor tendensiyalari va raqobat muhiti bahosi." },
-        { title: "Amalga oshirish rejasi", body: "Resurslar taqsimoti va muddatlar nazorati." },
-        { title: "Kutilayotgan natijalar", body: "Samaradorlik indikatorlari va yakuniy baho." }
-      ]
-    }
-  ];
-
   const state = {
     balance: 0,
     isAdmin: false,
     userBlocked: false,
     topic: "",
     designType: "html",
-    selectedDesignId: "academic-blue",
+    selectedDesignId: null,
     slideCount: 10,
     pricing: {
       baseSlides: 10,
@@ -118,7 +31,7 @@
       { id: "pro", name: "Pro", presentations: 15, maxSlides: 25, price: 6500, discount: 20 },
       { id: "max", name: "Maksimal", presentations: 25, maxSlides: 25, price: 11500, discount: 30 }
     ],
-    templates: [...DEFAULT_TEMPLATES],
+    templates: [],
     catalogFilter: "all",
     modalDesign: null,
     modalSlideIndex: 0,
@@ -235,7 +148,7 @@
   }
 
   function getSelectedTemplate() {
-    return state.templates.find((t) => t.id === state.selectedDesignId) || state.templates[0];
+    return state.templates.find((t) => t.id === state.selectedDesignId) || null;
   }
 
   function getSlidePrice(slideCount) {
@@ -260,13 +173,17 @@
     const totalPriceEl = document.getElementById("summaryTotalPrice");
     const genBtnLabel = document.getElementById("generateBtnLabel");
 
-    if (designNameEl && tpl) designNameEl.textContent = tpl.name;
+    if (designNameEl) designNameEl.textContent = tpl ? tpl.name : "Dizayn mavjud emas";
     if (slideCountEl) slideCountEl.textContent = `${state.slideCount} ta slayd`;
     const priceText = state.pricing.basePrice > 0 ? formatSom(price) : "Narx sozlanmagan";
     if (totalPriceEl) totalPriceEl.textContent = priceText;
-    if (genBtnLabel) genBtnLabel.textContent = state.pricing.basePrice > 0
-      ? `Taqdimot yaratish (${formatSom(price)})`
-      : "Narxlar sozlanmagan";
+    if (genBtnLabel) genBtnLabel.textContent = !tpl
+      ? "Faol dizayn mavjud emas"
+      : state.pricing.basePrice > 0
+        ? `Taqdimot yaratish (${formatSom(price)})`
+        : "Narxlar sozlanmagan";
+    const generateButton = document.getElementById("startGenerateBtn");
+    if (generateButton && !tpl) generateButton.disabled = true;
 
     const slider = document.getElementById("slideCountSlider");
     const rangeValue = document.getElementById("slideRangeValue");
@@ -310,7 +227,9 @@
     const grid = document.getElementById("wizardTemplateGrid");
     if (!grid) return;
     const list = state.templates.filter((t) => t.type === state.designType);
-    grid.innerHTML = list.map(renderTemplateCard).join("");
+    grid.innerHTML = list.length
+      ? list.map(renderTemplateCard).join("")
+      : '<p class="empty-state">Hozircha faol dizayn mavjud emas.</p>';
   }
 
   function renderCatalogTemplates() {
@@ -320,7 +239,9 @@
       state.catalogFilter === "all"
         ? state.templates
         : state.templates.filter((t) => t.category === state.catalogFilter);
-    grid.innerHTML = list.map(renderTemplateCard).join("");
+    grid.innerHTML = list.length
+      ? list.map(renderTemplateCard).join("")
+      : '<p class="empty-state">Hozircha faol dizayn mavjud emas.</p>';
   }
 
   function openPreviewModal(designId) {
@@ -343,10 +264,29 @@
   function renderModalSlide() {
     const tpl = state.modalDesign;
     if (!tpl) return;
+    const canvas = document.getElementById("modalSlideCanvas");
+    const previousButton = document.getElementById("prevSlideBtn");
+    const nextButton = document.getElementById("nextSlideBtn");
+    if (tpl.preview_url) {
+      canvas.className = "slide-preview-frame live-render-preview";
+      canvas.style.overflow = "hidden";
+      canvas.replaceChildren();
+      const frame = document.createElement("iframe");
+      frame.title = `${tpl.name} — haqiqiy shablon ko‘rinishi`;
+      frame.src = tpl.preview_url;
+      frame.setAttribute("sandbox", "allow-same-origin");
+      frame.style.cssText = "display:block;width:100%;height:100%;min-height:620px;border:0;background:#fff";
+      canvas.appendChild(frame);
+      document.getElementById("slideCounterLabel").textContent = "10 ta namunaviy slayd";
+      previousButton.hidden = true;
+      nextButton.hidden = true;
+      return;
+    }
+    previousButton.hidden = false;
+    nextButton.hidden = false;
     const slides = tpl.slides || [];
     const current = slides[state.modalSlideIndex] || { title: tpl.name, body: tpl.description };
-    const canvas = document.getElementById("modalSlideCanvas");
-    canvas.className = `slide-preview-frame ${tpl.themeClass}`;
+    canvas.className = `slide-preview-frame ${tpl.themeClass || ""}`;
     canvas.innerHTML = `
       <div class="preview-slide-kicker">${escapeHtml(tpl.name)} • Slayd ${state.modalSlideIndex + 1}</div>
       <div class="preview-slide-title">${escapeHtml(current.title)}</div>
@@ -574,7 +514,7 @@
       state.pricing.maxSlides = Number(data.pricing.max_slides);
       state.pricing.configured = Boolean(data.pricing.configured);
       const generateButton = document.getElementById("startGenerateBtn");
-      if (generateButton) generateButton.disabled = !tg || !tg.initData || !data.pricing.configured || state.userBlocked;
+      if (generateButton) generateButton.disabled = !tg || !tg.initData || !data.pricing.configured || state.userBlocked || !state.templates.length;
       renderSlideCountOptions();
       updateOrderSummary();
     } catch (error) {
@@ -819,18 +759,37 @@
   }
 
   async function fetchDesignCatalog() {
+    const generateButton = document.getElementById("startGenerateBtn");
     try {
-      const res = await fetch("/api/design-catalog");
-      if (!res.ok) return;
+      const res = await fetch("/api/design-catalog", { cache: "no-store" });
       const data = await res.json();
-      if (Array.isArray(data.templates) && data.templates.length > 0) {
-        state.templates = data.templates.map((tpl) => ({ ...tpl, type: "html" }));
-        renderWizardTemplates();
-        renderCatalogTemplates();
-        updateOrderSummary();
+      if (!res.ok || !data.ok || !Array.isArray(data.templates)) {
+        throw new Error(data.error || "Dizaynlar ro‘yxatini yuklab bo‘lmadi.");
       }
-    } catch (_) {
-      // Fallback to built-in catalog
+      state.templates = data.templates.map((tpl) => ({
+        ...tpl,
+        type: "html",
+        themeClass: `theme-${tpl.id}`
+      }));
+      if (!state.templates.some((tpl) => tpl.id === state.selectedDesignId)) {
+        state.selectedDesignId = state.templates[0]?.id || null;
+      }
+      renderWizardTemplates();
+      renderCatalogTemplates();
+      updateOrderSummary();
+      if (generateButton) {
+        generateButton.disabled = !tg || !tg.initData || !state.pricing.configured ||
+          state.userBlocked || state.templates.length === 0;
+      }
+    } catch (error) {
+      // Fail closed: never show local/demo templates when the server catalog is unavailable.
+      state.templates = [];
+      state.selectedDesignId = null;
+      renderWizardTemplates();
+      renderCatalogTemplates();
+      updateOrderSummary();
+      if (generateButton) generateButton.disabled = true;
+      showToast(error.message || "Faol dizaynlar yuklanmadi. Keyinroq qayta urinib ko‘ring.");
     }
   }
 
