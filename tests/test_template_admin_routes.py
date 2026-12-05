@@ -44,6 +44,24 @@ class TemplateAdminRoutesTests(unittest.TestCase):
         ids = {item["id"] for item in body["templates"]}
         self.assertEqual(ids, set(miniapp_routes.TEMPLATES))
 
+    def test_miniapp_config_only_returns_active_templates(self):
+        config = self.client.get("/api/miniapp/config")
+        self.assertEqual(config.status_code, 200)
+        self.assertEqual(
+            {item["id"] for item in config.get_json()["templates"]},
+            set(miniapp_routes.TEMPLATES),
+        )
+
+        with main_bot._db_connection() as conn:
+            catalog.unpublish_package(conn, "academic-blue", "1.0.0", admin_id=777)
+
+        config_after = self.client.get("/api/miniapp/config")
+        self.assertEqual(config_after.status_code, 200)
+        self.assertNotIn(
+            "academic-blue",
+            {item["id"] for item in config_after.get_json()["templates"]},
+        )
+
     def test_preview_uses_final_renderer_and_rejects_unpublished(self):
         response = self.client.get("/api/design-catalog/academic-blue/preview")
         self.assertEqual(response.status_code, 200)
