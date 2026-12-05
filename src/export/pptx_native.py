@@ -325,7 +325,7 @@ def _render_slide(slide, item, index, total, theme, topic):
         _render_comparison(slide, item, palette)
     elif item.get("steps") or item.get("events") or intent in {"process", "timeline"}:
         _render_sequence(slide, item, palette)
-    elif item.get("quote") and item.get("attribution"):
+    elif item.get("quote"):
         _render_quote(slide, item, palette)
     else:
         body = str(item.get("body") or "")
