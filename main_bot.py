@@ -589,6 +589,10 @@ def _parse_outline(
             }
         elif slide.visual_type == "comparison":
             visual_data = {"comparison_sides": slide.comparison_sides}
+        archetype = (
+            role if role in {"cover", "agenda", "introduction", "conclusion", "references", "thanks"}
+            else archetype_by_visual[slide.visual_type]
+        )
         contract_slides.append({
             "slide_id": f"slide-{index + 1}",
             "role": role,
@@ -597,9 +601,7 @@ def _parse_outline(
             "body_blocks": body_blocks,
             "visual_intent": intent_by_visual[slide.visual_type],
             "visual_data": visual_data,
-            "layout_intent": {
-                "semantic_archetype": archetype_by_visual[slide.visual_type]
-            },
+            "layout_intent": {"semantic_archetype": archetype},
             "speaker_notes": slide.speaker_note,
         })
     contract_payload = {
