@@ -352,7 +352,11 @@ async def _generation_queue_worker() -> None:
                 await generation_task
             finally:
                 heartbeat_task.cancel()
-                await asyncio.gather(heartbeat_task, return_exceptions=True)
+                if not generation_task.done():
+                    generation_task.cancel()
+                await asyncio.gather(
+                    heartbeat_task, generation_task, return_exceptions=True
+                )
             completed = await asyncio.to_thread(
                 _complete_generation_job, int(job["id"]), int(job["attempt"])
             )
