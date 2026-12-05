@@ -116,6 +116,84 @@ def _ensure_orders_table(conn: sqlite3.Connection) -> None:
     )
 
 
+_ORDER_TRANSITIONS = {
+    "queued": {"processing", "failed"},
+    "processing": {"queued", "sent", "failed"},
+}
+
+
+def _ensure_order_events_table(conn: sqlite3.Connection) -> None:
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS miniapp_order_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id INTEGER NOT NULL,
+            from_status TEXT,
+            to_status TEXT NOT NULL,
+            actor_telegram_id INTEGER,
+            details TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_miniapp_order_events_order "
+        "ON miniapp_order_events(order_id, id DESC)"
+    )
+
+
+def _record_order_event(
+    conn: sqlite3.Connection, order_id: int, from_status: str | None,
+    to_status: str, *, actor_telegram_id: int | None = None, details: str = "",
+) -> None:
+    _ensure_order_events_table(conn)
+    conn.execute(
+        """INSERT INTO miniapp_order_events
+           (order_id,from_status,to_status,actor_telegram_id,details)
+           VALUES(?,?,?,?,?)""",
+        (order_id, from_status, to_status, actor_telegram_id, details[:300]),
+    )
+
+
+def _transition_order(
+    conn: sqlite3.Connection, order_id: int, target_status: str, *,
+    file_name: str | None = None, error_message: str | None = None,
+    actor_telegram_id: int | None = None, details: str = "",
+) -> str:
+    """Apply one allowed order transition and append its audit event atomically."""
+    _ensure_orders_table(conn)
+    _ensure_order_events_table(conn)
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    row = conn.execute(
+        "SELECT status FROM miniapp_orders WHERE id=?", (order_id,)
+    ).fetchone()
+    if row is None:
+        return "not_found"
+    current = str(row["status"])
+    if current == target_status:
+        return "unchanged"
+    if target_status not in _ORDER_TRANSITIONS.get(current, set()):
+        return "invalid_transition"
+    terminal = target_status in {"sent", "failed"}
+    cur = conn.execute(
+        """UPDATE miniapp_orders
+           SET status=?, file_name=COALESCE(?,file_name),
+               error_message=CASE WHEN ?='queued' THEN NULL
+                                  ELSE COALESCE(?,error_message) END,
+               updated_at=CURRENT_TIMESTAMP,
+               finished_at=CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE finished_at END
+           WHERE id=? AND status=?""",
+        (target_status, file_name, target_status, error_message,
+         int(terminal), order_id, current),
+    )
+    if cur.rowcount != 1:
+        return "conflict"
+    _record_order_event(
+        conn, order_id, current, target_status,
+        actor_telegram_id=actor_telegram_id, details=details,
+    )
+    return "updated"
+
+
 
 
 def _pricing(conn: sqlite3.Connection) -> dict:
@@ -143,37 +221,39 @@ def _is_admin(conn: sqlite3.Connection, telegram_id: int) -> bool:
         return False
 
 
-def _update_order(order_id: int, status: str, *, file_name: str | None = None) -> None:
+def _update_order(order_id: int, status: str, *, file_name: str | None = None) -> str:
     with _db_connection() as conn:
-        conn.execute(
-            """UPDATE miniapp_orders SET status=?, file_name=COALESCE(?, file_name),
-               updated_at=CURRENT_TIMESTAMP,
-               finished_at=CASE WHEN ? IN ('sent','failed') THEN CURRENT_TIMESTAMP ELSE finished_at END
-               WHERE id=?""",
-            (status, file_name, status, order_id),
+        result = _transition_order(
+            conn, order_id, status, file_name=file_name,
+            details="generation_worker",
         )
+        if result == "invalid_transition":
+            log.warning("Rejected order status transition: order_id=%s target=%s", order_id, status)
+        return result
 
 
 def _fail_and_refund(order_id: int, message: str) -> None:
     """Mark a failed order and refund its charge exactly once."""
     with _db_connection() as conn:
         wallet.ensure_wallet_schema(conn)
+        _ensure_orders_table(conn)
         conn.execute("BEGIN IMMEDIATE")
         order = conn.execute(
             "SELECT telegram_id, amount_uzs, status FROM miniapp_orders WHERE id=?",
             (order_id,),
         ).fetchone()
-        if order and order["status"] not in ("failed", "sent"):
+        if order and order["status"] in {"queued", "processing"}:
             wallet.post_wallet_entry(
                 conn, int(order["telegram_id"]), int(order["amount_uzs"]),
                 "credit", "order_refund", "order", str(order_id),
                 f"order-refund:{order_id}",
             )
-            conn.execute(
-                """UPDATE miniapp_orders SET status='failed', error_message=?,
-                   updated_at=CURRENT_TIMESTAMP, finished_at=CURRENT_TIMESTAMP WHERE id=?""",
-                (message[:300], order_id),
+            transitioned = _transition_order(
+                conn, order_id, "failed", error_message=message[:300],
+                details="generation_failed_refund",
             )
+            if transitioned != "updated":
+                raise RuntimeError(f"Order refund transition failed: {transitioned}")
 
 
 def _create_generation_task(
@@ -874,6 +954,10 @@ def register_miniapp_routes(app) -> None:
                     (telegram_id, topic, slide_count, template_id, TEMPLATES[template_id], amount),
                 )
                 order_id = int(cur.lastrowid)
+                _record_order_event(
+                    conn, order_id, None, "queued", actor_telegram_id=telegram_id,
+                    details="order_created_and_debited",
+                )
                 try:
                     new_balance = wallet.post_wallet_entry(
                         conn, telegram_id, amount, "debit", "presentation_order",
@@ -900,6 +984,84 @@ def register_miniapp_routes(app) -> None:
             "message": "Buyurtma navbatga olindi. Tahrirlash mumkin bo‘lgan PPTX Telegram chatga yuboriladi.",
         }), 202
 
+    @app.get("/api/wallet/history")
+    def miniapp_wallet_history():
+        try:
+            user = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        try:
+            limit = min(100, max(1, int(request.args.get("limit", "30"))))
+            before_id = int(request.args.get("before_id", "0") or 0)
+            if before_id < 0:
+                raise ValueError
+        except ValueError:
+            return jsonify({"ok": False, "error": "pagination_invalid"}), 400
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                query = """SELECT id,amount_uzs,direction,reason,reference_type,
+                                  reference_id,created_at
+                           FROM wallet_ledger WHERE telegram_id=?"""
+                params: list = [int(user["id"])]
+                if before_id:
+                    query += " AND id<?"
+                    params.append(before_id)
+                query += " ORDER BY id DESC LIMIT ?"
+                params.append(limit)
+                rows = conn.execute(query, params).fetchall()
+                account = conn.execute(
+                    "SELECT balance_uzs FROM users WHERE telegram_id=?",
+                    (int(user["id"]),),
+                ).fetchone()
+        except sqlite3.Error:
+            log.exception("Mini App wallet history query failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        entries = [dict(row) for row in rows]
+        return jsonify({
+            "ok": True,
+            "balance_uzs": int(account["balance_uzs"] or 0) if account else 0,
+            "entries": entries,
+            "next_before_id": entries[-1]["id"] if len(entries) == limit else None,
+        })
+
+
+    @app.get("/api/presentation/orders")
+    def miniapp_user_orders():
+        try:
+            user = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        try:
+            limit = min(100, max(1, int(request.args.get("limit", "30"))))
+            before_id = int(request.args.get("before_id", "0") or 0)
+            if before_id < 0:
+                raise ValueError
+        except ValueError:
+            return jsonify({"ok": False, "error": "pagination_invalid"}), 400
+        try:
+            with _db_connection() as conn:
+                _ensure_orders_table(conn)
+                query = """SELECT id,topic,slide_count,template_name,amount_uzs,
+                                  status,error_message,file_name,created_at,updated_at,finished_at
+                           FROM miniapp_orders WHERE telegram_id=?"""
+                params: list = [int(user["id"])]
+                if before_id:
+                    query += " AND id<?"
+                    params.append(before_id)
+                query += " ORDER BY id DESC LIMIT ?"
+                params.append(limit)
+                rows = conn.execute(query, params).fetchall()
+        except sqlite3.Error:
+            log.exception("Mini App order history query failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        orders = [dict(row) for row in rows]
+        return jsonify({
+            "ok": True, "orders": orders,
+            "next_before_id": orders[-1]["id"] if len(orders) == limit else None,
+        })
+
+
     @app.get("/api/presentation/status/<int:order_id>")
     def miniapp_presentation_status(order_id: int):
         try:
@@ -909,11 +1071,19 @@ def register_miniapp_routes(app) -> None:
         try:
             with _db_connection() as conn:
                 _ensure_orders_table(conn)
+                _ensure_order_events_table(conn)
                 order = conn.execute(
-                    """SELECT id, status, amount_uzs, error_message, file_name, created_at
+                    """SELECT id, status, amount_uzs, error_message, file_name, created_at,
+                              updated_at, finished_at
                        FROM miniapp_orders WHERE id=? AND telegram_id=?""",
                     (order_id, user["id"]),
                 ).fetchone()
+                events = conn.execute(
+                    """SELECT from_status,to_status,details,created_at
+                       FROM miniapp_order_events
+                       WHERE order_id=? ORDER BY id ASC""",
+                    (order_id,),
+                ).fetchall()
                 balance_row = conn.execute(
                     "SELECT balance_uzs FROM users WHERE telegram_id=?", (user["id"],)
                 ).fetchone()
@@ -923,5 +1093,6 @@ def register_miniapp_routes(app) -> None:
             return jsonify({"ok": False, "error": "order_not_found"}), 404
         return jsonify({
             "ok": True, "order": dict(order),
+            "events": [dict(event) for event in events],
             "balance_uzs": int(balance_row["balance_uzs"] or 0) if balance_row else 0,
         })
