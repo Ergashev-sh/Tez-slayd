@@ -32,7 +32,6 @@ jobs:
             APP="/home/tez-slayd-bot/app"
             REPO="git@github.com:Ergashev-sh/Tez-slayd.git"
             VENV="$APP/.venv"
-            BROWSER_CACHE="$HOME/.cache/ms-playwright"
             STAGING=""
             OLD_SHA=""
             TARGET_SHA="${TARGET_SHA:-}"
@@ -42,9 +41,6 @@ jobs:
               if [ -n "$STAGING" ] && [ -d "$STAGING" ]; then
                 git -C "$APP" worktree remove --force "$STAGING" >/dev/null 2>&1 || true
               fi
-              # Playwright may leave a large download archive behind after an
-              # EDQUOT failure. Remove only its own temporary download folders.
-              find "$HOME/admin/tmp" -mindepth 1 -maxdepth 1 -type d -name 'playwright-download-*' -exec rm -rf {} + 2>/dev/null || true
             }
             rollback_if_needed() {
               status=$?
@@ -65,24 +61,13 @@ jobs:
             df -iPk "$APP" "$HOME" || true
             if command -v quota >/dev/null 2>&1; then quota -s || true; fi
             if command -v userShowLimits >/dev/null 2>&1; then userShowLimits --json || true; fi
-            mkdir -p "$BROWSER_CACHE"
             echo "Account storage overview (read-only):"
-            du -x -sh "$HOME" "$APP" "$VENV" "$BROWSER_CACHE" "$HOME/backups/tez-slayd" "$HOME/.cache/pip" "$HOME/admin/tmp" 2>/dev/null || true
+            du -x -sh "$HOME" "$APP" "$VENV" "$HOME/backups/tez-slayd" "$HOME/.cache/pip" "$HOME/admin/tmp" 2>/dev/null || true
             du -x -h -d 2 "$HOME" 2>/dev/null | sort -h | tail -20 || true
             echo "Temporary storage breakdown:"
             du -x -h -d 2 "$HOME/admin/tmp" 2>/dev/null | sort -h | tail -20 || true
             find "$HOME/admin/tmp" -xdev -type f -printf '%s %TY-%Tm-%Td %p\n' 2>/dev/null | sort -nr | head -20 || true
             echo "File count: $(find "$HOME" -xdev -type f 2>/dev/null | wc -l)"
-            SYSTEM_CHROMIUM=""
-            for candidate in /usr/bin/chromium /usr/bin/chromium-browser /usr/bin/google-chrome /usr/bin/google-chrome-stable /usr/bin/chrome; do
-              if [ -x "$candidate" ]; then SYSTEM_CHROMIUM="$candidate"; break; fi
-            done
-            if [ -n "$SYSTEM_CHROMIUM" ]; then
-              echo "System Chromium candidate: $SYSTEM_CHROMIUM"
-            else
-              echo "No system Chromium executable found."
-            fi
-
             echo "[2/8] Preparing persistent virtual environment..."
             if [ ! -x "$VENV/bin/python" ]; then python -m venv "$VENV"; fi
             test -x "$VENV/bin/python"
@@ -114,15 +99,8 @@ jobs:
             rmdir "$STAGING"
             git worktree add --detach "$STAGING" "$TARGET_SHA"
 
-            echo "[6/8] Installing dependencies and selecting the smallest available browser..."
+            echo "[6/8] Installing Python dependencies..."
             "$VENV/bin/python" -m pip install --disable-pip-version-check -r "$STAGING/requirements.txt"
-            if [ -z "$SYSTEM_CHROMIUM" ]; then
-              echo "Clearing disposable pip download cache before browser installation..."
-              "$VENV/bin/python" -m pip cache purge || true
-              echo "Removing stale Playwright download archives from admin/tmp..."
-              find "$HOME/admin/tmp" -mindepth 1 -maxdepth 1 -type d -name 'playwright-download-*' -exec rm -rf {} + 2>/dev/null || true
-              PLAYWRIGHT_BROWSERS_PATH="$BROWSER_CACHE" "$VENV/bin/python" -m playwright install chromium --only-shell
-            fi
 
             echo "[7/8] Running source, WSGI and test validation before activation..."
             cd "$APP"
@@ -180,4 +158,4 @@ jobs:
             echo "Deployment and live smoke checks completed."
             echo "Commit: $(git rev-parse --short HEAD)"
             echo "Previous source: $OLD_SHA"
-            echo "Preserved: .env, .venv, data/, logs/, browser cache"
+            echo "Preserved: .env, .venv, data/ and logs/"
