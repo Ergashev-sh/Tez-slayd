@@ -150,11 +150,55 @@ def validate_manifest(manifest: dict, assets_root: Path) -> list[str]:
         errors.append("layout_catalog kamida bitta yozuvdan iborat bo'lishi kerak.")
         layout_catalog = []
     seen_archetypes: dict[str, int] = {}
+    seen_layout_ids: set[str] = set()
     for index, entry in enumerate(layout_catalog):
         label = f"layout_catalog[{index}]"
         if not isinstance(entry, dict):
             errors.append(f"{label} obyekt bo'lishi kerak.")
             continue
+        layout_id = entry.get("layout_id")
+        if not isinstance(layout_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]*:[a-z][a-z0-9_]*:v[0-9]+", layout_id):
+            errors.append(f"{label}.layout_id barqaror template:archetype:version formatida bo'lishi kerak.")
+        elif layout_id in seen_layout_ids:
+            errors.append(f"{label}.layout_id takrorlangan: {layout_id}.")
+        else:
+            seen_layout_ids.add(layout_id)
+
+        capacity = entry.get("capacity")
+        if not isinstance(capacity, dict):
+            errors.append(f"{label}.capacity obyekt bo'lishi kerak.")
+        else:
+            max_words = capacity.get("max_total_words")
+            if isinstance(max_words, bool) or not isinstance(max_words, int) or max_words < 1:
+                errors.append(f"{label}.capacity.max_total_words musbat butun son bo'lishi kerak.")
+            if capacity.get("overflow_policy") not in {"report", "reject"}:
+                errors.append(f"{label}.capacity.overflow_policy report yoki reject bo'lishi kerak.")
+
+        regions = entry.get("regions")
+        if not isinstance(regions, list) or not regions:
+            errors.append(f"{label}.regions kamida bitta regiondan iborat bo'lishi kerak.")
+        else:
+            seen_region_ids: set[str] = set()
+            for region_index, region in enumerate(regions):
+                region_label = f"{label}.regions[{region_index}]"
+                if not isinstance(region, dict):
+                    errors.append(f"{region_label} obyekt bo'lishi kerak.")
+                    continue
+                region_id = region.get("region_id")
+                if not isinstance(region_id, str) or not re.fullmatch(r"[a-z][a-z0-9_-]*", region_id):
+                    errors.append(f"{region_label}.region_id noto'g'ri.")
+                elif region_id in seen_region_ids:
+                    errors.append(f"{region_label}.region_id takrorlangan: {region_id}.")
+                else:
+                    seen_region_ids.add(region_id)
+                if not isinstance(region.get("binding_type"), str) or not region["binding_type"].strip():
+                    errors.append(f"{region_label}.binding_type majburiy.")
+                if not isinstance(region.get("selector"), str) or not region["selector"].strip():
+                    errors.append(f"{region_label}.selector majburiy.")
+                region_words = region.get("max_words")
+                if isinstance(region_words, bool) or not isinstance(region_words, int) or region_words < 1:
+                    errors.append(f"{region_label}.max_words musbat butun son bo'lishi kerak.")
+
         archetype = entry.get("archetype")
         if not isinstance(archetype, str) or archetype not in ARCHETYPES:
             errors.append(f"{label}.archetype noma'lum ({archetype!r}).")
@@ -331,3 +375,71 @@ def get_active_manifest(conn: sqlite3.Connection, template_id: str) -> dict | No
         (template_id,),
     ).fetchone()
     return json.loads(row["manifest_json"]) if row else None
+
+
+def resolve_layout_compatibility(manifest: dict, plans: list[dict]) -> list[dict]:
+    """Resolve planner archetypes to explicit, manifest-owned layout IDs.
+
+    The built-in HTML themes share CSS geometry, but every layout still has a
+    stable identity, region bindings and capacity metadata. Unknown mappings
+    fail closed rather than inventing a template layout.
+    """
+    if not isinstance(manifest, dict):
+        raise ValueError("Template manifest JSON obyekt bo'lishi kerak.")
+    entries = manifest.get("layout_catalog")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("Template layout_catalog mavjud emas.")
+
+    by_archetype = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        archetype = entry.get("archetype")
+        if isinstance(archetype, str) and archetype in ARCHETYPES:
+            by_archetype[archetype] = entry
+
+    resolved = []
+    for index, plan in enumerate(plans, start=1):
+        if not isinstance(plan, dict):
+            raise ValueError(f"{index}-slayd layout rejasi noto'g'ri.")
+        archetype = plan.get("selected_archetype")
+        entry = by_archetype.get(archetype)
+        if entry is None:
+            raise ValueError(
+                f"{index}-slayd uchun '{archetype}' arxetipiga mos template layout mavjud emas."
+            )
+        layout_id = entry.get("layout_id")
+        regions = entry.get("regions")
+        capacity = entry.get("capacity")
+        repeat_policy = entry.get("repeat_policy")
+        if not isinstance(layout_id, str) or not layout_id.strip():
+            raise ValueError(f"{index}-slayd layout_id aniqlanmagan.")
+        if not isinstance(regions, list) or not regions:
+            raise ValueError(f"{index}-slayd layout region metadata mavjud emas.")
+        if not isinstance(capacity, dict):
+            raise ValueError(f"{index}-slayd capacity metadata mavjud emas.")
+
+        metrics = plan.get("content_metrics")
+        word_count = metrics.get("word_count", 0) if isinstance(metrics, dict) else 0
+        max_words = capacity.get("max_total_words")
+        overflow = (
+            isinstance(word_count, int) and not isinstance(word_count, bool)
+            and isinstance(max_words, int) and not isinstance(max_words, bool)
+            and word_count > max_words
+        )
+        policy = capacity.get("overflow_policy", "report")
+        if overflow and policy == "reject":
+            raise ValueError(
+                f"{index}-slayd matni template sig'imidan oshdi: {word_count}/{max_words} so'z."
+            )
+        resolved.append({
+            "layout_id": layout_id,
+            "archetype": archetype,
+            "regions": regions,
+            "capacity": capacity,
+            "repeat_policy": repeat_policy if isinstance(repeat_policy, dict) else {},
+            "word_count": word_count,
+            "overflow": overflow,
+            "overflow_policy": policy,
+        })
+    return resolved
