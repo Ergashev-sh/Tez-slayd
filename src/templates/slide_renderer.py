@@ -228,9 +228,24 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
         if isinstance(layout_id, str) and layout_id else ""
     )
     overflow_attr = ' data-layout-overflow="true"' if layout.get("layout_overflow") else ""
+    regions = layout.get("regions")
+    region_ids = [
+        region.get("region_id") for region in regions
+        if isinstance(region, dict) and isinstance(region.get("region_id"), str)
+    ] if isinstance(regions, list) else []
+    regions_attr = (
+        f' data-layout-regions="{_safe_text(",".join(region_ids))}"'
+        if region_ids else ""
+    )
+    capacity = layout.get("capacity")
+    max_words = capacity.get("max_total_words") if isinstance(capacity, dict) else None
+    capacity_attr = (
+        f' data-layout-capacity-words="{max_words}"'
+        if isinstance(max_words, int) and not isinstance(max_words, bool) else ""
+    )
     return (
         f'<article class="slide theme-{theme} role-{role}" data-slide="{number}"'
-        f'{layout_attr}{layout_id_attr}{overflow_attr}{source_attr}>'
+        f'{layout_attr}{layout_id_attr}{regions_attr}{capacity_attr}{overflow_attr}{source_attr}>'
         f'<div class="slide-top"><span>{eyebrow}</span><span>{number:02d}</span></div>'
         f'<div class="slide-main"><div class="slide-copy"><h1>{title}</h1>'
         f'{subtitle_html}{content}</div></div>'
