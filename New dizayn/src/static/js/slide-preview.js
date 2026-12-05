@@ -269,7 +269,11 @@
     const nextButton = document.getElementById("nextSlideBtn");
     if (tpl.preview_url) {
       canvas.className = "slide-preview-frame live-render-preview";
-      canvas.style.overflow = "hidden";
+      canvas.style.aspectRatio = "auto";
+      canvas.style.height = "min(70vh, 620px)";
+      canvas.style.padding = "0";
+      canvas.style.display = "block";
+      canvas.style.overflow = "auto";
       canvas.replaceChildren();
       const frame = document.createElement("iframe");
       frame.title = `${tpl.name} — haqiqiy shablon ko‘rinishi`;
