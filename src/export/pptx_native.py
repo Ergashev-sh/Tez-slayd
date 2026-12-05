@@ -12,7 +12,7 @@ from typing import Any
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
-from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
 
 
@@ -70,6 +70,7 @@ def _add_text(
     frame = box.text_frame
     frame.clear()
     frame.word_wrap = True
+    frame.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
     frame.vertical_anchor = valign
     frame.margin_left = Inches(0.04)
     frame.margin_right = Inches(0.04)
@@ -226,6 +227,7 @@ def _render_table(slide, item, palette):
         for col_index in range(col_count):
             cell = table.cell(row_index, col_index)
             cell.text = str(rows[row_index][col_index]) if col_index < len(rows[row_index]) else ""
+            cell.text_frame.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
             cell.fill.solid()
             cell.fill.fore_color.rgb = _rgb(
                 palette["accent"] if row_index == 0 else palette["card"]
