@@ -39,7 +39,6 @@ from aiogram.enums import ParseMode
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import (
     BufferedInputFile,
     CallbackQuery,
@@ -1079,6 +1078,26 @@ SLIDE_OPTIONS = [8, 10, 12, 15, 20]
 
 
 # ============================================================
+# CANONICAL DISPATCHER FACTORY
+# ============================================================
+
+def create_dispatcher() -> Dispatcher:
+    """Build the one supported Telegram dispatcher for every runtime.
+
+    Both production webhook and local development must register the same
+    Mini App-only router and use the same restart-safe SQLite FSM storage.
+    Keep the router import lazy because miniapp_only_router imports this module
+    for database/settings helpers.
+    """
+    from src.bot.storage import SQLiteStorage
+    import miniapp_only_router
+
+    dispatcher = Dispatcher(storage=SQLiteStorage(_db_connection))
+    dispatcher.include_router(miniapp_only_router.router)
+    return dispatcher
+
+
+# ============================================================
 # LOCAL DEVELOPMENT ENTRYPOINT — MINI APP ONLY
 # ============================================================
 
@@ -1093,16 +1112,11 @@ async def run_bot() -> None:
     settings.require_polling_allowed()
     init_db()
 
-    # Import lazily to avoid a circular import: miniapp_only_router uses
-    # main_bot's database/settings helpers.
-    import miniapp_only_router
-
     bot = Bot(
         token=settings.bot_token,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
-    dp = Dispatcher(storage=MemoryStorage())
-    dp.include_router(miniapp_only_router.router)
+    dp = create_dispatcher()
 
     log = logging.getLogger(__name__)
     try:

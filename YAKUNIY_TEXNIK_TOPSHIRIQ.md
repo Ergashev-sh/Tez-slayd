@@ -797,16 +797,22 @@ Har bir bosqich quyidagi formatda bajarilsin: **audit → implement → unit tes
 
 ### 1-bosqich — kod va branch’larni integratsiya qilish
 
-- [ ] `main_bot.py` va `src/main.py` oqimlari solishtirilsin.
-- [ ] Bitta canonical runtime tanlansin.
-- [ ] Gamma `bot.py`, `presentation.py`, root darajadagi `webhook_app.py`, `storage.py` modullari canonical production kod bilan moslashtirilsin.
-- [ ] Bot router’lari, command’lar, callback’lar va FSM bir joydan ro‘yxatdan o‘tsin.
-- [ ] SQLite schema migration’lari eski users/payment/order ma’lumotlarini saqlab o‘tsin.
-- [ ] Balance/payment/checkout branch’laridagi kerakli xususiyatlar bir xil billing modelga birlashtirilsin.
-- [ ] Circular import va parallel duplicate implementation yo‘qotilsin.
-- [ ] Import smoke test va app startup test qo‘shilsin.
+**2026-12-05 qayta tekshiruv:** bu bosqichning asosiy integratsiyasi avvalgi commitlarda `main`ga kirgan. Joriy ishda production va local dispatcher yaratish yo‘llaridagi qolgan farq ham bartaraf etildi. Eski Gamma branch’lari mustaqil tarixiy branch sifatida qoldiriladi; ular canonical `main`ga ko‘r-ko‘rona merge qilinmaydi.
 
-**Qabul mezoni:** bitta entrypoint, bitta DB schema, eski ma’lumotlar saqlangan, bot local’da bitta jarayon sifatida ishga tushadi.
+- [x] `main_bot.py` va eski `src/main.py` arxitekturasi solishtirildi; ishlatilmaydigan parallel prototype `src/main.py`, `src/generator/*`, `src/database/*` olib tashlangan. `tests/test_canonical_runtime.py` ularning qayta kirib kelmasligini tekshiradi.
+- [x] Bitta production entrypoint: `wsgi.py → webhook_app.py`; webhook va Mini App route’lari bitta Flask app’da.
+- [x] Production polling taqiqlangan; `APP_ENV=production` holatida alohida opt-in bo‘lmasa `main_bot.py` polling ishga tushmaydi.
+- [x] Bot chat router’i faqat `miniapp_only_router`; taqdimot yaratish va billing oqimi Mini App’da qoladi.
+- [x] **Ushbu commitda:** `main_bot.create_dispatcher()` yagona dispatcher factory bo‘ldi. Production webhook va local development aynan shu factory’dan foydalanadi.
+- [x] **Ushbu commitda:** ikkala rejim ham `SQLiteStorage` FSM ishlatadi; local polling’dagi `MemoryStorage` olib tashlandi.
+- [x] SQLite schema bootstrap `main_bot.init_db()` orqali users/payments jadvalini yaratadi, wallet schema migratsiyasini va FSM schema’ni ishga tushiradi; wallet migratsiyasi eski balansni bir martalik opening ledger yozuviga ko‘chiradi. Webhook queue migratsiyasi eski jadvalni `webhook_updates_legacy` nomi bilan saqlaydi.
+- [x] Manual UZS wallet yagona amaldagi billing yo‘li; eski card checkout branch’lari amaldagi user flow’ga qo‘shilmaydi.
+- [x] Lazy import orqali `main_bot` ↔ `miniapp_only_router` circular import xavfi nazorat qilinadi.
+- [x] Import smoke, canonical runtime, polling guard, webhook startup guard, FSM restart persistence, wallet migration va generation queue testlari mavjud.
+- [ ] Ushbu branch CI to‘liq muvaffaqiyatli yakunlanishi va PR main’ga birlashtirilishi.
+- [ ] Real Telegram webhook va Mini App E2E production tekshiruvi (0-bosqichdagi Alwaysdata SSH blokatori yechilmaguncha bajarilmaydi).
+
+**Qabul mezoni:** bitta dispatcher factory, bitta production WSGI entrypoint, yagona Mini App router, restart-safe SQLite FSM, legacy prototype runtime yo‘qligi va CI testlari muvaffaqiyatli. Production E2E alohida release gate bo‘lib qoladi.
 
 ### 2-bosqich — database, order state va billing’ni mustahkamlash
 
