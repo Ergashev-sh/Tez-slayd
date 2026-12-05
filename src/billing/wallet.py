@@ -232,10 +232,10 @@ def attach_receipt(conn: sqlite3.Connection, payment_id: str, telegram_id: int,
 
 def review_topup(conn: sqlite3.Connection, payment_id: str, admin_id: int,
                  approve: bool, rejection_reason: str = "") -> dict:
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
     if not approve and not rejection_reason.strip():
         raise ValueError("Rad etish sababi majburiy.")
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
     now = _iso()
     row = conn.execute(
         """SELECT id, telegram_id, amount_uzs, status FROM manual_payments
@@ -285,14 +285,14 @@ def post_wallet_entry(conn: sqlite3.Connection, telegram_id: int, amount_uzs: in
                       reference_id: str, idempotency_key: str,
                       actor_telegram_id: int | None = None) -> int:
     """Post one credit/debit atomically; returns the resulting balance."""
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")
     if isinstance(amount_uzs, bool) or not isinstance(amount_uzs, int):
         raise ValueError("Wallet amount must be a positive integer.")
     if not isinstance(idempotency_key, str) or not idempotency_key.strip():
         raise ValueError("Wallet idempotency key is required.")
     if direction not in {"credit", "debit"} or amount_uzs <= 0:
         raise ValueError("Wallet entry is invalid.")
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
     existing = conn.execute(
         "SELECT telegram_id, amount_uzs, direction FROM wallet_ledger WHERE idempotency_key=?",
         (idempotency_key,),
