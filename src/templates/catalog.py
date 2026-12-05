@@ -171,7 +171,8 @@ def validate_manifest(manifest: dict, assets_root: Path) -> list[str]:
             max_words = capacity.get("max_total_words")
             if isinstance(max_words, bool) or not isinstance(max_words, int) or max_words < 1:
                 errors.append(f"{label}.capacity.max_total_words musbat butun son bo'lishi kerak.")
-            if capacity.get("overflow_policy") not in {"report", "reject"}:
+            overflow_policy = capacity.get("overflow_policy")
+            if not isinstance(overflow_policy, str) or overflow_policy not in {"report", "reject"}:
                 errors.append(f"{label}.capacity.overflow_policy report yoki reject bo'lishi kerak.")
 
         regions = entry.get("regions")
@@ -205,6 +206,8 @@ def validate_manifest(manifest: dict, assets_root: Path) -> list[str]:
         else:
             covered.add(archetype)
             seen_archetypes[archetype] = seen_archetypes.get(archetype, 0) + 1
+            if seen_archetypes[archetype] > 1:
+                errors.append(f"{label}.archetype takrorlangan: {archetype}.")
         content_schema = entry.get("content_schema")
         if not isinstance(content_schema, list) or not content_schema or not all(
             isinstance(field, str) and field for field in content_schema
