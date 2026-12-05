@@ -1,7 +1,7 @@
 """Production WSGI webhook adapter for Tez Slayd.
 
 Alwaysdata site type: Python WSGI
-Application path: /home/tez-slayd-bot/app/wsgi.py
+Application path: /home/tezkorslayd/Tezkor-Slayd/wsgi.py
 Callable: application
 """
 from __future__ import annotations
@@ -32,7 +32,7 @@ log = logging.getLogger("tez-slayd.webhook")
 WEBHOOK_PATH = "/telegram/webhook"
 WEBHOOK_URL = os.getenv(
     "WEBHOOK_URL",
-    "https://tez-slayd-bot.alwaysdata.net" + WEBHOOK_PATH,
+    "https://tezkorslayd.alwaysdata.net" + WEBHOOK_PATH,
 ).strip()
 
 
@@ -431,7 +431,7 @@ async def _initialize_runtime() -> None:
     await _bot.set_chat_menu_button(
         menu_button=MenuButtonWebApp(
             text="Tez Slayd",
-            web_app=WebAppInfo(url="https://tez-slayd-bot.alwaysdata.net/miniapp"),
+            web_app=WebAppInfo(url="https://tezkorslayd.alwaysdata.net/miniapp"),
         )
     )
     await _bot.set_webhook(
