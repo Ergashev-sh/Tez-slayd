@@ -117,6 +117,47 @@ class WalletTests(unittest.TestCase):
         self.assertEqual(rows[0]["idempotency_key"], "opening-balance:321")
         connection.close()
 
+    def test_receipt_indexes_are_created_when_legacy_data_is_clean(self):
+        indexes = {
+            row["name"] for row in self.conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='index'"
+            )
+        }
+        self.assertIn("uq_manual_payments_receipt_file_id", indexes)
+        self.assertIn("uq_manual_payments_receipt_unique_id", indexes)
+
+    def test_empty_receipt_file_id_is_rejected(self):
+        payment = create_topup(self.conn, 123, 5000)
+        with self.assertRaises(ValueError):
+            attach_receipt(self.conn, payment["payment_id"], 123, " ")
+
+    def test_wallet_idempotency_key_cannot_be_reused_for_different_amount(self):
+        post_wallet_entry(
+            self.conn, 123, 8000, "credit", "test", "test", "1", "same-key"
+        )
+        with self.assertRaises(ValueError):
+            post_wallet_entry(
+                self.conn, 123, 9000, "credit", "test", "test", "2", "same-key"
+            )
+
+    def test_wallet_ledger_reconciliation_detects_snapshot_drift(self):
+        from src.billing.wallet import wallet_reconciliation_report
+
+        post_wallet_entry(
+            self.conn, 123, 8000, "credit", "test", "test", "1", "credit:reconcile"
+        )
+        post_wallet_entry(
+            self.conn, 123, 3000, "debit", "order", "order", "1", "debit:reconcile"
+        )
+        self.assertEqual(wallet_reconciliation_report(self.conn), [])
+        self.conn.execute(
+            "UPDATE users SET balance_uzs=balance_uzs+1 WHERE telegram_id=123"
+        )
+        report = wallet_reconciliation_report(self.conn)
+        self.assertEqual(len(report), 1)
+        self.assertEqual(report[0]["difference"], 1)
+        self.assertEqual(report[0]["ledger_balance"], 5000)
+
     def test_debit_is_idempotent_and_prevents_negative_balance(self):
         post_wallet_entry(self.conn, 123, 8000, "credit", "test", "test", "1", "credit:test:1")
         balance = post_wallet_entry(self.conn, 123, 5000, "debit", "order", "order", "1", "debit:1")
