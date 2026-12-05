@@ -6,6 +6,7 @@ import unittest
 
 from src.jobs.queue import (
     claim_next_job,
+    renew_lease,
     complete_job,
     enqueue_generation_job,
     ensure_generation_jobs,
@@ -60,6 +61,28 @@ class GenerationQueueTests(unittest.TestCase):
         recovered = claim_next_job(self.conn, now=self.now + 182)
         self.assertEqual(recovered["id"], first["id"])
         self.assertEqual(recovered["attempt"], 2)
+
+    def test_stale_attempt_cannot_complete_or_fail_reclaimed_job(self):
+        enqueue_generation_job(self.conn, 15, {"topic": "Fencing"})
+        first = claim_next_job(self.conn, now=self.now + 1)
+        second = claim_next_job(self.conn, now=self.now + 182)
+        self.assertEqual(second["attempt"], 2)
+        self.assertFalse(complete_job(self.conn, first["id"], first["attempt"]))
+        self.assertIsNone(
+            fail_job(self.conn, first["id"], first["attempt"], "LateError", now=self.now + 183)
+        )
+        row = self.conn.execute(
+            "SELECT status,attempts FROM generation_jobs WHERE id=?", (first["id"],)
+        ).fetchone()
+        self.assertEqual((row["status"], row["attempts"]), ("processing", 2))
+        self.assertTrue(renew_lease(self.conn, second["id"], second["attempt"], now=self.now + 200))
+        self.assertTrue(complete_job(self.conn, second["id"], second["attempt"]))
+
+    def test_lease_renewal_rejects_wrong_attempt(self):
+        enqueue_generation_job(self.conn, 16, {"topic": "Lease"})
+        job = claim_next_job(self.conn, now=self.now + 1)
+        self.assertFalse(renew_lease(self.conn, job["id"], job["attempt"] + 1, now=self.now + 100))
+        self.assertTrue(renew_lease(self.conn, job["id"], job["attempt"], now=self.now + 100))
 
 
 if __name__ == "__main__":
