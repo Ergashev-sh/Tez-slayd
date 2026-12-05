@@ -80,25 +80,51 @@ def claim_next_job(conn: sqlite3.Connection, now: float | None = None) -> dict |
     }
 
 
-def complete_job(conn: sqlite3.Connection, job_id: int) -> None:
-    conn.execute(
-        """UPDATE generation_jobs SET status='completed',locked_at=NULL,last_error=NULL,
-           updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'""",
-        (job_id,),
+def renew_lease(conn: sqlite3.Connection, job_id: int, attempt: int,
+                now: float | None = None) -> bool:
+    """Extend a job lease only while the caller still owns this attempt."""
+    current = time.time() if now is None else now
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    cur = conn.execute(
+        """UPDATE generation_jobs SET locked_at=?,updated_at=CURRENT_TIMESTAMP
+           WHERE id=? AND status='processing' AND attempts=?""",
+        (current, job_id, attempt),
     )
+    return cur.rowcount == 1
+
+
+def complete_job(conn: sqlite3.Connection, job_id: int,
+                 attempt: int | None = None) -> bool:
+    """Complete only the currently-owned attempt; attempt fences stale workers."""
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    sql = """UPDATE generation_jobs SET status='completed',locked_at=NULL,last_error=NULL,
+             updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'"""
+    params: tuple = (job_id,)
+    if attempt is not None:
+        sql += " AND attempts=?"
+        params += (attempt,)
+    cur = conn.execute(sql, params)
+    return cur.rowcount == 1
 
 
 def fail_job(conn: sqlite3.Connection, job_id: int, attempt: int,
-             error_name: str, now: float | None = None) -> bool:
-    """Return True when the job is permanently failed and needs a refund."""
+             error_name: str, now: float | None = None) -> bool | None:
+    """Return True for terminal failure, False for retry, None for a stale worker."""
     current = time.time() if now is None else now
     final = attempt >= MAX_ATTEMPTS
     next_run = current + min(300, 10 * (2 ** max(0, attempt - 1)))
-    conn.execute(
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    cur = conn.execute(
         """UPDATE generation_jobs SET status=?,next_run_at=?,locked_at=NULL,last_error=?,
-           updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'""",
-        ("failed" if final else "queued", next_run, error_name[:80], job_id),
+           updated_at=CURRENT_TIMESTAMP
+           WHERE id=? AND status='processing' AND attempts=?""",
+        ("failed" if final else "queued", next_run, error_name[:80], job_id, attempt),
     )
+    if cur.rowcount != 1:
+        return None
     return final
 
 
