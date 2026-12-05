@@ -1,223 +1,107 @@
 # Tez Slayd 🇺🇿
 
-**Talabalar uchun sun’iy intellekt yordamida PowerPoint taqdimotlarini yaratish loyihasi.**
+**Talabalar uchun AI yordamida o‘zbek tilida PowerPoint taqdimotlari tayyorlash platformasi.**
 
-Tez Slayd — talabalarga taqdimot tayyorlash jarayonini yengillashtirish uchun ishlab chiqilayotgan mustaqil loyiha. Uning asosiy maqsadi — mavzuni kiritishdan boshlab mazmunni shakllantirish va tahrirlash mumkin bo‘lgan PowerPoint faylini olishgacha bo‘lgan jarayonni imkon qadar sodda qilish.
+Tez Slayd Telegram bot va Telegram Mini App orqali ishlaydi. Taqdimot yaratish, shablon tanlash, balans, to‘lov va buyurtmalar Mini App ichida boshqariladi. Telegram chat esa Mini App’ni ochish, yordam va foydalanuvchi boshlagan to‘lovga chek biriktirish uchun xizmat qiladi.
 
-> **Loyiha holati: faol ishlab chiqilmoqda.** Repozitoriyda ishlaydigan dasturiy qismlar bilan birga tajribalar, ishlab chiqilayotgan yo‘nalishlar va kelajak rejalari ham mavjud. README’da keltirilgan barcha imkoniyatlar hozir ishlab turgan tayyor mahsulot deb tushunilmasligi kerak.
+> **Muhim arxitektura qarori:** taqdimot yaratish uchun `/create` buyrug‘i yoki chatdagi eski karta-chek-to‘lov ustasi ishlatilmaydi. Asosiy interfeys — Telegram Mini App. Production’da yagona bot runtime — webhook/WSGI.
 
 ---
 
-## Mundarija
+## Hozirgi arxitektura
 
-- [Loyiha haqida](#-loyiha-haqida)
-- [Hozirgi holat](#-hozirgi-holat)
-- [Loyiha maqsadi](#-loyiha-maqsadi)
-- [Texnologiyalar](#-texnologiyalar)
-- [Ishlash tamoyili](#-ishlash-tamoyili)
-- [O‘rnatish va ishga tushirish](#-ornatish-va-ishga-tushirish)
-- [Muhit sozlamalari](#-muhit-sozlamalari)
-- [Xavfsizlik](#-xavfsizlik)
-- [Rivojlanish rejasi](#-rivojlanish-rejasi)
-- [Hissa qo‘shish](#-hissa-qoshish)
-- [Litsenziya](#-litsenziya)
-- [Aloqa](#-aloqa)
-
-## 📌 Loyiha haqida
-
-Talabalar uchun taqdimot tayyorlash ko‘pincha bir nechta alohida ishni talab qiladi: mavzuga oid ma’lumotlarni izlash, ularni mantiqiy tartibga solish, slaydlar mazmunini yozish va yakuniy dizaynni tayyorlash.
-
-Tez Slayd ushbu jarayonning ayrim bosqichlarini sun’iy intellekt va avtomatlashtirish yordamida yengillashtirishga qaratilgan. Loyiha, avvalo, o‘zbek tilida taqdimot tayyorlaydigan talabalar ehtiyojini hisobga oladi.
-
-Tez Slayd O‘zbekistonda mustaqil ravishda ishlab chiqilmoqda. 🇺🇿
-
-## ✅ Hozirgi holat
-
-Quyidagi jadval repozitoriydagi hozir tekshirilgan kodga asoslanadi. Bu holat ishlab chiqarish muhitida xizmat uzluksiz ishlashini yoki barcha foydalanuvchilar uchun ochiqligini anglatmaydi.
-
-| Qism | Holati | Izoh |
-|---|---|---|
-| Telegram botning asosiy buyruqlari | Mavjud | `/start`, `/help`, `/create` |
-| Mavzu va slayd sonini qabul qilish | Mavjud | Bot foydalanuvchidan mavzu va slayd sonini oladi |
-| AI orqali taqdimot mazmunini yaratish | Mavjud kod | Google Gemini integratsiyasi mavjud |
-| PowerPoint faylini yaratish | Mavjud kod | `.pptx` fayli shakllantiriladi |
-| Matn sig‘imini tekshirish | Mavjud kod | Slayddagi matn joylashuvi uchun sifat tekshiruvi bor |
-| SQLite ma’lumotlar bazasi | Mavjud kod | Foydalanuvchilar va to‘lov yozuvlari saqlanadi |
-| Chekni administratorga yuborish | Mavjud kod | To‘lovni qo‘lda tekshirish oqimi mavjud |
-| Telegram Mini App | Ishlab chiqish jarayonida | To‘liq va barqaror holati kafolatlanmaydi |
-| Shablonlar kutubxonasi | Rejada | PowerPoint shablonlarini tahlil qilish va qayta ishlatish |
-| PDF eksporti | Rejada | Alohida eksport jarayoni ishlab chiqilishi kerak |
-
-**Muhim:** asosiy bot kodi hozircha polling usulidan foydalanadi. Uni webhook rejimidagi server bilan bir vaqtda ishga tushirish Telegram yangilanishlari bo‘yicha ziddiyat keltirib chiqarishi mumkin. Ishlab chiqarish serveriga joylashtirishdan oldin amaldagi ishga tushirish konfiguratsiyasini tekshiring.
-
-## 🎯 Loyiha maqsadi
-
-Tez Slaydning uzoq muddatli maqsadi — mavzudan tayyor taqdimotgacha bo‘lgan jarayonni yagona va qulay tizimga birlashtirish.
-
-Asosiy yo‘nalishlar:
-
-1. **Mazmun yaratish** — mavzu asosida reja va slaydlar uchun izchil matn tayyorlash.
-2. **Taqdimot yaratish** — mazmunni tahrirlash mumkin bo‘lgan PowerPoint formatiga joylashtirish.
-3. **Dizayn** — mavzuga mos vizual uslublar va shablonlardan foydalanish.
-4. **Foydalanish qulayligi** — Telegram bot va Mini App orqali sodda boshqaruv.
-5. **Sifat nazorati** — matn sig‘imi, slayd chegaralari va eksport natijasini tekshirish.
-
-## 🧰 Texnologiyalar
-
-Repozitoriydagi asosiy bot kodi va bog‘liqliklarida quyidagi texnologiyalar ishlatiladi:
-
-- **Python** — asosiy dasturlash tili;
-- **aiogram 3** — Telegram bot bilan ishlash;
-- **Google Gemini API** — taqdimot mazmunini yaratish;
-- **python-pptx** — PowerPoint fayllarini yaratish va tahrirlash;
-- **Flask** — veb-server qismlari uchun bog‘liqlik;
-- **SQLite** — ma’lumotlarni saqlash;
-- **Pillow** — tasvirlar bilan ishlash;
-- **python-dotenv** — muhit o‘zgaruvchilarini yuklash.
-
-## 🔄 Ishlash tamoyili
-
-Hozirgi asosiy bot oqimi quyidagicha:
-
-1. Foydalanuvchi botni ochadi va `/create` buyrug‘ini yuboradi.
-2. Taqdimot mavzusini kiritadi.
-3. Taklif qilingan variantlardan slaydlar sonini tanlaydi.
-4. Bot to‘lov ma’lumotlarini ko‘rsatadi.
-5. Foydalanuvchi to‘lov chekini yuboradi.
-6. Administrator chekni tekshiradi va tasdiqlaydi yoki rad etadi.
-7. Tasdiqlangan buyurtma uchun Gemini yordamida mazmun yaratiladi.
-8. Dastur PowerPoint faylini tayyorlab, foydalanuvchiga yuboradi.
-
-Jarayonning ayrim qismlari va serverga joylashtirish konfiguratsiyasi hali takomillashtirilmoqda. Shu sababli bu ro‘yxat xizmatning doimiy ishlash kafolati emas.
-
-## 💻 O‘rnatish va ishga tushirish
-
-### Talablar
-
-- Python 3.10 yoki undan yuqori versiya;
-- Telegram bot tokeni;
-- Google Gemini API kaliti;
-- Administratorning Telegram ID raqami.
-
-### 1. Repozitoriyni yuklab olish
-
-```bash
-git clone https://github.com/Ergashev-sh/Tez-slayd.git
-cd Tez-slayd
+```text
+Alwaysdata (Python WSGI)
+└── wsgi.py
+    └── webhook_app.py
+        ├── Telegram webhook + durable update queue
+        ├── miniapp_only_router.py   (Telegram chat: /start, /help, receipt deep-link)
+        ├── miniapp_routes.py        (Mini App API va admin API)
+        ├── src/billing/wallet.py   (UZS wallet, manual top-up, ledger)
+        └── src/jobs/queue.py       (taqdimot generation queue)
 ```
 
-### 2. Virtual muhit yaratish
+- `wsgi.py` — Alwaysdata WSGI callable: `application`.
+- `webhook_app.py` — yagona production Telegram webhook runtime.
+- `miniapp_only_router.py` — chatda faqat Mini App kirish nuqtalari va to‘lov chekini qabul qilish.
+- `miniapp_routes.py` — Mini App, buyurtma, balans, manual to‘lov va admin API.
+- `src/billing/wallet.py` — tranzaksion wallet va idempotent ledger.
+- `src/jobs/queue.py` — bardoshli generation navbati.
 
-```bash
-python -m venv .venv
-```
+`main_bot.py` umumiy konfiguratsiya, DB va AI yordamchi funksiyalarini beradi. Uning ixtiyoriy lokal polling entrypoint’i ham faqat `miniapp_only_router`ni ulaydi. Production’da polling ishga tushirilmaydi.
 
-Windows:
+## Foydalanuvchi oqimi
 
-```powershell
-.venv\Scripts\Activate.ps1
-```
+1. Foydalanuvchi Telegram botda `/start` bosadi va Mini App’ni ochadi.
+2. Mavzu, slayd soni (10–25) va mavjud dizayn/shablon variantlarini Mini App’da tanlaydi.
+3. Narx va balans Mini App’da ko‘rsatiladi.
+4. Balans yetarli bo‘lsa, buyurtma yaratiladi va summa wallet’dan bitta tranzaksiya bilan yechiladi.
+5. Balans yetarli bo‘lmasa, foydalanuvchi Mini App’da kamida 5 000 so‘mlik manual to‘ldirish so‘rovini yaratadi.
+6. Foydalanuvchi to‘lov chekini faqat shu so‘rovga tegishli Telegram deep-link orqali yuboradi.
+7. Admin Mini App’da chekni tasdiqlasa balans ledger orqali bir marta to‘ldiriladi; rad etsa sabab saqlanadi.
+8. Taqdimot generation navbatiga yuboriladi. Muvaffaqiyatsiz yakunlangan buyurtma uchun refund idempotent tarzda qaytariladi.
 
-Linux yoki macOS:
+## Mahsulot chegaralari
 
-```bash
-source .venv/bin/activate
-```
+- Yakuniy fayl: tahrirlash mumkin bo‘lgan `.pptx`.
+- Slaydlar: 10–25.
+- Asosiy til: o‘zbek (lotin).
+- PDF eksporti hozirgi tasdiqlangan deliverable emas.
+- Template importer uchun qat’iy texnik oqim: tashqi PPTX/POTX → `ppttohtml.app` → HTML → Tez Slayd Template Importer → normallashtirilgan template package. Batafsil hujjat: [PPTtoHTML Template Importer](docs/TEMPLATE_IMPORTER_PPTTOHTML.md).
+- `New dizayn/` ichidagi dizayn fayllari vizual source of truth hisoblanadi; ularni sababsiz almashtirmaslik kerak.
 
-### 3. Kutubxonalarni o‘rnatish
+## Muhit sozlamalari
 
-```bash
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-### 4. Muhit faylini tayyorlash
-
-Loyiha ildizida `.env` nomli fayl yarating va kerakli qiymatlarni kiriting. Namunaviy nomlar [.env.example](.env.example) faylida ko‘rsatilgan.
-
-### 5. Botni ishga tushirish
-
-Hozirgi asosiy mustaqil bot kirish nuqtasi:
-
-```bash
-python main_bot.py
-```
-
-**Eslatma:** repozitoriyda bir nechta ishlab chiqish bosqichlariga oid kodlar bo‘lishi mumkin. Yuqoridagi buyruq aynan `main_bot.py` faylidagi polling botini ishga tushiradi. Serverga joylashtirishdan oldin konfiguratsiyani va kerakli muhit o‘zgaruvchilarini tekshiring.
-
-## ⚙️ Muhit sozlamalari
-
-Quyidagi qiymatlar maxfiy yoki muhitga bog‘liq sozlamalardir:
+`.env.example` namunasi asosida maxfiy qiymatlarni server yoki lokal muhitda sozlang.
 
 | O‘zgaruvchi | Vazifasi |
 |---|---|
 | `BOT_TOKEN` | Telegram bot tokeni |
-| `ADMIN_ID` | Administratorning Telegram ID raqami |
+| `ADMIN_ID` | Asosiy administrator Telegram ID |
 | `GEMINI_API_KEY` | Google Gemini API kaliti |
-| `CARD_NUMBER` | To‘lov uchun karta raqami (joriy bot kodida ishlatiladi) |
-| `CARD_HOLDER` | Karta egasining ismi (joriy bot kodida ishlatiladi) |
-| `DATABASE_PATH` | SQLite bazasi faylining yo‘li |
-| `LOG_LEVEL` | Log yozuvlari darajasi |
-| `APP_ENV` | Ilova muhiti |
+| `APP_ENV` | `production` yoki `development` |
+| `APP_SECRET_KEY` | Ilova uchun maxfiy kalit |
+| `DATABASE_PATH` | SQLite bazasi yo‘li |
+| `LOG_LEVEL` | Log darajasi |
+| `WEBHOOK_SECRET` | Telegram webhook uchun mustaqil secret |
+| `WEBHOOK_URL` | Production webhook URL |
+| `ALLOW_POLLING` | Faqat lokal testda polling’ga ongli ruxsat |
 
-Hech qachon haqiqiy token, API kaliti, karta ma’lumoti yoki parolni GitHub’ga joylamang. O‘z sozlamalaringizni faqat mahalliy `.env` faylida yoki xavfsiz muhit o‘zgaruvchilarida saqlang.
+**Karta raqami yoki karta egasi sozlamalari ishlatilmaydi.** To‘lov modeli — admin tasdiqlaydigan manual UZS wallet top-up. Haqiqiy token, API key yoki secret’larni GitHub’ga joylamang.
 
-## 🔐 Xavfsizlik
+## Test va deploy
 
-Xavfsizlik bo‘yicha quyidagi qoidalarga amal qiling:
+GitHub Actions `.github/workflows/tests.yml` quyidagilarni bajaradi:
 
-- `.env` faylini repozitoriyga yuklamang.
-- Telegram bot tokeni va API kalitlarini hech kimga oshkor qilmang.
-- Ochiq repozitoriydagi kodni ishga tushirishdan oldin tekshiring.
-- Ishlab chiqarish muhitida foydalanishdan oldin autentifikatsiya, ruxsatlar, to‘lov oqimi va ma’lumotlarni saqlash mexanizmlarini sinovdan o‘tkazing.
-- Xavfsizlik muammosini topgan bo‘lsangiz, maxfiy ma’lumotlarni Issue yoki ochiq muhokamada e’lon qilmang; loyiha muallifi bilan bevosita bog‘laning.
+- Python dependency o‘rnatish;
+- eksport integratsiyasi uchun headless Chromium o‘rnatish;
+- `compileall`;
+- `unittest discover -s tests -v`.
 
-## 🗺️ Rivojlanish rejasi
+Deploy workflow faqat test workflow muvaffaqiyatli tugagach ishga tushishi kerak. Deploy uchun GitHub secret nomi `SSH_PRIVATE_KEY`; production application path:
 
-Quyidagi bandlar loyiha yo‘nalishini ko‘rsatadi. Ular bajarilgan funksiyalar ro‘yxati emas.
+`/home/tez-slayd-bot/app`
 
-- [ ] Bot va server arxitekturasini yagona, aniq ishga tushirish tartibiga keltirish
-- [ ] Webhook rejimini to‘liq sinash va barqarorlashtirish
-- [ ] Taqdimot yaratish jarayoniga avtomatik testlar qo‘shish
-- [ ] PowerPoint eksporti sifatini yaxshilash
-- [ ] PDF eksportini ishlab chiqish va tekshirish
-- [ ] HTML/CSS asosidagi dizaynlar tizimini rivojlantirish
-- [ ] PowerPoint shablonlarini tahlil qilish mexanizmini yaratish
-- [ ] Telegram Mini App interfeysini yakunlash
-- [ ] Xatolarni qayta ishlash va qayta urinish mexanizmlarini yaxshilash
-- [ ] Hujjatlar va hissa qo‘shish yo‘riqnomasini kengaytirish
+Production deploy’dan keyin quyidagilar alohida tekshiriladi: `/health`, `/miniapp`, Telegram webhook holati, worker/queue, SQLite va backup. GitHub CI muvaffaqiyati o‘z-o‘zidan production server sog‘lomligini isbotlamaydi.
 
-## 🤝 Hissa qo‘shish
+## Xavfsizlik va ma’lumotlar
 
-Tez Slaydni yaxshilash bo‘yicha takliflar va texnik hissalar mamnuniyat bilan qabul qilinadi.
+- `.env`, token, API key va SSH private key repozitoriyga qo‘shilmaydi.
+- Wallet harakati `wallet_ledger`da yoziladi; idempotency kalitlari takroriy yechish/to‘ldirishni cheklaydi.
+- Top-up faqat admin tasdiqlagandan keyin balansga qo‘shiladi.
+- Buyurtma summasi order bilan bir DB transaction ichida yechiladi.
+- Telegram’dagi “TEZ SLAYD — OMBORXONA” katta fayllar uchun arxiv manbasi; serverdagi vaqtinchalik fayllar doimiy saqlash ombori emas.
+- Production’da yagona runtime webhook/WSGI; parallel polling instansiyasini ishga tushirmang.
 
-1. Repozitoriydagi kod va hujjatlar bilan tanishing.
-2. Katta o‘zgarishdan oldin [Issue](https://github.com/Ergashev-sh/Tez-slayd/issues) ochib, taklifingizni muhokama qiling.
-3. O‘zgarishlarni alohida branch’da bajaring.
-4. Imkon qadar testlar va o‘zgarish tavsifini qo‘shing.
-5. Pull Request yuboring.
+## Rivojlantirish qoidalari
 
-Har bir taklif ko‘rib chiqilishi mumkin, ammo qabul qilinishi yoki ma’lum muddatda birlashtirilishi kafolatlanmaydi.
+1. Avval mavjud arxitekturani tekshiring.
+2. Har bir bosqichni alohida branch va PR’da bajaring.
+3. Testdan o‘tmagan o‘zgarishni `main`ga birlashtirmang.
+4. `main` — deploy manbasi.
+5. Deploy’dan oldin CI; deploy’dan keyin production smoke-test.
+6. Dizayn va foydalanuvchi oqimini texnik qulaylik uchun o‘zboshimchalik bilan o‘zgartirmang.
 
-## 📄 Litsenziya
+## Litsenziya
 
-Ushbu loyiha [MIT litsenziyasi](LICENSE) asosida tarqatiladi. Litsenziya shartlariga muvofiq, dasturiy koddan foydalanish, nusxa ko‘chirish, o‘zgartirish, birlashtirish, nashr etish, tarqatish, sublicenziyalash va sotish mumkin. Bunda mualliflik huquqi va litsenziya matni nusxalarda saqlanishi shart.
-
-Uchinchi tomon kutubxonalari, shriftlar, rasmlar, shablonlar va boshqa tashqi materiallar o‘z litsenziya shartlariga ega bo‘lishi mumkin. MIT litsenziyasi bunday materiallarga avtomatik ravishda tatbiq etilmaydi.
-
-## 📬 Aloqa
-
-- **GitHub profili:** [Ergashev-sh](https://github.com/Ergashev-sh)
-- **Loyiha repozitoriysi:** [Tez-slayd](https://github.com/Ergashev-sh/Tez-slayd)
-- **Telegram bot:** [@TezSlayd_roBot](https://t.me/TezSlayd_roBot)
-- **Xatolar va takliflar:** [GitHub Issues](https://github.com/Ergashev-sh/Tez-slayd/issues)
-
----
-
-<div align="center">
-
-**Tez Slayd — g‘oyadan taqdimotgacha.**
-
-*O‘zbek talabalari uchun, O‘zbekistonda ishlab chiqilmoqda.* 🇺🇿
-
-</div>
+[MIT](LICENSE).
