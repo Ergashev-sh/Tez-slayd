@@ -20,8 +20,8 @@ jobs:
         env:
           TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         with:
-          host: ssh-tez-slayd-bot.alwaysdata.net
-          username: tez-slayd-bot
+          host: ssh-tezkorslayd.alwaysdata.net
+          username: tezkorslayd
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22
           command_timeout: 30m
@@ -29,9 +29,9 @@ jobs:
           script: |
             set -eu
 
-            APP="/home/tez-slayd-bot/app"
+            APP="/home/tezkorslayd/Tezkor-Slayd"
             REPO="git@github.com:Ergashev-sh/Tez-slayd.git"
-            VENV="$APP/.venv"
+            VENV="/home/tezkorslayd/venv-tezkorslayd"
             STAGING=""
             OLD_SHA=""
             TARGET_SHA="${TARGET_SHA:-}"
@@ -103,11 +103,12 @@ jobs:
             "$VENV/bin/python" -m pip install --disable-pip-version-check -r "$STAGING/requirements.txt"
 
             echo "[7/8] Running source, WSGI and test validation before activation..."
-            cd "$APP"
+            cd "$STAGING"
             PYTHONPATH="$STAGING" "$VENV/bin/python" -m compileall -q "$STAGING/src" "$STAGING/tests" "$STAGING/scripts" "$STAGING/quality_engine.py"
             PYTHONPATH="$STAGING" "$VENV/bin/python" -c "from wsgi import application; assert application; print('Staged WSGI import OK')"
             PYTHONPATH="$STAGING" "$VENV/bin/python" -m unittest discover -s "$STAGING/tests" -v
             PYTHONPATH="$STAGING" "$VENV/bin/python" -c "from main_bot import settings; print('Staged config OK; BOT_TOKEN configured:', bool(settings.bot_token))"
+            cd "$APP"
 
             echo "[8/8] Confirming the tested commit is still the latest main..."
             git fetch --prune origin main
@@ -128,7 +129,7 @@ jobs:
             import urllib.error
             import urllib.request
 
-            base = "https://tez-slayd-bot.alwaysdata.net"
+            base = "https://tezkorslayd.alwaysdata.net"
             checks = (("/health", "health"), ("/miniapp", "miniapp"))
             for path, kind in checks:
                 last_error = None
