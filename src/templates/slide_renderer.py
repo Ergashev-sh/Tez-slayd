@@ -328,6 +328,8 @@ def render_deck_html(
     )
     for plan, resolved in zip(raw_plans, resolved_layouts):
         plan["layout_id"] = resolved["layout_id"]
+        plan["regions"] = resolved["regions"]
+        plan["capacity"] = resolved["capacity"]
         plan["layout_overflow"] = resolved["overflow"]
         if resolved["overflow"]:
             logging.getLogger("tez-slayd.layout").warning(
