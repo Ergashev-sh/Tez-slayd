@@ -68,9 +68,24 @@ def outline_to_render_slides(outline: Any) -> list[dict]:
                 "role": "thanks", "title": title or "E’tiboringiz uchun rahmat",
                 "bullets": [],
             })
-        elif index == count - 2:
+        elif index == count - 3:
             result.append({
                 "role": "conclusion", "title": title or "Xulosa",
+                "bullets": clean_bullets,
+            })
+        elif index == count - 2:
+            result.append({
+                "role": "references", "title": title or "Foydalanilgan manbalar",
+                "bullets": clean_bullets,
+            })
+        elif index == 1:
+            result.append({
+                "role": "agenda", "title": title or "Reja",
+                "bullets": clean_bullets,
+            })
+        elif index == 2:
+            result.append({
+                "role": "introduction", "title": title or "Kirish",
                 "bullets": clean_bullets,
             })
         else:
