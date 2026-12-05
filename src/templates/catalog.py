@@ -199,6 +199,18 @@ def validate_manifest(manifest: dict, assets_root: Path) -> list[str]:
                 region_words = region.get("max_words")
                 if isinstance(region_words, bool) or not isinstance(region_words, int) or region_words < 1:
                     errors.append(f"{region_label}.max_words musbat butun son bo'lishi kerak.")
+            if isinstance(capacity, dict):
+                region_word_total = sum(
+                    region.get("max_words", 0)
+                    for region in regions
+                    if isinstance(region, dict)
+                    and isinstance(region.get("max_words"), int)
+                    and not isinstance(region.get("max_words"), bool)
+                )
+                if region_word_total != capacity.get("max_total_words"):
+                    errors.append(
+                        f"{label}.capacity.max_total_words region limitlari yig'indisiga teng bo'lishi kerak."
+                    )
 
         archetype = entry.get("archetype")
         if not isinstance(archetype, str) or archetype not in ARCHETYPES:
