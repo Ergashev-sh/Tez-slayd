@@ -3,7 +3,7 @@
 > **Hujjat turi:** loyiha arxitekturasi, texnik audit, ishlab chiqish topshirig‘i va release mezonlari  
 > **Audit sanasi:** 2026-12-05  
 > **Repo:** `Ergashev-sh/Tez-slayd`  
-> **GitHub qayta tekshiruvi:** `main` — `245f5e3d7245a5063e8de3ce0de49b6b8ce1eae2` (2026-12-05)  
+> **GitHub qayta tekshiruvi:** `main` — `c40164a8018a7accd0fa04959f24ddf0d7af1629` (2026-12-05)  
 > **AI arxitekturasining joriy holati:** Stage 2A–2D `main`ga birlashtirilgan; native editable PPTX export ham `main`da. Eski Gamma branch’lari joriy source of truth emas.  
 > **Hujjat joylashuvi:** `YAKUNIY_TEXNIK_TOPSHIRIQ.md`  
 > **Oxirgi texnik yangilanish:** 2026-12-05 (AI contract/provider, layout compatibility, native editable PPTX-only output va Chromium dependency removal)
@@ -16,7 +16,7 @@
 
 ## 0. Ushbu hujjatning vazifasi
 
-**Audit yangiligi (2026-12-05):** `main` SHA `245f5e3d7245a5063e8de3ce0de49b6b8ce1eae2`. 0-bosqich repository audit PR #70 squash merge qilindi; PR CI run #47537663803 muvaffaqiyatli.  PR #53 Mini App-only arxitekturani, PR #55 template catalog lifecycle'ni, PR #56 AI content contract'ni, PR #58 bounded repair'ni, PR #59 Gemini provider adapter'ni, PR #61 layout ID/region metadata'ni, PR #64 native editable PPTX export'ni, PR #65 Playwright/pypdf/Chromium removal'ni va PR #67 PowerPoint text auto-fit'ni birlashtirdi. Code CI 179/179 testdan o'tdi. PR #66 va #68 texnik hujjatlarni yangiladi. Alwaysdata SSH login `This account is currently not available` xatosi sabab production deploy hali tasdiqlanmagan; serverdagi kod `main`ga teng deb hisoblanmaydi.
+**Audit yangiligi (2026-12-05):** `main` SHA `c40164a8018a7accd0fa04959f24ddf0d7af1629`. 0-bosqich repository audit PR #70 squash merge qilindi; PR CI run #47537663803 muvaffaqiyatli.  PR #53 Mini App-only arxitekturani, PR #55 template catalog lifecycle'ni, PR #56 AI content contract'ni, PR #58 bounded repair'ni, PR #59 Gemini provider adapter'ni, PR #61 layout ID/region metadata'ni, PR #64 native editable PPTX export'ni, PR #65 Playwright/pypdf/Chromium removal'ni va PR #67 PowerPoint text auto-fit'ni birlashtirdi. Code CI 179/179 testdan o'tdi. PR #66 va #68 texnik hujjatlarni yangiladi. Alwaysdata SSH login `This account is currently not available` xatosi sabab production deploy hali tasdiqlanmagan; serverdagi kod `main`ga teng deb hisoblanmaydi.
 
 Ushbu hujjat Tez Slayd loyihasini noldan qayta yozish uchun emas. Maqsad — GitHub’dagi mavjud kod, alohida feature branch’lar, dizayn prototiplari, bot oqimlari, ma’lumotlar bazasi, to‘lov va deploy mexanizmlarini tekshirib, ularni yagona, izchil va production’ga tayyor mahsulotga aylantirish.
 
