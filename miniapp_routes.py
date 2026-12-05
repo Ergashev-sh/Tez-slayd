@@ -682,7 +682,8 @@ def register_miniapp_routes(app) -> None:
         try:
             with _db_connection() as conn:
                 wallet.ensure_wallet_schema(conn)
-                conn.execute("BEGIN IMMEDIATE")
+                if not conn.in_transaction:
+                    conn.execute("BEGIN IMMEDIATE")
                 if not _is_admin(conn, admin["id"]):
                     return jsonify({"ok": False, "error": "forbidden"}), 403
                 cur = conn.execute(
@@ -720,7 +721,8 @@ def register_miniapp_routes(app) -> None:
         try:
             with _db_connection() as conn:
                 wallet.ensure_wallet_schema(conn)
-                conn.execute("BEGIN IMMEDIATE")
+                if not conn.in_transaction:
+                    conn.execute("BEGIN IMMEDIATE")
                 if not _is_admin(conn, admin["id"]):
                     return jsonify({"ok": False, "error": "forbidden"}), 403
                 balance = wallet.post_wallet_entry(
@@ -803,7 +805,8 @@ def register_miniapp_routes(app) -> None:
             )
             with _db_connection() as conn:
                 wallet.ensure_wallet_schema(conn)
-                conn.execute("BEGIN IMMEDIATE")
+                if not conn.in_transaction:
+                    conn.execute("BEGIN IMMEDIATE")
                 account = conn.execute(
                     "SELECT is_blocked FROM users WHERE telegram_id=?", (user["id"],)
                 ).fetchone()
@@ -894,7 +897,8 @@ def register_miniapp_routes(app) -> None:
         try:
             with _db_connection() as conn:
                 wallet.ensure_wallet_schema(conn)
-                conn.execute("BEGIN IMMEDIATE")
+                if not conn.in_transaction:
+                    conn.execute("BEGIN IMMEDIATE")
                 if not _is_admin(conn, user["id"]):
                     return jsonify({"ok": False, "error": "forbidden"}), 403
                 result = wallet.review_topup(
