@@ -56,27 +56,6 @@ def ensure_wallet_schema(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_wallet_ledger_user "
         "ON wallet_ledger(telegram_id, id DESC)"
     )
-    # Keep receipt identifiers globally unique when legacy data permits it.
-    # Existing duplicate records are preserved; new writes are serialized below.
-    duplicate_file_id = conn.execute(
-        """SELECT 1 FROM manual_payments WHERE receipt_file_id IS NOT NULL
-           GROUP BY receipt_file_id HAVING COUNT(*) > 1 LIMIT 1"""
-    ).fetchone()
-    if not duplicate_file_id:
-        conn.execute(
-            """CREATE UNIQUE INDEX IF NOT EXISTS uq_manual_payments_receipt_file_id
-               ON manual_payments(receipt_file_id) WHERE receipt_file_id IS NOT NULL"""
-        )
-    duplicate_unique_id = conn.execute(
-        """SELECT 1 FROM manual_payments WHERE receipt_file_unique_id IS NOT NULL
-           GROUP BY receipt_file_unique_id HAVING COUNT(*) > 1 LIMIT 1"""
-    ).fetchone()
-    if not duplicate_unique_id:
-        conn.execute(
-            """CREATE UNIQUE INDEX IF NOT EXISTS uq_manual_payments_receipt_unique_id
-               ON manual_payments(receipt_file_unique_id)
-               WHERE receipt_file_unique_id IS NOT NULL"""
-        )
     conn.execute("""
         CREATE TABLE IF NOT EXISTS manual_payments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -102,6 +81,27 @@ def ensure_wallet_schema(conn: sqlite3.Connection) -> None:
     payment_columns = {row["name"] for row in conn.execute("PRAGMA table_info(manual_payments)")}
     if "receipt_file_unique_id" not in payment_columns:
         conn.execute("ALTER TABLE manual_payments ADD COLUMN receipt_file_unique_id TEXT")
+    # Keep receipt identifiers globally unique when legacy data permits it.
+    # Existing duplicate records are preserved; new writes are serialized below.
+    duplicate_file_id = conn.execute(
+        """SELECT 1 FROM manual_payments WHERE receipt_file_id IS NOT NULL
+           GROUP BY receipt_file_id HAVING COUNT(*) > 1 LIMIT 1"""
+    ).fetchone()
+    if not duplicate_file_id:
+        conn.execute(
+            """CREATE UNIQUE INDEX IF NOT EXISTS uq_manual_payments_receipt_file_id
+               ON manual_payments(receipt_file_id) WHERE receipt_file_id IS NOT NULL"""
+        )
+    duplicate_unique_id = conn.execute(
+        """SELECT 1 FROM manual_payments WHERE receipt_file_unique_id IS NOT NULL
+           GROUP BY receipt_file_unique_id HAVING COUNT(*) > 1 LIMIT 1"""
+    ).fetchone()
+    if not duplicate_unique_id:
+        conn.execute(
+            """CREATE UNIQUE INDEX IF NOT EXISTS uq_manual_payments_receipt_unique_id
+               ON manual_payments(receipt_file_unique_id)
+               WHERE receipt_file_unique_id IS NOT NULL"""
+        )
     conn.execute("""
         CREATE TABLE IF NOT EXISTS audit_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
