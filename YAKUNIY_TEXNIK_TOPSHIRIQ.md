@@ -2022,3 +2022,55 @@ talab qilingan layout'lar yoki fallback — ✅; preview final renderer'dan —
 qarang); "faqat valid/active template ko'rinadi" — ✅ (katalog, preview va
 buyurtma yaratishning barchasida). Real production/Telegram tasdiqlovi —
 ochiq, 11–12-bosqichlarda yopiladi.
+
+---
+
+## 28. 2026-12-05: 2A yopildi va 2C Gemini kontraktiga ulandi
+
+### 28.1. 2A — Presentation Content Contract v1
+
+\`src/ai/content_contract.py\` \`main\`ga birlashtirildi. Kontrakt quyidagilarni tekshiradi:
+
+- \`uz-Latn\`, 10–25 slayd va so‘ralgan slayd soniga aniq tenglik;
+- har bir slayd uchun noyob ID va sarlavha;
+- fixed role’lar: cover, agenda, introduction, conclusion, references, thanks;
+- body block turlari, vizual intent va intentga xos ma’lumotlar;
+- semantic archetype’larning \`universal_layout_engine.ARCHETYPES\` bilan mosligi;
+- chart sonlari, jadval ustun/qatorlari, timeline/diagram elementlari va comparison tomonlari;
+- manba URL’lari berilgan bo‘lsa, HTTP(S) formatini tekshirish.
+
+### 28.2. 2C — real generator integratsiyasi
+
+\`main_bot.py\` endi Gemini natijasini \`PresentationOutline\` sifatida eksportga uzatishdan oldin shared contract orqali validatsiya qiladi.
+
+- Prompt fixed slide order’ni belgilaydi: cover → agenda → introduction → kontent → conclusion → references → thanks.
+- Noma’lum \`visual_type\` endi jimgina \`content\`ga aylantirilmaydi — rad etiladi.
+- Noto‘g‘ri chart/table/process/timeline/comparison/image ma’lumotlari contract gate’dan o‘tmaydi.
+- \`src/export/browser.py\` fixed agenda/introduction/conclusion/references slaydlarini tegishli renderer role’lariga map qiladi.
+- Existing \`PresentationOutline\` interfeysi saqlandi; wallet, order, pricing, DB va dizayn asset’lariga o‘zgartirish kiritilmadi.
+
+**Muhim cheklov:** references slaydi hozircha AI qaytargan matn bilan to‘ldiriladi; manbalarni tashqi web orqali tekshirish va source provenance hali bajarilmagan. Bu bosqichda haqiqiy manba tekshirildi deb da’vo qilinmaydi.
+
+### 28.3. Regression va CI dalili
+
+- Dastlabki CI urinishida 4 ta eski test yangi fixed role va qat’iy visual contract bilan mos kelmadi. Testlar yangi talabga yangilandi.
+- Yakuniy GitHub Actions run: **161/161 test muvaffaqiyatli**, Python compile va Mini App JS syntax check ham muvaffaqiyatli.
+- PR #57 squash merge: \`3a0fa93e636e29b39de73cee97fbf06e9dca6f8e\`.
+
+### 28.4. 2D branchda keyingi tuzatish
+
+Hozir \`stage-2d/ai-validation-repair\` branchda noto‘g‘ri JSON/contract natijasidan keyin Gemini’ga faqat bir marta, xato sababi bilan, qayta generatsiya so‘rovi yuborish mexanizmi qo‘shilmoqda. Oldingi noto‘g‘ri JSON promptga qayta joylanmaydi. Bu branch CI’dan o‘tmaguncha production \`main\`ga kiritilmaydi.
+
+### 28.5. Production holati
+
+GitHub \`main\` yangilangan, ammo Alwaysdata SSH kirishi \`This account is currently not available\` xatosi sabab deploy skriptiga yetib bormayapti. Shu sabab serverdagi kod ushbu commit’ga teng deb tasdiqlanmagan; real Telegram order va PPTX/PDF delivery testi ochiq qoladi.
+
+### 28.6. Qolgan asosiy ishlar
+
+- 2B: Gemini provider adapterini production generation pipeline’ga ulash.
+- 2C: alohida slide plan/content bosqichlari va references source verification.
+- 2D: active template layout ID, region capacity va overflow mapping.
+- 2E: Uzbek typography, hallucinated source, long-text overflow va provider failure fixture’lari.
+- Template importer: PPTX/POTX → HTML → normalized Template Package oqimini yakunlash.
+- Admin Mini App: template upload/publish boshqaruv interfeysi.
+- Alwaysdata SSH blokatorini hal qilish, keyin test-gated deploy va production smoke test.
