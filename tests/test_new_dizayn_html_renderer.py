@@ -90,7 +90,7 @@ class NewDizaynHtmlRendererTests(unittest.TestCase):
 
     def test_capacity_overflow_is_reported_in_rendered_slide_metadata(self) -> None:
         slides = sample_slides()
-        slides[3]["bullets"] = ["uzun mazmun " * 30]
+        slides[3]["bullets"] = ["uzun mazmun " * 60]
         html = render_deck_html(slides, "academic-blue")
         self.assertIn('data-layout-overflow="true"', html)
         self.assertIn('data-layout-id="academic-blue:single_focus:v1"', html)
