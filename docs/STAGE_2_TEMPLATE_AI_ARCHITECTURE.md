@@ -2,7 +2,7 @@
 
 Sana: 2026-12-04
 Branch: `main`
-Holat: 2A, 2B, 2C va 2D ning bounded repair qismi `main`ga birlashtirilgan. 2D template-layout compatibility mapping va 2E quality fixture’lari hali davom etadi. Production deploy Alwaysdata SSH blokatori sabab tasdiqlanmagan.
+Holat: 2A contract, 2B Gemini adapter, 2C contract integration, 2D bounded repair va 2D layout ID/region mapping `main`ga birlashtirilgan. 2D order-level version/hash snapshot va 2E overflow repair/source quality fixture’lari hali ochiq. Production deploy Alwaysdata SSH blokatori sabab tasdiqlanmagan.
 
 ## 1. Maqsad
 
@@ -155,18 +155,23 @@ AI kontenti qabul qilinishidan oldin:
 - [x] Bir martalik bounded repair prompt; PR #58 squash merge `4d671871a8ca924559d882ebd05c2cf1052fda8d`, CI 163/163 test.
 
 ### 2D — Template compatibility mapping
-- [ ] Layout catalog interface.
-- [x] Semantic intent → renderer tomonidan tanilgan archetype mapping (minimal bridge).
-- [ ] Active template’ning mavjud layout ID’lariga to‘liq mapping.
-- [ ] Region capacity/overflow policy.
-- [ ] Template version/hash snapshot.
+- [x] Template catalog ichida explicit layout compatibility resolver (`resolve_layout_compatibility`).
+- [x] Semantic archetype → built-in manifestdagi barqaror `template_id:archetype:v1` layout ID mapping.
+- [x] Har layout uchun region ID, binding type, CSS selector va max-word metadata.
+- [x] Region limitlari yig‘indisi va umumiy capacity consistency validation.
+- [x] Renderer HTML'iga layout ID, region IDs, capacity va overflow flag uzatiladi; overflow log qilinadi.
+- [ ] DB'dagi active manifest versiyasini order yaratilganda snapshot qilish va eksportga aynan shu snapshot'ni uzatish.
+- [ ] `report` overflow siyosatini bounded content repair yoki xavfsiz rejection bilan yakunlash.
+
+**CI dalili:** PR #61 — 177/177 test muvaffaqiyatli. Built-in package version 1.1.0.
 
 ### 2E — Test fixtures va regression
 - [x] 10 va 25 slaydli Gemini contract integration fixture; umumiy contract testlarida 10/12/17/20/25 chegaralari.
 - [ ] Uzbek Latin glyph/apostrophe va termin fixture’larini kengaytirish.
 - [x] Noto‘g‘ri chart/table/visual type va fixed role regression fixture’lari.
-- [ ] Hallucinated source va over-capacity fixture.
+- [ ] Hallucinated source va real overflow repair/rejection fixture.
 - [x] Provider exception propagation fixture; transient retry mapping hali `generate_outline()` darajasida, real 429/503 bilan live API test qilinmagan.
+- [x] Template word-capacity overflow marker fixture; hozircha faqat report qilinadi, kontent avtomatik qisqartirilmaydi.
 
 ## 10. Qabul mezonlari
 
@@ -183,4 +188,4 @@ AI kontenti qabul qilinishidan oldin:
 
 1-bosqich Mini App-only runtime kodi GitHub `main`ga birlashtirilgan. HTML/CSS katalogi ham 3-bosqich sifatida `main`ga birlashtirildi. Biroq Alwaysdata deploy SSH login bosqichida `This account is currently not available` javobi bilan to‘xtamoqda; shu sabab production source SHA va real Telegram oqimi hali tasdiqlanmagan. Ushbu SSH blokatori AI contract ishlab chiqishiga to‘sqinlik qilmaydi, lekin hech qanday kod production’da ishga tushdi deb hisoblanmaydi.
 
-2A contract validator `main`ga birlashtirilgan va 2C orqali amaldagi `main_bot.generate_outline()` parseriga ulangan. `src/export/browser.py` fixed agenda/introduction/conclusion/references role’larini render qiladi. 2D bounded repair ham `main`ga birlashtirilgan. 2B Gemini adapteri ham `main_bot.generate_outline()` oqimida ishlatiladi. 2D template layout ID/region mapping, source provenance va production deploy hali ochiq.
+2A contract validator `main`ga birlashtirilgan va 2C orqali amaldagi `main_bot.generate_outline()` parseriga ulangan. 2B Gemini adapteri production generation oqimida ishlatiladi. 2D bounded repair va built-in template layout ID/region mapping ham `main`ga birlashtirilgan. Hozirgi layout resolver code-defined built-in manifestdan foydalanadi; order-level DB manifest version/hash snapshot hali bajarilmagan. Capacity overflow log/HTML metadata sifatida report qilinadi, lekin avtomatik repair/reject qilinmaydi. Source provenance va production deploy hali ochiq.

@@ -2108,3 +2108,41 @@ Mini App → generate_outline → GeminiProvider → JSON parse → Presentation
 ### 29.4. Production holati
 
 Ushbu merge'lar GitHub main kodini yangilaydi. Alwaysdata SSH login avvalgi deploy urinishlarida "This account is currently not available" deb qaytargan. Shu sabab yangi provider adapter yoki repair mexanizmi production serverda ishlayapti deb hisoblanmaydi. Deploy faqat SSH kirishi tiklanib, workflow serverga ulana olgach va /health, /miniapp, Telegram webhook hamda test order smoke-check'lari o'tgach tasdiqlanadi.
+
+
+---
+
+## 30. 2026-12-05: built-in template layout compatibility mapping
+
+### 30.1. Manifest 1.1.0
+
+- PR #61 main'ga squash merge qilindi: 9e8979a1bed740382f9933bcf79bd3172b90c18b.
+- Oltita built-in HTML/CSS theme uchun package version 1.1.0 chiqarildi.
+- Har bir semantic archetype barqaror template-scoped layout ID oladi: template_id:archetype:v1.
+- Har layout uchun region ID, binding type, CSS selector, region word limit, umumiy max word capacity va overflow policy belgilanadi.
+- Manifest validator layout ID format/unikalligi, archetype takrorlanmasligi, region metadata va capacity yig'indisi mosligini tekshiradi.
+
+### 30.2. Renderer integratsiyasi
+
+- universal layout planner tanlagan archetype src/templates/catalog.py dagi resolve_layout_compatibility orqali manifest layout ID'siga bog'lanadi.
+- Renderer har bir HTML slide elementiga data-layout-id, data-layout-regions, data-layout-capacity-words va kerak bo'lsa data-layout-overflow atributlarini qo'shadi.
+- Sig'im oshishi log qilinadi va HTML metadata'da ko'rsatiladi; hozirgi policy report. Avtomatik matn qisqartirish, reflow yoki reject hali bajarilmagan.
+- Noma'lum archetype uchun mavjud bo'lmagan layout ID o'ylab topilmaydi — resolver xato qaytaradi.
+- Built-in HTML/CSS theme'lar hozir ham umumiy canonical archetype markup'idan foydalanadi; layout ID yangi dizayn yoki alohida CSS layout yaratmaydi.
+
+### 30.3. Regression va CI
+
+- Yangi testlar: explicit layout ID, region metadata, capacity overflow flag, manifest duplicate ID/archetype va version migration fixture'lari.
+- Birinchi CI urinishida eski test fixture'lar 1.0.0 package versiyasiga bog'langanligi va renderer plan'ga region/capacity metadata'ni ko'chirmagani aniqlandi; ikkalasi tuzatildi.
+- Yakuniy GitHub Actions run: **177/177 test muvaffaqiyatli**, Python compile va Mini App JS syntax check ham muvaffaqiyatli.
+
+### 30.4. Hali ochiq 2D/2E vazifalar
+
+- Order yaratilganda active DB template manifest version/hash snapshot'ini saqlash va worker/export'ga shu snapshot'ni uzatish.
+- Capacity overflow uchun bounded AI content repair yoki aniq rejection; hozircha faqat report.
+- Region-specific content binding va haqiqiy CSS layout variantlari; hozirgi region selector metadata va semantic layout ID bilan cheklangan.
+- Uzbek glyph/typography, references source verification, hallucinated-source va long-text overflow fixture'lari.
+
+### 30.5. Production cheklovi
+
+PR #61 GitHub main'ga birlashtirilgan, ammo Alwaysdata SSH login blokatori hal bo'lmagan. Serverda package 1.1.0 seed bo'lganini yoki renderer metadata production'da ishlayotganini tasdiqlamaymiz. Deploy va real Telegram order/PPTX smoke test SSH kirishi tiklangandan keyin bajariladi.
