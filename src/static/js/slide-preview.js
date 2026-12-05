@@ -53,7 +53,7 @@ function showStep(index){
   section.classList.toggle("active",active);
  });
  $("back-step").disabled=currentStep===0;
- $("next-step").innerHTML=currentStep===3?'Botga yuborish <span>✓</span>':'Davom etish <span>→</span>';
+ $("next-step").innerHTML=currentStep===3?'Buyurtmani yuborish <span>✓</span>':'Davom etish <span>→</span>';
  $("next-step").classList.toggle("submit-order",currentStep===3);
  renderProgress();updatePrice();
  window.scrollTo({top:0,behavior:"smooth"});
@@ -143,7 +143,7 @@ async function submitOrder(){
    if(typeof app.showAlert==="function")app.showAlert(message);else alert(message);
    return;
   }
-  button.disabled=false;button.innerHTML='Botga yuborish <span>✓</span>';
+  button.disabled=false;button.innerHTML='Buyurtmani yuborish <span>✓</span>';
   let message=data.error||"Buyurtmani yaratishda xatolik.";
   if(response.status===402)message="Balans yetarli emas. Kerak: "+money(data.required_uzs)+", mavjud: "+money(data.balance_uzs)+". Avval balansni to‘ldiring.";
   else if(response.status===409&&data.error==="active_order_exists")message="Avvalgi buyurtmangiz hali tayyorlanmoqda.";
