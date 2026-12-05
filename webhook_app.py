@@ -25,8 +25,6 @@ from aiogram.types import MenuButtonWebApp, Update, WebAppInfo
 from flask import Flask, jsonify, request
 
 import main_bot
-import miniapp_only_router
-from src.bot.storage import SQLiteStorage
 from src.jobs import queue as generation_queue
 
 log = logging.getLogger("tez-slayd.webhook")
@@ -382,11 +380,7 @@ async def _initialize_runtime() -> None:
     # SQLite-backed FSM storage: a worker restart or redeploy must not drop a
     # user mid-flow (e.g. waiting for a top-up receipt photo). MemoryStorage
     # would silently reset that state to "no state" on every restart.
-    _dispatcher = Dispatcher(storage=SQLiteStorage(main_bot._db_connection))
-    # Production chat is intentionally limited to Mini App entrypoints.
-    # Legacy presentation/payment routers remain in source and their DB records
-    # remain untouched, but chat-based creation and card-payment callbacks are disabled.
-    _dispatcher.include_router(miniapp_only_router.router)
+    _dispatcher = main_bot.create_dispatcher()
 
     identity = await _bot.get_me()
     await _bot.set_chat_menu_button(
