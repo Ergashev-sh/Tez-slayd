@@ -23,6 +23,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check Mini App JavaScript syntax
+        run: node --check "New dizayn/src/static/js/slide-preview.js"
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
