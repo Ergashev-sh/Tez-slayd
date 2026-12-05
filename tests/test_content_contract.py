@@ -1,0 +1,177 @@
+"""Unit tests for the AI presentation content contract."""
+import unittest
+
+from src.ai.content_contract import ContractError, LAYOUT_ARCHETYPES, validate_presentation
+from universal_layout_engine import ARCHETYPES
+
+
+def make_payload(count=10):
+    slides = []
+    for index in range(count):
+        fixed_roles = {
+            0: "cover", 1: "agenda", 2: "introduction",
+            count - 3: "conclusion", count - 2: "references", count - 1: "thanks",
+        }
+        role = fixed_roles.get(index, "concept")
+        slides.append({
+            "slide_id": f"slide-{index + 1}",
+            "role": role,
+            "title": f"Slayd mavzusi {index + 1}",
+            "key_message": f"{index + 1}-slaydning asosiy fikri.",
+            "body_blocks": [{"type": "paragraph", "text": "Tekshiruv uchun namunaviy matn."}],
+            "visual_intent": "none",
+            "visual_data": None,
+            "layout_intent": {"semantic_archetype": "title" if index == 0 else "single_focus"},
+            "speaker_notes": "",
+        })
+    return {
+        "schema_version": "1.0",
+        "language": "uz-Latn",
+        "topic": "Axborot tizimlari",
+        "slide_count": count,
+        "title": "Axborot tizimlari asoslari",
+        "audience_level": "Talabalar",
+        "slides": slides,
+        "sources": [{
+            "title": "Python documentation",
+            "url": "https://docs.python.org/3/",
+            "publisher": "Python Software Foundation",
+        }],
+    }
+
+
+class ContentContractTests(unittest.TestCase):
+    def test_valid_payload_for_supported_boundaries(self):
+        for count in (10, 12, 17, 20, 25):
+            with self.subTest(slide_count=count):
+                result = validate_presentation(make_payload(count), expected_slide_count=count)
+                self.assertEqual(result["slide_count"], count)
+                self.assertEqual(len(result["slides"]), count)
+                self.assertEqual(result["language"], "uz-Latn")
+
+    def test_rejects_slide_count_mismatch(self):
+        with self.assertRaises(ContractError):
+            validate_presentation(make_payload(10), expected_slide_count=12)
+
+    def test_rejects_missing_fixed_slide_role(self):
+        payload = make_payload()
+        payload["slides"][-2]["role"] = "concept"
+        with self.assertRaises(ContractError):
+            validate_presentation(payload)
+
+    def test_rejects_duplicate_slide_ids(self):
+        payload = make_payload()
+        payload["slides"][1]["slide_id"] = payload["slides"][0]["slide_id"]
+        with self.assertRaises(ContractError):
+            validate_presentation(payload)
+
+    def test_rejects_duplicate_titles(self):
+        payload = make_payload()
+        payload["slides"][1]["title"] = payload["slides"][0]["title"]
+        with self.assertRaises(ContractError):
+            validate_presentation(payload)
+
+    def test_rejects_unsupported_layout_archetype(self):
+        payload = make_payload()
+        payload["slides"][0]["layout_intent"]["semantic_archetype"] = "invented-layout"
+        with self.assertRaises(ContractError):
+            validate_presentation(payload)
+
+    def test_rejects_invalid_reference_url(self):
+        payload = make_payload()
+        payload["sources"][0]["url"] = "javascript:alert(1)"
+        with self.assertRaises(ContractError):
+            validate_presentation(payload)
+
+    def test_rejects_non_rectangular_table(self):
+        payload = make_payload()
+        payload["slides"][1]["body_blocks"] = [{
+            "type": "table",
+            "headers": ["A", "B"],
+            "rows": [["faqat bitta ustun"]],
+        }]
+        with self.assertRaises(ContractError):
+            validate_presentation(payload)
+
+    def test_rejects_malformed_enum_types_without_crashing(self):
+        for field, value in (("role", []), ("visual_intent", {})):
+            payload = make_payload()
+            payload["slides"][0][field] = value
+            with self.subTest(field=field), self.assertRaises(ContractError):
+                validate_presentation(payload)
+        payload = make_payload()
+        payload["slides"][0]["layout_intent"]["semantic_archetype"] = []
+        with self.assertRaises(ContractError):
+            validate_presentation(payload)
+
+    def test_rejects_boolean_slide_count(self):
+        payload = make_payload()
+        payload["slide_count"] = True
+        with self.assertRaises(ContractError):
+            validate_presentation(payload)
+
+    def test_drops_unknown_top_level_fields(self):
+        payload = make_payload()
+        payload["untrusted_extra"] = "<script>alert(1)</script>"
+        result = validate_presentation(payload)
+        self.assertNotIn("untrusted_extra", result)
+
+    def test_layout_archetypes_match_the_production_planner(self):
+        self.assertEqual(LAYOUT_ARCHETYPES, frozenset(ARCHETYPES))
+
+    def test_validates_chart_data_and_rejects_boolean_values(self):
+        payload = make_payload()
+        payload["slides"][3]["visual_intent"] = "chart"
+        payload["slides"][3]["visual_data"] = {
+            "values": [{"label": "A", "value": 10}, {"label": "B", "value": 20}]
+        }
+        self.assertEqual(
+            validate_presentation(payload)["slides"][3]["visual_data"]["values"][1]["value"],
+            20,
+        )
+        payload["slides"][3]["visual_data"]["values"][0]["value"] = True
+        with self.assertRaises(ContractError):
+            validate_presentation(payload)
+        payload["slides"][3]["visual_data"]["values"][0]["value"] = 10 ** 400
+        with self.assertRaises(ContractError):
+            validate_presentation(payload)
+
+    def test_validates_comparison_requires_exactly_two_sides(self):
+        payload = make_payload()
+        payload["slides"][3]["visual_intent"] = "comparison"
+        payload["slides"][3]["visual_data"] = {
+            "comparison_sides": [{"title": "A"}, {"title": "B"}]
+        }
+        validate_presentation(payload)
+        payload["slides"][3]["visual_data"]["comparison_sides"].append({"title": "C"})
+        with self.assertRaises(ContractError):
+            validate_presentation(payload)
+
+    def test_validates_table_rows_against_headers(self):
+        payload = make_payload()
+        payload["slides"][3]["visual_intent"] = "table"
+        payload["slides"][3]["visual_data"] = {
+            "headers": ["Yil", "Qiymat"],
+            "rows": [["2024", "10"], ["2025", "12"]],
+        }
+        validate_presentation(payload)
+        payload["slides"][3]["visual_data"]["rows"][1] = ["2025"]
+        with self.assertRaises(ContractError):
+            validate_presentation(payload)
+
+    def test_visual_data_is_normalized_and_unknown_nested_fields_are_dropped(self):
+        payload = make_payload()
+        payload["slides"][3]["visual_intent"] = "image"
+        payload["slides"][3]["visual_data"] = {
+            "image_alt": "Talabalar laboratoriyada ishlamoqda",
+            "untrusted": "<script>bad()</script>",
+        }
+        result = validate_presentation(payload)
+        self.assertEqual(
+            result["slides"][3]["visual_data"],
+            {"image_alt": "Talabalar laboratoriyada ishlamoqda"},
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
