@@ -104,6 +104,58 @@ class ValidateManifestTests(unittest.TestCase):
         self.assertEqual(errors, [])
 
 
+class LayoutCompatibilityTests(unittest.TestCase):
+    def test_builtin_manifest_has_stable_layout_ids_and_region_metadata(self):
+        manifest = _valid_manifest()
+        self.assertEqual(manifest["version"], "1.1.0")
+        ids = [entry["layout_id"] for entry in manifest["layout_catalog"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue(all(entry["regions"] for entry in manifest["layout_catalog"]))
+
+    def test_resolves_semantic_archetype_to_manifest_layout_id(self):
+        manifest = _valid_manifest()
+        plans = [{
+            "output_slide": 4,
+            "selected_archetype": "comparison",
+            "content_metrics": {"word_count": 40},
+        }]
+        resolved = catalog.resolve_layout_compatibility(manifest, plans)
+        self.assertEqual(resolved[0]["layout_id"], "academic-blue:comparison:v1")
+        self.assertEqual(resolved[0]["archetype"], "comparison")
+        self.assertEqual(resolved[0]["overflow"], False)
+        self.assertEqual(len(resolved[0]["regions"]), 2)
+
+    def test_reports_capacity_overflow_without_silently_changing_layout(self):
+        manifest = _valid_manifest()
+        plans = [{
+            "output_slide": 4,
+            "selected_archetype": "comparison",
+            "content_metrics": {"word_count": 90},
+        }]
+        resolved = catalog.resolve_layout_compatibility(manifest, plans)
+        self.assertTrue(resolved[0]["overflow"])
+        self.assertEqual(resolved[0]["layout_id"], "academic-blue:comparison:v1")
+        self.assertEqual(resolved[0]["overflow_policy"], "report")
+
+    def test_rejects_archetype_without_declared_template_layout(self):
+        manifest = _valid_manifest()
+        manifest["layout_catalog"] = [
+            entry for entry in manifest["layout_catalog"]
+            if entry["archetype"] != "comparison"
+        ]
+        plans = [{"output_slide": 4, "selected_archetype": "comparison"}]
+        with self.assertRaisesRegex(ValueError, "mos template layout"):
+            catalog.resolve_layout_compatibility(manifest, plans)
+
+    def test_manifest_rejects_duplicate_layout_ids_and_invalid_capacity(self):
+        manifest = _valid_manifest()
+        manifest["layout_catalog"][1]["layout_id"] = manifest["layout_catalog"][0]["layout_id"]
+        manifest["layout_catalog"][2]["capacity"]["max_total_words"] = 0
+        errors = catalog.validate_manifest(manifest, REPO_ROOT)
+        self.assertTrue(any("layout_id takrorlangan" in error for error in errors))
+        self.assertTrue(any("max_total_words" in error for error in errors))
+
+
 class ContentHashTests(unittest.TestCase):
     def test_hash_is_stable_for_identical_manifest(self):
         manifest = _valid_manifest()
@@ -161,32 +213,32 @@ class PackageLifecycleTests(unittest.TestCase):
         catalog.register_package(self.conn, manifest, REPO_ROOT, uploaded_by=1)
         self.assertEqual(catalog.active_template_ids(self.conn), set())
 
-        published = catalog.publish_package(self.conn, "academic-blue", "1.0.0", admin_id=9)
+        published = catalog.publish_package(self.conn, "academic-blue", manifest["version"], admin_id=9)
         self.assertTrue(published["ok"])
         self.assertEqual(catalog.active_template_ids(self.conn), {"academic-blue"})
 
-        next_manifest = dict(manifest, version="1.1.0")
+        next_manifest = dict(manifest, version="1.2.0")
         catalog.register_package(self.conn, next_manifest, REPO_ROOT, uploaded_by=1)
-        catalog.publish_package(self.conn, "academic-blue", "1.1.0", admin_id=9)
+        catalog.publish_package(self.conn, "academic-blue", next_manifest["version"], admin_id=9)
         statuses = {
             row["version"]: row["status"]
             for row in catalog.list_packages(self.conn)
             if row["template_id"] == "academic-blue"
         }
-        self.assertEqual(statuses, {"1.0.0": "archived", "1.1.0": "active"})
+        self.assertEqual(statuses, {manifest["version"]: "archived", "1.2.0": "active"})
 
-        unpublished = catalog.unpublish_package(self.conn, "academic-blue", "1.1.0", admin_id=9)
+        unpublished = catalog.unpublish_package(self.conn, "academic-blue", next_manifest["version"], admin_id=9)
         self.assertTrue(unpublished["ok"])
         self.assertEqual(catalog.active_template_ids(self.conn), set())
 
-        again = catalog.unpublish_package(self.conn, "academic-blue", "1.1.0", admin_id=9)
+        again = catalog.unpublish_package(self.conn, "academic-blue", next_manifest["version"], admin_id=9)
         self.assertFalse(again["ok"])
 
     def test_catalog_only_lists_active_templates_when_filtered(self):
         manifest = _valid_manifest()
         catalog.register_package(self.conn, manifest, REPO_ROOT, uploaded_by=1)
         self.assertEqual(catalog.list_packages(self.conn, only_active=True), [])
-        catalog.publish_package(self.conn, "academic-blue", "1.0.0", admin_id=9)
+        catalog.publish_package(self.conn, "academic-blue", manifest["version"], admin_id=9)
         active = catalog.list_packages(self.conn, only_active=True)
         self.assertEqual(len(active), 1)
         self.assertEqual(active[0]["template_id"], "academic-blue")
@@ -195,15 +247,15 @@ class PackageLifecycleTests(unittest.TestCase):
         manifest = _valid_manifest()
         catalog.register_package(self.conn, manifest, REPO_ROOT, uploaded_by=1)
         self.assertIsNone(catalog.get_active_manifest(self.conn, "academic-blue"))
-        catalog.publish_package(self.conn, "academic-blue", "1.0.0", admin_id=9)
+        catalog.publish_package(self.conn, "academic-blue", manifest["version"], admin_id=9)
         fetched = catalog.get_active_manifest(self.conn, "academic-blue")
         self.assertEqual(fetched["template_id"], "academic-blue")
 
     def test_every_state_change_is_audited(self):
         manifest = _valid_manifest()
         catalog.register_package(self.conn, manifest, REPO_ROOT, uploaded_by=1)
-        catalog.publish_package(self.conn, "academic-blue", "1.0.0", admin_id=9)
-        catalog.unpublish_package(self.conn, "academic-blue", "1.0.0", admin_id=9)
+        catalog.publish_package(self.conn, "academic-blue", manifest["version"], admin_id=9)
+        catalog.unpublish_package(self.conn, "academic-blue", manifest["version"], admin_id=9)
         actions = [
             row["action"] for row in
             self.conn.execute("SELECT action FROM audit_logs ORDER BY id").fetchall()
@@ -248,7 +300,7 @@ class SeedBuiltinTemplatesTests(unittest.TestCase):
     def test_unpublished_builtin_remains_unpublished_after_restart_seed(self):
         builtin.seed_builtin_templates(self.conn, REPO_ROOT)
         catalog.unpublish_package(
-            self.conn, "academic-blue", "1.0.0", admin_id=9
+            self.conn, "academic-blue", builtin._PACKAGE_VERSION, admin_id=9
         )
 
         problems = builtin.seed_builtin_templates(self.conn, REPO_ROOT)

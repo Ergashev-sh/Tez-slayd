@@ -5,10 +5,12 @@ uploaded-PPTX pipeline. It does not alter user-provided design assets.
 """
 from __future__ import annotations
 
+import logging
 from html import escape
 from typing import Any
 
 from universal_layout_engine import build_layout_plan
+from src.templates import builtin, catalog
 
 MAX_SLIDES = 25
 THEMES = {
@@ -220,8 +222,30 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
         else ""
     )
     layout_attr = f' data-layout="{_safe_text(archetype)}"' if archetype else ""
+    layout_id = layout.get("layout_id")
+    layout_id_attr = (
+        f' data-layout-id="{_safe_text(layout_id)}"'
+        if isinstance(layout_id, str) and layout_id else ""
+    )
+    overflow_attr = ' data-layout-overflow="true"' if layout.get("layout_overflow") else ""
+    regions = layout.get("regions")
+    region_ids = [
+        region.get("region_id") for region in regions
+        if isinstance(region, dict) and isinstance(region.get("region_id"), str)
+    ] if isinstance(regions, list) else []
+    regions_attr = (
+        f' data-layout-regions="{_safe_text(",".join(region_ids))}"'
+        if region_ids else ""
+    )
+    capacity = layout.get("capacity")
+    max_words = capacity.get("max_total_words") if isinstance(capacity, dict) else None
+    capacity_attr = (
+        f' data-layout-capacity-words="{max_words}"'
+        if isinstance(max_words, int) and not isinstance(max_words, bool) else ""
+    )
     return (
-        f'<article class="slide theme-{theme} role-{role}" data-slide="{number}"{layout_attr}{source_attr}>'
+        f'<article class="slide theme-{theme} role-{role}" data-slide="{number}"'
+        f'{layout_attr}{layout_id_attr}{regions_attr}{capacity_attr}{overflow_attr}{source_attr}>'
         f'<div class="slide-top"><span>{eyebrow}</span><span>{number:02d}</span></div>'
         f'<div class="slide-main"><div class="slide-copy"><h1>{title}</h1>'
         f'{subtitle_html}{content}</div></div>'
@@ -265,6 +289,7 @@ def render_deck_html(
     theme: str = "academic-blue",
     title: str = "Tez Slayd",
     layout_plan: dict | None = None,
+    layout_catalog: list[dict] | None = None,
 ) -> str:
     """Render up to 25 slides using the shared semantic layout plan."""
     if not isinstance(slides, list) or not 10 <= len(slides) <= MAX_SLIDES:
@@ -293,6 +318,26 @@ def render_deck_html(
                    or plan.get("selected_archetype") not in ARCHETYPES
                    for plan in raw_plans)):
         raw_plans = generated_plan["plans"]
+
+    compatibility_catalog = (
+        layout_catalog if isinstance(layout_catalog, list)
+        else builtin.build_manifest(theme)["layout_catalog"]
+    )
+    resolved_layouts = catalog.resolve_layout_compatibility(
+        {"layout_catalog": compatibility_catalog}, raw_plans
+    )
+    for plan, resolved in zip(raw_plans, resolved_layouts):
+        plan["layout_id"] = resolved["layout_id"]
+        plan["regions"] = resolved["regions"]
+        plan["capacity"] = resolved["capacity"]
+        plan["layout_overflow"] = resolved["overflow"]
+        if resolved["overflow"]:
+            logging.getLogger("tez-slayd.layout").warning(
+                "Slide %s exceeds template word capacity: %s/%s",
+                plan.get("output_slide"),
+                resolved["word_count"],
+                resolved["capacity"].get("max_total_words"),
+            )
 
     plans_by_slide = {
         plan.get("output_slide"): plan

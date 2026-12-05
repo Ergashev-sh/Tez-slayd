@@ -53,7 +53,7 @@ class TemplateAdminRoutesTests(unittest.TestCase):
         )
 
         with main_bot._db_connection() as conn:
-            catalog.unpublish_package(conn, "academic-blue", "1.0.0", admin_id=777)
+            catalog.unpublish_package(conn, "academic-blue", builtin._PACKAGE_VERSION, admin_id=777)
 
         config_after = self.client.get("/api/miniapp/config")
         self.assertEqual(config_after.status_code, 200)
@@ -69,14 +69,14 @@ class TemplateAdminRoutesTests(unittest.TestCase):
         self.assertEqual(response.data.count(b"<article"), 10)
 
         with main_bot._db_connection() as conn:
-            catalog.unpublish_package(conn, "academic-blue", "1.0.0", admin_id=777)
+            catalog.unpublish_package(conn, "academic-blue", builtin._PACKAGE_VERSION, admin_id=777)
         unpublished = self.client.get("/api/design-catalog/academic-blue/preview")
         self.assertEqual(unpublished.status_code, 404)
         design_catalog = self.client.get("/api/design-catalog").get_json()
         self.assertNotIn("academic-blue", {t["id"] for t in design_catalog["templates"]})
 
     def test_admin_can_register_publish_and_unpublish_a_new_version(self):
-        manifest = dict(builtin.build_manifest("academic-blue"), version="1.1.0",
+        manifest = dict(builtin.build_manifest("academic-blue"), version="1.2.0",
                         display_name="Akademik Ko‘k (yangilangan)")
         register = self.client.post(
             "/api/admin/templates", data=json.dumps(manifest),
@@ -88,18 +88,18 @@ class TemplateAdminRoutesTests(unittest.TestCase):
         versions = {
             row["version"] for row in listing["templates"] if row["template_id"] == "academic-blue"
         }
-        self.assertEqual(versions, {"1.0.0", "1.1.0"})
+        self.assertEqual(versions, {builtin._PACKAGE_VERSION, "1.2.0"})
 
-        publish = self.client.post("/api/admin/templates/academic-blue/1.1.0/publish")
+        publish = self.client.post("/api/admin/templates/academic-blue/1.2.0/publish")
         self.assertEqual(publish.status_code, 200)
         listing_after = self.client.get("/api/admin/templates").get_json()
         statuses = {
             row["version"]: row["status"]
             for row in listing_after["templates"] if row["template_id"] == "academic-blue"
         }
-        self.assertEqual(statuses, {"1.0.0": "archived", "1.1.0": "active"})
+        self.assertEqual(statuses, {builtin._PACKAGE_VERSION: "archived", "1.2.0": "active"})
 
-        unpublish = self.client.post("/api/admin/templates/academic-blue/1.1.0/unpublish")
+        unpublish = self.client.post("/api/admin/templates/academic-blue/1.2.0/unpublish")
         self.assertEqual(unpublish.status_code, 200)
 
     def test_invalid_package_is_rejected_with_errors(self):
@@ -124,7 +124,7 @@ class TemplateAdminRoutesTests(unittest.TestCase):
                 "VALUES ('base_price_uzs','5000',datetime('now')) "
                 "ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value"
             )
-            catalog.unpublish_package(conn, "academic-blue", "1.0.0", admin_id=777)
+            catalog.unpublish_package(conn, "academic-blue", builtin._PACKAGE_VERSION, admin_id=777)
         response = self.client.post(
             "/api/presentation/create",
             data=json.dumps({"topic": "Test mavzu", "slide_count": 10,
