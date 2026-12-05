@@ -83,25 +83,6 @@ function renderCatalog(){
  $("selection-note").textContent=selected?"✓ Tanlangan dizayn: "+selected.name:"Dizaynni tanlash uchun kartani bosing";
  $("selection-note").classList.toggle("has-selection",!!selected);
 }
-function appendPreviewSlides(){
- if(!previewItem||kind!=="simple")return;
- const total=count();let next=Number(modalPreview.dataset.nextSlide||1);
- if(next>total)return;
- const end=Math.min(next+2,total);let markup="";
- for(let number=next;number<=end;number++){
-  markup+='<figure class="vertical-slide-preview"><figcaption>'+number+' / '+total+'-slayd</figcaption><img class="modal-real-preview" src="/api/design-catalog/themes/'+encodeURIComponent(previewItem.code)+'/slides/'+number+'.svg?count='+total+'&v=5" alt="'+esc(previewItem.name)+' — '+number+'-slayd" loading="eager"></figure>';
- }
- modalPreview.insertAdjacentHTML("beforeend",markup);modalPreview.dataset.nextSlide=String(end+1);
-}
-function renderThemeSlides(){
- if(!previewItem||kind!=="simple")return;
- modalPreview.innerHTML="";modalPreview.dataset.nextSlide="1";modalPreview.scrollTop=0;
- while(Number(modalPreview.dataset.nextSlide||1)<=Math.min(6,count()))appendPreviewSlides();
- $("modal-slide-label").textContent=count()+" ta slayd · pastga aylantiring";
-}
-modalPreview.addEventListener("scroll",()=>{
- if(modalPreview.scrollTop+modalPreview.clientHeight>=modalPreview.scrollHeight-250&&Number(modalPreview.dataset.nextSlide||1)<=count())appendPreviewSlides();
-},{passive:true});
 function openPreview(item){
  previewItem=item;$("modal-title").textContent=item.name;
  modal.classList.add("open");modal.setAttribute("aria-hidden","false");
