@@ -14,6 +14,7 @@ duplicates rows nor re-publishes an already-active version.
 from __future__ import annotations
 
 import sqlite3
+from copy import deepcopy
 from pathlib import Path
 
 from . import catalog
@@ -126,7 +127,7 @@ def build_manifest(template_id: str) -> dict:
         "theme_tokens": {"css_class": meta["theme_class"]},
         "layout_catalog": [
             {
-                **entry,
+                **deepcopy(entry),
                 "layout_id": f"{template_id}:{entry['archetype']}:v1",
                 "regions": [
                     {
