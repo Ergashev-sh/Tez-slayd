@@ -48,8 +48,6 @@ from aiogram.types import (
     Message,
 )
 
-from google import genai
-from google.genai import types as genai_types
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
@@ -60,6 +58,7 @@ from pptx.util import Inches, Pt
 from slide_structure import get_slide_structure
 from src.billing import wallet
 from src.ai.content_contract import ContractError, validate_presentation
+from src.ai.provider import GeminiProvider
 
 # ============================================================
 # SOZLAMALAR
@@ -73,11 +72,23 @@ def _env(name: str, default: str = "") -> str:
     return os.getenv(name, default).strip()
 
 
+def _env_int(name: str, default: int) -> int:
+    raw = _env(name)
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return -1
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     bot_token: str = _env("BOT_TOKEN")
     admin_id: int | None = int(_env("ADMIN_ID")) if _env("ADMIN_ID").isdigit() else None
     gemini_api_key: str = _env("GEMINI_API_KEY")
+    gemini_model: str = _env("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    gemini_max_output_tokens: int = _env_int("GEMINI_MAX_OUTPUT_TOKENS", 8192)
     app_env: str = _env("APP_ENV", "production")
     # Independent Telegram webhook secret. Set explicitly in .env so it can be
     # rotated without touching BOT_TOKEN. Left empty here on purpose: webhook_app.py
@@ -96,6 +107,10 @@ class Settings:
             raise RuntimeError("BOT_TOKEN .env faylida sozlanmagan.")
         if not self.gemini_api_key:
             raise RuntimeError("GEMINI_API_KEY .env faylida sozlanmagan.")
+        if not self.gemini_model:
+            raise RuntimeError("GEMINI_MODEL bo'sh bo'lmasligi kerak.")
+        if not 1024 <= self.gemini_max_output_tokens <= 32768:
+            raise RuntimeError("GEMINI_MAX_OUTPUT_TOKENS 1024–32768 oralig'ida bo'lishi kerak.")
         if not self.admin_id:
             raise RuntimeError("ADMIN_ID .env faylida sozlanmagan (to'lov tasdiqlash uchun kerak).")
         if self.log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
@@ -354,10 +369,6 @@ class PresentationOutline:
     topic: str
     slide_count: int
     slides: list[SlideContent] = field(default_factory=list)
-
-
-def _gemini_client() -> genai.Client:
-    return genai.Client(api_key=settings.gemini_api_key)
 
 
 def _is_retryable(exc: Exception) -> bool:
@@ -667,7 +678,7 @@ async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
     """Gemini orqali taqdimot tarkibini yaratadi (avtomatik retry bilan)."""
     log = logging.getLogger("tez-slayd.gemini")
     get_slide_structure(slide_count)
-    client = _gemini_client()
+    provider = GeminiProvider(api_key=settings.gemini_api_key, model=settings.gemini_model)
     base_prompt = _OUTLINE_PROMPT.format(topic=topic, slide_count=slide_count)
     prompt = base_prompt
     repair_used = False
@@ -676,19 +687,10 @@ async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
     for attempt in range(_MAX_RETRIES):
         try:
             log.info("Gemini so'rovi (urinish %d/%d): mavzu=%r", attempt + 1, _MAX_RETRIES, topic)
-            response = await asyncio.get_event_loop().run_in_executor(
-                None,
-                lambda: client.models.generate_content(
-                    model="gemini-3.5-flash-lite",
-                    contents=prompt,
-                    config=genai_types.GenerateContentConfig(
-                        max_output_tokens=8192,
-                    ),
-                ),
+            response_text = await provider.generate_json(
+                prompt, max_output_tokens=settings.gemini_max_output_tokens
             )
-            if not response.text:
-                raise ValueError("Gemini javob bermadi. Mavzuni o'zgartirib qayta urining.")
-            outline = _parse_outline(response.text, topic, slide_count)
+            outline = _parse_outline(response_text, topic, slide_count)
             log.info("Outline tayyor: %d ta slayd.", len(outline.slides))
             return outline
 
