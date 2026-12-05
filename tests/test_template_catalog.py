@@ -213,32 +213,32 @@ class PackageLifecycleTests(unittest.TestCase):
         catalog.register_package(self.conn, manifest, REPO_ROOT, uploaded_by=1)
         self.assertEqual(catalog.active_template_ids(self.conn), set())
 
-        published = catalog.publish_package(self.conn, "academic-blue", "1.0.0", admin_id=9)
+        published = catalog.publish_package(self.conn, "academic-blue", manifest["version"], admin_id=9)
         self.assertTrue(published["ok"])
         self.assertEqual(catalog.active_template_ids(self.conn), {"academic-blue"})
 
-        next_manifest = dict(manifest, version="1.1.0")
+        next_manifest = dict(manifest, version="1.2.0")
         catalog.register_package(self.conn, next_manifest, REPO_ROOT, uploaded_by=1)
-        catalog.publish_package(self.conn, "academic-blue", "1.1.0", admin_id=9)
+        catalog.publish_package(self.conn, "academic-blue", next_manifest["version"], admin_id=9)
         statuses = {
             row["version"]: row["status"]
             for row in catalog.list_packages(self.conn)
             if row["template_id"] == "academic-blue"
         }
-        self.assertEqual(statuses, {"1.0.0": "archived", "1.1.0": "active"})
+        self.assertEqual(statuses, {manifest["version"]: "archived", "1.2.0": "active"})
 
-        unpublished = catalog.unpublish_package(self.conn, "academic-blue", "1.1.0", admin_id=9)
+        unpublished = catalog.unpublish_package(self.conn, "academic-blue", next_manifest["version"], admin_id=9)
         self.assertTrue(unpublished["ok"])
         self.assertEqual(catalog.active_template_ids(self.conn), set())
 
-        again = catalog.unpublish_package(self.conn, "academic-blue", "1.1.0", admin_id=9)
+        again = catalog.unpublish_package(self.conn, "academic-blue", next_manifest["version"], admin_id=9)
         self.assertFalse(again["ok"])
 
     def test_catalog_only_lists_active_templates_when_filtered(self):
         manifest = _valid_manifest()
         catalog.register_package(self.conn, manifest, REPO_ROOT, uploaded_by=1)
         self.assertEqual(catalog.list_packages(self.conn, only_active=True), [])
-        catalog.publish_package(self.conn, "academic-blue", "1.0.0", admin_id=9)
+        catalog.publish_package(self.conn, "academic-blue", manifest["version"], admin_id=9)
         active = catalog.list_packages(self.conn, only_active=True)
         self.assertEqual(len(active), 1)
         self.assertEqual(active[0]["template_id"], "academic-blue")
@@ -247,15 +247,15 @@ class PackageLifecycleTests(unittest.TestCase):
         manifest = _valid_manifest()
         catalog.register_package(self.conn, manifest, REPO_ROOT, uploaded_by=1)
         self.assertIsNone(catalog.get_active_manifest(self.conn, "academic-blue"))
-        catalog.publish_package(self.conn, "academic-blue", "1.0.0", admin_id=9)
+        catalog.publish_package(self.conn, "academic-blue", manifest["version"], admin_id=9)
         fetched = catalog.get_active_manifest(self.conn, "academic-blue")
         self.assertEqual(fetched["template_id"], "academic-blue")
 
     def test_every_state_change_is_audited(self):
         manifest = _valid_manifest()
         catalog.register_package(self.conn, manifest, REPO_ROOT, uploaded_by=1)
-        catalog.publish_package(self.conn, "academic-blue", "1.0.0", admin_id=9)
-        catalog.unpublish_package(self.conn, "academic-blue", "1.0.0", admin_id=9)
+        catalog.publish_package(self.conn, "academic-blue", manifest["version"], admin_id=9)
+        catalog.unpublish_package(self.conn, "academic-blue", manifest["version"], admin_id=9)
         actions = [
             row["action"] for row in
             self.conn.execute("SELECT action FROM audit_logs ORDER BY id").fetchall()
@@ -300,7 +300,7 @@ class SeedBuiltinTemplatesTests(unittest.TestCase):
     def test_unpublished_builtin_remains_unpublished_after_restart_seed(self):
         builtin.seed_builtin_templates(self.conn, REPO_ROOT)
         catalog.unpublish_package(
-            self.conn, "academic-blue", "1.0.0", admin_id=9
+            self.conn, "academic-blue", manifest["version"], admin_id=9
         )
 
         problems = builtin.seed_builtin_templates(self.conn, REPO_ROOT)
