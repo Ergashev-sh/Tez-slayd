@@ -96,6 +96,9 @@ class Settings:
     webhook_secret: str = _env("WEBHOOK_SECRET")
     database_path: Path = Path(_env("DATABASE_PATH", "data/tez_slayd.sqlite3"))
     log_level: str = _env("LOG_LEVEL", "INFO").upper()
+    card_number: str = _env("CARD_NUMBER")
+    card_holder: str = _env("CARD_HOLDER")
+    miniapp_url: str = _env("MINIAPP_URL", "https://tezkorslayd.alwaysdata.net/miniapp")
 
     def resolved_database_path(self) -> Path:
         path = self.database_path
@@ -114,6 +117,16 @@ class Settings:
             raise RuntimeError("ADMIN_ID .env faylida sozlanmagan (to'lov tasdiqlash uchun kerak).")
         if self.log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
             raise RuntimeError("LOG_LEVEL noto'g'ri qiymat.")
+        if self.card_number:
+            if re.fullmatch(r"[0-9\s-]+", self.card_number) is None:
+                raise RuntimeError("CARD_NUMBER faqat raqam, bo‘sh joy yoki tirelardan iborat bo‘lishi kerak.")
+            card_digits = re.sub(r"\D", "", self.card_number)
+            if not 12 <= len(card_digits) <= 19:
+                raise RuntimeError("CARD_NUMBER 12–19 ta raqamdan iborat bo‘lishi kerak.")
+            if not 2 <= len(self.card_holder.strip()) <= 100:
+                raise RuntimeError("CARD_HOLDER 2–100 belgi oralig‘ida bo‘lishi kerak.")
+        elif self.card_holder:
+            raise RuntimeError("CARD_HOLDER sozlangan bo‘lsa, CARD_NUMBER ham kiritilishi kerak.")
 
     def require_polling_allowed(self) -> None:
         """Refuse to start a second, conflicting bot runtime in production.
