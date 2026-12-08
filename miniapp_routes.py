@@ -53,7 +53,9 @@ def _verify_init_data(raw: str) -> dict:
         raise ValueError("Telegram sessiyasi topilmadi. Mini App'ni bot ichidan oching.")
     pairs = dict(parse_qsl(raw, keep_blank_values=True, strict_parsing=True))
     supplied_hash = pairs.pop("hash", "")
-    pairs.pop("signature", None)
+    # For bot-token HMAC validation Telegram requires every field except `hash`.
+    # The optional `signature` field is excluded only by the separate Ed25519
+    # third-party validation algorithm, not by this bot-owned validation.
     if not supplied_hash:
         raise ValueError("Telegram imzosi mavjud emas.")
     try:
