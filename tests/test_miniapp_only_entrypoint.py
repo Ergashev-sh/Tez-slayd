@@ -66,7 +66,7 @@ class MiniAppOnlyEntrypointTests(unittest.TestCase):
             "🛠 Admin panel",
             "📑 Mening taqdimotlarim",
             "👤 Profilim",
-            "ℹ️ Yordam",
+            "ℹ️ yordam",
         ):
             with self.subTest(label=legacy_label):
                 self.assertIn(legacy_label, source)
