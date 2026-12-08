@@ -358,8 +358,6 @@ def register_miniapp_routes(app) -> None:
         html = html_path.read_text(encoding="utf-8")
         html = html.replace("../static/", "/miniapp/static/")
         html = html.replace("../rasm/", "/miniapp/rasm/")
-        bridge = '<script src="/miniapp/static/js/miniapp-bridge.js"></script>'
-        html = html.replace("</body>", bridge + "\n</body>")
         return Response(html, content_type="text/html; charset=utf-8")
 
     @app.get("/miniapp/static/<path:filename>")
