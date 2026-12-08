@@ -19,7 +19,7 @@ import main_bot
 from src.billing import wallet
 
 router = Router(name="miniapp_only")
-MINIAPP_URL = "https://tezkorslayd.alwaysdata.net/miniapp"
+MINIAPP_URL = main_bot.settings.miniapp_url or "https://tezkorslayd.alwaysdata.net/miniapp"
 
 
 class ReceiptStates(StatesGroup):

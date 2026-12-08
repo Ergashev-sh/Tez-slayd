@@ -99,7 +99,7 @@
     const title = document.getElementById("genStatusTitle");
     const sub = document.getElementById("genStatusSub");
     if (title) title.textContent = "Buyurtma qabul qilindi";
-    if (sub) sub.textContent = "Taqdimot tayyorlanmoqda. Tayyor PPTX va PDF Telegram chatga yuboriladi.";
+    if (sub) sub.textContent = "Taqdimot tayyorlanmoqda. Tayyor PPTX Telegram chatga yuboriladi.";
     const newButton = document.getElementById("newPresentationBtn");
     if (newButton) newButton.classList.add("hidden");
   }
@@ -123,7 +123,7 @@
       if (ring) ring.style.strokeDashoffset = "0";
       if (percent) percent.textContent = "100%";
       if (title) title.textContent = "Taqdimot tayyor!";
-      if (sub) sub.textContent = "PPTX va PDF fayllari Telegram chatga yuborildi. Chatdan yuklab olishingiz mumkin.";
+      if (sub) sub.textContent = "PPTX fayli Telegram chatga yuborildi. Chatdan yuklab olishingiz mumkin.";
       const newButton = document.getElementById("newPresentationBtn");
       if (newButton) newButton.classList.remove("hidden");
     } else if (status === "failed") {
@@ -158,7 +158,7 @@
       }
     }
     const sub = document.getElementById("genStatusSub");
-    if (sub) sub.textContent = "Jarayon serverda davom etmoqda. Tayyor PPTX va PDF fayllari Telegram chatga yuboriladi.";
+    if (sub) sub.textContent = "Jarayon serverda davom etmoqda. Tayyor PPTX fayli Telegram chatga yuboriladi.";
     if (generateButton) generateButton.disabled = false;
   }
 

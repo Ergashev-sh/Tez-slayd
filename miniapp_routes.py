@@ -226,12 +226,16 @@ def _pricing(conn: sqlite3.Connection) -> dict:
         "WHERE setting_key IN ('base_price_uzs','extra_slide_uzs')"
     ).fetchall()
     values = {row["setting_key"]: int(row["setting_value"]) for row in rows}
+    base_price = max(0, values.get("base_price_uzs", BASE_PRICE_UZS))
+    extra_slide = max(0, values.get("extra_slide_uzs", EXTRA_SLIDE_UZS))
+    configured = base_price > 0
     return {
-        "base_price_uzs": max(0, values.get("base_price_uzs", BASE_PRICE_UZS)),
-        "extra_slide_uzs": max(0, values.get("extra_slide_uzs", EXTRA_SLIDE_UZS)),
+        "base_price_uzs": base_price,
+        "extra_slide_uzs": extra_slide,
         "min_slides": SLIDE_MIN,
         "max_slides": SLIDE_MAX,
-        "configured": max(0, values.get("base_price_uzs", BASE_PRICE_UZS)) > 0,
+        "configured": configured,
+        "message": "Narxlar tayyor." if configured else "Taqdimot narxlari admin tomonidan hali sozlanmagan.",
     }
 
 def _is_admin(conn: sqlite3.Connection, telegram_id: int) -> bool:
@@ -354,8 +358,6 @@ def register_miniapp_routes(app) -> None:
         html = html_path.read_text(encoding="utf-8")
         html = html.replace("../static/", "/miniapp/static/")
         html = html.replace("../rasm/", "/miniapp/rasm/")
-        bridge = '<script src="/miniapp/static/js/miniapp-bridge.js"></script>'
-        html = html.replace("</body>", bridge + "\n</body>")
         return Response(html, content_type="text/html; charset=utf-8")
 
     @app.get("/miniapp/static/<path:filename>")
@@ -834,9 +836,16 @@ def register_miniapp_routes(app) -> None:
             return jsonify({"ok": False, "error": str(exc)}), 401
         data = request.get_json(silent=True) or {}
         amount = data.get("amount_uzs")
-        card_number = "".join(ch for ch in main_bot.settings.card_number if ch.isdigit())
-        if len(card_number) < 12 or set(card_number) == {"0"}:
-            return jsonify({"ok": False, "error": "To‘lov rekvizitlari admin tomonidan sozlanmagan."}), 503
+        raw_card_number = str(getattr(main_bot.settings, "card_number", "") or "").strip()
+        card_number = "".join(ch for ch in raw_card_number if ch.isdigit())
+        card_holder = str(getattr(main_bot.settings, "card_holder", "") or "").strip()
+        if (
+            re.fullmatch(r"[0-9\s-]+", raw_card_number) is None
+            or not 12 <= len(card_number) <= 19
+            or set(card_number) == {"0"}
+            or not 2 <= len(card_holder) <= 100
+        ):
+            return jsonify({"ok": False, "error": "To‘lov rekvizitlari admin tomonidan to‘g‘ri sozlanmagan."}), 503
         try:
             main_bot.upsert_user(
                 telegram_id=user["id"], username=user.get("username"),
@@ -860,7 +869,7 @@ def register_miniapp_routes(app) -> None:
         return jsonify({
             "ok": True, "payment": payment,
             "card_number": card_number,
-            "card_holder": main_bot.settings.card_holder,
+            "card_holder": card_holder,
             "receipt_url": f"https://t.me/TezSlayd_roBot?start=receipt_{payment['payment_id']}",
         }), 201
 
