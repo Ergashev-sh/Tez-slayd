@@ -24,6 +24,7 @@ class MiniAppFrontendContractTests(unittest.TestCase):
         source = HTML.read_text(encoding="utf-8")
         self.assertIn('/miniapp/static/js/miniapp-bridge.js', source)
         self.assertLess(source.index("slide-preview.js"), source.index("miniapp-bridge.js"))
+        self.assertEqual(source.count("miniapp-bridge.js"), 1)
 
     def test_presentation_create_sends_required_idempotency_key(self) -> None:
         source = BRIDGE.read_text(encoding="utf-8")
@@ -82,6 +83,11 @@ class MiniAppBackendRegressionTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         object.__setattr__(main_bot.settings, "database_path", self.original_database_path)
+
+    def test_served_miniapp_contains_exactly_one_order_bridge_script(self) -> None:
+        response = self.client.get("/miniapp")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data.count(b"miniapp-bridge.js"), 1)
 
     def test_settings_expose_topup_card_fields(self) -> None:
         settings_fields = main_bot.Settings.__dataclass_fields__
