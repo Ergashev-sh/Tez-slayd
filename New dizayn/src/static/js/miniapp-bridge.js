@@ -20,6 +20,10 @@
   function toast(message) {
     const container = document.getElementById("toastContainer");
     if (!container) { window.alert(message); return; }
+    const normalizedMessage = String(message || "").trim();
+    const visibleDuplicate = Array.from(container.querySelectorAll(".toast"))
+      .some((item) => item.textContent.trim() === normalizedMessage);
+    if (visibleDuplicate) return;
     const item = document.createElement("div");
     item.className = "toast";
     item.textContent = message;
@@ -72,7 +76,10 @@
     }
     initData = tg.initData;
     try {
-      const data = await api("/api/miniapp/me");
+      if (!window.__tezSlaydProfilePromise) {
+        window.__tezSlaydProfilePromise = api("/api/miniapp/me");
+      }
+      const data = await window.__tezSlaydProfilePromise;
       setBalance(data.user.balance_uzs);
       setAdminVisible(Boolean(data.is_admin && data.admin_enabled));
       if (data.user.is_blocked && generateButton) generateButton.disabled = true;
