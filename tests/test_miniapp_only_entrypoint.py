@@ -49,6 +49,44 @@ class MiniAppOnlyEntrypointTests(unittest.TestCase):
         self.assertIn("mini app", readme)
         self.assertIn("manual", readme)
 
+    def test_legacy_reply_keyboard_is_removed_and_old_buttons_have_fallbacks(self):
+        source = pathlib.Path("miniapp_only_router.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        imports_reply_keyboard_remove = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "aiogram.types"
+            and any(alias.name == "ReplyKeyboardRemove" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        self.assertTrue(imports_reply_keyboard_remove)
+        self.assertIn("ReplyKeyboardRemove()", source)
+
+        for legacy_label in (
+            "📱 Mini App",
+            "🛠 Admin panel",
+            "📑 Mening taqdimotlarim",
+            "👤 Profilim",
+            "ℹ️ Yordam",
+        ):
+            with self.subTest(label=legacy_label):
+                self.assertIn(legacy_label, source)
+
+        self.assertIn("async def legacy_menu_fallback", source)
+        self.assertIn("async def help_miniapp", source)
+        self.assertIn("reply_markup=_miniapp_keyboard()", source)
+        self.assertIn('"/help"', source)
+        self.assertIn('"yordam"', source)
+
+    def test_start_removes_old_keyboard_before_showing_miniapp_button(self):
+        source = pathlib.Path("miniapp_only_router.py").read_text(encoding="utf-8")
+        start_body = source.split("async def start_miniapp", 1)[1].split(
+            "@router.message(ReceiptStates.waiting_receipt", 1
+        )[0]
+        self.assertLess(
+            start_body.index("ReplyKeyboardRemove()"),
+            start_body.index("reply_markup=_miniapp_keyboard()"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
