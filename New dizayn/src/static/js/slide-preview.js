@@ -494,9 +494,15 @@
   async function loadMiniAppProfile() {
     if (!tg || !tg.initData) return;
     try {
-      const response = await fetch("/api/miniapp/me", { headers: apiHeaders() });
-      const data = await response.json();
-      if (!response.ok || !data.ok) throw new Error(data.error || "Profil yuklanmadi");
+      if (!window.__tezSlaydProfilePromise) {
+        window.__tezSlaydProfilePromise = fetch("/api/miniapp/me", { headers: apiHeaders(), credentials: "same-origin" })
+          .then(async (response) => {
+            const data = await response.json();
+            if (!response.ok || !data.ok) throw new Error(data.error || "Profil yuklanmadi");
+            return data;
+          });
+      }
+      const data = await window.__tezSlaydProfilePromise;
       state.balance = Number(data.user.balance_uzs || 0);
       state.userBlocked = Boolean(data.user.is_blocked);
       updateBalanceUI();
