@@ -13,7 +13,13 @@ from aiogram import F, Router
 from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    ReplyKeyboardRemove,
+    WebAppInfo,
+)
 
 import main_bot
 from src.billing import wallet
@@ -84,17 +90,15 @@ async def start_miniapp(message: Message, state: FSMContext) -> None:
         return
 
     await state.clear()
-    keyboard = InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(
-            text="🚀 Mini App’ni ochish",
-            web_app=WebAppInfo(url=MINIAPP_URL),
-        )
-    ]])
+    await message.answer(
+        "Menyu yangilandi.",
+        reply_markup=ReplyKeyboardRemove(),
+    )
     await message.answer(
         "👋 <b>Tez Slayd’ga xush kelibsiz!</b>\n\n"
         "Taqdimot yaratish, balans, to‘lov va buyurtmalar Mini App ichida boshqariladi.\n"
         "Chek rasmini esa faqat Mini App bergan to‘lov havolasi orqali shu chatga yuboring.",
-        reply_markup=keyboard,
+        reply_markup=_miniapp_keyboard(),
     )
 
 
@@ -156,10 +160,41 @@ async def receipt_without_payment(message: Message) -> None:
     )
 
 
-@router.message(lambda message: message.text and message.text.strip().lower() in {"/help", "yordam"})
-async def help_miniapp(message: Message) -> None:
+def _miniapp_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(
+            text="🚀 Mini App’ni ochish",
+            web_app=WebAppInfo(url=MINIAPP_URL),
+        )
+    ]])
+
+
+async def _remove_legacy_keyboard(message: Message) -> None:
+    await message.answer("Eski menyu yangilandi.", reply_markup=ReplyKeyboardRemove())
+
+
+@router.message(F.text.in_({
+    "📱 Mini App",
+    "🛠 Admin panel",
+    "📑 Mening taqdimotlarim",
+    "👤 Profilim",
+}))
+async def legacy_menu_fallback(message: Message) -> None:
+    await _remove_legacy_keyboard(message)
     await message.answer(
-        "<b>Tez Slayd yordam</b>\n\n"
-        "Taqdimot yaratish, balans, to‘lov so‘rovi va admin tasdiqlashi Mini App ichida.\n"
-        "Chek rasmi faqat to‘lovga bog‘langan maxsus havola orqali chatga yuboriladi."
+        "Bu bo‘lim Mini App ichida mavjud. Kerakli bo‘limni ilova menyusidan tanlang.",
+        reply_markup=_miniapp_keyboard(),
+    )
+
+
+@router.message(lambda message: message.text and (
+    message.text.strip().lower() in {"/help", "yordam", "ℹ️ yordam", "ℹ yordam"}
+))
+async def help_miniapp(message: Message) -> None:
+    await _remove_legacy_keyboard(message)
+    await message.answer(
+        "<b>Tez Slayd yordam</b>\\n\\n"
+        "Taqdimot yaratish, balans, to‘lov so‘rovi va admin tasdiqlashi Mini App ichida.\\n"
+        "Chek rasmi faqat to‘lovga bog‘langan maxsus havola orqali chatga yuboriladi.",
+        reply_markup=_miniapp_keyboard(),
     )
