@@ -14,6 +14,7 @@ jobs:
   deploy:
     if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - name: Validate and deploy verified source on Alwaysdata
         uses: appleboy/ssh-action@v1.2.0
@@ -24,6 +25,7 @@ jobs:
           username: tezkorslayd
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22
+          timeout: 30s
           command_timeout: 30m
           envs: TARGET_SHA
           script: |
