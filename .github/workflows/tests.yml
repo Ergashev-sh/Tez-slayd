@@ -24,7 +24,9 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Check Mini App JavaScript syntax
-        run: node --check "New dizayn/src/static/js/slide-preview.js"
+        run: |
+          node --check "New dizayn/src/static/js/slide-preview.js"
+          node --check "New dizayn/src/static/js/miniapp-bridge.js"
 
       - name: Set up Python
         uses: actions/setup-python@v5
