@@ -75,6 +75,11 @@ def _verify_init_data(raw: str) -> dict:
         secret_key, data_check_string.encode("utf-8"), hashlib.sha256
     ).hexdigest()
     if not hmac.compare_digest(calculated_hash, supplied_hash):
+        log.warning(
+            "initData HMAC mismatch: keys=%s auth_date=%s",
+            sorted(pairs.keys()),
+            auth_date,
+        )
         raise ValueError("Telegram sessiyasi tasdiqlanmadi.")
     try:
         user = json.loads(pairs["user"])
