@@ -193,8 +193,8 @@ async def legacy_menu_fallback(message: Message) -> None:
 async def help_miniapp(message: Message) -> None:
     await _remove_legacy_keyboard(message)
     await message.answer(
-        "<b>Tez Slayd yordam</b>\\n\\n"
-        "Taqdimot yaratish, balans, to‘lov so‘rovi va admin tasdiqlashi Mini App ichida.\\n"
+        "<b>Tez Slayd yordam</b>\n\n"
+        "Taqdimot yaratish, balans, to‘lov so‘rovi va admin tasdiqlashi Mini App ichida.\n"
         "Chek rasmi faqat to‘lovga bog‘langan maxsus havola orqali chatga yuboriladi.",
         reply_markup=_miniapp_keyboard(),
     )
