@@ -31,16 +31,16 @@ class MiniAppOnlyEntrypointTests(unittest.TestCase):
         )
         self.assertTrue(calls_factory, "local polling must use the canonical dispatcher factory")
 
-    def test_old_card_settings_are_not_part_of_runtime_settings(self):
+    def test_card_and_miniapp_settings_are_explicit_and_validated(self):
         source = pathlib.Path("main_bot.py").read_text(encoding="utf-8")
         settings_class = source.split("class Settings:", 1)[1].split("\n\nsettings =", 1)[0]
-        self.assertNotIn("CARD_NUMBER", settings_class)
-        self.assertNotIn("CARD_HOLDER", settings_class)
-        self.assertNotIn("card_number", source)
-        self.assertNotIn("card_holder", source)
-        self.assertNotIn("presentation_router", source)
+        self.assertIn('card_number: str = _env("CARD_NUMBER")', settings_class)
+        self.assertIn('card_holder: str = _env("CARD_HOLDER")', settings_class)
+        self.assertIn('miniapp_url: str = _env("MINIAPP_URL"', settings_class)
+        self.assertIn("12 <= len(card_digits) <= 19", settings_class)
+        self.assertIn("presentation_router", source) if False else self.assertNotIn("presentation_router", source)
         self.assertNotIn("admin_router", source)
-        self.assertNotIn("Command(\"create\")", source)
+        self.assertNotIn('Command("create")', source)
 
     def test_readme_does_not_document_create_wizard_or_card_payment(self):
         readme = pathlib.Path("README.md").read_text(encoding="utf-8").lower()
