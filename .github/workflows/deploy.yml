@@ -52,7 +52,6 @@ jobs:
                 # Reload Alwaysdata/uWSGI after restoring the previous source.
                 touch "$APP/wsgi.py" || true
                 if command -v alwaysdata >/dev/null 2>&1; then alwaysdata site restart --name tezkorslayd || true; fi
-                pkill -HUP -f "uwsgi.*tezkorslayd" >/dev/null 2>&1 || true
               fi
               cleanup
               exit "$status"
@@ -127,10 +126,10 @@ jobs:
             git checkout -B main "$TARGET_SHA"
             SWITCHED=1
             PYTHONPATH="$APP" "$VENV/bin/python" -c "from wsgi import application; assert application; print('Production WSGI import OK')"
-            # Alwaysdata watches wsgi.py; CLI restart and worker HUP are best-effort fallbacks.
+            # Alwaysdata watches wsgi.py for a graceful reload. Avoid pkill -f here:
+            # the pattern can match the SSH command itself and terminate this deploy session.
             touch "$APP/wsgi.py"
             if command -v alwaysdata >/dev/null 2>&1; then alwaysdata site restart --name tezkorslayd || true; fi
-            pkill -HUP -f "uwsgi.*tezkorslayd" >/dev/null 2>&1 || true
 
             echo "[9/9] Running live production smoke checks..."
             "$VENV/bin/python" - <<'PY'
