@@ -634,7 +634,7 @@
           <p>Telegram ID: <code>${escapeHtml(order.telegram_id)}</code></p>
           <p>${Number(order.slide_count)} ta slayd • ${escapeHtml(order.template_name || "—")}</p>
           <p><strong>${formatSom(order.amount_uzs)}</strong> • ${escapeHtml(order.created_at || "")}</p>
-          ${order.file_name ? `<p>Fayl: ${escapeHtml(order.file_name)} (+ PDF)</p>` : ""}
+          ${order.file_name ? `<p>Fayl: ${escapeHtml(order.file_name)}</p>` : ""}
           ${order.error_message ? `<p class="order-error">${escapeHtml(order.error_message)}</p>` : ""}
         </article>`).join("");
     } catch (error) {
