@@ -38,7 +38,7 @@ class MiniAppOnlyEntrypointTests(unittest.TestCase):
         self.assertIn('card_holder: str = _env("CARD_HOLDER")', settings_class)
         self.assertIn('miniapp_url: str = _env("MINIAPP_URL"', settings_class)
         self.assertIn("12 <= len(card_digits) <= 19", settings_class)
-        self.assertIn("presentation_router", source) if False else self.assertNotIn("presentation_router", source)
+        self.assertNotIn("presentation_router", source)
         self.assertNotIn("admin_router", source)
         self.assertNotIn('Command("create")', source)
 
