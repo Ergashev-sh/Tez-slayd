@@ -842,7 +842,7 @@ def register_miniapp_routes(app) -> None:
         card_number = "".join(ch for ch in raw_card_number if ch.isdigit())
         card_holder = str(getattr(main_bot.settings, "card_holder", "") or "").strip()
         if (
-            re.fullmatch(r"[0-9\\s-]+", raw_card_number) is None
+            re.fullmatch(r"[0-9\s-]+", raw_card_number) is None
             or not 12 <= len(card_number) <= 19
             or set(card_number) == {"0"}
             or not 2 <= len(card_holder) <= 100
