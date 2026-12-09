@@ -82,6 +82,7 @@ class AdminChatTests(unittest.TestCase):
             text=None,
             forward_from_chat=SimpleNamespace(id=-1001234567890),
             bot=SimpleNamespace(
+                id=999,
                 get_chat=AsyncMock(return_value=SimpleNamespace(title="Tez Slayd Ombor")),
                 get_chat_member=AsyncMock(return_value=SimpleNamespace(status="administrator")),
                 send_message=AsyncMock(),
