@@ -22,7 +22,7 @@ from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
-    CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message,
+    BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message,
 )
 
 import main_bot
@@ -385,10 +385,13 @@ async def payment_action(callback: CallbackQuery, state: FSMContext) -> None:
         caption=f"✅ Tasdiqlandi (Admin ID: <code>{callback.from_user.id}</code>)",
         reply_markup=None,
     )
-    await callback.bot.send_message(
-        result["telegram_id"],
-        f"✅ To‘lovingiz tasdiqlandi! Balansingizga +{_fmt(result['amount_uzs'])} so‘m qo‘shildi."
-    )
+    try:
+        await callback.bot.send_message(
+            result["telegram_id"],
+            f"✅ To‘lovingiz tasdiqlandi! Balansingizga +{_fmt(result['amount_uzs'])} so‘m qo‘shildi."
+        )
+    except Exception:
+        log.exception("Approved payment user notification failed: payment_id=%s", payment_id)
     await callback.answer("To‘lov tasdiqlandi.")
 
 
@@ -397,6 +400,10 @@ async def reject_reason(message: Message, state: FSMContext) -> None:
     if not await require_admin(message):
         return
     reason = (message.text or "").strip()
+    if reason == "/cancel":
+        await state.clear()
+        await message.answer("Rad etish bekor qilindi.", reply_markup=_menu())
+        return
     if not reason or len(reason) > 500:
         await message.answer("Rad etish sababi 1–500 belgi bo‘lishi kerak.")
         return
@@ -453,7 +460,14 @@ async def template_action(callback: CallbackQuery, state: FSMContext) -> None:
 
 def _safe_extract_zip(archive: Path, destination: Path) -> None:
     with zipfile.ZipFile(archive) as zf:
-        for member in zf.infolist():
+        total_size = 0
+        members = zf.infolist()
+        if len(members) > 1000:
+            raise ValueError("ZIP ichida fayllar soni 1000 tadan oshmasligi kerak.")
+        for member in members:
+            total_size += int(member.file_size or 0)
+            if total_size > 50 * 1024 * 1024:
+                raise ValueError("ZIP ochilgandagi umumiy hajm 50 MB dan oshmasligi kerak.")
             raw = member.filename.replace("\\", "/")
             path = PurePosixPath(raw)
             if path.is_absolute() or any(part in {"..", ""} for part in path.parts):
@@ -578,6 +592,9 @@ async def warehouse_group_received(message: Message, state: FSMContext) -> None:
         if member.status not in {"administrator", "creator"}:
             raise ValueError("Bot guruhda administrator bo‘lishi kerak.")
         await message.bot.send_message(chat_id, "✅ Tez Slayd omborxona guruhi sinov xabari.")
+        await message.bot.send_document(
+            chat_id, BufferedInputFile(b"Tez Slayd warehouse connectivity test.", filename="tez-slayd-test.txt")
+        )
         with _db() as conn:
             _ensure(conn)
             _settings_set(conn, "warehouse_chat_id", str(chat_id), message.from_user.id)
@@ -682,6 +699,10 @@ async def admin_id_received(message: Message, state: FSMContext) -> None:
 @router.message(AdminChatStates.waiting_broadcast_message)
 async def broadcast_message_received(message: Message, state: FSMContext) -> None:
     if not await require_admin(message):
+        return
+    if message.text and message.text.strip() == "/cancel":
+        await state.clear()
+        await message.answer("Ommaviy xabar bekor qilindi.", reply_markup=_menu())
         return
     if not (message.text or message.photo or message.video or message.document):
         await message.answer("Matn, rasm, video yoki hujjat yuboring.")
