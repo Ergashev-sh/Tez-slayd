@@ -70,7 +70,7 @@ def _ensure(conn: sqlite3.Connection) -> None:
     )""")
 
 
-def _is_admin_sync(telegram_id: int) -> bool:
+def _is_admin(telegram_id: int) -> bool:
     if main_bot.settings.admin_id == telegram_id:
         return True
     try:
@@ -85,7 +85,7 @@ def _is_admin_sync(telegram_id: int) -> bool:
 
 
 async def is_admin(telegram_id: int | None) -> bool:
-    return bool(telegram_id and await asyncio.to_thread(_is_admin_sync, int(telegram_id)))
+    return bool(telegram_id and await asyncio.to_thread(_is_admin, int(telegram_id)))
 
 
 async def require_admin(event: Message | CallbackQuery) -> bool:
@@ -451,9 +451,29 @@ async def template_action(callback: CallbackQuery, state: FSMContext) -> None:
     template_id, version = parts[2], parts[3]
     with _db() as conn:
         _ensure(conn)
-        result = (catalog.publish_package(conn, template_id, version, callback.from_user.id)
-                  if action == "publish" else
-                  catalog.unpublish_package(conn, template_id, version, callback.from_user.id))
+        if action == "publish":
+            result = catalog.publish_package(conn, template_id, version, callback.from_user.id)
+        else:
+            current = conn.execute(
+                "SELECT status FROM template_packages WHERE template_id=? AND version=?",
+                (template_id, version),
+            ).fetchone()
+            if current and current["status"] == "active":
+                result = catalog.unpublish_package(conn, template_id, version, callback.from_user.id)
+            elif current:
+                conn.execute(
+                    "UPDATE template_packages SET status='archived',updated_at=CURRENT_TIMESTAMP WHERE template_id=? AND version=?",
+                    (template_id, version),
+                )
+                conn.execute(
+                    """INSERT INTO audit_logs(actor_telegram_id,action,target_type,target_id,details,created_at)
+                       VALUES(?,'archive','template',?,'',?)""",
+                    (callback.from_user.id, f"{template_id}@{version}",
+                     datetime.now(timezone.utc).isoformat(timespec="seconds")),
+                )
+                result = {"ok": True}
+            else:
+                result = {"ok": False, "error": "not_found"}
     await callback.message.answer("✅ Amal bajarildi." if result.get("ok") else "⚠️ Amal bajarilmadi.", reply_markup=_menu())
     await show_templates(callback.message)
 
@@ -496,6 +516,7 @@ async def _register_template_document(message: Message, state: FSMContext) -> No
         await message.answer("Fayl hajmi 20 MB dan oshmasligi kerak.")
         return
     base = UPLOAD_ROOT / f"upload-{message.from_user.id}-{message.message_id}"
+    target = None
     if base.exists():
         shutil.rmtree(base)
     base.mkdir(parents=True, exist_ok=True)
@@ -553,6 +574,8 @@ async def _register_template_document(message: Message, state: FSMContext) -> No
                 _button("🚀 Darhol nashr qilish", f"adm_tpl:publish:{template_id}:{version}")
             ]]))
     except (ValueError, OSError, zipfile.BadZipFile, json.JSONDecodeError) as exc:
+        if target is not None:
+            shutil.rmtree(target, ignore_errors=True)
         await message.answer(f"❌ Yuklash xatosi: {escape(str(exc)[:700])}")
     finally:
         shutil.rmtree(base, ignore_errors=True)
@@ -583,6 +606,10 @@ async def warehouse_action(callback: CallbackQuery, state: FSMContext) -> None:
 @router.message(AdminChatStates.waiting_warehouse_group)
 async def warehouse_group_received(message: Message, state: FSMContext) -> None:
     if not await require_admin(message):
+        return
+    if (message.text or "").strip() == "/cancel":
+        await state.clear()
+        await message.answer("Guruh ulash bekor qilindi.", reply_markup=_menu())
         return
     raw = str(message.forward_from_chat.id) if message.forward_from_chat else (message.text or "").strip()
     try:
@@ -624,6 +651,10 @@ async def setting_action(callback: CallbackQuery, state: FSMContext) -> None:
 @router.message(AdminChatStates.waiting_setting_value)
 async def setting_value_received(message: Message, state: FSMContext) -> None:
     if not await require_admin(message):
+        return
+    if (message.text or "").strip() == "/cancel":
+        await state.clear()
+        await message.answer("Sozlama tahriri bekor qilindi.", reply_markup=_menu())
         return
     data = await state.get_data()
     key = data.get("setting_key")
@@ -670,6 +701,10 @@ async def admin_management_action(callback: CallbackQuery, state: FSMContext) ->
 @router.message(AdminChatStates.waiting_admin_id)
 async def admin_id_received(message: Message, state: FSMContext) -> None:
     if not await require_admin(message):
+        return
+    if (message.text or "").strip() == "/cancel":
+        await state.clear()
+        await message.answer("Adminlar tahriri bekor qilindi.", reply_markup=_menu())
         return
     try:
         target = int((message.text or "").strip())
@@ -773,9 +808,23 @@ async def retry_order(callback: CallbackQuery) -> None:
         if not conn.in_transaction:
             conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM miniapp_orders WHERE id=?", (order_id,)).fetchone()
-        if not row or row["status"] not in {"failed", "processing", "queued"}:
-            await callback.answer("Buyurtmani qayta navbatga qo‘yib bo‘lmaydi.", show_alert=True)
+        if not row:
+            await callback.answer("Buyurtma topilmadi.", show_alert=True)
             return
+        if row["status"] not in {"failed", "processing", "queued"}:
+            await callback.answer("Faqat failed yoki tiqilib qolgan buyurtma qayta navbatga qo‘yiladi.", show_alert=True)
+            return
+        if row["status"] in {"processing", "queued"}:
+            try:
+                updated = datetime.fromisoformat(str(row["updated_at"]).replace("Z", "+00:00"))
+                if updated.tzinfo is None:
+                    updated = updated.replace(tzinfo=timezone.utc)
+                age = (datetime.now(timezone.utc) - updated).total_seconds()
+            except (TypeError, ValueError):
+                age = 0
+            if age < 900:
+                await callback.answer("Buyurtma hali faol. 15 daqiqadan keyin tiqilib qolgan bo‘lsa qayta urinib ko‘ring.", show_alert=True)
+                return
         job = conn.execute("SELECT * FROM generation_jobs WHERE order_id=?", (order_id,)).fetchone()
         if row["status"] == "failed" and job and job["refund_done"]:
             wallet.post_wallet_entry(conn, int(row["telegram_id"]), int(row["amount_uzs"]),
