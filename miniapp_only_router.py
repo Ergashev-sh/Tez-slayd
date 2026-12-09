@@ -116,7 +116,7 @@ async def start_miniapp(message: Message, state: FSMContext) -> None:
             f"🆔 To‘lov ID: <code>{escape(payment_id)}</code>\n"
             f"💰 Summa: <b>{int(payment['amount_uzs']):,} so‘m</b>\n\n"
             "Iltimos, aynan shu to‘lov uchun chek rasmini yuboring. "
-            "Balans faqat Admin Mini App’da tasdiqlangandan keyin to‘ldiriladi.",
+            "Balans Admin chat paneli yoki Mini App orqali tasdiqlangandan keyin to‘ldiriladi.",
             reply_markup=_menu_keyboard(await admin_chat.is_admin(user.id)),
         )
         return
@@ -154,7 +154,7 @@ async def receive_topup_receipt(message: Message, state: FSMContext) -> None:
         return
 
     messages = {
-        "submitted": "✅ Chekingiz qabul qilindi. Admin uni Mini App orqali tekshiradi.",
+        "submitted": "✅ Chekingiz qabul qilindi. Admin uni chat paneli yoki Mini App orqali tekshiradi.",
         "expired": "⏳ To‘lov so‘rovi muddati tugagan. Mini App’dan yangisini yarating.",
         "already_submitted": "Bu to‘lov uchun chek avval yuborilgan. Admin ko‘rib chiqishini kuting.",
         "duplicate_receipt": "Bu chek boshqa to‘lov so‘rovida ishlatilgan.",
