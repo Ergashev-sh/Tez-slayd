@@ -12,6 +12,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -28,6 +29,20 @@ import main_bot
 from src.jobs import queue as generation_queue
 
 log = logging.getLogger("tez-slayd.webhook")
+
+
+def _safe_generation_error(exc: Exception) -> str:
+    """Return bounded diagnostics without API keys or Telegram credentials."""
+    message = str(exc)
+    message = re.sub(r"AIza[0-9A-Za-z_-]{20,}", "[REDACTED]", message)
+    message = re.sub(r"\b\d{6,}:[A-Za-z0-9_-]{20,}\b", "[REDACTED]", message)
+    message = re.sub(r"(?i)Bearer\s+\S+", "Bearer [REDACTED]", message)
+    message = re.sub(
+        r"""(?i)(api[_ -]?key|access[_ -]?token|bot[_ -]?token|authorization)(\s*[:=]\s*)['"]?[^\s,;'" }]+""",
+        r"\1\2[REDACTED]",
+        message,
+    )
+    return f"{type(exc).__name__}: {message[:240]}"
 
 WEBHOOK_PATH = "/telegram/webhook"
 WEBHOOK_URL = os.getenv(
@@ -373,7 +388,7 @@ async def _generation_queue_worker() -> None:
             try:
                 final = await asyncio.to_thread(
                     _fail_generation_job, int(job["id"]), int(job["attempt"]),
-                    type(exc).__name__,
+                    _safe_generation_error(exc),
                 )
                 if final is False:
                     await asyncio.to_thread(miniapp_routes._update_order, order_id, "queued")
