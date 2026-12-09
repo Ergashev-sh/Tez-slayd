@@ -557,7 +557,8 @@ async def _register_template_document(message: Message, state: FSMContext) -> No
                 rel = PurePosixPath(str(value).replace("\\", "/"))
                 if rel.is_absolute() or ".." in rel.parts:
                     raise ValueError(f"assets.{key} xavfli yo‘l.")
-                manifest["assets"][key] = str((target / str(value)).relative_to(ROOT)).replace("\\", "/")
+                asset_path = target.joinpath(*rel.parts)
+                manifest["assets"][key] = str(asset_path.relative_to(ROOT)).replace("\\", "/")
         (target / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         errors = catalog.validate_manifest(manifest, ROOT)
         if errors:
