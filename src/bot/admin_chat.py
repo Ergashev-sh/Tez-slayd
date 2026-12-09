@@ -275,9 +275,18 @@ async def show_orders(message: Message) -> None:
                 f"📊 {row['slide_count']} slayd | 🎨 {escape(row['template_name'])}\n"
                 f"💰 {_fmt(row['amount_uzs'])} so‘m | Holat: <b>{escape(row['status'])}</b>\n"
                 f"🕒 {escape(row['created_at'])}")
+        retryable = row["status"] == "failed"
+        if row["status"] in {"processing", "queued"}:
+            try:
+                updated = datetime.fromisoformat(str(row["updated_at"]).replace("Z", "+00:00"))
+                if updated.tzinfo is None:
+                    updated = updated.replace(tzinfo=timezone.utc)
+                retryable = (datetime.now(timezone.utc) - updated).total_seconds() >= 900
+            except (TypeError, ValueError):
+                retryable = False
         kb = InlineKeyboardMarkup(inline_keyboard=[[
             _button("🔄 Qayta navbatga qo‘yish", f"adm_order:retry:{row['id']}")
-        ]]) if row["status"] in {"failed", "processing", "queued"} else None
+        ]]) if retryable else None
         await message.answer(text, reply_markup=kb)
     await message.answer("Admin menyu:", reply_markup=_menu())
 
@@ -686,6 +695,9 @@ async def setting_value_received(message: Message, state: FSMContext) -> None:
 async def admin_management_action(callback: CallbackQuery, state: FSMContext) -> None:
     if not await require_admin(callback):
         return
+    if callback.from_user.id != main_bot.settings.admin_id:
+        await callback.answer("Adminlar ro‘yxatini faqat asosiy admin boshqaradi.", show_alert=True)
+        return
     action = callback.data.split(":")[1]
     if action == "add":
         await state.set_state(AdminChatStates.waiting_admin_id)
@@ -701,6 +713,10 @@ async def admin_management_action(callback: CallbackQuery, state: FSMContext) ->
 @router.message(AdminChatStates.waiting_admin_id)
 async def admin_id_received(message: Message, state: FSMContext) -> None:
     if not await require_admin(message):
+        return
+    if message.from_user.id != main_bot.settings.admin_id:
+        await state.clear()
+        await message.answer("Adminlar ro‘yxatini faqat asosiy admin boshqaradi.", reply_markup=_menu())
         return
     if (message.text or "").strip() == "/cancel":
         await state.clear()
@@ -827,9 +843,13 @@ async def retry_order(callback: CallbackQuery) -> None:
                 return
         job = conn.execute("SELECT * FROM generation_jobs WHERE order_id=?", (order_id,)).fetchone()
         if row["status"] == "failed" and job and job["refund_done"]:
-            wallet.post_wallet_entry(conn, int(row["telegram_id"]), int(row["amount_uzs"]),
-                "debit", "presentation_order_retry", "order", str(order_id),
-                f"order-retry-debit:{order_id}:{datetime.now(timezone.utc).timestamp()}")
+            try:
+                wallet.post_wallet_entry(conn, int(row["telegram_id"]), int(row["amount_uzs"]),
+                    "debit", "presentation_order_retry", "order", str(order_id),
+                    f"order-retry-debit:{order_id}:{datetime.now(timezone.utc).timestamp()}")
+            except ValueError as exc:
+                await callback.answer(str(exc), show_alert=True)
+                return
         conn.execute("UPDATE miniapp_orders SET status='queued',error_message=NULL,finished_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?", (order_id,))
         if job:
             conn.execute("""UPDATE generation_jobs SET status='queued',attempts=0,next_run_at=0,
