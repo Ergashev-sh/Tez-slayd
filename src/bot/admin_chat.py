@@ -11,6 +11,7 @@ import logging
 import re
 import shutil
 import sqlite3
+import time
 import zipfile
 from datetime import datetime, timezone
 from html import escape
@@ -27,6 +28,7 @@ from aiogram.types import (
 
 import main_bot
 from src.billing import wallet
+from src.jobs import queue as generation_queue
 from src.templates import catalog
 
 log = logging.getLogger("tez-slayd.admin-chat")
@@ -60,14 +62,7 @@ def _ensure(conn: sqlite3.Connection) -> None:
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, finished_at TEXT
     )""")
-    conn.execute("""CREATE TABLE IF NOT EXISTS generation_jobs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL UNIQUE,
-        payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued',
-        attempts INTEGER NOT NULL DEFAULT 0, next_run_at REAL NOT NULL DEFAULT 0,
-        locked_at REAL, last_error TEXT, refund_done INTEGER NOT NULL DEFAULT 0,
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )""")
+    generation_queue.ensure_generation_jobs(conn)
 
 
 def _is_admin(telegram_id: int) -> bool:
@@ -620,7 +615,11 @@ async def warehouse_group_received(message: Message, state: FSMContext) -> None:
         await state.clear()
         await message.answer("Guruh ulash bekor qilindi.", reply_markup=_menu())
         return
-    raw = str(message.forward_from_chat.id) if message.forward_from_chat else (message.text or "").strip()
+    forward_chat = getattr(message, "forward_from_chat", None)
+    if forward_chat is None:
+        origin = getattr(message, "forward_origin", None)
+        forward_chat = getattr(origin, "chat", None) if origin else None
+    raw = str(forward_chat.id) if forward_chat else (message.text or "").strip()
     try:
         chat_id = int(raw)
         chat = await message.bot.get_chat(chat_id)
@@ -842,6 +841,11 @@ async def retry_order(callback: CallbackQuery) -> None:
                 await callback.answer("Buyurtma hali faol. 15 daqiqadan keyin tiqilib qolgan bo‘lsa qayta urinib ko‘ring.", show_alert=True)
                 return
         job = conn.execute("SELECT * FROM generation_jobs WHERE order_id=?", (order_id,)).fetchone()
+        if row["status"] in {"processing", "queued"} and job and job["status"] == "processing":
+            locked_at = job["locked_at"]
+            if locked_at is not None and time.time() - float(locked_at) < 180:
+                await callback.answer("Worker hali buyurtma ustida ishlayapti; qayta navbatga qo‘yilmadi.", show_alert=True)
+                return
         if row["status"] == "failed" and job and job["refund_done"]:
             try:
                 wallet.post_wallet_entry(conn, int(row["telegram_id"]), int(row["amount_uzs"]),
@@ -850,7 +854,17 @@ async def retry_order(callback: CallbackQuery) -> None:
             except ValueError as exc:
                 await callback.answer(str(exc), show_alert=True)
                 return
+        previous_status = str(row["status"])
         conn.execute("UPDATE miniapp_orders SET status='queued',error_message=NULL,finished_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?", (order_id,))
+        conn.execute("""CREATE TABLE IF NOT EXISTS miniapp_order_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL,
+            from_status TEXT, to_status TEXT NOT NULL, actor_telegram_id INTEGER,
+            details TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
+        conn.execute("""INSERT INTO miniapp_order_events
+            (order_id,from_status,to_status,actor_telegram_id,details)
+            VALUES(?,?,'queued',?,'admin_chat_retry')""",
+            (order_id, previous_status, callback.from_user.id))
         if job:
             conn.execute("""UPDATE generation_jobs SET status='queued',attempts=0,next_run_at=0,
                 locked_at=NULL,last_error=NULL,refund_done=0,updated_at=CURRENT_TIMESTAMP WHERE order_id=?""", (order_id,))
