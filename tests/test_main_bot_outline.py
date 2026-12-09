@@ -111,6 +111,36 @@ class MainBotOutlineTests(unittest.TestCase):
         self.assertEqual(result.slides[3].values[1]["value"], 18)
         self.assertEqual(result.slides[4].rows[1][1], "10")
 
+    def test_normalizes_structured_visual_bullets(self):
+        data = make_outline(10)
+        data["slides"][3].update({
+            "visual_type": "chart",
+            "bullets": [
+                "Birinchi fikr", "Ikkinchi fikr", "Uchinchi fikr", "To'rtinchi ortiqcha fikr"
+            ],
+            "values": [
+                {"label": "2024", "value": 12},
+                {"label": "2025", "value": 18},
+            ],
+        })
+        data["slides"][4].update({
+            "visual_type": "table",
+            "bullets": [],
+            "rows": [
+                ["Ko'rsatkich", "Qiymat"],
+                ["A", "10"],
+                ["B", "12"],
+            ],
+        })
+
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slides[3].bullets, [
+            "Birinchi fikr", "Ikkinchi fikr", "Uchinchi fikr"
+        ])
+        self.assertEqual(len(result.slides[4].bullets), 1)
+        self.assertIn("Ko'rsatkich", result.slides[4].bullets[0])
+        self.assertEqual(result.slides[4].visual_type, "table")
+
     def test_invalid_visual_type_is_rejected(self):
         data = make_outline(10)
         data["slides"][3]["visual_type"] = ["not", "a", "type"]
