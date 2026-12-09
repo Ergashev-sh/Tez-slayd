@@ -17,6 +17,14 @@ class OutlineRepairPromptTests(unittest.TestCase):
         # The sentence begins with an uppercase "Faqat"; compare case-insensitively.
         self.assertIn("faqat to'liq", prompt.casefold())
 
+    def test_repair_prompt_preserves_numeric_range_dash(self):
+        base = _OUTLINE_PROMPT.format(topic="Vizual tahlil", slide_count=10)
+        prompt = _build_outline_repair_prompt(
+            base, "AI kontent kontrakti buzildi: 4-slaydda vizual tuzilma uchun 1–3 ta bullet bo‘lishi kerak."
+        )
+        self.assertIn("1-3 ta bullet", prompt)
+        self.assertNotIn("13 ta bullet", prompt)
+
     def test_repair_prompt_does_not_echo_previous_untrusted_json(self):
         base = _OUTLINE_PROMPT.format(topic="Xavfsizlik", slide_count=10)
         prompt = _build_outline_repair_prompt(
