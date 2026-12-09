@@ -156,7 +156,7 @@ jobs:
                             headers={"User-Agent": "TezSlayd-deploy-smoke/1.0"},
                         )
                         with urllib.request.urlopen(request, timeout=15) as response:
-                            body = response.read(8192)
+                            body = response.read() if kind == "page" else response.read(8192)
                             if response.status != 200:
                                 raise RuntimeError(f"{path} returned HTTP {response.status}")
                         if kind == "page":
