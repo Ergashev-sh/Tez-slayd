@@ -259,7 +259,7 @@ async def admin_sections(callback: CallbackQuery, state: FSMContext) -> None:
 async def show_orders(message: Message) -> None:
     with _db() as conn:
         _ensure(conn)
-        rows = conn.execute("SELECT id,telegram_id,topic,slide_count,template_name,amount_uzs,status,created_at,error_message FROM miniapp_orders ORDER BY id DESC LIMIT 10").fetchall()
+        rows = conn.execute("SELECT id,telegram_id,topic,slide_count,template_name,amount_uzs,status,created_at,updated_at,error_message FROM miniapp_orders ORDER BY id DESC LIMIT 10").fetchall()
     if not rows:
         await message.answer("Buyurtmalar hozircha yo‘q.", reply_markup=_menu())
         return
