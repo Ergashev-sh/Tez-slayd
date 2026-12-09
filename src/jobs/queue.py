@@ -121,7 +121,7 @@ def fail_job(conn: sqlite3.Connection, job_id: int, attempt: int,
         """UPDATE generation_jobs SET status=?,next_run_at=?,locked_at=NULL,last_error=?,
            updated_at=CURRENT_TIMESTAMP
            WHERE id=? AND status='processing' AND attempts=?""",
-        ("failed" if final else "queued", next_run, error_name[:80], job_id, attempt),
+        ("failed" if final else "queued", next_run, error_name[:300], job_id, attempt),
     )
     if cur.rowcount != 1:
         return None
