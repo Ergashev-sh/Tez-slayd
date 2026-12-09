@@ -350,6 +350,36 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
         delivered = _update_order(order_id, "sent", file_name=pptx_name)
         if delivered not in {"updated", "unchanged"}:
             raise RuntimeError(f"order_delivery_transition_failed:{delivered}")
+
+        # Warehouse archiving is best-effort; it must not affect user delivery.
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                warehouse_row = conn.execute(
+                    "SELECT setting_value FROM app_settings WHERE setting_key='warehouse_chat_id'"
+                ).fetchone()
+                amount_row = conn.execute(
+                    "SELECT amount_uzs FROM miniapp_orders WHERE id=?", (order_id,)
+                ).fetchone()
+            warehouse_chat_id = str(warehouse_row["setting_value"]).strip() if warehouse_row else ""
+            amount = int(amount_row["amount_uzs"]) if amount_row else 0
+            if warehouse_chat_id:
+                archive_caption = (
+                    f"📦 <b>Buyurtma #{order_id}</b>\n"
+                    f"📌 Mavzu: {html_escape(topic)}\n"
+                    f"📊 Slaydlar soni: {deck.slide_count}\n"
+                    f"🎨 Dizayn: {html_escape(template_name)}\n"
+                    f"👤 User ID: <code>{telegram_id}</code>\n"
+                    f"💰 Narx: {amount:,} so‘m"
+                )
+                await bot.send_document(
+                    chat_id=int(warehouse_chat_id),
+                    document=BufferedInputFile(deck.pptx, filename=pptx_name),
+                    caption=archive_caption,
+                    parse_mode="HTML",
+                )
+        except Exception:
+            log.exception("Warehouse archive delivery failed; order remains sent: order_id=%s", order_id)
     except Exception:
         log.exception("Mini App order generation failed: order_id=%s", order_id)
         raise
@@ -844,15 +874,7 @@ def register_miniapp_routes(app) -> None:
         data = request.get_json(silent=True) or {}
         amount = data.get("amount_uzs")
         raw_card_number = str(getattr(main_bot.settings, "card_number", "") or "").strip()
-        card_number = "".join(ch for ch in raw_card_number if ch.isdigit())
         card_holder = str(getattr(main_bot.settings, "card_holder", "") or "").strip()
-        if (
-            re.fullmatch(r"[0-9\s-]+", raw_card_number) is None
-            or not 12 <= len(card_number) <= 19
-            or set(card_number) == {"0"}
-            or not 2 <= len(card_holder) <= 100
-        ):
-            return jsonify({"ok": False, "error": "To‘lov rekvizitlari admin tomonidan to‘g‘ri sozlanmagan."}), 503
         try:
             main_bot.upsert_user(
                 telegram_id=user["id"], username=user.get("username"),
@@ -860,6 +882,20 @@ def register_miniapp_routes(app) -> None:
             )
             with _db_connection() as conn:
                 wallet.ensure_wallet_schema(conn)
+                setting_rows = conn.execute(
+                    "SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN ('card_number','card_holder')"
+                ).fetchall()
+                payment_settings = {r["setting_key"]: r["setting_value"] for r in setting_rows}
+                raw_card_number = str(payment_settings.get("card_number") or raw_card_number).strip()
+                card_holder = str(payment_settings.get("card_holder") or card_holder).strip()
+                card_number = "".join(ch for ch in raw_card_number if ch.isdigit())
+                if (
+                    re.fullmatch(r"[0-9\s-]+", raw_card_number) is None
+                    or not 12 <= len(card_number) <= 19
+                    or set(card_number) == {"0"}
+                    or not 2 <= len(card_holder) <= 100
+                ):
+                    return jsonify({"ok": False, "error": "To‘lov rekvizitlari admin tomonidan to‘g‘ri sozlanmagan."}), 503
                 if not conn.in_transaction:
                     conn.execute("BEGIN IMMEDIATE")
                 account = conn.execute(
