@@ -9,6 +9,7 @@ from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
+from aiogram.filters import StateFilter
 from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -20,8 +21,10 @@ from aiogram.types import (
 
 import main_bot
 from src.billing import wallet
+from src.bot import admin_chat
 
 router = Router(name="miniapp_only")
+router.include_router(admin_chat.router)
 MINIAPP_URL = main_bot.settings.miniapp_url or "https://tezkorslayd.alwaysdata.net/miniapp"
 
 
@@ -29,13 +32,14 @@ class ReceiptStates(StatesGroup):
     waiting_receipt = State()
 
 
-def _menu_keyboard() -> ReplyKeyboardMarkup:
+def _menu_keyboard(is_admin: bool = False) -> ReplyKeyboardMarkup:
     """Keep familiar chat buttons visible; each opens the real Mini App entrypoint."""
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="📱 Mini App"), KeyboardButton(text="📑 Mening taqdimotlarim")],
             [KeyboardButton(text="👤 Profilim"), KeyboardButton(text="💰 Balans")],
-            [KeyboardButton(text="🛠 Admin panel"), KeyboardButton(text="❓ Yordam")],
+            ([KeyboardButton(text="🛠 Admin panel"), KeyboardButton(text="❓ Yordam")]
+             if is_admin else [KeyboardButton(text="❓ Yordam")]),
         ],
         resize_keyboard=True,
         is_persistent=True,
@@ -76,7 +80,8 @@ async def _remember_user(message: Message) -> None:
 
 
 async def _show_app(message: Message, text: str) -> None:
-    await message.answer(text, reply_markup=_menu_keyboard())
+    is_admin = await admin_chat.is_admin(message.from_user.id if message.from_user else None)
+    await message.answer(text, reply_markup=_menu_keyboard(is_admin))
     await message.answer(
         "Kerakli bo‘limni Mini App ichidan tanlang:",
         reply_markup=_miniapp_keyboard(),
@@ -112,7 +117,7 @@ async def start_miniapp(message: Message, state: FSMContext) -> None:
             f"💰 Summa: <b>{int(payment['amount_uzs']):,} so‘m</b>\n\n"
             "Iltimos, aynan shu to‘lov uchun chek rasmini yuboring. "
             "Balans faqat Admin Mini App’da tasdiqlangandan keyin to‘ldiriladi.",
-            reply_markup=_menu_keyboard(),
+            reply_markup=_menu_keyboard(await admin_chat.is_admin(user.id)),
         )
         return
 
@@ -156,6 +161,8 @@ async def receive_topup_receipt(message: Message, state: FSMContext) -> None:
     }
     await state.clear()
     await message.answer(messages.get(result, "To‘lov topilmadi yoki ushbu to‘lov sizga tegishli emas."))
+    if result == "submitted":
+        await admin_chat.notify_receipt(message.bot, payment_id, user.id, photo.file_id)
 
 
 @router.message(ReceiptStates.waiting_receipt)
@@ -163,7 +170,7 @@ async def receipt_required(message: Message) -> None:
     await message.answer("Iltimos, to‘lov chekini rasm ko‘rinishida yuboring.")
 
 
-@router.message(F.photo)
+@router.message(F.photo, StateFilter(None))
 async def receipt_without_payment(message: Message) -> None:
     await message.answer(
         "Chek yuborish uchun avval Mini App’da balans to‘ldirish so‘rovini yarating "
@@ -194,7 +201,7 @@ async def open_miniapp_menu(message: Message) -> None:
 @router.message(F.text == "🛠 Admin panel")
 async def open_admin_menu(message: Message) -> None:
     user = message.from_user
-    if user is None or main_bot.settings.admin_id != user.id:
+    if user is None or (main_bot.settings.admin_id != user.id and not await admin_chat.is_admin(user.id)):
         await message.answer("Bu bo‘lim faqat administrator uchun.")
         return
-    await _show_app(message, "Admin panelga kirish uchun Mini App’ni oching.")
+    await admin_chat.show_admin_menu(message)
