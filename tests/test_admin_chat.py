@@ -100,6 +100,24 @@ class AdminChatTests(unittest.TestCase):
         message.bot.send_document.assert_awaited_once()
         state.clear.assert_awaited_once()
 
+    def test_stale_queued_order_is_listed_with_retry_button(self):
+        self.conn.execute("""CREATE TABLE miniapp_orders (
+            id INTEGER PRIMARY KEY, telegram_id INTEGER, topic TEXT, slide_count INTEGER,
+            template_name TEXT, amount_uzs INTEGER, status TEXT, created_at TEXT,
+            updated_at TEXT, error_message TEXT
+        )""")
+        self.conn.execute("""INSERT INTO miniapp_orders
+            (id,telegram_id,topic,slide_count,template_name,amount_uzs,status,created_at,updated_at)
+            VALUES(1,123,'Test mavzu',10,'Academic',5000,'queued',
+                   '2026-12-09T00:00:00+00:00','2026-12-09T00:00:00+00:00')""")
+        message = SimpleNamespace(answer=AsyncMock())
+        with patch.object(admin_chat, "_ensure", lambda conn: None):
+            asyncio.run(admin_chat.show_orders(message))
+        self.assertGreaterEqual(message.answer.await_count, 2)
+        first_call = message.answer.await_args_list[0]
+        self.assertIsNotNone(first_call.kwargs.get("reply_markup"))
+
+
     def test_builtin_manifest_validation_and_zip_slip_rejection(self):
         repo_root = Path(__file__).resolve().parents[1]
         manifest = builtin.build_manifest("academic-blue")
