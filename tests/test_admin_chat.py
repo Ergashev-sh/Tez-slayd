@@ -79,6 +79,7 @@ class AdminChatTests(unittest.TestCase):
     def test_warehouse_group_connection_persists_app_setting(self):
         message = SimpleNamespace(
             from_user=SimpleNamespace(id=456),
+            text=None,
             forward_from_chat=SimpleNamespace(id=-1001234567890),
             bot=SimpleNamespace(
                 get_chat=AsyncMock(return_value=SimpleNamespace(title="Tez Slayd Ombor")),
