@@ -459,10 +459,8 @@ def _parse_outline(
         structured_visual = isinstance(raw_visual_type, str) and raw_visual_type in {
             "comparison", "process", "timeline", "table", "chart", "image"
         }
-        if index not in (1, expected_slide_count):
-            if structured_visual and not 1 <= len(bullets) <= 3:
-                raise ValueError(f"{index}-slaydda vizual tuzilma uchun 1–3 ta bullet bo‘lishi kerak.")
-            if not structured_visual and not 3 <= len(bullets) <= 5:
+        if index not in (1, expected_slide_count) and not structured_visual:
+            if not 3 <= len(bullets) <= 5:
                 raise ValueError(f"{index}-slaydda 3 tadan 5 tagacha mazmunli bullet bo‘lishi kerak.")
         visual_type = raw_visual_type
         if not isinstance(visual_type, str) or visual_type not in {
@@ -552,11 +550,69 @@ def _parse_outline(
                     **({"unit": unit} if unit else {}),
                 })
 
+        subtitle = str(item.get("subtitle") or "").strip()
+        image_alt = str(item.get("image_alt") or "").strip()
+        if visual_type == "image" and not image_alt:
+            image_alt = title.strip()[:200]
+
+        if index not in (1, expected_slide_count) and structured_visual:
+            # Visual slides are intentionally concise; keep up to three useful points.
+            bullets = bullets[:3]
+            if not bullets:
+                structural_summaries = []
+                structural_summaries.extend(
+                    str(value).strip()
+                    for value in (subtitle, image_alt)
+                    if isinstance(value, str) and value.strip()
+                )
+                for step in steps[:2]:
+                    structural_summaries.append(
+                        " — ".join(part for part in (
+                            str(step.get("date") or "").strip(),
+                            str(step.get("title") or "").strip(),
+                            str(step.get("body") or "").strip(),
+                        ) if part)
+                    )
+                for side in comparison_sides[:2]:
+                    structural_summaries.append(
+                        " — ".join(part for part in (
+                            str(side.get("title") or "").strip(),
+                            str(side.get("body") or "").strip(),
+                            "; ".join(side.get("bullets") or []),
+                        ) if part)
+                    )
+                if rows:
+                    structural_summaries.append(
+                        " / ".join(cell for cell in rows[0] if cell)
+                    )
+                if values:
+                    structural_summaries.append(
+                        ", ".join(str(value.get("label") or "").strip() for value in values)
+                    )
+                summary_bullet = next(
+                    (value.strip() for value in structural_summaries if value and value.strip()),
+                    title.strip(),
+                )[:220]
+                bullets = [summary_bullet]
+
+            # If the chosen visual has no usable backing data, prefer a normal
+            # content slide when there are enough bullets to render it safely.
+            has_visual_data = {
+                "comparison": len(comparison_sides) == 2,
+                "process": len(steps) >= 2,
+                "timeline": len(steps) >= 2,
+                "table": len(rows) >= 3,
+                "chart": len(values) >= 2,
+                "image": bool(image_alt),
+            }.get(visual_type, True)
+            if not has_visual_data and len(bullets) >= 3:
+                visual_type = "content"
+
         slides.append(SlideContent(
             title=title.strip(),
             bullets=bullets,
             speaker_note=note.strip(),
-            subtitle=str(item.get("subtitle") or "").strip(),
+            subtitle=subtitle,
             visual_type=visual_type,
             rows=rows,
             comparison_sides=comparison_sides,
@@ -564,7 +620,7 @@ def _parse_outline(
             values=values,
             quote=str(item.get("quote") or "").strip(),
             attribution=str(item.get("attribution") or "").strip(),
-            image_alt=str(item.get("image_alt") or "").strip(),
+            image_alt=image_alt,
         ))
 
     # Validate the complete Gemini result against the shared semantic contract
@@ -672,9 +728,13 @@ def _parse_outline(
 
 def _build_outline_repair_prompt(base_prompt: str, validation_error: str) -> str:
     """Ask Gemini for one clean regeneration without echoing untrusted JSON."""
-    # Validation messages can contain model-controlled field values. Keep only
-    # the fixed error category before the first colon and strip markup/JSON.
-    raw_reason = str(validation_error).split(":", 1)[0]
+    # Keep the useful detail from contract errors, but never echo model JSON/markup.
+    raw_reason = str(validation_error).replace("–", "-").replace("—", "-")
+    contract_prefix = "AI kontent kontrakti buzildi:"
+    if raw_reason.casefold().startswith(contract_prefix.casefold()):
+        raw_reason = raw_reason[len(contract_prefix):].strip()
+    else:
+        raw_reason = raw_reason.split(":", 1)[0]
     reason = re.sub(r"[^A-Za-z0-9_ .'-]", "", " ".join(raw_reason.split()))[:160]
     return (
         base_prompt
