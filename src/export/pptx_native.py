@@ -79,14 +79,14 @@ def _add_text(
     frame.word_wrap = True
     frame.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
     frame.word_wrap = True
-    if h < 1.0:
-        paragraph.line_spacing = Pt(max(11.5, size * 1.08))
     frame.vertical_anchor = valign
     frame.margin_left = Inches(0.04)
     frame.margin_right = Inches(0.04)
     frame.margin_top = Inches(0.02)
     frame.margin_bottom = Inches(0.02)
     paragraph = frame.paragraphs[0]
+    if h < 1.0:
+        paragraph.line_spacing = Pt(max(11.5, size * 1.08))
     paragraph.alignment = align
     paragraph.space_before = Pt(0)
     paragraph.space_after = Pt(0)
