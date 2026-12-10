@@ -316,8 +316,7 @@ _RETRY_DELAYS = [5, 15, 30]
 _RETRYABLE_CODES = {429, 500, 502, 503, 504}
 
 _OUTLINE_PROMPT = """\
-Sen akademik/professional taqdimot strategisisan. Quyidagi mavzu bo'yicha {slide_count} ta \
-chuqur, mazmunli va vizual boy PowerPoint taqdimot uchun tarkib yarat.
+Sen akademik/professional taqdimot strategisisan. Quyidagi mavzu bo'yicha {slide_count} ta slaydli, chuqur, mazmunli va vizual boy PowerPoint taqdimoti uchun tarkib yarat.
 
 Mavzu: {topic}
 
@@ -448,8 +447,8 @@ def _parse_outline(
             raise ValueError(f"{index}-slayd bullets ro‘yxati bo‘lishi kerak.")
         if not all(isinstance(value, str) and value.strip() for value in bullets):
             raise ValueError(f"{index}-slaydda bo‘sh yoki noto‘g‘ri bullet bor.")
-        if any(len(value.strip()) > 500 for value in bullets):
-            raise ValueError(f"{index}-slaydda juda uzun bullet bor (500 belgidan oshmasligi kerak).")
+        if any(len(value.strip()) > 220 for value in bullets):
+            raise ValueError(f"{index}-slaydda juda uzun bullet bor (220 belgidan oshmasligi kerak).")
         normalized_bullets = [" ".join(value.casefold().split()) for value in bullets]
         if len(normalized_bullets) != len(set(normalized_bullets)):
             raise ValueError(f"{index}-slaydda takrorlangan bullet bor.")
@@ -566,7 +565,7 @@ def _parse_outline(
 
         if index not in (1, expected_slide_count) and structured_visual:
             # Mazmunli vizual slaydda ham to'liq 4–5 ta tushuntirish bo'lishi mumkin.
-            bullets = bullets[:5]
+            bullets = bullets[:3]
             if not bullets:
                 structural_summaries = []
                 structural_summaries.extend(
