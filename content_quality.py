@@ -41,9 +41,9 @@ def validate_slide_content(data: dict, slide_count: int) -> dict:
         counts[key] = count
         if count < 8:
             raise ValueError(f"{key} juda qisqa: {count} ta so‘z. Mazmunni kengaytirish kerak.")
-        if count > 120:
+        if count > 500:
             raise ValueError(f"{key} juda uzun: {count} ta so‘z. Slayd matnini ixchamlashtirish kerak.")
-        if count < 18:
+        if count < 18 or len(data[key].strip()) < 350:
             warnings.append(f"{key}: {count} ta so‘z — matnni kengaytirish tavsiya etiladi.")
 
     titles = [

@@ -14,6 +14,8 @@ from typing import Iterable
 from pptx.enum.text import MSO_AUTO_SIZE
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
+import re
+
 logger = logging.getLogger("tez-slayd.quality")
 
 EMU_PER_INCH = 914400
@@ -22,6 +24,77 @@ DEFAULT_FONT_PT = 18.0
 MIN_FONT_PT = 8.5
 CHAR_WIDTH_FACTOR = 0.53
 LINE_HEIGHT_FACTOR = 1.2
+
+MIN_SLIDE_WORDS = 45
+RICH_SLIDE_CHAR_MIN = 350
+RICH_SLIDE_CHAR_MAX = 650
+
+
+def assess_slide_content(slides: Iterable[dict]) -> dict:
+    """Detect shallow text and consecutive repeated layouts for repair passes."""
+    issues: list[str] = []
+    slide_reports: list[dict] = []
+    previous_layout = None
+    repeated_layout_run = 0
+    for index, slide in enumerate(slides, start=1):
+        if not isinstance(slide, dict):
+            slide = {}
+        text_parts = [
+            str(slide.get("title") or ""),
+            str(slide.get("subtitle") or slide.get("lead") or slide.get("key_message") or ""),
+            str(slide.get("body") or ""),
+        ]
+        for key in ("bullets", "cards", "steps", "events"):
+            value = slide.get(key)
+            if isinstance(value, list):
+                text_parts.extend(str(item) if not isinstance(item, dict) else " ".join(
+                    str(part) for part in item.values()
+                ) for item in value)
+        text = " ".join(text_parts)
+        words = len(re.findall(r"[\wʻ’'-]+", text, flags=re.UNICODE))
+        chars = len(text.strip())
+        layout = str(slide.get("layout") or slide.get("layout_intent") or slide.get("visual_type") or "content")
+        if isinstance(slide.get("layout_intent"), dict):
+            layout = str(slide["layout_intent"].get("semantic_archetype") or layout)
+        if layout == previous_layout:
+            repeated_layout_run += 1
+        else:
+            repeated_layout_run = 1
+        previous_layout = layout
+        shallow = words < MIN_SLIDE_WORDS
+        repeated = repeated_layout_run >= 3
+        if shallow:
+            issues.append(f"{index}-slayd juda qisqa: {words} ta so‘z (kamida {MIN_SLIDE_WORDS}).")
+        if repeated:
+            issues.append(f"{index}-slayd bilan ketma-ket 3 slaydda layout '{layout}' takrorlandi.")
+        slide_reports.append({
+            "slide": index,
+            "word_count": words,
+            "character_count": chars,
+            "layout": layout,
+            "shallow": shallow,
+            "repeated_layout": repeated,
+        })
+    needs_repair = bool(issues)
+    return {"needs_repair": needs_repair, "issues": issues, "slides": slide_reports}
+
+
+def repair_prompt(topic: str, slide: dict | None = None, issues: Iterable[str] = ()) -> str:
+    """Build a bounded Gemini repair instruction for shallow or repetitive slides."""
+    slide_text = ""
+    if isinstance(slide, dict):
+        slide_text = str(slide.get("title") or slide.get("slide_id") or "")
+    reason = " ".join(str(item) for item in issues).strip()
+    return (
+        f"Mavzu: {topic}. "
+        f"{('Slayd: ' + slide_text + '. ') if slide_text else ''}"
+        f"{('Muammo: ' + reason + '. ') if reason else ''}"
+        "Bu slaydni yuqori zichlikka ko'tarib, 350–650 belgiga yaqin boyit: "
+        "15–25 so‘zlik lead/subtitle, 4 yoki 5 ta qalin sarlavhacha (2–4 so‘z) "
+        "+ 15–25 so‘zlik tushuntirishdan iborat band, kamida bitta aniq raqam, "
+        "sabab-oqibat, mexanizm yoki real misol qo‘sh. Umumiy/suvli gaplarni olib tashla "
+        "va avvalgi slayd layoutidan boshqa layout tanla. Faqat JSON qaytar."
+    )
 
 
 @dataclass

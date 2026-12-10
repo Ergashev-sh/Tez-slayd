@@ -58,6 +58,7 @@ from slide_structure import get_slide_structure
 from src.billing import wallet
 from src.ai.content_contract import ContractError, validate_presentation
 from src.ai.provider import GeminiProvider
+from quality_engine import assess_slide_content, repair_prompt
 
 # ============================================================
 # SOZLAMALAR
@@ -111,8 +112,8 @@ class Settings:
             raise RuntimeError("GEMINI_API_KEY .env faylida sozlanmagan.")
         if not self.gemini_model:
             raise RuntimeError("GEMINI_MODEL bo'sh bo'lmasligi kerak.")
-        if not 1024 <= self.gemini_max_output_tokens <= 32768:
-            raise RuntimeError("GEMINI_MAX_OUTPUT_TOKENS 1024–32768 oralig'ida bo'lishi kerak.")
+        if not 8192 <= self.gemini_max_output_tokens <= 32768:
+            raise RuntimeError("GEMINI_MAX_OUTPUT_TOKENS 8192–32768 oralig'ida bo'lishi kerak.")
         if not self.admin_id:
             raise RuntimeError("ADMIN_ID .env faylida sozlanmagan (to'lov tasdiqlash uchun kerak).")
         if self.log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
@@ -315,22 +316,30 @@ _RETRY_DELAYS = [5, 15, 30]
 _RETRYABLE_CODES = {429, 500, 502, 503, 504}
 
 _OUTLINE_PROMPT = """\
-Sen professional taqdimot yozuvchisisan. Quyidagi mavzu bo'yicha {slide_count} ta slaydli \
-PowerPoint taqdimot uchun tarkib yaratib ber.
+Sen akademik/professional taqdimot strategisisan. Quyidagi mavzu bo'yicha {slide_count} ta \
+chuqur, mazmunli va vizual boy PowerPoint taqdimot uchun tarkib yarat.
 
 Mavzu: {topic}
 
 Qoidalar:
-- 1-slayd — muqova (qisqa sarlavha + mavzuni tushuntiruvchi subtitle).
-- 2-slayd — "Reja": taqdimot bo'limlari tartiblangan 3–5 punkt.
+- SAYOZLIKTA TO'LIQ TAQIQLANADI: "Bugungi kunda...", "Xulosa qilib aytganda...", "Bu juda muhim" kabi
+  suvli umumlashtirishlar, 3–4 so‘zlik quruq ro'yxatlar va takroriy gaplar yozma.
+- Har bir main slayd uchun 5–9 so‘zli kuchli `title`, 15–25 so‘zli `subtitle`/`lead`, va 4 yoki 5 ta
+  mazmunli `bullets` yoz. Har bullet ichida 2–4 so‘zli qalin sarlavhacha + 15–25 so‘zli chuqur
+  tushuntirish bo'lsin. Har slaydda kamida 1 ta aniq raqam, statistika, taqqoslash yoki real amaliy misol bo'lsin.
+  Umumiy harakatlar o'rniga sabab-oqibat, mexanizm, formula, sana yoki dalil ber.
+- 1-slayd — muqova (`hero`, kuchli sarlavha va tushuntiruvchi subtitle).
+- 2-slayd — "Reja": `agenda`, tartibli 3–5 punkt.
 - 3-slayd — mavzuga kirish va asosiy tushunchalar.
 - Oxirgi slayd — "E'tiboringiz uchun rahmat" (faqat shu sarlavha, bullets bo'sh).
 - Oxiridan 2-slayd — "Foydalanilgan manbalar": faqat haqiqiy va ishonchli manba nomlari/tashkilotlar; URL yoki bibliografik ma'lumotni to'qima.
 - Oxiridan 3-slayd — xulosa va asosiy natijalar.
-- Qolgan slaydlar — asosiy kontent, mantiqiy ketma-ketlikda.
+- Ketma-ket ikki slayd bir xil layout bo'lmasin. Mavzuga mos hero, agenda, two_column, kpi_stats,
+  comparison, timeline, process_steps, case_study, conclusion_cta layoutlarini navbatma-navbat ishlat.
+- Mavzu o'zbek lotin tilida bo'lsa o‘zbek tilida; rus/ingliz tilida mos ravishda rus/ingliz tilida yoz.
 - Har bir slayd sarlavhasi o'ziga xos bo'lsin; mazmunni takrorlama.
-- Oddiy kontent slaydida 3–5 ta, vizual tuzilmali slaydda 1–3 ta qisqa va takrorlanmaydigan bullet bo'lsin.
-- Faqat bullet ro'yxati bilan cheklanma: mazmunga mos 2–4 slaydda vizual tuzilma tanla.
+- Oddiy kontent slaydida ham 4–5 ta, vizual tuzilmali slaydda 4 ta mazmunli band yoki asosiy
+  ko'rsatkich/boqich/topshiriq bo'lsin.
 - visual_type qiymati: content, comparison, process, timeline, table, chart yoki image.
 - comparison uchun comparison_sides ichida aynan 2 ta obyekt: title, body, bullets.
 - process/timeline uchun steps ichida 2–8 ta obyekt: date (ixtiyoriy), title, body.
@@ -439,8 +448,8 @@ def _parse_outline(
             raise ValueError(f"{index}-slayd bullets ro‘yxati bo‘lishi kerak.")
         if not all(isinstance(value, str) and value.strip() for value in bullets):
             raise ValueError(f"{index}-slaydda bo‘sh yoki noto‘g‘ri bullet bor.")
-        if any(len(value.strip()) > 220 for value in bullets):
-            raise ValueError(f"{index}-slaydda juda uzun bullet bor.")
+        if any(len(value.strip()) > 500 for value in bullets):
+            raise ValueError(f"{index}-slaydda juda uzun bullet bor (500 belgidan oshmasligi kerak).")
         normalized_bullets = [" ".join(value.casefold().split()) for value in bullets]
         if len(normalized_bullets) != len(set(normalized_bullets)):
             raise ValueError(f"{index}-slaydda takrorlangan bullet bor.")
@@ -556,8 +565,8 @@ def _parse_outline(
             image_alt = title.strip()[:200]
 
         if index not in (1, expected_slide_count) and structured_visual:
-            # Visual slides are intentionally concise; keep up to three useful points.
-            bullets = bullets[:3]
+            # Mazmunli vizual slaydda ham to'liq 4–5 ta tushuntirish bo'lishi mumkin.
+            bullets = bullets[:5]
             if not bullets:
                 structural_summaries = []
                 structural_summaries.extend(
@@ -763,6 +772,28 @@ async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
                 prompt, max_output_tokens=settings.gemini_max_output_tokens
             )
             outline = _parse_outline(response_text, topic, slide_count)
+            quality_slides = [
+                {
+                    "title": slide.title,
+                    "subtitle": slide.subtitle,
+                    "bullets": slide.bullets,
+                    "layout": slide.visual_type,
+                }
+                for slide in outline.slides
+            ]
+            quality_report = assess_slide_content(quality_slides)
+            if quality_report["needs_repair"] and not repair_used and attempt < _MAX_RETRIES - 1:
+                repair_used = True
+                prompt = (
+                    base_prompt
+                    + "\n\nSIFAT TUZATISH BUYRUG'I:\n"
+                    + repair_prompt(topic, issues=quality_report["issues"])
+                )
+                log.warning(
+                    "Gemini kontenti sifati yetarli emas; boyitish uchun bitta tuzatish so'rovi yuboriladi: %s",
+                    " | ".join(quality_report["issues"])[:300],
+                )
+                continue
             log.info("Outline tayyor: %d ta slayd.", len(outline.slides))
             return outline
 

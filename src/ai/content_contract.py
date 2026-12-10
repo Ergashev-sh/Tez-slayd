@@ -30,6 +30,7 @@ LAYOUT_ARCHETYPES = frozenset({
     "title", "agenda", "introduction", "single_focus", "two_column",
     "comparison", "process", "timeline", "data_table", "chart",
     "visual_story", "quote", "conclusion", "references", "thanks",
+    "hero", "kpi_stats", "case_study", "conclusion_cta",
 })
 BLOCK_TYPES = frozenset({"paragraph", "bullets", "quote", "table"})
 

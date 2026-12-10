@@ -1553,6 +1553,18 @@ html, body {
   justify-content: center;
 }
 
+.slide-preview-frame .preview-slide-title,
+.slide-preview-frame .preview-slide-body {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.slide-preview-frame .preview-slide-body {
+  max-height: 58%;
+  overflow: hidden;
+}
+
 .modal-slide-controls {
   display: flex;
   align-items: center;

@@ -66,11 +66,21 @@ def _add_text(
     valign=MSO_ANCHOR.MIDDLE,
     font: str = "Aptos",
 ):
+    text_length = len(str(text if text is not None else "").strip())
+    if text_length > 260:
+        size = min(size, 13.5)
+    elif text_length > 180:
+        size = min(size, 15)
+    elif text_length > 120:
+        size = min(size, 16)
     box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     frame = box.text_frame
     frame.clear()
     frame.word_wrap = True
     frame.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
+    frame.word_wrap = True
+    if h < 1.0:
+        paragraph.line_spacing = Pt(max(11.5, size * 1.08))
     frame.vertical_anchor = valign
     frame.margin_left = Inches(0.04)
     frame.margin_right = Inches(0.04)
@@ -316,6 +326,11 @@ def _render_slide(slide, item, index, total, theme, topic):
         return
 
     _add_header(slide, title, index, total, palette)
+    lead = str(item.get("subtitle") or item.get("lead") or item.get("key_message") or "").strip()
+    if lead:
+        lead_size = 13 if len(lead) > 140 else 14
+        _add_text(slide, lead, 0.82, 1.58, 11.65, 0.46,
+                  size=lead_size, color=palette["muted"], valign=MSO_ANCHOR.TOP)
     intent = str(item.get("intent") or "")
     if role == "table" or intent == "table" or item.get("rows"):
         _render_table(slide, item, palette)
@@ -334,9 +349,10 @@ def _render_slide(slide, item, index, total, theme, topic):
         if body:
             _add_text(slide, body, 0.9, 2.0, 11.5, 1.1,
                       size=17, color=palette["text"], valign=MSO_ANCHOR.TOP)
-            _add_bullets(slide, item.get("bullets"), palette, top=3.15, font_size=15)
+            _add_bullets(slide, item.get("bullets"), palette, top=3.15, font_size=14)
         else:
-            _add_bullets(slide, item.get("bullets"), palette, top=2.0, font_size=16)
+            top = 2.15 if lead else 2.0
+            _add_bullets(slide, item.get("bullets"), palette, top=top, font_size=15)
 
 
 def build_editable_pptx(slides: list[dict], theme: str, topic: str) -> bytes:

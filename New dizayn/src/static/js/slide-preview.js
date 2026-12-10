@@ -261,6 +261,24 @@
     state.modalDesign = null;
   }
 
+  function fitPreviewText(canvas) {
+    const title = canvas.querySelector(".preview-slide-title");
+    const body = canvas.querySelector(".preview-slide-body");
+    if (!title || !body) return;
+    let titleSize = 18;
+    let bodySize = 12.5;
+    const textLength = (body.textContent || "").length;
+    if (textLength > 650) bodySize = 10.5;
+    else if (textLength > 420) bodySize = 11;
+    else if (textLength > 260) bodySize = 11.5;
+    if ((title.textContent || "").length > 70) titleSize = 15.5;
+    title.style.fontSize = `${titleSize}px`;
+    body.style.fontSize = `${bodySize}px`;
+    body.style.lineHeight = bodySize < 11 ? "1.35" : "1.42";
+    body.style.overflow = "hidden";
+    body.style.maxHeight = "58%";
+  }
+
   function renderModalSlide() {
     const tpl = state.modalDesign;
     if (!tpl) return;
@@ -296,6 +314,7 @@
       <div class="preview-slide-title">${escapeHtml(current.title)}</div>
       <div class="preview-slide-body">${escapeHtml(current.body)}</div>
     `;
+    fitPreviewText(canvas);
     document.getElementById("slideCounterLabel").textContent = `${state.modalSlideIndex + 1} / ${slides.length}`;
     document.getElementById("prevSlideBtn").disabled = state.modalSlideIndex === 0;
     document.getElementById("nextSlideBtn").disabled = state.modalSlideIndex >= slides.length - 1;
