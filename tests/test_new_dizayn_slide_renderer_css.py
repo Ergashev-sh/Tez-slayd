@@ -21,16 +21,11 @@ class NewDizaynSlideRendererCssTests(unittest.TestCase):
 
     def test_all_current_templates_have_slide_styles(self) -> None:
         css = CSS_PATH.read_text(encoding="utf-8")
-        for theme in (
-            "academic-blue",
-            "business-pro",
-            "minimalist-light",
-            "tech-cyan",
-            "emerald-edu",
-            "royal-indigo",
-        ):
+        themes_css = (ROOT / "New dizayn" / "src" / "static" / "css" / "slide-themes.css").read_text(encoding="utf-8")
+        for theme in _THEMES:
             with self.subTest(theme=theme):
-                self.assertIn(f".slide.theme-{theme}", css)
+                self.assertIn(f".theme-{theme}", themes_css)
+        self.assertIn('.slide[class*="theme-"]', css)
 
     def test_each_theme_css_custom_property_matches_catalog_tokens(self) -> None:
         themes_css = (ROOT / "New dizayn" / "src" / "static" / "css" / "slide-themes.css").read_text(encoding="utf-8")
