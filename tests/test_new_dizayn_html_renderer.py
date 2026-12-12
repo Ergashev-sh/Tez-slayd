@@ -1,6 +1,7 @@
 """Tests for the isolated HTML/CSS slide renderer using New dizayn themes."""
 
 import unittest
+from pathlib import Path
 
 from src.templates.slide_renderer import THEMES, render_deck_html
 
@@ -105,6 +106,51 @@ class NewDizaynHtmlRendererTests(unittest.TestCase):
         self.assertIn("theme-academic-blue", html)
         self.assertIn('role-title', html)
         self.assertNotIn("data-template-slide", html)
+
+
+    def test_all_catalog_archetypes_render_with_safe_fallback_content(self):
+        archetypes = [
+            "title", "agenda", "introduction", "single_focus", "two_column",
+            "comparison", "process", "timeline", "data_table", "chart",
+            "visual_story", "quote", "conclusion", "references", "thanks",
+        ]
+        slides = sample_slides(len(archetypes))
+        for index, archetype in enumerate(archetypes):
+            slide = slides[index]
+            slide["title"] = f"Layout {archetype}"
+            if archetype in {"two_column", "comparison"}:
+                slide["comparison_sides"] = [
+                    {"title":"A", "body":"Birinchi"}, {"title":"B", "body":"Ikkinchi"}
+                ]
+            elif archetype in {"process", "timeline"}:
+                slide["steps"] = ["Tahlil", "Amalga oshirish"]
+            elif archetype == "data_table":
+                slide["rows"] = [["Ko'rsatkich", "Qiymat"], ["A", "10"]]
+            elif archetype == "chart":
+                slide["values"] = [{"label":"A", "value":10}, {"label":"B", "value":20}]
+            elif archetype == "visual_story":
+                slide["role"] = "image"
+                slide["image_alt"] = "Sxema"
+            elif archetype == "quote":
+                slide["quote"] = "Asosiy fikr"
+                slide["attribution"] = "Manba"
+        plans = {"plans":[
+            {"output_slide":i, "selected_archetype":a}
+            for i,a in enumerate(archetypes, start=1)
+        ]}
+        html = render_deck_html(slides, "tech-cyan", layout_plan=plans)
+        for archetype in archetypes:
+            self.assertIn(f'data-layout="{archetype}"', html)
+
+    def test_responsive_renderer_css_prevents_screen_clipping(self):
+        css = (Path(__file__).resolve().parents[1] /
+               "New dizayn" / "src" / "static" / "css" / "slide-renderer.css").read_text(encoding="utf-8")
+        self.assertIn("overflow: visible", css)
+        self.assertIn("overflow-wrap: anywhere", css)
+        self.assertIn("max-width: 100%", css)
+        self.assertIn("@media screen and (max-width: 620px)", css)
+        self.assertIn("grid-template-columns: minmax(0, 1fr)", css)
+
 
 
 if __name__ == "__main__":
