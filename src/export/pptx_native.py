@@ -466,8 +466,8 @@ def build_editable_pptx(
     # template. Keep the established semantic renderer as a fail-safe fallback.
     if builtin.is_presenton_template(theme):
         try:
-            presenton_bytes = presenton_layout_renderer.render_presenton_pptx(
-                slides, theme, topic
+            presenton_bytes, presenton_quality = presenton_layout_renderer.render_presenton_pptx(
+                slides, theme, topic, return_quality_report=True
             )
             with zipfile.ZipFile(io.BytesIO(presenton_bytes)) as archive:
                 if archive.testzip() is not None:
@@ -478,8 +478,10 @@ def build_editable_pptx(
                 ]
                 if len(rendered_slides) != len(slides):
                     raise RuntimeError("Presenton PPTX slaydlar soni noto'g'ri.")
-            report = {"slide_count": len(slides), "issues": [], "renderer": "presenton"}
-            return (presenton_bytes, report) if return_quality_report else presenton_bytes
+            if isinstance(presenton_quality, dict):
+                presenton_quality.setdefault("renderer", "presenton")
+                presenton_quality.setdefault("slide_count", len(slides))
+            return (presenton_bytes, presenton_quality) if return_quality_report else presenton_bytes
         except Exception:
             log.exception(
                 "presenton_native_renderer_failed; using semantic fallback theme=%s",
