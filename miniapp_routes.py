@@ -13,6 +13,7 @@ import sqlite3
 import time
 from datetime import datetime, timezone
 from html import escape as html_escape
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import parse_qsl
 
@@ -145,6 +146,187 @@ def _ensure_orders_table(conn: sqlite3.Connection) -> None:
             UNIQUE(telegram_id,idempotency_key)
         )
     """)
+
+
+
+
+# Volatile editor cache: no project-history table or persistent user project data.
+# A worker restart intentionally expires editor sessions; the original Telegram
+# delivery and SQLite order ledger remain unaffected.
+_ORDER_EDITOR_CACHE: dict[int, dict] = {}
+_EDITOR_THEMES = frozenset(TEMPLATES)
+_EDITOR_ARCHETYPES = frozenset({
+    "single_focus", "two_column", "comparison", "process", "timeline",
+    "data_table", "chart", "visual_story", "quote",
+})
+_EDITOR_INTENTS = {
+    "single_focus": "content", "two_column": "comparison",
+    "comparison": "comparison", "process": "process", "timeline": "timeline",
+    "data_table": "table", "chart": "chart", "visual_story": "image",
+    "quote": "content",
+}
+
+
+class _PlainTextSanitizer(HTMLParser):
+    """Drop markup and active element contents; retain only plain user text."""
+    _DROP_TAGS = {"script", "style", "iframe", "object", "svg", "math"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.drop_depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag.casefold() in self._DROP_TAGS:
+            self.drop_depth += 1
+
+    def handle_endtag(self, tag):
+        if tag.casefold() in self._DROP_TAGS and self.drop_depth:
+            self.drop_depth -= 1
+
+    def handle_data(self, data):
+        if not self.drop_depth:
+            self.parts.append(data)
+
+
+def _sanitize_editor_text(value, field: str, *, maximum: int, required: bool = False) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{field} matn bo'lishi kerak.")
+    parser = _PlainTextSanitizer()
+    parser.feed(value)
+    parser.close()
+    clean = "".join(parser.parts)
+    clean = "".join(ch for ch in clean if ch in "\\n\\t" or ord(ch) >= 32).strip()
+    if len(clean) > maximum or (required and not clean):
+        raise ValueError(f"{field} bo'sh bo'lmasligi va {maximum} belgidan oshmasligi kerak.")
+    return clean
+
+
+def _editor_word_count(slide: dict) -> int:
+    values = [slide.get("title", ""), slide.get("subtitle", ""), slide.get("body", ""), slide.get("quote", "")]
+    values.extend(slide.get("bullets", []) if isinstance(slide.get("bullets"), list) else [])
+    values.extend(slide.get("steps", []) if isinstance(slide.get("steps"), list) else [])
+    values.extend(slide.get("image_alt", "").split())
+    return sum(len(str(value).split()) for value in values)
+
+
+def _validate_editor_state(raw_state: object, cached: dict) -> dict:
+    """Strictly validate one browser revision against the cached order deck/catalog."""
+    from src.templates import builtin
+    from universal_layout_engine import ARCHETYPES
+
+    if not isinstance(raw_state, dict):
+        raise ValueError("Editor state JSON obyekt bo'lishi kerak.")
+    if raw_state.get("base_revision") != cached["base_revision"]:
+        raise ValueError("Preview revision eskirgan. Taqdimotni qayta oching.")
+    revision = raw_state.get("revision")
+    if type(revision) is not int or not 1 <= revision <= 10000:
+        raise ValueError("Editor revision noto'g'ri.")
+    theme_id = raw_state.get("theme_id")
+    if theme_id not in _EDITOR_THEMES:
+        raise ValueError("Noma'lum theme_id.")
+    slides = raw_state.get("slides")
+    original = cached["slides"]
+    if not isinstance(slides, list) or len(slides) != len(original) or not 10 <= len(slides) <= 25:
+        raise ValueError("Slaydlar soni buyurtmadagi 10–25 qiymat bilan teng bo'lishi kerak.")
+    manifest = builtin.build_manifest(theme_id)
+    catalog_by_archetype = {item["archetype"]: item for item in manifest["layout_catalog"]}
+    normalized = []
+    for index, (raw, source) in enumerate(zip(slides, original), start=1):
+        if not isinstance(raw, dict):
+            raise ValueError(f"{index}-slayd noto'g'ri obyekt.")
+        archetype = raw.get("selected_archetype")
+        if not isinstance(archetype, str) or archetype not in ARCHETYPES or archetype not in catalog_by_archetype:
+            raise ValueError(f"{index}-slayd layout qo'llab-quvvatlanmaydi.")
+        layout_id = raw.get("layout_id")
+        expected_layout_id = catalog_by_archetype[archetype]["layout_id"]
+        if layout_id != expected_layout_id:
+            raise ValueError(f"{index}-slayd layout_id theme/archetype bilan mos emas.")
+        role = source.get("role", "content")
+        fixed = {"title": "title", "agenda": "agenda", "introduction": "introduction",
+                 "conclusion": "conclusion", "references": "references", "thanks": "thanks"}
+        if role in fixed and archetype != fixed[role]:
+            raise ValueError(f"{index}-slaydning strukturaviy layout'ini almashtirib bo'lmaydi.")
+        if role not in fixed and archetype not in _EDITOR_ARCHETYPES:
+            raise ValueError(f"{index}-slayd uchun bu layout tahrirlashda ruxsat etilmagan.")
+        item = {key: value for key, value in source.items() if key not in {"layout_plan", "layout_type", "layout_id"}}
+        item["title"] = _sanitize_editor_text(raw.get("title", source.get("title", "")), f"{index}.title", maximum=180, required=True)
+        for field, maximum in (("subtitle", 700), ("body", 4000), ("quote", 2000), ("attribution", 300), ("image_alt", 500)):
+            if field in raw or field in source:
+                item[field] = _sanitize_editor_text(raw.get(field, source.get(field, "")), f"{index}.{field}", maximum=maximum)
+        bullets = raw.get("bullets", source.get("bullets", []))
+        if not isinstance(bullets, list) or len(bullets) > 10:
+            raise ValueError(f"{index}.bullets 0–10 ta element bo'lishi kerak.")
+        item["bullets"] = [_sanitize_editor_text(v, f"{index}.bullets", maximum=500) for v in bullets]
+        for field in ("steps", "events"):
+            values = raw.get(field, source.get(field, []))
+            if values:
+                if not isinstance(values, list) or len(values) > 8:
+                    raise ValueError(f"{index}.{field} 8 tadan oshmasligi kerak.")
+                clean_values = []
+                for value in values:
+                    if isinstance(value, dict):
+                        clean_values.append({k: _sanitize_editor_text(v, f"{index}.{field}.{k}", maximum=500) for k, v in value.items() if k in {"date", "title", "body"} and isinstance(v, str)})
+                    else:
+                        clean_values.append(_sanitize_editor_text(value, f"{index}.{field}", maximum=500))
+                item[field] = clean_values
+        rows = raw.get("rows", source.get("rows", []))
+        if rows:
+            if not isinstance(rows, list) or len(rows) > 20 or any(not isinstance(row, list) or not 1 <= len(row) <= 8 for row in rows):
+                raise ValueError(f"{index}.rows jadval tuzilmasi noto'g'ri.")
+            item["rows"] = [[_sanitize_editor_text(cell, f"{index}.rows", maximum=300) for cell in row] for row in rows]
+        sides = raw.get("comparison_sides", source.get("comparison_sides", []))
+        if sides:
+            if not isinstance(sides, list) or len(sides) != 2:
+                raise ValueError(f"{index}.comparison_sides aynan ikki tomondan iborat bo'lishi kerak.")
+            item["comparison_sides"] = [
+                {key: _sanitize_editor_text(side.get(key, ""), f"{index}.comparison.{key}", maximum=800)
+                 for key in ("title", "body", "text") if isinstance(side, dict) and side.get(key) is not None}
+                for side in sides
+            ]
+        values = raw.get("values", source.get("values", []))
+        if values:
+            if not isinstance(values, list) or not 2 <= len(values) <= 8:
+                raise ValueError(f"{index}.values 2–8 ta chart nuqtasi bo'lishi kerak.")
+            item["values"] = []
+            for value in values:
+                if not isinstance(value, dict) or isinstance(value.get("value"), bool) or not isinstance(value.get("value"), (int, float)):
+                    raise ValueError(f"{index}.values chart qiymati noto'g'ri.")
+                item["values"].append({"label": _sanitize_editor_text(value.get("label", ""), f"{index}.chart.label", maximum=100, required=True), "value": value["value"]})
+        if archetype in {"two_column", "comparison"} and not (isinstance(item.get("comparison_sides"), list) and len(item["comparison_sides"]) == 2):
+            raise ValueError(f"{index}-slayd comparison layout uchun ikki tomonli ma'lumot kerak.")
+        if archetype in {"process", "timeline"} and not (item.get("steps") or item.get("events")):
+            raise ValueError(f"{index}-slayd sequence layout uchun bosqichlar kerak.")
+        if archetype == "data_table" and not item.get("rows"):
+            raise ValueError(f"{index}-slayd jadval layout uchun rows kerak.")
+        if archetype == "chart" and not item.get("values"):
+            raise ValueError(f"{index}-slayd chart layout uchun numeric values kerak.")
+        if archetype == "quote" and not item.get("quote"):
+            raise ValueError(f"{index}-slayd quote layout uchun quote matni kerak.")
+        if archetype == "visual_story":
+            item["image_alt"] = _sanitize_editor_text(raw.get("image_alt", source.get("image_alt", "Vizual sxema")), f"{index}.image_alt", maximum=500)
+            item.pop("image_url", None)
+        item["role"] = role if role in fixed else "content"
+        item["intent"] = _EDITOR_INTENTS.get(archetype, "content")
+        item["selected_archetype"] = archetype
+        item["layout_type"] = archetype
+        item["layout_id"] = layout_id
+        item["layout_plan"] = {"selected_archetype": archetype, "layout_id": layout_id}
+        capacity = builtin._LAYOUT_CAPACITY.get(archetype)
+        if capacity and _editor_word_count(item) > capacity * 1.25:
+            raise ValueError(f"{index}-slayd matni layout sig'imidan oshdi; matnni qisqartiring.")
+        normalized.append(item)
+    return {"theme_id": theme_id, "revision": revision, "base_revision": cached["base_revision"], "slides": normalized}
+
+
+def _editor_preview_html(state: dict, topic: str) -> str:
+    from src.templates.builtin import build_manifest
+    from src.templates.slide_renderer import render_deck_html
+    plans = {"plans": [
+        {"output_slide": index, "selected_archetype": slide["selected_archetype"]}
+        for index, slide in enumerate(state["slides"], start=1)
+    ]}
+    return render_deck_html(state["slides"], theme=state["theme_id"], title=topic, layout_plan=plans, layout_catalog=build_manifest(state["theme_id"])["layout_catalog"])
 
 
 _ORDER_TRANSITIONS = {
@@ -317,7 +499,8 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
     """Generate a native editable PPTX and deliver only that presentation file."""
     try:
         import webhook_app
-        from src.export.pptx_native import export_outline
+        from src.export.pptx_native import export_outline, outline_to_native_slides
+        from src.templates.builtin import build_manifest
 
         bot = webhook_app._bot
         if bot is None:
@@ -327,6 +510,22 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
             raise RuntimeError(f"order_not_processable:{transition}")
         outline = await main_bot.generate_outline(topic, slide_count)
         deck = await export_outline(outline, template_id)
+        editor_slides = outline_to_native_slides(outline)
+        manifest = build_manifest(template_id)
+        layout_ids = {item["archetype"]: item["layout_id"] for item in manifest["layout_catalog"]}
+        for item in editor_slides:
+            archetype = item.get("layout_type") or "single_focus"
+            item["selected_archetype"] = archetype
+            item["layout_id"] = layout_ids.get(archetype, layout_ids["single_focus"])
+        base_revision = hashlib.sha256(
+            json.dumps({"order_id": order_id, "slides": editor_slides}, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
+        ).hexdigest()
+        _ORDER_EDITOR_CACHE[order_id] = {
+            "owner": int(telegram_id), "topic": topic, "theme_id": template_id,
+            "slides": editor_slides, "base_revision": base_revision,
+        }
+        while len(_ORDER_EDITOR_CACHE) > 50:
+            _ORDER_EDITOR_CACHE.pop(next(iter(_ORDER_EDITOR_CACHE)))
         safe_topic = re.sub(r"[^A-Za-z0-9А-Яа-яЁё _-]+", "", topic).strip()[:48] or "Taqdimot"
         pptx_name = f"{safe_topic}.pptx"
         caption = (
@@ -1214,6 +1413,95 @@ def register_miniapp_routes(app) -> None:
         })
 
 
+    @app.get("/api/presentation/preview/<int:order_id>")
+    def miniapp_presentation_preview(order_id: int):
+        try:
+            user = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        with _db_connection() as conn:
+            order = conn.execute(
+                "SELECT id,telegram_id,status FROM miniapp_orders WHERE id=? AND telegram_id=?",
+                (order_id, int(user["id"])),
+            ).fetchone()
+        if not order:
+            return jsonify({"ok": False, "error": "order_not_found"}), 404
+        cached = _ORDER_EDITOR_CACHE.get(order_id)
+        if not cached or cached.get("owner") != int(user["id"]):
+            return jsonify({"ok": False, "error": "preview_session_expired"}), 410
+        if order["status"] != "sent":
+            return jsonify({"ok": False, "error": "presentation_not_ready"}), 409
+        return jsonify({
+            "ok": True,
+            "state": {
+                "theme_id": cached["theme_id"], "revision": 1,
+                "base_revision": cached["base_revision"],
+                "slides": [{
+                    "title": item.get("title", ""), "subtitle": item.get("subtitle", ""),
+                    "body": item.get("body", ""), "bullets": item.get("bullets", []),
+                    "rows": item.get("rows", []), "comparison_sides": item.get("comparison_sides", []),
+                    "steps": item.get("steps", []), "events": item.get("events", []),
+                    "values": item.get("values", []), "quote": item.get("quote", ""),
+                    "attribution": item.get("attribution", ""), "image_alt": item.get("image_alt", ""),
+                    "selected_archetype": item["selected_archetype"], "layout_id": item["layout_id"],
+                    "role": item.get("role", "content"),
+                } for item in cached["slides"]],
+            },
+        })
+
+    @app.post("/api/presentation/preview/<int:order_id>")
+    def miniapp_render_editor_preview(order_id: int):
+        try:
+            user = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        with _db_connection() as conn:
+            order = conn.execute(
+                "SELECT id,telegram_id,status FROM miniapp_orders WHERE id=? AND telegram_id=?",
+                (order_id, int(user["id"])),
+            ).fetchone()
+        if not order:
+            return jsonify({"ok": False, "error": "order_not_found"}), 404
+        cached = _ORDER_EDITOR_CACHE.get(order_id)
+        if not cached or cached.get("owner") != int(user["id"]):
+            return jsonify({"ok": False, "error": "preview_session_expired"}), 410
+        try:
+            state = _validate_editor_state(request.get_json(silent=True), cached)
+            html = _editor_preview_html(state, cached["topic"])
+        except (ValueError, TypeError, KeyError) as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+        return jsonify({"ok": True, "revision": state["revision"], "html": html})
+
+    @app.post("/api/presentation/export/<int:order_id>")
+    def miniapp_export_edited_presentation(order_id: int):
+        try:
+            user = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        with _db_connection() as conn:
+            order = conn.execute(
+                "SELECT id,telegram_id,status,topic FROM miniapp_orders WHERE id=? AND telegram_id=?",
+                (order_id, int(user["id"])),
+            ).fetchone()
+        if not order:
+            return jsonify({"ok": False, "error": "order_not_found"}), 404
+        cached = _ORDER_EDITOR_CACHE.get(order_id)
+        if not cached or cached.get("owner") != int(user["id"]):
+            return jsonify({"ok": False, "error": "preview_session_expired"}), 410
+        if order["status"] != "sent":
+            return jsonify({"ok": False, "error": "presentation_not_ready"}), 409
+        try:
+            state = _validate_editor_state(request.get_json(silent=True), cached)
+            from src.export.pptx_native import build_editable_pptx
+            pptx = build_editable_pptx(state["slides"], state["theme_id"], str(order["topic"]))
+        except (ValueError, TypeError, KeyError) as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+        safe_name = re.sub(r"[^A-Za-z0-9А-Яа-яЁё _-]+", "", str(order["topic"])).strip()[:48] or "Taqdimot"
+        response = Response(pptx, mimetype="application/vnd.openxmlformats-officedocument.presentationml.presentation")
+        response.headers["Content-Disposition"] = f'attachment; filename="{safe_name}.pptx"'
+        response.headers["X-Deck-Revision"] = str(state["revision"])
+        return response
+
     @app.get("/api/presentation/status/<int:order_id>")
     def miniapp_presentation_status(order_id: int):
         try:
@@ -1247,4 +1535,8 @@ def register_miniapp_routes(app) -> None:
             "ok": True, "order": dict(order),
             "events": [dict(event) for event in events],
             "balance_uzs": int(balance_row["balance_uzs"] or 0) if balance_row else 0,
+            "preview_available": bool(
+                order["status"] == "sent"
+                and _ORDER_EDITOR_CACHE.get(order_id, {}).get("owner") == int(user["id"])
+            ),
         })
