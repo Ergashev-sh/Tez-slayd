@@ -482,3 +482,9 @@ body {
 .slide[data-layout="conclusion"] .slide-body {
   font-weight: 700;
 }
+
+.slide[data-layout="two_column"] ul,
+.slide[data-layout="agenda"] ul {
+  grid-template-columns: 1fr 1fr;
+  column-gap: .45in;
+}
