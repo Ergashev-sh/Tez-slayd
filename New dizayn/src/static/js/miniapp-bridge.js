@@ -244,6 +244,7 @@
   function scheduleEditorPreview() {
     if (!editorState) return;
     editorState.revision += 1;
+    if (window.TezSlaydDeckState) editorState = window.TezSlaydDeckState.set(editorState);
     editorNode("editorRevisionLabel").textContent = "Revision " + editorState.revision + " • Yangilanmoqda…";
     if (editorPreviewTimer) window.clearTimeout(editorPreviewTimer);
     editorPreviewTimer = window.setTimeout(renderEditorPreview, 180);
@@ -253,7 +254,8 @@
     activeOrderId = Number(orderId);
     try {
       const data = await api("/api/presentation/preview/" + encodeURIComponent(activeOrderId));
-      editorState = data.state;
+      editorState = window.TezSlaydDeckState ? window.TezSlaydDeckState.set(data.state) : data.state;
+      if (!editorState) throw new Error("Server normalized deck state noto'g'ri.");
       const themeSelect = editorNode("editorThemeSelect");
       themeSelect.replaceChildren();
       EDITOR_THEMES.forEach(([value, label]) => {
