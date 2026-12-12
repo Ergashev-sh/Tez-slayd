@@ -261,7 +261,7 @@ class PackageLifecycleTests(unittest.TestCase):
         self.assertTrue(published["ok"])
         self.assertEqual(catalog.active_template_ids(self.conn), {"academic-blue"})
 
-        next_manifest = dict(manifest, version="1.2.0")
+        next_manifest = dict(manifest, version="1.3.0")
         catalog.register_package(self.conn, next_manifest, REPO_ROOT, uploaded_by=1)
         catalog.publish_package(self.conn, "academic-blue", next_manifest["version"], admin_id=9)
         statuses = {
@@ -269,7 +269,7 @@ class PackageLifecycleTests(unittest.TestCase):
             for row in catalog.list_packages(self.conn)
             if row["template_id"] == "academic-blue"
         }
-        self.assertEqual(statuses, {manifest["version"]: "archived", "1.2.0": "active"})
+        self.assertEqual(statuses, {manifest["version"]: "archived", "1.3.0": "active"})
 
         unpublished = catalog.unpublish_package(self.conn, "academic-blue", next_manifest["version"], admin_id=9)
         self.assertTrue(unpublished["ok"])
