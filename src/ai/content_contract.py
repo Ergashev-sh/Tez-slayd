@@ -38,6 +38,13 @@ GAMMA_LAYOUT_MAP = {
     "comparison": "comparison",
     "chart_insight": "chart",
 }
+GAMMA_LAYOUT_REQUIRED_INTENT = {
+    "split_image": "image",
+    "timeline_steps": "timeline",
+    "big_stats": "chart",
+    "comparison": "comparison",
+    "chart_insight": "chart",
+}
 BLOCK_TYPES = frozenset({"paragraph", "bullets", "quote", "table"})
 
 
@@ -260,9 +267,21 @@ def validate_presentation(payload: Any, *, expected_slide_count: int | None = No
         archetype = GAMMA_LAYOUT_MAP.get(archetype, archetype)
         _require(archetype in LAYOUT_ARCHETYPES,
                  f"{prefix}.layout_intent.semantic_archetype qo'llab-quvvatlanmaydi: {requested_archetype!r}.")
+        required_intent = GAMMA_LAYOUT_REQUIRED_INTENT.get(requested_archetype)
+        if required_intent:
+            _require(visual_intent == required_intent,
+                     f"{prefix}: {requested_archetype} uchun visual_intent='{required_intent}' bo'lishi kerak.")
         layout_id = layout_intent.get("layout_id")
         if layout_id is not None:
             layout_id = _text(layout_id, f"{prefix}.layout_intent.layout_id", maximum=100)
+            _require(
+                re.fullmatch(
+                    r"(?:academic-blue|business-pro|minimalist-light|tech-cyan|emerald-edu|royal-indigo):"
+                    + re.escape(archetype) + r":v1",
+                    layout_id,
+                ) is not None,
+                f"{prefix}.layout_intent.layout_id noma'lum yoki archetype bilan mos emas.",
+            )
 
         notes = slide.get("speaker_notes", "")
         _require(isinstance(notes, str), f"{prefix}.speaker_notes matn bo‘lishi kerak.")
