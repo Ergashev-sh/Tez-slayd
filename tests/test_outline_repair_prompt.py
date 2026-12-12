@@ -2,6 +2,7 @@
 import unittest
 
 from main_bot import _OUTLINE_PROMPT, _build_outline_repair_prompt
+from quality_engine import repair_prompt
 
 
 class OutlineRepairPromptTests(unittest.TestCase):
@@ -33,6 +34,16 @@ class OutlineRepairPromptTests(unittest.TestCase):
         self.assertNotIn("<script>", prompt)
         self.assertIn("invalid payload", prompt)
 
+
+
+    def test_capacity_overflow_repair_prompt_requires_concise_reduction(self):
+        prompt = repair_prompt(
+            "Axborot tizimlari",
+            issues=["4-slayd matni sig'imdan oshdi: 90/65 so'z (capacity_ratio=1.38)"],
+        )
+        self.assertIn("SIG'IM OSHGAN", prompt)
+        self.assertIn("matnni qisqartir", prompt)
+        self.assertIn("1.25 capacity_ratio", prompt)
 
 if __name__ == "__main__":
     unittest.main()
