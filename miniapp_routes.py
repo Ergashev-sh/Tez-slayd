@@ -359,6 +359,7 @@ def _validate_editor_state(raw_state: object, cached: dict) -> dict:
         item["role"] = role if role in fixed else "content"
         # Theme changes update the normalized slide contract before native export.
         item["theme_id"] = theme_id
+        item["revision"] = revision
         item["intent"] = _EDITOR_INTENTS.get(archetype, "content")
         item["selected_archetype"] = archetype
         item["layout_type"] = archetype
