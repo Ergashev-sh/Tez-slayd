@@ -440,3 +440,51 @@ body {
   .slide-quote p { font-size: clamp(16px, 5vw, 25pt); }
   .role-agenda ul { grid-template-columns: minmax(0, 1fr) !important; }
 }
+
+
+/* Native PPTX parity hooks: archetype identity stays explicit in preview markup. */
+.slide[data-layout="single_focus"] .slide-body {
+  max-width: 10.2in;
+  margin-inline: auto;
+  padding: .28in .34in;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: var(--radius, 14px);
+  background: var(--bg-card, #ffffff);
+  font-size: 21pt;
+  font-weight: 700;
+  text-align: center;
+}
+.slide[data-layout="two_column"] .slide-copy,
+.slide[data-layout="comparison"] .slide-copy {
+  width: 100%;
+}
+.slide[data-layout="process"] ol,
+.slide[data-layout="timeline"] ol {
+  gap: .1in;
+}
+.slide[data-layout="data_table"] .table-wrap {
+  background: var(--bg-card, #ffffff);
+}
+.slide[data-layout="chart"] .chart-bar {
+  background: var(--accent, #2563eb);
+}
+.slide[data-layout="visual_story"] .image-placeholder {
+  border: 1px solid var(--border, #cbd5e1);
+  box-shadow: none;
+}
+.slide[data-layout="quote"] .slide-quote {
+  margin: .2in 0;
+  padding: .28in .36in;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: var(--radius, 14px);
+  background: var(--bg-card, #ffffff);
+}
+.slide[data-layout="conclusion"] .slide-body {
+  font-weight: 700;
+}
+
+.slide[data-layout="two_column"] ul,
+.slide[data-layout="agenda"] ul {
+  grid-template-columns: 1fr 1fr;
+  column-gap: .45in;
+}

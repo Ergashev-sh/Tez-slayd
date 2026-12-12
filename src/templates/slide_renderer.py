@@ -213,7 +213,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     subtitle_html = f'<p class="slide-subtitle">{subtitle}</p>' if subtitle else ""
 
     layout = layout if isinstance(layout, dict) else {}
-    raw_archetype = layout.get("selected_archetype", "")
+    raw_archetype = layout.get("selected_archetype") or slide.get("selected_archetype", "")
     archetype = raw_archetype if isinstance(raw_archetype, str) and raw_archetype in ARCHETYPES else ""
     source_slide = layout.get("source_template_slide")
     source_attr = (
@@ -228,6 +228,10 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
         if isinstance(layout_id, str) and layout_id else ""
     )
     overflow_attr = ' data-layout-overflow="true"' if layout.get("layout_overflow") else ""
+    schema_version = slide.get("schema_version")
+    schema_attr = f' data-schema-version="{_safe_text(schema_version)}"' if schema_version else ""
+    revision = slide.get("revision")
+    revision_attr = f' data-revision="{_safe_text(revision)}"' if revision is not None else ""
     regions = layout.get("regions")
     region_ids = [
         region.get("region_id") for region in regions
@@ -245,7 +249,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     )
     return (
         f'<article class="slide theme-{theme} role-{role}" data-slide="{number}"'
-        f'{layout_attr}{layout_id_attr}{regions_attr}{capacity_attr}{overflow_attr}{source_attr}>'
+        f'{layout_attr}{layout_id_attr}{regions_attr}{capacity_attr}{overflow_attr}{source_attr}{schema_attr}{revision_attr}>'
         f'<div class="slide-top"><span>{eyebrow}</span><span>{number:02d}</span></div>'
         f'<div class="slide-main"><div class="slide-copy"><h1>{title}</h1>'
         f'{subtitle_html}{content}</div></div>'
@@ -303,6 +307,9 @@ def render_deck_html(
         item = dict(raw_item) if isinstance(raw_item, dict) else {}
         raw_role = str(item.get("role") or item.get("kind") or "content")
         item["role"] = role_aliases.get(raw_role, raw_role)
+        slide_theme = item.get("theme_id")
+        if slide_theme is not None and slide_theme != theme:
+            raise ValueError("Slayd theme_id qiymati deck theme bilan mos emas.")
         clean.append(item)
 
     generated_plan = build_layout_plan(clean, {"renderer": "builtin_html"})

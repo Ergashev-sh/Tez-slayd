@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from src.templates.builtin import _THEMES, get_theme
+from src.export.pptx_native import _theme_palette
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,6 +77,25 @@ class NewDizaynSlideRendererCssTests(unittest.TestCase):
         self.assertNotIn(".app-header", css)
         self.assertIn(".slide-footer", css)
 
+
+
+    def test_archetype_preview_hooks_and_native_solid_token_fallbacks(self) -> None:
+        css = CSS_PATH.read_text(encoding="utf-8")
+        for archetype in ("single_focus", "two_column", "comparison", "process",
+                          "timeline", "data_table", "chart", "visual_story",
+                          "quote", "conclusion"):
+            with self.subTest(archetype=archetype):
+                self.assertIn(f'data-layout="{archetype}"', css)
+        for theme_id in _THEMES:
+            tokens = get_theme(theme_id)
+            palette = _theme_palette(theme_id)
+            self.assertEqual(palette["bg"], tokens["bg_canvas"])
+            self.assertEqual(palette["card"], tokens["bg_card"])
+            self.assertEqual(palette["card_alt"], tokens["bg_card_alt"])
+            self.assertEqual(palette["text"], tokens["text_primary"])
+            self.assertEqual(palette["muted"], tokens["text_muted"])
+            self.assertEqual(palette["accent"], tokens["accent"])
+            self.assertEqual(palette["border"], tokens["border"])
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,6 +20,7 @@ from pptx.util import Inches, Pt
 from quality_engine import apply_quality_pass
 from universal_layout_engine import build_layout_plan
 from src.templates.builtin import get_theme
+from src.templates import builtin, catalog
 
 
 SLIDE_W = Inches(13.333333)
@@ -118,7 +119,8 @@ def _add_bullets(slide, items, palette, *, top=2.0, font_size=16, max_items=8):
     values = [str(value).strip() for value in (items or []) if str(value).strip()][:max_items]
     if not values:
         return
-    row_h = min(0.62, 4.55 / len(values))
+    available_height = max(0.25, 6.78 - top)
+    row_h = min(0.62, available_height / len(values))
     for index, value in enumerate(values):
         y = top + index * row_h
         _add_oval(slide, 0.86, y + 0.20, 0.09, palette["accent"])
@@ -157,8 +159,16 @@ def _render_cover(slide, item, topic, palette):
 def _render_comparison(slide, item, palette):
     sides = item.get("comparison_sides") or []
     if len(sides) != 2:
-        _add_bullets(slide, item.get("bullets"), palette)
-        return
+        values = [str(value).strip() for value in (item.get("bullets") or []) if str(value).strip()]
+        if len(values) >= 2:
+            midpoint = (len(values) + 1) // 2
+            sides = [
+                {"title": "1-qism", "bullets": values[:midpoint]},
+                {"title": "2-qism", "bullets": values[midpoint:]},
+            ]
+        else:
+            _add_bullets(slide, values, palette)
+            return
     card_y, card_h, card_w = 2.0, 4.45, 5.75
     for index, side in enumerate(sides):
         x = 0.78 + index * 5.98
@@ -303,17 +313,65 @@ def _render_quote(slide, item, palette):
                   size=14, color=palette["accent"], align=PP_ALIGN.CENTER)
 
 
+
+
+def _render_agenda(slide, item, palette):
+    """Two-column native agenda cards matching the browser hierarchy."""
+    values = [str(value).strip() for value in (item.get("bullets") or []) if str(value).strip()][:8]
+    if not values:
+        return
+    gap, card_w = 0.28, 5.72
+    for index, value in enumerate(values):
+        column, row = index % 2, index // 2
+        x, y = 0.82 + column * (card_w + gap), 2.05 + row * 1.02
+        _add_rect(slide, x, y, card_w, 0.82, palette["card"] if row % 2 == 0 else palette["card_alt"],
+                  line=palette["border"], rounded=True)
+        _add_oval(slide, x + 0.2, y + 0.22, 0.34, palette["accent"])
+        _add_text(slide, str(index + 1), x + 0.2, y + 0.22, 0.34, 0.34,
+                  size=10, color=palette["bg"], bold=True, align=PP_ALIGN.CENTER)
+        _add_text(slide, value, x + 0.68, y + 0.12, card_w - 0.9, 0.58,
+                  size=15, color=palette["text"], bold=True)
+
+
+def _render_single_focus(slide, item, palette):
+    """One dominant editable focus card with supporting bullets."""
+    body = str(item.get("body") or item.get("key_message") or "").strip()
+    bullets = item.get("bullets") or []
+    _add_rect(slide, 1.0, 2.0, 11.3, 2.35, palette["card"],
+              line=palette["border"], rounded=True)
+    focus = body or (str(bullets[0]) if bullets else str(item.get("title") or ""))
+    _add_text(slide, focus, 1.42, 2.35, 10.45, 1.55,
+              size=23, color=palette["text"], bold=True, align=PP_ALIGN.CENTER)
+    remaining = bullets[1:] if bullets and not body else bullets
+    if remaining:
+        _add_bullets(slide, remaining, palette, top=4.65, font_size=13, max_items=4)
+
+
+def _render_introduction(slide, item, palette):
+    body = str(item.get("body") or item.get("key_message") or "").strip()
+    if body:
+        _add_rect(slide, 0.9, 2.0, 11.5, 1.35, palette["card"],
+                  line=palette["border"], rounded=True)
+        _add_text(slide, body, 1.22, 2.2, 10.85, 0.95,
+                  size=18, color=palette["text"], valign=MSO_ANCHOR.TOP)
+        _add_bullets(slide, item.get("bullets"), palette, top=3.65, font_size=14)
+    else:
+        _add_bullets(slide, item.get("bullets"), palette, top=2.05, font_size=16)
+
 def _render_slide(slide, item, index, total, theme, topic):
     palette = _theme_palette(theme)
     slide.background.fill.solid()
     slide.background.fill.fore_color.rgb = _rgb(palette["bg"])
     role = str(item.get("role") or "content")
     title = str(item.get("title") or topic)
+    layout_plan = item.get("layout_plan") if isinstance(item.get("layout_plan"), dict) else {}
+    archetype = str(item.get("selected_archetype") or layout_plan.get("selected_archetype")
+                    or item.get("layout_type") or item.get("intent") or "")
 
-    if role == "title":
+    if role == "title" or archetype == "title":
         _render_cover(slide, item, topic, palette)
         return
-    if role == "thanks":
+    if role == "thanks" or archetype == "thanks":
         _add_text(slide, title or "E’tiboringiz uchun rahmat", 0.85, 2.75, 11.65, 1.25,
                   size=36, color=palette["text"], bold=True, align=PP_ALIGN.CENTER)
         _add_rect(slide, 5.25, 4.15, 2.8, 0.055, palette["accent"])
@@ -326,19 +384,39 @@ def _render_slide(slide, item, index, total, theme, topic):
         _add_text(slide, lead, 0.82, 1.58, 11.65, 0.46,
                   size=lead_size, color=palette["muted"], valign=MSO_ANCHOR.TOP)
     intent = str(item.get("intent") or "")
-    layout_plan = item.get("layout_plan") if isinstance(item.get("layout_plan"), dict) else {}
-    planned_intent = str(layout_plan.get("selected_archetype") or item.get("layout_type") or "")
-    if intent in {"", "content"} and planned_intent:
-        intent = planned_intent
-    if role == "table" or intent == "table" or item.get("rows"):
+    if not archetype:
+        archetype = intent
+    if archetype == "agenda":
+        _render_agenda(slide, item, palette)
+    elif archetype == "introduction":
+        _render_introduction(slide, item, palette)
+    elif archetype == "single_focus":
+        _render_single_focus(slide, item, palette)
+    elif archetype in {"two_column", "comparison"}:
+        _render_comparison(slide, item, palette)
+    elif archetype in {"process", "timeline"}:
+        _render_sequence(slide, item, palette)
+    elif archetype == "data_table":
+        _render_table(slide, item, palette)
+    elif archetype == "chart":
+        _render_chart(slide, item, palette)
+    elif archetype == "visual_story":
+        _render_image_placeholder(slide, item, palette)
+    elif archetype == "quote":
+        _render_quote(slide, item, palette)
+    elif archetype == "references":
+        _add_bullets(slide, item.get("bullets"), palette, top=2.0, font_size=13, max_items=10)
+    elif archetype == "conclusion":
+        _render_single_focus(slide, item, palette)
+    elif role == "table" or intent == "table" or item.get("rows"):
         _render_table(slide, item, palette)
     elif role == "chart" or intent == "chart" or item.get("values"):
         _render_chart(slide, item, palette)
     elif role == "image" or intent in {"image", "visual_story"} or item.get("image_alt"):
         _render_image_placeholder(slide, item, palette)
-    elif item.get("comparison_sides") or intent in {"comparison", "two_column"}:
+    elif item.get("comparison_sides"):
         _render_comparison(slide, item, palette)
-    elif item.get("steps") or item.get("events") or intent in {"process", "timeline"}:
+    elif item.get("steps") or item.get("events"):
         _render_sequence(slide, item, palette)
     elif item.get("quote"):
         _render_quote(slide, item, palette)
@@ -353,8 +431,10 @@ def _render_slide(slide, item, index, total, theme, topic):
             _add_bullets(slide, item.get("bullets"), palette, top=top, font_size=15)
 
 
-def build_editable_pptx(slides: list[dict], theme: str, topic: str) -> bytes:
-    """Build a 16:9 PPTX with editable native PowerPoint elements."""
+def build_editable_pptx(
+    slides: list[dict], theme: str, topic: str, *, return_quality_report: bool = False
+) -> bytes | tuple[bytes, dict]:
+    """Build a 16:9 editable PPTX; optionally return its structural quality report."""
     _theme_palette(theme)  # Fail closed for unknown theme IDs.
     if not isinstance(slides, list) or not 10 <= len(slides) <= 25:
         raise ValueError("Taqdimot 10–25 slayd oralig'ida bo'lishi kerak.")
@@ -364,17 +444,43 @@ def build_editable_pptx(slides: list[dict], theme: str, topic: str) -> bytes:
     presentation.slide_height = SLIDE_H
     presentation.core_properties.title = str(topic)[:250]
     presentation.core_properties.subject = f"Tez Slayd • {theme}"
+    first_normalized = next((item for item in slides if isinstance(item, dict)), {})
+    metadata = [
+        f"theme_id={theme}",
+        f"schema_version={first_normalized.get('schema_version', '1.0.0')}",
+    ]
+    if first_normalized.get("revision") is not None:
+        metadata.append(f"revision={first_normalized['revision']}")
+    presentation.core_properties.keywords = ";".join(metadata)[:255]
     presentation.core_properties.author = "Tez Slayd"
     blank = presentation.slide_layouts[6]
     total = len(slides)
+    catalog_entries = builtin.build_manifest(theme)["layout_catalog"]
+    archetype_by_layout_id = {
+        entry["layout_id"]: entry["archetype"]
+        for entry in catalog_entries
+        if isinstance(entry, dict) and entry.get("layout_id") and entry.get("archetype")
+    }
     for index, item in enumerate(slides, start=1):
+        normalized = dict(item) if isinstance(item, dict) else {}
+        normalized_theme = normalized.get("theme_id")
+        if normalized_theme and normalized_theme != theme:
+            raise ValueError(f"{index}-slayd theme_id qiymati export theme bilan mos emas.")
+        layout_id = normalized.get("layout_id")
+        archetype = normalized.get("selected_archetype") or normalized.get("layout_type")
+        catalog_archetype = archetype_by_layout_id.get(layout_id) if layout_id else None
+        if layout_id and catalog_archetype is None:
+            raise ValueError(f"{index}-slayd layout_id katalogda topilmadi.")
+        if layout_id and archetype and catalog_archetype != archetype:
+            raise ValueError(f"{index}-slayd layout_id selected_archetype bilan mos emas.")
+        if layout_id and not archetype:
+            normalized["selected_archetype"] = catalog_archetype
         slide = presentation.slides.add_slide(blank)
-        _render_slide(slide, item if isinstance(item, dict) else {},
-                      index, total, theme, topic)
+        _render_slide(slide, normalized, index, total, theme, topic)
 
     # Reuse the canonical lightweight quality engine before serializing.
     # It adjusts text fitting and reports out-of-bounds elements without a browser.
-    apply_quality_pass(presentation, strict=False)
+    quality_report = apply_quality_pass(presentation, strict=False)
     buffer = io.BytesIO()
     presentation.save(buffer)
     result = buffer.getvalue()
@@ -393,7 +499,7 @@ def build_editable_pptx(slides: list[dict], theme: str, topic: str) -> bytes:
                 raise RuntimeError("Editable PPTX ichida full-slide rasm topildi.")
     del presentation
     gc.collect()
-    return result
+    return (result, quality_report) if return_quality_report else result
 
 
 @dataclass(frozen=True)
@@ -403,10 +509,12 @@ class NativeExportedDeck:
     pptx: bytes
     slide_count: int
     theme: str
+    quality_report: dict | None = None
 
 
-def outline_to_native_slides(outline: Any) -> list[dict]:
-    """Normalize the canonical AI outline without importing a browser renderer."""
+def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dict]:
+    """Normalize the outline and resolve the same versioned layout catalog as HTML."""
+
     source = list(getattr(outline, "slides", []) or [])
     count = int(getattr(outline, "slide_count", 0) or len(source))
     if not 10 <= count <= 25 or len(source) != count:
@@ -436,7 +544,7 @@ def outline_to_native_slides(outline: Any) -> list[dict]:
         }
         # Preserve newer normalized fields when present; older SlideContent
         # objects simply omit them and remain fully compatible.
-        for field in ("layout_type", "layout_id", "layout_intent", "key_message", "body", "body_blocks"):
+        for field in ("layout_type", "selected_archetype", "layout_id", "layout_intent", "key_message", "body", "body_blocks"):
             value = getattr(item, field, None)
             if value is not None:
                 visual_fields[field] = value
@@ -480,18 +588,51 @@ def outline_to_native_slides(outline: Any) -> list[dict]:
                 "role": role, "title": title, "bullets": clean_bullets,
                 **visual_fields,
             })
-    # Share the exact semantic planner used by the Mini App HTML renderer.
+    # Use the same semantic planner AND manifest resolver as the HTML preview.
+    layout_theme = theme or str(getattr(outline, "theme_id", "academic-blue") or "academic-blue")
+    tokens = get_theme(layout_theme)
     plan = build_layout_plan(result, {"renderer": "builtin_html"})
-    for item, slide_plan in zip(result, plan["plans"]):
+    raw_plans = plan["plans"]
+    supported = {
+        "title", "agenda", "introduction", "single_focus", "two_column",
+        "comparison", "process", "timeline", "data_table", "chart",
+        "visual_story", "quote", "conclusion", "references", "thanks",
+    }
+    for item, slide_plan in zip(result, raw_plans):
+        requested = item.get("selected_archetype") or item.get("layout_type")
+        if isinstance(requested, str) and requested in supported:
+            slide_plan["selected_archetype"] = requested
+    resolved_layouts = catalog.resolve_layout_compatibility(
+        {"layout_catalog": builtin.build_manifest(layout_theme)["layout_catalog"]},
+        raw_plans,
+    )
+    schema_version = getattr(outline, "schema_version", tokens.get("schema_version", "1.0.0"))
+    revision = getattr(outline, "revision", None)
+    for item, slide_plan, resolved in zip(result, raw_plans, resolved_layouts):
+        slide_plan["layout_id"] = resolved["layout_id"]
+        slide_plan["regions"] = resolved["regions"]
+        slide_plan["capacity"] = resolved["capacity"]
+        slide_plan["layout_overflow"] = resolved["overflow"]
         item["layout_type"] = slide_plan["selected_archetype"]
+        item["selected_archetype"] = slide_plan["selected_archetype"]
+        item["layout_id"] = resolved["layout_id"]
         item["layout_plan"] = slide_plan
+        item["theme_id"] = layout_theme
+        item["schema_version"] = str(schema_version)
+        if revision is not None:
+            item["revision"] = str(revision)
     return result
 
 
 async def export_outline(outline: Any, theme: str) -> NativeExportedDeck:
     """Production export path: normalize and build editable PPTX without HTML/browser work."""
     _theme_palette(theme)  # Fail closed for unknown theme IDs.
-    slides = outline_to_native_slides(outline)
+    slides = outline_to_native_slides(outline, theme=theme)
     topic = str(getattr(outline, "topic", "Tez Slayd")).strip() or "Tez Slayd"
-    pptx = build_editable_pptx(slides, theme, topic)
-    return NativeExportedDeck(pptx=pptx, slide_count=len(slides), theme=theme)
+    pptx, quality_report = build_editable_pptx(
+        slides, theme, topic, return_quality_report=True
+    )
+    return NativeExportedDeck(
+        pptx=pptx, slide_count=len(slides), theme=theme,
+        quality_report=quality_report,
+    )

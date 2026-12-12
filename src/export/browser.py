@@ -13,18 +13,19 @@ class ExportedDeck:
     pptx: bytes
     slide_count: int
     theme: str
+    quality_report: dict | None = None
 
 
-def outline_to_render_slides(outline: Any) -> list[dict]:
-    """Backward-compatible name for the shared native export payload adapter."""
-    return outline_to_native_slides(outline)
+def outline_to_render_slides(outline: Any, theme: str = "academic-blue") -> list[dict]:
+    """Backward-compatible name for the normalized, catalog-resolved export payload."""
+    return outline_to_native_slides(outline, theme=theme)
 
 
 async def export_deck(outline: Any, theme: str) -> ExportedDeck:
     """Validate the canonical HTML slide model and create editable PPTX elements."""
     if theme not in THEMES:
         raise ValueError(f"Noma’lum dizayn: {theme}")
-    slides = outline_to_render_slides(outline)
+    slides = outline_to_render_slides(outline, theme=theme)
     topic = str(getattr(outline, "topic", "Tez Slayd"))
     html = render_deck_html(slides, theme=theme, title=topic)
     if html.count('<article class="slide ') != len(slides):
@@ -35,4 +36,5 @@ async def export_deck(outline: Any, theme: str) -> ExportedDeck:
         pptx=native_deck.pptx,
         slide_count=native_deck.slide_count,
         theme=native_deck.theme,
+        quality_report=native_deck.quality_report,
     )
