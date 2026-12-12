@@ -159,12 +159,22 @@ class MainBotOutlineTests(unittest.TestCase):
         self.assertTrue(result.slides[3].bullets)
         self.assertTrue(result.slides[4].bullets)
 
-    def test_truncates_slightly_overlong_bullets_at_word_boundary(self):
+    def test_truncates_overlong_bullets_at_280_character_word_boundary(self):
         data = make_outline(10)
-        data["slides"][3]["bullets"][0] = ("Mazmunli so‘z " * 20).strip()
+        original = ("Mazmunli so‘z " * 30).strip()
+        data["slides"][3]["bullets"][0] = original
         result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
-        self.assertLessEqual(len(result.slides[3].bullets[0]), 220)
-        self.assertFalse(result.slides[3].bullets[0].endswith(" "))
+        bullet = result.slides[3].bullets[0]
+        self.assertLessEqual(len(bullet), 280)
+        self.assertTrue(original.startswith(bullet))
+        self.assertFalse(bullet.endswith(" "))
+        self.assertFalse(bullet.endswith("Mazmunli so"))
+
+    def test_accepts_missing_bullets_on_final_thanks_slide(self):
+        data = make_outline(10)
+        data["slides"][-1].pop("bullets")
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slides[-1].bullets, [])
 
     def test_invalid_visual_type_is_rejected(self):
         data = make_outline(10)

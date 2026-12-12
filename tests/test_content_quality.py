@@ -56,13 +56,16 @@ class ContentQualityTests(unittest.TestCase):
             {"title": "Taqqoslash", "layout": "comparison"},
             {"title": "Jarayon", "layout": "process"},
             {"title": "Vaqt jadvali", "layout": "timeline"},
+            {"title": "Ikki ustun", "layout": "two_column"},
+            {"title": "Iqtibos", "layout": "quote"},
             {"title": "Asosiy mazmun", "layout": "single_focus", "bullets": [" ".join(["mazmun"] * 50)]},
             {"title": "Manbalar", "layout": "references", "bullets": [" ".join(["manba"] * 50)]},
-            {"title": "Rahmat", "layout": "thanks"},
+            {"title": "Oxirgi slayd", "layout": "single_focus"},
         ]
         report = assess_slide_content(slides)
-        for slide in report["slides"][:7]:
+        for slide in report["slides"][:9]:
             self.assertFalse(slide["shallow"], slide)
+        self.assertFalse(report["slides"][-1]["shallow"])
 
     def test_10_slide_content_keeps_legacy_plan_distribution(self):
         report = validate_slide_content(make_content(10), 10)

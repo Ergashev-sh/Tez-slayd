@@ -1,7 +1,13 @@
 """Tests for bounded Gemini outline repair prompts."""
+import json
 import unittest
+from unittest.mock import AsyncMock, patch
 
-from main_bot import _OUTLINE_PROMPT, _build_outline_repair_prompt
+from main_bot import (
+    _OUTLINE_PROMPT,
+    _build_outline_repair_prompt,
+    generate_outline,
+)
 from quality_engine import assess_slide_content, repair_prompt
 
 
@@ -69,6 +75,70 @@ class OutlineRepairPromptTests(unittest.TestCase):
             "overflow_policy": "report",
         }])
         self.assertTrue(report["needs_repair"])
+
+class GenerateOutlineFallbackTests(unittest.IsolatedAsyncioTestCase):
+    @staticmethod
+    def _valid_outline_json():
+        slides = []
+        for number in range(1, 11):
+            if number == 1:
+                slides.append({
+                    "title": "Sun’iy intellekt asoslari",
+                    "bullets": ["Talabalar uchun taqdimot"],
+                    "speaker_note": "Kirish",
+                })
+            elif number == 10:
+                slides.append({
+                    "title": "E’tiboringiz uchun rahmat!",
+                    "bullets": [],
+                    "speaker_note": "",
+                })
+            else:
+                slides.append({
+                    "title": f"{number}-slayd mavzusi",
+                    "bullets": [
+                        "Birinchi mazmunli fikr",
+                        "Ikkinchi mazmunli fikr",
+                        "Uchinchi mazmunli fikr",
+                    ],
+                    "speaker_note": "Taqdimotchi uchun izoh",
+                })
+        return json.dumps({"slides": slides}, ensure_ascii=False)
+
+    async def test_returns_first_valid_outline_when_quality_repair_provider_fails(self):
+        with (
+            patch("main_bot.GeminiProvider") as provider_class,
+            patch("main_bot.assess_slide_content", return_value={
+                "needs_repair": True,
+                "issues": ["2-slayd juda qisqa"],
+            }),
+        ):
+            provider = provider_class.return_value
+            provider.generate_json = AsyncMock(
+                side_effect=[self._valid_outline_json(), RuntimeError("repair provider failed")]
+            )
+            outline = await generate_outline("Sun’iy intellekt", 10)
+
+        self.assertEqual(outline.slide_count, 10)
+        self.assertEqual(outline.slides[0].title, "Sun’iy intellekt asoslari")
+
+    async def test_returns_first_valid_outline_when_repair_outline_is_invalid(self):
+        with (
+            patch("main_bot.GeminiProvider") as provider_class,
+            patch("main_bot.assess_slide_content", return_value={
+                "needs_repair": True,
+                "issues": ["2-slayd juda qisqa"],
+            }),
+        ):
+            provider = provider_class.return_value
+            provider.generate_json = AsyncMock(
+                side_effect=[self._valid_outline_json(), json.dumps({"slides": []})]
+            )
+            outline = await generate_outline("Sun’iy intellekt", 10)
+
+        self.assertEqual(outline.slide_count, 10)
+        self.assertEqual(outline.slides[0].title, "Sun’iy intellekt asoslari")
+
 
 if __name__ == "__main__":
     unittest.main()

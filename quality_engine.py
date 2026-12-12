@@ -32,6 +32,7 @@ RICH_SLIDE_CHAR_MAX = 650
 
 def assess_slide_content(slides: Iterable[dict]) -> dict:
     """Detect shallow text and consecutive repeated layouts for repair passes."""
+    slides = list(slides)
     issues: list[str] = []
     slide_reports: list[dict] = []
     previous_layout = None
@@ -72,14 +73,13 @@ def assess_slide_content(slides: Iterable[dict]) -> dict:
             capacity_ratio is not None
             and (capacity_ratio > 1.25 or overflow_policy == "report")
         )
-        total_slides = len(slides) if hasattr(slides, "__len__") else None
         exempt_layouts = {
-            "title", "cover", "thanks", "table", "data_table", "chart",
-            "image", "visual_story", "comparison", "process", "timeline",
+            "table", "data_table", "chart", "image", "visual_story",
+            "comparison", "two_column", "process", "timeline", "quote",
         }
         exempt_from_minimum = (
             index == 1
-            or (total_slides is not None and index == total_slides)
+            or index == len(slides)
             or layout.casefold() in exempt_layouts
         )
         shallow = words < MIN_SLIDE_WORDS and not exempt_from_minimum
