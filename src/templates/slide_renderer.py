@@ -307,6 +307,9 @@ def render_deck_html(
         item = dict(raw_item) if isinstance(raw_item, dict) else {}
         raw_role = str(item.get("role") or item.get("kind") or "content")
         item["role"] = role_aliases.get(raw_role, raw_role)
+        slide_theme = item.get("theme_id")
+        if slide_theme is not None and slide_theme != theme:
+            raise ValueError("Slayd theme_id qiymati deck theme bilan mos emas.")
         clean.append(item)
 
     generated_plan = build_layout_plan(clean, {"renderer": "builtin_html"})
