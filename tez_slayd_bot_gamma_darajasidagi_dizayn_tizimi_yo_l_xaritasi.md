@@ -1,5 +1,9 @@
 # 🚀 TEZ SLAYD BOT — Gamma Darajasidagi Dizayn va Arxitektura Yo‘l Xaritasi
 
+> **0-bosqich audit eslatmasi (2026-12-12):** Quyidagi asl bosqich tavsiflari va acceptance criteria tarixiy mazmuni saqlangan. Ularni `main`ga tekshirmasdan to‘g‘ridan-to‘g‘ri qo‘llash mumkin emas: amaldagi ustuvor qarorlar `YAKUNIY_TEXNIK_TOPSHIRIQ.md` va koddir. 2026-12-12 `main` HEAD `59b476362c43e67d1fddf991beb39cbbd48e84d2` bo‘yicha audit: `docs/GAMMA_PHASE_0_FULL_AUDIT.md`; joriy arxitekturaga mos bajarish rejasi: `docs/GAMMA_IMPLEMENTATION_ROADMAP.md`. Audit source hujjatlarini tayyorladi, lekin production server SHA/backup/live test DNS/SSH cheklovi sabab tasdiqlanmadi. Shu sabab 0-bosqich to‘liq yopilmagan va 1-bosqich hali boshlanmagan.
+>
+> **Ustuvorlik:** Mini App-only generation; 10–25 slayd, 16:9 native editable PPTX-only; manual UZS wallet/admin review; webhook runtime, SQLite wallet/order/queue/FSM, AI contract va template catalog saqlanadi. PDF, headless Chromium, PostgreSQL JSONB migration, real image fetching, user-project persistence va cron cleanup’ni auditdan tashqari avtomatik qo‘shmang. Eski talablar o‘chirilmaydi; ziddiyat sababi va qarori audit/roadmap’da qayd etilgan.
+
 > **AI Agent uchun ko‘rsatma:** Ushbu hujjat **Tez Slayd Bot** loyihasining slayd dizayni, tuzilishi va eksport sifatini Gamma.app darajasiga olib chiqish uchun mo‘ljallangan bosqichma-bosqich texnik qo‘llanmadir. Har bir bosqichni (Phase) ketma-ket bajaring, avvalgi bosqich to‘liq test qilinib barqaror ishlagandan so‘ng keyingisiga o‘ting.
 
 ---
@@ -134,3 +138,15 @@
 1. **Bir vaqtda faqat bitta bosqichni bajaring.** Har bir bosqich yakunida nimalar qilinganini qisqacha hisobot bering va keyingi bosqichga o‘tish uchun tasdiq so‘rang.
 2. **Hardcode qilmang:** Hech bir rang kodi (`#FFFFFF`) yoki shrift nomi HTML/Python layout fayllariga to‘g‘ridan-to‘g‘ri yozilmasin — faqat `Theme` o‘zgaruvchilaridan olinsin.
 3. **Xatolarni ushlash (Fallback):** Agar Unsplash rasm topa olmasa yoki ikonka nomi noto‘g‘ri kelsa, tizim to‘xtab qolmasin — avtomatik ravishda mavzuga mos geometrik placeholder yoki standart ikonka qo‘yilsin.
+
+## Auditdan keyingi hujjat o‘zgarishi
+
+Asl talablar yuqorida to‘liq saqlanadi; ushbu izoh ularni o‘chirmaydi, balki joriy qarorlar bilan qanday bajarilishini belgilaydi:
+
+- 1-bosqich: avval mavjud olti active theme ID uchun catalog/theme token parity; sakkiz theme talabi kengaytma sifatida qoladi va yangi schema/legacy mapping bilan bajariladi.
+- 2-bosqich: `src/ai/content_contract.py` va amaldagi bir-so‘rov generation’ni saqlab mapping/validation/repeat policy’ni mustahkamlash; Pydantic yoki ikkinchi Gemini call audit/product qarorisiz shart emas.
+- 3-bosqich: catalog sample preview’ni generated-deck preview/editor bilan tenglashtirish uchun alohida UI/state work; rasm/inline editing persistence darhol mavjud deb qaralmaydi.
+- 4-bosqich: mavjud `src/export/pptx_native.py`-ni bir xil normalized model/theme/layout’ga moslashtirish; native editable bar-shape’lar native Office chart degani emas.
+- 5-bosqich: faqat o‘lchangan storage/RAM muammosi uchun optimizatsiya; hozirgi PPTX `BytesIO`; user deck JSON/PostgreSQL va scheduled cleanup avtomatik scope emas.
+
+Aniq fayl, test, xavf, acceptance va PR chegaralari `docs/GAMMA_IMPLEMENTATION_ROADMAP.md`da; batafsil joriy holat `docs/GAMMA_PHASE_0_FULL_AUDIT.md`da.
