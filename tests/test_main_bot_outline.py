@@ -89,9 +89,9 @@ class MainBotOutlineTests(unittest.TestCase):
             _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
 
         data = make_outline(10)
-        data["slides"][4]["bullets"][0] = "A" * 221
-        with self.assertRaisesRegex(ValueError, "juda uzun bullet"):
-            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        data["slides"][4]["bullets"][0] = "A" * 301
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(len(result.slides[4].bullets[0]), 280)
 
     def test_accepts_grounded_structured_visual_data(self):
         data = make_outline(10)
@@ -140,6 +140,41 @@ class MainBotOutlineTests(unittest.TestCase):
         self.assertEqual(len(result.slides[4].bullets), 1)
         self.assertIn("Ko'rsatkich", result.slides[4].bullets[0])
         self.assertEqual(result.slides[4].visual_type, "table")
+
+    def test_missing_bullets_are_normalized_for_cover_and_structural_slides(self):
+        data = make_outline(10)
+        data["slides"][0].pop("bullets")
+        data["slides"][3].update({
+            "visual_type": "chart",
+            "bullets": None,
+            "values": [{"label": "2024", "value": 12}, {"label": "2025", "value": 18}],
+        })
+        data["slides"][4].update({
+            "visual_type": "table",
+            "bullets": None,
+            "rows": [["Ko‘rsatkich", "Qiymat"], ["A", "10"], ["B", "12"]],
+        })
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slides[0].bullets, [])
+        self.assertTrue(result.slides[3].bullets)
+        self.assertTrue(result.slides[4].bullets)
+
+    def test_truncates_overlong_bullets_at_280_character_word_boundary(self):
+        data = make_outline(10)
+        original = ("Mazmunli so‘z " * 30).strip()
+        data["slides"][3]["bullets"][0] = original
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        bullet = result.slides[3].bullets[0]
+        self.assertLessEqual(len(bullet), 280)
+        self.assertTrue(original.startswith(bullet))
+        self.assertFalse(bullet.endswith(" "))
+        self.assertFalse(bullet.endswith("Mazmunli so"))
+
+    def test_accepts_missing_bullets_on_final_thanks_slide(self):
+        data = make_outline(10)
+        data["slides"][-1].pop("bullets")
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slides[-1].bullets, [])
 
     def test_invalid_visual_type_is_rejected(self):
         data = make_outline(10)
