@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, feat/gamma-stage-1-theme-token-parity, feat/gamma-stage-2-ai-layout-capacity, feat/gamma-stage-3-miniapp-preview-editor, feat/gamma-stage-4-pptx-parity-quality]
   push:
-    branches: [main, feat/gamma-stage-1-theme-token-parity, feat/gamma-stage-2-ai-layout-capacity, feat/gamma-stage-3-miniapp-preview-editor]
+    branches: [main, feat/gamma-stage-1-theme-token-parity, feat/gamma-stage-2-ai-layout-capacity, feat/gamma-stage-3-miniapp-preview-editor, feat/gamma-stage-4-pptx-parity-quality]
     paths-ignore:
       - "**.md"
       - "docs/**"
