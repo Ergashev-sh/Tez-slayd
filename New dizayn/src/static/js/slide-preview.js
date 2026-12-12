@@ -376,12 +376,6 @@
       return;
     }
     previousButton.hidden = false;
-      nextButton.hidden = false;
-      previousButton.disabled = true;
-      nextButton.disabled = true;
-      return;
-    }
-    previousButton.hidden = false;
     nextButton.hidden = false;
     const slides = Array.isArray(tpl.slides) ? tpl.slides : [];
     const current = slides[state.modalSlideIndex] || { title: tpl.name, body: tpl.description };
