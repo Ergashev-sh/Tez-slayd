@@ -125,15 +125,24 @@ def repair_prompt(topic: str, slide: dict | None = None, issues: Iterable[str] =
 
 @dataclass
 class QualityReport:
+    slides_checked: int = 0
+    shapes_checked: int = 0
     text_shapes_checked: int = 0
     text_shapes_adjusted: int = 0
     text_shapes_at_minimum: int = 0
+    text_overflows: int = 0
+    min_font_violations: int = 0
     out_of_bounds_shapes: int = 0
+    near_bounds_shapes: int = 0
     warnings: list[str] | None = None
+    overflow_shapes: list[str] | None = None
+    out_of_bounds: list[str] | None = None
+    near_bounds: list[str] | None = None
 
     def to_dict(self) -> dict:
         result = asdict(self)
-        result["warnings"] = result["warnings"] or []
+        for key in ("warnings", "overflow_shapes", "out_of_bounds", "near_bounds"):
+            result[key] = result[key] or []
         return result
 
 
@@ -213,11 +222,16 @@ def _scale_frame_font_size(frame, factor: float) -> None:
 
 
 def _fit_frame(shape, frame, report: QualityReport) -> None:
+    # Every text frame, including an empty placeholder, receives native fit mode.
+    try:
+        frame.word_wrap = True
+        frame.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
+    except (AttributeError, ValueError):
+        pass
+    report.text_shapes_checked += 1
     text = _frame_text(frame)
     if not text or shape.width <= 0 or shape.height <= 0:
         return
-
-    report.text_shapes_checked += 1
     explicit_sizes = [
         run.font.size.pt
         for paragraph in frame.paragraphs
@@ -245,33 +259,40 @@ def _fit_frame(shape, frame, report: QualityReport) -> None:
                 shape.name, original_size, factor,
             )
 
-    # PowerPoint's native fit mode is a final safeguard for font/theme differences.
-    try:
-        frame.word_wrap = True
-        frame.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
-    except (AttributeError, ValueError):
-        pass
-
     final_size = min(original_size, _font_size_pt(frame))
     final_required = _estimate_required_height_pt(frame, final_size, shape.width)
     if final_required > height_pt:
+        report.text_overflows += 1
+        report.overflow_shapes = report.overflow_shapes or []
+        report.overflow_shapes.append(shape.name)
         report.warnings = report.warnings or []
         report.warnings.append(
-            f"{shape.name}: matn taxminiy sig‘imdan katta ({final_required:.0f}pt / {height_pt:.0f}pt)."
+            f"{shape.name}: matn sig‘imi oshgan ({final_required:.0f}pt / {height_pt:.0f}pt)."
         )
+        if final_size <= MIN_FONT_PT + 0.05:
+            report.min_font_violations += 1
+            report.text_shapes_at_minimum += 1
 
 
 def _check_bounds(shape, slide_width: int, slide_height: int, report: QualityReport, slide_no: int) -> None:
     if shape.width <= 0 or shape.height <= 0:
         return
-    if (
-        shape.left < 0 or shape.top < 0
-        or shape.left + shape.width > slide_width
-        or shape.top + shape.height > slide_height
-    ):
+    left, top = int(shape.left), int(shape.top)
+    right, bottom = left + int(shape.width), top + int(shape.height)
+    label = f"{slide_no}-slayd: {shape.name}"
+    if left < 0 or top < 0 or right > slide_width or bottom > slide_height:
         report.out_of_bounds_shapes += 1
+        report.out_of_bounds = report.out_of_bounds or []
+        report.out_of_bounds.append(label)
         report.warnings = report.warnings or []
-        report.warnings.append(f"{slide_no}-slayd, {shape.name}: obyekt slayd chegarasidan chiqib ketgan.")
+        report.warnings.append(f"{label}: obyekt slayd chegarasidan chiqib ketgan.")
+        return
+    # Flag valid objects with less than 0.02in breathing room to an edge.
+    edge_margin = int(0.02 * EMU_PER_INCH)
+    if min(left, top, slide_width - right, slide_height - bottom) <= edge_margin:
+        report.near_bounds_shapes += 1
+        report.near_bounds = report.near_bounds or []
+        report.near_bounds.append(label)
 
 
 def apply_quality_pass(presentation, *, strict: bool = False) -> dict:
@@ -286,9 +307,11 @@ def apply_quality_pass(presentation, *, strict: bool = False) -> dict:
     slide_height = presentation.slide_height
 
     for slide_no, slide in enumerate(presentation.slides, start=1):
+        report.slides_checked += 1
         # Group-child coordinates are relative to their parent group, so only
         # top-level shapes are checked against full-slide boundaries.
         for shape in slide.shapes:
+            report.shapes_checked += 1
             _check_bounds(shape, slide_width, slide_height, report, slide_no)
         for shape in _iter_shapes(slide.shapes):
             if getattr(shape, "has_text_frame", False):
