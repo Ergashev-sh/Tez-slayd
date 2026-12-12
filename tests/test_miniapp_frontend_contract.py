@@ -28,6 +28,11 @@ class MiniAppFrontendContractTests(unittest.TestCase):
         self.assertLess(source.index("slide-preview.js"), source.index("miniapp-bridge.js"))
         self.assertEqual(source.count("miniapp-bridge.js"), 1)
 
+    def test_production_generation_uses_native_exporter_not_browser_adapter(self) -> None:
+        source = (ROOT / "miniapp_routes.py").read_text(encoding="utf-8")
+        self.assertIn("from src.export.pptx_native import export_outline", source)
+        self.assertNotIn("from src.export.browser import export_deck", source)
+
     def test_presentation_create_sends_required_idempotency_key(self) -> None:
         source = BRIDGE.read_text(encoding="utf-8")
         self.assertIn('idempotency_key: pendingOrderRequest.key', source)
