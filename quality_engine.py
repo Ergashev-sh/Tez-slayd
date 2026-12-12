@@ -99,19 +99,25 @@ def assess_slide_content(slides: Iterable[dict]) -> dict:
 
 
 def repair_prompt(topic: str, slide: dict | None = None, issues: Iterable[str] = ()) -> str:
-    """Build a bounded Gemini repair instruction for shallow or repetitive slides."""
+    """Build a bounded Gemini repair instruction for capacity, shallow or repeated slides."""
     slide_text = ""
     if isinstance(slide, dict):
         slide_text = str(slide.get("title") or slide.get("slide_id") or "")
-    reason = " ".join(str(item) for item in issues).strip()
+    issue_list = [str(item) for item in issues]
+    reason = " ".join(issue_list).strip()
+    capacity_overflow = any("sig'imdan oshdi" in item.casefold() for item in issue_list)
+    instruction = (
+        "SIG'IM OSHGAN: matnni qisqartir, takrorlarni olib tashla, har bir fikrni ixcham yoz; "
+        "max_words chegarasidan va 1.25 capacity_ratio dan oshirma. "
+        if capacity_overflow else
+        "Bu slaydni yuqori zichlikka ko'tarib, 350–650 belgiga yaqin boyit: "
+    )
     return (
         f"Mavzu: {topic}. "
         f"{('Slayd: ' + slide_text + '. ') if slide_text else ''}"
         f"{('Muammo: ' + reason + '. ') if reason else ''}"
-        ("SIG'IM OSHGAN: matnni qisqartir, takrorlarni olib tashla, har bir fikrni ixcham yoz; "
-         "max_words chegarasidan va 1.25 capacity_ratio dan oshirma. " if any("sig'imdan oshdi" in str(x).casefold() for x in issues)
-         else "Bu slaydni yuqori zichlikka ko'tarib, 350–650 belgiga yaqin boyit: ")
-        "15–25 so‘zlik lead/subtitle, 4 yoki 5 ta qalin sarlavhacha (2–4 so‘z) "
+        + instruction
+        + "15–25 so‘zlik lead/subtitle, 4 yoki 5 ta qalin sarlavhacha (2–4 so‘z) "
         "+ 15–25 so‘zlik tushuntirishdan iborat band, kamida bitta aniq raqam, "
         "sabab-oqibat, mexanizm yoki real misol qo‘sh. Umumiy/suvli gaplarni olib tashla "
         "va avvalgi slayd layoutidan boshqa layout tanla. Faqat JSON qaytar."
