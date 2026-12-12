@@ -107,20 +107,19 @@ def repair_prompt(topic: str, slide: dict | None = None, issues: Iterable[str] =
     reason = " ".join(issue_list).strip()
     capacity_overflow = any("sig'imdan oshdi" in item.casefold() for item in issue_list)
     instruction = (
-        "SIG'IM OSHGAN: matnni qisqartir, takrorlarni olib tashla, har bir fikrni ixcham yoz; "
-        "max_words chegarasidan va 1.25 capacity_ratio dan oshirma. "
+        "SIG'IM OSHGAN: matnni qisqartir, takrorlarni olib tashla, faqat asosiy dalil va xulosani saqla; "
+        "max_words chegarasidan va 1.25 capacity_ratio dan oshirma. Yangi tafsilot qo'shma. "
         if capacity_overflow else
         "Bu slaydni yuqori zichlikka ko'tarib, 350–650 belgiga yaqin boyit: "
+        "15–25 so‘zlik lead/subtitle, 4 yoki 5 ta mazmunli band va aniq dalil qo'sh. "
     )
     return (
         f"Mavzu: {topic}. "
         f"{('Slayd: ' + slide_text + '. ') if slide_text else ''}"
         f"{('Muammo: ' + reason + '. ') if reason else ''}"
         + instruction
-        + "15–25 so‘zlik lead/subtitle, 4 yoki 5 ta qalin sarlavhacha (2–4 so‘z) "
-        "+ 15–25 so‘zlik tushuntirishdan iborat band, kamida bitta aniq raqam, "
-        "sabab-oqibat, mexanizm yoki real misol qo‘sh. Umumiy/suvli gaplarni olib tashla "
-        "va avvalgi slayd layoutidan boshqa layout tanla. Faqat JSON qaytar."
+        + "Umumiy/suvli gaplarni olib tashla va avvalgi slayd layoutidan boshqa layout tanla. "
+        "Faqat JSON qaytar."
     )
 
 
