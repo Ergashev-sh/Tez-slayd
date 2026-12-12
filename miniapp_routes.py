@@ -24,6 +24,7 @@ import main_bot
 from src.billing import wallet
 from src.jobs import queue as generation_queue
 from src.templates import catalog as template_catalog
+from src.templates import builtin as builtin_templates
 
 log = logging.getLogger("tez-slayd.miniapp")
 ROOT = Path(__file__).resolve().parent
@@ -32,20 +33,12 @@ MAX_INIT_DATA_AGE = 24 * 60 * 60
 SLIDE_MIN, SLIDE_MAX = 10, 25
 BASE_PRICE_UZS, EXTRA_SLIDE_UZS = 0, 0
 TEMPLATES = {
-    "academic-blue": "Akademik Ko‘k",
-    "business-pro": "Biznes Pro",
-    "minimalist-light": "Minimalist",
-    "tech-cyan": "Texnologiya",
-    "emerald-edu": "Ekologiya va Tabiat",
-    "royal-indigo": "Strategiya Indigo",
+    template_id: metadata["display_name"]
+    for template_id, metadata in builtin_templates._THEMES.items()
 }
 TEMPLATE_ACCENTS = {
-    "academic-blue": "2563EB",
-    "business-pro": "0F766E",
-    "minimalist-light": "64748B",
-    "tech-cyan": "06B6D4",
-    "emerald-edu": "059669",
-    "royal-indigo": "6366F1",
+    template_id: builtin_templates.get_theme(template_id)["accent"]
+    for template_id in TEMPLATES
 }
 
 
@@ -733,12 +726,22 @@ def register_miniapp_routes(app) -> None:
         for template_id, name in TEMPLATES.items():
             if template_id not in active_ids:
                 continue
-            category, description = descriptions.get(template_id, ("html", name))
-            templates.append({
+            if builtin_templates.is_presenton_template(template_id):
+                metadata = builtin_templates.get_presenton_metadata(template_id)
+                category = str(metadata.get("category") or "presenton")
+                description = str(metadata.get("description") or name)
+            else:
+                category, description = descriptions.get(template_id, ("html", name))
+            item = {
                 "id": template_id, "name": name, "category": category,
                 "description": description, "type": "html",
                 "preview_url": f"/api/design-catalog/{template_id}/preview",
-            })
+                "theme_class": f"theme-{template_id}",
+                "accent": TEMPLATE_ACCENTS.get(template_id, "2563EB"),
+            }
+            if builtin_templates.is_presenton_template(template_id):
+                item["thumbnail_url"] = f"/api/design-catalog/{template_id}/thumbnail"
+            templates.append(item)
         return jsonify({"ok": True, "templates": templates})
 
     @app.get("/api/design-catalog/<template_id>/preview")
@@ -754,6 +757,22 @@ def register_miniapp_routes(app) -> None:
             return jsonify({"ok": False, "error": "Dizayn topilmadi yoki faol emas."}), 404
         from src.templates.slide_renderer import render_preview_html
         return Response(render_preview_html(template_id), content_type="text/html; charset=utf-8")
+
+    @app.get("/api/design-catalog/<template_id>/thumbnail")
+    def miniapp_design_catalog_thumbnail(template_id: str):
+        if not builtin_templates.is_presenton_template(template_id):
+            return jsonify({"ok": False, "error": "Thumbnail topilmadi."}), 404
+        try:
+            with _db_connection() as conn:
+                template_catalog.ensure_template_catalog_schema(conn)
+                active_ids = template_catalog.active_template_ids(conn)
+        except sqlite3.Error:
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        if template_id not in active_ids:
+            return jsonify({"ok": False, "error": "Dizayn faol emas."}), 404
+        directory = ROOT / "src" / "templates" / "presenton" / template_id / "static"
+        return send_from_directory(directory, "preview.webp", mimetype="image/webp", max_age=86400)
+
 
     @app.get("/api/admin/templates")
     def miniapp_admin_list_templates():
@@ -853,10 +872,17 @@ def register_miniapp_routes(app) -> None:
                 pricing = _pricing(conn)
         except sqlite3.Error:
             return jsonify({"ok": False, "error": "database_unavailable"}), 503
-        return jsonify({"ok": True, "pricing": pricing, "templates": [
-            {"id": key, "name": value, "type": "html"}
-            for key, value in TEMPLATES.items() if key in active_ids
-        ]})
+        templates = []
+        for key, value in TEMPLATES.items():
+            if key not in active_ids:
+                continue
+            item = {"id": key, "name": value, "type": "html"}
+            if builtin_templates.is_presenton_template(key):
+                item["thumbnail_url"] = f"/api/design-catalog/{key}/thumbnail"
+                item["theme_class"] = f"theme-{key}"
+                item["accent"] = TEMPLATE_ACCENTS[key]
+            templates.append(item)
+        return jsonify({"ok": True, "pricing": pricing, "templates": templates})
 
     @app.get("/api/admin/dashboard")
     def miniapp_admin_dashboard():
