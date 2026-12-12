@@ -183,7 +183,7 @@ class MainBotOutlineTests(unittest.TestCase):
         data["slides"][-1]["bullets"] = None
         data["slides"][3].update({
             "visual_type": "kpi_stats",
-            "bullets": [" ".join(["Ko‘rsatkichlar tahlili va natijalarning amaliy izohi"] * 5)],
+            "bullets": ["Ko‘rsatkichlar tahlili va amaliy natijalar Ko‘rsatkichlar tahlili va amaliy natijalar Ko‘rsatkichlar tahlili va amaliy natijalar Ko‘rsatkichlar tahlili va amaliy natijalar Ko‘rsatkichlar tahlili va amaliy natijalar Ko‘rsatkichlar tahlili va"],
             "values": [
                 {"label": "2024", "value": 12},
                 {"label": "2025", "value": 18},
