@@ -354,11 +354,14 @@ def _render_slide(slide, item, index, total, theme, topic):
     slide.background.fill.fore_color.rgb = _rgb(palette["bg"])
     role = str(item.get("role") or "content")
     title = str(item.get("title") or topic)
+    layout_plan = item.get("layout_plan") if isinstance(item.get("layout_plan"), dict) else {}
+    archetype = str(item.get("selected_archetype") or layout_plan.get("selected_archetype")
+                    or item.get("layout_type") or item.get("intent") or "")
 
-    if role == "title":
+    if role == "title" or archetype == "title":
         _render_cover(slide, item, topic, palette)
         return
-    if role == "thanks":
+    if role == "thanks" or archetype == "thanks":
         _add_text(slide, title or "E’tiboringiz uchun rahmat", 0.85, 2.75, 11.65, 1.25,
                   size=36, color=palette["text"], bold=True, align=PP_ALIGN.CENTER)
         _add_rect(slide, 5.25, 4.15, 2.8, 0.055, palette["accent"])
@@ -371,9 +374,8 @@ def _render_slide(slide, item, index, total, theme, topic):
         _add_text(slide, lead, 0.82, 1.58, 11.65, 0.46,
                   size=lead_size, color=palette["muted"], valign=MSO_ANCHOR.TOP)
     intent = str(item.get("intent") or "")
-    layout_plan = item.get("layout_plan") if isinstance(item.get("layout_plan"), dict) else {}
-    archetype = str(item.get("selected_archetype") or layout_plan.get("selected_archetype")
-                    or item.get("layout_type") or intent or "")
+    if not archetype:
+        archetype = intent
     if archetype == "agenda":
         _render_agenda(slide, item, palette)
     elif archetype == "introduction":
@@ -505,7 +507,7 @@ def outline_to_native_slides(outline: Any) -> list[dict]:
         }
         # Preserve newer normalized fields when present; older SlideContent
         # objects simply omit them and remain fully compatible.
-        for field in ("layout_type", "layout_id", "layout_intent", "key_message", "body", "body_blocks"):
+        for field in ("layout_type", "selected_archetype", "layout_id", "layout_intent", "key_message", "body", "body_blocks"):
             value = getattr(item, field, None)
             if value is not None:
                 visual_fields[field] = value
