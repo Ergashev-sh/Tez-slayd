@@ -258,7 +258,7 @@ class EditablePowerPointExportTests(unittest.TestCase):
     def test_native_export_rejects_layout_id_archetype_mismatch(self):
         slides = [{"role": "content", "title": "Layout", "bullets": ["Content"]} for _ in range(10)]
         slides[3]["selected_archetype"] = "chart"
-        slides[3]["layout_id"] = "builtin:agenda"
+        slides[3]["layout_id"] = "academic-blue:agenda:v1"
         with self.assertRaisesRegex(ValueError, "layout_id"):
             build_editable_pptx(slides, "academic-blue", "Invalid layout contract")
 
