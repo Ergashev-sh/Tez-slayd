@@ -198,6 +198,7 @@
 
             <h2 id="genStatusTitle" class="gen-title">Slaydlar generatsiya qilinmoqda...</h2>
             <p id="genStatusSub" class="gen-sub">Iltimos, sahifani yopmang. Jarayon bir necha soniya davom etadi.</p>
+            <button type="button" id="openDeckEditorBtn" class="btn btn-primary btn-block hidden">Taqdimotni ko‘rish va tahrirlash</button>
 
             <div class="gen-steps-list" id="genStepsList">
               <div class="gen-step active" data-threshold="15">
@@ -483,6 +484,26 @@
       <div id="planDetailsContent" class="plan-details-content"></div>
       <button type="button" id="buySubscriptionBtn" class="btn btn-primary btn-block" disabled>Obuna moduli yoqilmagan</button>
     </div>
+  </div>
+
+ 
+  <div id="deckEditorModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="deckEditorTitle">
+    <section class="modal-sheet deck-editor-sheet">
+      <header class="modal-header">
+        <div><h2 id="deckEditorTitle" class="modal-title">Taqdimot muharriri</h2><p class="modal-subtitle">O‘zgarishlar faqat ushbu sessiyada saqlanadi.</p></div>
+        <button type="button" id="closeDeckEditorBtn" class="icon-close-btn" aria-label="Yopish">×</button>
+      </header>
+      <div class="deck-editor-controls">
+        <label class="input-group"><span>Mavzu</span><select id="editorThemeSelect" class="form-input"></select></label>
+        <label class="input-group"><span>Slayd</span><select id="editorSlideSelect" class="form-input"></select></label>
+        <label class="input-group"><span>Layout</span><select id="editorLayoutSelect" class="form-input"></select></label>
+        <label class="input-group"><span>Sarlavha</span><input id="editorTitleInput" class="form-input" maxlength="180" type="text"></label>
+        <label class="input-group"><span>Asosiy matn</span><textarea id="editorBodyInput" class="form-input" rows="4" maxlength="4000"></textarea></label>
+        <p id="editorRevisionLabel" class="editor-revision" aria-live="polite">Revision 1</p>
+      </div>
+      <div class="deck-editor-preview"><iframe id="deckEditorFrame" title="Taqdimot jonli preview" sandbox="allow-same-origin"></iframe></div>
+      <button type="button" id="exportEditedDeckBtn" class="btn btn-primary btn-block">Tahrirlangan PPTX yuklab olish</button>
+    </section>
   </div>
 
   <!-- Toast Notification -->
