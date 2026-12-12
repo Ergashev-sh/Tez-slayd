@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, feat/gamma-stage-1-theme-token-parity]
     paths-ignore:
       - "**.md"
       - "docs/**"
