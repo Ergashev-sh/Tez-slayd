@@ -90,8 +90,8 @@ class MainBotOutlineTests(unittest.TestCase):
 
         data = make_outline(10)
         data["slides"][4]["bullets"][0] = "A" * 221
-        with self.assertRaisesRegex(ValueError, "juda uzun bullet"):
-            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(len(result.slides[4].bullets[0]), 220)
 
     def test_accepts_grounded_structured_visual_data(self):
         data = make_outline(10)
