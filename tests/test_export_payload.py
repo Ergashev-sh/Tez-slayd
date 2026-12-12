@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 
 from src.export.browser import outline_to_render_slides
-from src.export.pptx_native import outline_to_native_slides
+from src.export.pptx_native import build_editable_pptx, outline_to_native_slides
 from src.templates.slide_renderer import render_deck_html
 
 
@@ -88,6 +88,15 @@ class ExportPayloadTests(unittest.TestCase):
         html = render_deck_html(slides, theme="academic-blue")
         self.assertIn('data-schema-version="1.0.0"', html)
         self.assertIn('data-revision="rev-42"', html)
+
+
+    def test_native_payload_uses_requested_theme_and_rejects_stale_theme(self):
+        slides = outline_to_native_slides(make_outline(), theme="business-pro")
+        self.assertTrue(all(item["theme_id"] == "business-pro" for item in slides))
+        pptx = build_editable_pptx(slides, "business-pro", "Theme contract")
+        self.assertTrue(pptx.startswith(b"PK"))
+        with self.assertRaisesRegex(ValueError, "theme_id"):
+            build_editable_pptx(slides, "royal-indigo", "Stale theme")
 
 if __name__ == "__main__":
     unittest.main()
