@@ -636,8 +636,9 @@ def _parse_outline(
     # before the renderer can consume it. This catches malformed structured data
     # that the legacy parser previously could silently drop.
     design_profile = build_design_system({"slides": []}, expected_slide_count)
+    role_aliases = {"title": "cover"}
     role_by_position = {
-        index: item["role"]
+        index: role_aliases.get(item["role"], item["role"])
         for index, item in enumerate(design_profile["fixed_sequence"])
         if item.get("role") != "content"
     }
