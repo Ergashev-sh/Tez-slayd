@@ -24,6 +24,7 @@ from quality_engine import apply_quality_pass
 from universal_layout_engine import build_layout_plan
 from src.templates.builtin import get_theme
 from src.templates import builtin, catalog
+from src.export import presenton_layout_renderer
 
 
 log = logging.getLogger("tez-slayd.pptx-export")
@@ -460,6 +461,30 @@ def build_editable_pptx(
     _theme_palette(theme)  # Fail closed for unknown theme IDs.
     if not isinstance(slides, list) or not 10 <= len(slides) <= 25:
         raise ValueError("Taqdimot 10–25 slayd oralig'ida bo'lishi kerak.")
+
+    # Presenton uses the full component tree only for the explicitly selected
+    # template. Keep the established semantic renderer as a fail-safe fallback.
+    if builtin.is_presenton_template(theme):
+        try:
+            presenton_bytes = presenton_layout_renderer.render_presenton_pptx(
+                slides, theme, topic
+            )
+            with zipfile.ZipFile(io.BytesIO(presenton_bytes)) as archive:
+                if archive.testzip() is not None:
+                    raise RuntimeError("Presenton PPTX arxivi buzilgan.")
+                rendered_slides = [
+                    name for name in archive.namelist()
+                    if name.startswith("ppt/slides/slide") and name.endswith(".xml")
+                ]
+                if len(rendered_slides) != len(slides):
+                    raise RuntimeError("Presenton PPTX slaydlar soni noto'g'ri.")
+            report = {"slide_count": len(slides), "issues": [], "renderer": "presenton"}
+            return (presenton_bytes, report) if return_quality_report else presenton_bytes
+        except Exception:
+            log.exception(
+                "presenton_native_renderer_failed; using semantic fallback theme=%s",
+                theme,
+            )
 
     presentation = Presentation()
     presentation.slide_width = SLIDE_W
