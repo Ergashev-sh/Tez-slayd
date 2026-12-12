@@ -70,7 +70,7 @@ def assess_slide_content(slides: Iterable[dict]) -> dict:
         )
         over_capacity = bool(
             capacity_ratio is not None
-            and (capacity_ratio > 1.25 or (overflow_policy == "report" and words > max_words))
+            and (capacity_ratio > 1.25 or overflow_policy == "report")
         )
         shallow = words < MIN_SLIDE_WORDS
         repeated = repeated_layout_run >= 3
