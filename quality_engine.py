@@ -61,8 +61,24 @@ def assess_slide_content(slides: Iterable[dict]) -> dict:
         else:
             repeated_layout_run = 1
         previous_layout = layout
+        max_words = slide.get("max_words")
+        overflow_policy = str(slide.get("overflow_policy") or "reject")
+        capacity_ratio = (
+            words / max_words
+            if isinstance(max_words, int) and not isinstance(max_words, bool) and max_words > 0
+            else None
+        )
+        over_capacity = bool(
+            capacity_ratio is not None
+            and (capacity_ratio > 1.25 or (overflow_policy == "report" and words > max_words))
+        )
         shallow = words < MIN_SLIDE_WORDS
         repeated = repeated_layout_run >= 3
+        if over_capacity:
+            issues.append(
+                f"{index}-slayd matni sig'imdan oshdi: {words}/{max_words} so'z "
+                f"(capacity_ratio={capacity_ratio:.2f}); mazmunni qisqartirish shart."
+            )
         if shallow:
             issues.append(f"{index}-slayd juda qisqa: {words} ta so‘z (kamida {MIN_SLIDE_WORDS}).")
         if repeated:
@@ -74,6 +90,9 @@ def assess_slide_content(slides: Iterable[dict]) -> dict:
             "layout": layout,
             "shallow": shallow,
             "repeated_layout": repeated,
+            "max_words": max_words if isinstance(max_words, int) else None,
+            "capacity_ratio": round(capacity_ratio, 3) if capacity_ratio is not None else None,
+            "over_capacity": over_capacity,
         })
     needs_repair = bool(issues)
     return {"needs_repair": needs_repair, "issues": issues, "slides": slide_reports}
@@ -89,7 +108,9 @@ def repair_prompt(topic: str, slide: dict | None = None, issues: Iterable[str] =
         f"Mavzu: {topic}. "
         f"{('Slayd: ' + slide_text + '. ') if slide_text else ''}"
         f"{('Muammo: ' + reason + '. ') if reason else ''}"
-        "Bu slaydni yuqori zichlikka ko'tarib, 350–650 belgiga yaqin boyit: "
+        ("SIG'IM OSHGAN: matnni qisqartir, takrorlarni olib tashla, har bir fikrni ixcham yoz; "
+         "max_words chegarasidan va 1.25 capacity_ratio dan oshirma. " if any("sig'imdan oshdi" in str(x).casefold() for x in issues)
+         else "Bu slaydni yuqori zichlikka ko'tarib, 350–650 belgiga yaqin boyit: ")
         "15–25 so‘zlik lead/subtitle, 4 yoki 5 ta qalin sarlavhacha (2–4 so‘z) "
         "+ 15–25 so‘zlik tushuntirishdan iborat band, kamida bitta aniq raqam, "
         "sabab-oqibat, mexanizm yoki real misol qo‘sh. Umumiy/suvli gaplarni olib tashla "
