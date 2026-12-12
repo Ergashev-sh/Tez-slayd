@@ -445,7 +445,7 @@ def _enforce_repeat_policy(plans: list[dict]) -> None:
             group = str(policy.get("variant_group") or candidate)
             maximum = policy.get("max_per_deck")
             gap = max(0, int(policy.get("min_gap") or 0))
-            recent = history[-(gap + 1):] if gap else []
+            recent = history[-gap:] if gap else []
             if maximum is not None and used.get(candidate, 0) >= int(maximum):
                 continue
             if gap and group in {
