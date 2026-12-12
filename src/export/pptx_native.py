@@ -118,7 +118,8 @@ def _add_bullets(slide, items, palette, *, top=2.0, font_size=16, max_items=8):
     values = [str(value).strip() for value in (items or []) if str(value).strip()][:max_items]
     if not values:
         return
-    row_h = min(0.62, 4.55 / len(values))
+    available_height = max(0.25, 6.78 - top)
+    row_h = min(0.62, available_height / len(values))
     for index, value in enumerate(values):
         y = top + index * row_h
         _add_oval(slide, 0.86, y + 0.20, 0.09, palette["accent"])
@@ -157,8 +158,16 @@ def _render_cover(slide, item, topic, palette):
 def _render_comparison(slide, item, palette):
     sides = item.get("comparison_sides") or []
     if len(sides) != 2:
-        _add_bullets(slide, item.get("bullets"), palette)
-        return
+        values = [str(value).strip() for value in (item.get("bullets") or []) if str(value).strip()]
+        if len(values) >= 2:
+            midpoint = (len(values) + 1) // 2
+            sides = [
+                {"title": "1-qism", "bullets": values[:midpoint]},
+                {"title": "2-qism", "bullets": values[midpoint:]},
+            ]
+        else:
+            _add_bullets(slide, values, palette)
+            return
     card_y, card_h, card_w = 2.0, 4.45, 5.75
     for index, side in enumerate(sides):
         x = 0.78 + index * 5.98
