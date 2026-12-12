@@ -46,6 +46,50 @@ class ValidateManifestTests(unittest.TestCase):
         errors = catalog.validate_manifest(_valid_manifest(), REPO_ROOT)
         self.assertEqual(errors, [])
 
+    def test_builtin_theme_tokens_share_versioned_schema_and_fail_closed(self):
+        required = {
+            "schema_version", "bg_canvas", "bg_card", "bg_card_alt",
+            "text_primary", "text_muted", "accent", "border",
+            "font_family", "radius",
+        }
+        self.assertEqual(set(builtin._THEMES), {
+            "academic-blue", "business-pro", "minimalist-light",
+            "tech-cyan", "emerald-edu", "royal-indigo",
+        })
+        for theme_id in builtin._THEMES:
+            with self.subTest(theme=theme_id):
+                tokens = builtin.get_theme(theme_id)
+                self.assertEqual(set(tokens), required)
+                self.assertEqual(tokens["schema_version"], "1.0.0")
+                self.assertEqual(catalog.get_theme(theme_id), tokens)
+                self.assertEqual(len(tokens["bg_canvas"]), 6)
+        with self.assertRaisesRegex(ValueError, "Noma"):
+            builtin.get_theme("unknown-theme")
+        with self.assertRaisesRegex(ValueError, "Noma"):
+            catalog.get_theme("unknown-theme")
+
+    def test_manifest_exports_complete_theme_tokens(self):
+        manifest = builtin.build_manifest("academic-blue")
+        tokens = manifest["theme_tokens"]
+        self.assertEqual(tokens["schema_version"], "1.0.0")
+        self.assertEqual(tokens["bg_canvas"], "1E3A8A")
+        self.assertEqual(tokens["css_class"], "theme-academic-blue")
+        for key in (
+            "bg_canvas", "bg_card", "bg_card_alt", "text_primary",
+            "text_muted", "accent", "border", "font_family", "radius",
+        ):
+            self.assertIn(key, tokens)
+
+    def test_manifest_rejects_missing_or_invalid_theme_tokens(self):
+        manifest = _valid_manifest()
+        del manifest["theme_tokens"]["accent"]
+        errors = catalog.validate_manifest(manifest, REPO_ROOT)
+        self.assertTrue(any("accent" in error for error in errors))
+        manifest = _valid_manifest()
+        manifest["theme_tokens"]["bg_canvas"] = "#12"
+        errors = catalog.validate_manifest(manifest, REPO_ROOT)
+        self.assertTrue(any("bg_canvas" in error for error in errors))
+
     def test_every_builtin_theme_manifest_is_valid(self):
         for template_id in builtin._THEMES:
             manifest = builtin.build_manifest(template_id)
@@ -107,7 +151,7 @@ class ValidateManifestTests(unittest.TestCase):
 class LayoutCompatibilityTests(unittest.TestCase):
     def test_builtin_manifest_has_stable_layout_ids_and_region_metadata(self):
         manifest = _valid_manifest()
-        self.assertEqual(manifest["version"], "1.1.0")
+        self.assertEqual(manifest["version"], "1.2.0")
         ids = [entry["layout_id"] for entry in manifest["layout_catalog"]]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertTrue(all(entry["regions"] for entry in manifest["layout_catalog"]))
@@ -217,7 +261,7 @@ class PackageLifecycleTests(unittest.TestCase):
         self.assertTrue(published["ok"])
         self.assertEqual(catalog.active_template_ids(self.conn), {"academic-blue"})
 
-        next_manifest = dict(manifest, version="1.2.0")
+        next_manifest = dict(manifest, version="1.3.0")
         catalog.register_package(self.conn, next_manifest, REPO_ROOT, uploaded_by=1)
         catalog.publish_package(self.conn, "academic-blue", next_manifest["version"], admin_id=9)
         statuses = {
@@ -225,7 +269,7 @@ class PackageLifecycleTests(unittest.TestCase):
             for row in catalog.list_packages(self.conn)
             if row["template_id"] == "academic-blue"
         }
-        self.assertEqual(statuses, {manifest["version"]: "archived", "1.2.0": "active"})
+        self.assertEqual(statuses, {manifest["version"]: "archived", "1.3.0": "active"})
 
         unpublished = catalog.unpublish_package(self.conn, "academic-blue", next_manifest["version"], admin_id=9)
         self.assertTrue(unpublished["ok"])

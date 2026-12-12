@@ -19,37 +19,26 @@ from pptx.util import Inches, Pt
 
 from quality_engine import apply_quality_pass
 from universal_layout_engine import build_layout_plan
+from src.templates.builtin import get_theme
 
 
 SLIDE_W = Inches(13.333333)
 SLIDE_H = Inches(7.5)
 
-THEME_PALETTES = {
-    "academic-blue": {
-        "bg": "1E3A8A", "accent": "93C5FD", "text": "FFFFFF",
-        "muted": "DBEAFE", "card": "244A9A", "border": "5B8CE0",
-    },
-    "business-pro": {
-        "bg": "0F172A", "accent": "2DD4BF", "text": "F8FAFC",
-        "muted": "CBD5E1", "card": "1E293B", "border": "475569",
-    },
-    "minimalist-light": {
-        "bg": "F8FAFC", "accent": "2563EB", "text": "0F172A",
-        "muted": "475569", "card": "FFFFFF", "border": "CBD5E1",
-    },
-    "tech-cyan": {
-        "bg": "083344", "accent": "67E8F9", "text": "ECFEFF",
-        "muted": "CFFAFE", "card": "164E63", "border": "0E7490",
-    },
-    "emerald-edu": {
-        "bg": "064E3B", "accent": "6EE7B7", "text": "ECFDF5",
-        "muted": "D1FAE5", "card": "065F46", "border": "10B981",
-    },
-    "royal-indigo": {
-        "bg": "312E81", "accent": "C4B5FD", "text": "EEF2FF",
-        "muted": "E0E7FF", "card": "3730A3", "border": "6366F1",
-    },
-}
+def _theme_palette(theme_id: str) -> dict[str, str]:
+    """Adapt canonical theme tokens to the native renderer's stable palette keys."""
+    tokens = get_theme(theme_id)
+    return {
+        "bg": tokens["bg_canvas"],
+        "accent": tokens["accent"],
+        "text": tokens["text_primary"],
+        "muted": tokens["text_muted"],
+        "card": tokens["bg_card"],
+        "card_alt": tokens["bg_card_alt"],
+        "border": tokens["border"],
+        "font_family": tokens["font_family"],
+        "radius": tokens["radius"],
+    }
 
 
 def _rgb(value: str) -> RGBColor:
@@ -315,7 +304,7 @@ def _render_quote(slide, item, palette):
 
 
 def _render_slide(slide, item, index, total, theme, topic):
-    palette = THEME_PALETTES[theme]
+    palette = _theme_palette(theme)
     slide.background.fill.solid()
     slide.background.fill.fore_color.rgb = _rgb(palette["bg"])
     role = str(item.get("role") or "content")
@@ -366,8 +355,7 @@ def _render_slide(slide, item, index, total, theme, topic):
 
 def build_editable_pptx(slides: list[dict], theme: str, topic: str) -> bytes:
     """Build a 16:9 PPTX with editable native PowerPoint elements."""
-    if theme not in THEME_PALETTES:
-        raise ValueError(f"Noma’lum dizayn: {theme}")
+    _theme_palette(theme)  # Fail closed for unknown theme IDs.
     if not isinstance(slides, list) or not 10 <= len(slides) <= 25:
         raise ValueError("Taqdimot 10–25 slayd oralig'ida bo'lishi kerak.")
 
@@ -502,8 +490,7 @@ def outline_to_native_slides(outline: Any) -> list[dict]:
 
 async def export_outline(outline: Any, theme: str) -> NativeExportedDeck:
     """Production export path: normalize and build editable PPTX without HTML/browser work."""
-    if theme not in THEME_PALETTES:
-        raise ValueError(f"Noma’lum dizayn: {theme}")
+    _theme_palette(theme)  # Fail closed for unknown theme IDs.
     slides = outline_to_native_slides(outline)
     topic = str(getattr(outline, "topic", "Tez Slayd")).strip() or "Tez Slayd"
     pptx = build_editable_pptx(slides, theme, topic)

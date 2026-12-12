@@ -131,7 +131,7 @@ body {
 }
 
 .slide li::marker {
-  color: currentColor;
+  color: var(--accent, currentColor);
   font-weight: 800;
 }
 
@@ -165,8 +165,8 @@ body {
 .table-wrap {
   width: 100%;
   overflow: hidden;
-  border: 1px solid rgba(100,116,139,.35);
-  border-radius: 12px;
+  border: 1px solid var(--border, rgba(100,116,139,.35));
+  border-radius: var(--radius, 12px);
 }
 
 .slide table {
@@ -178,14 +178,14 @@ body {
 
 .slide td {
   padding: .12in .16in;
-  border-bottom: 1px solid rgba(100,116,139,.25);
-  border-right: 1px solid rgba(100,116,139,.2);
+  border-bottom: 1px solid var(--border, rgba(100,116,139,.25));
+  border-right: 1px solid var(--border, rgba(100,116,139,.2));
   vertical-align: top;
 }
 
 .slide tr:first-child td {
   font-weight: 800;
-  background: rgba(37,99,235,.12);
+  background: var(--bg-card-alt, rgba(37,99,235,.12));
 }
 
 .slide tr:last-child td {
@@ -197,7 +197,7 @@ body {
   max-height: 3.8in;
   margin: .18in auto;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: var(--radius, 16px);
 }
 
 .slide-image img {
@@ -215,8 +215,8 @@ body {
   margin: .18in auto;
   overflow: hidden;
   border: 0;
-  border-radius: 18px;
-  background: #e2e8f0;
+  border-radius: var(--radius, 18px);
+  background: var(--bg-card, #e2e8f0);
   box-shadow: 0 14px 36px rgba(15,23,42,.16);
   opacity: 1;
 }
@@ -229,8 +229,8 @@ body {
 
 .image-placeholder figcaption {
   padding: .12in .18in;
-  color: #0f172a;
-  background: #ffffff;
+  color: var(--text-primary, #0f172a);
+  background: var(--bg-card-alt, #ffffff);
   font-size: 11pt;
   font-weight: 750;
   line-height: 1.25;
@@ -246,9 +246,9 @@ body {
 .comparison-side {
   min-width: 0;
   padding: .24in;
-  border: 1px solid rgba(100,116,139,.3);
-  border-radius: 14px;
-  background: rgba(255,255,255,.1);
+  border: 1px solid var(--border, rgba(100,116,139,.3));
+  border-radius: var(--radius, 14px);
+  background: var(--bg-card, rgba(255,255,255,.1));
   break-inside: avoid;
 }
 
@@ -277,9 +277,9 @@ body {
 .sequence-list li {
   position: relative;
   padding: .12in .16in .12in .56in;
-  border-left: 3px solid currentColor;
-  background: rgba(255,255,255,.1);
-  border-radius: 0 10px 10px 0;
+  border-left: 3px solid var(--accent, currentColor);
+  background: var(--bg-card, rgba(255,255,255,.1));
+  border-radius: 0 var(--radius, 10px) var(--radius, 10px) 0;
 }
 
 .sequence-list li::before {
@@ -295,9 +295,9 @@ body {
   max-width: 10in;
   margin: .25in auto;
   padding: .28in .36in;
-  border-left: 5px solid currentColor;
-  background: rgba(255,255,255,.12);
-  border-radius: 0 14px 14px 0;
+  border-left: 5px solid var(--accent, currentColor);
+  background: var(--bg-card, rgba(255,255,255,.12));
+  border-radius: 0 var(--radius, 14px) var(--radius, 14px) 0;
 }
 
 .slide-quote p {
@@ -335,7 +335,7 @@ body {
   height: .25in;
   min-width: .1in;
   border-radius: 999px;
-  background: currentColor;
+  background: var(--accent, currentColor);
 }
 
 .chart-value {
@@ -344,38 +344,30 @@ body {
 
 .slide-footer {
   padding-top: .12in;
-  border-top: 1px solid currentColor;
+  border-top: 1px solid var(--border, currentColor);
 }
 
-/* Template-specific polish: backgrounds remain sourced from slide-themes.css. */
-.slide.theme-minimalist-light {
-  background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
-  color: #0f172a;
+/* Theme values are inherited from slide-themes.css token classes. */
+.slide[class*="theme-"] {
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-family, Inter, "Segoe UI", Arial, sans-serif);
 }
 
-.slide.theme-business-pro {
-  background: linear-gradient(135deg, #0f172a 0%, #334155 100%);
-  color: #f8fafc;
+.slide[class*="theme-"] .slide-top,
+.slide[class*="theme-"] .slide-footer {
+  color: var(--text-muted);
 }
 
-.slide.theme-academic-blue {
-  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
-  color: #ffffff;
+.slide[class*="theme-"] .slide-subtitle,
+.slide[class*="theme-"] .slide-copy-muted {
+  color: var(--text-muted);
 }
 
-.slide.theme-tech-cyan {
-  background: linear-gradient(135deg, #083344 0%, #0e7490 100%);
-  color: #ecfeff;
-}
-
-.slide.theme-emerald-edu {
-  background: linear-gradient(135deg, #064e3b 0%, #059669 100%);
-  color: #ecfdf5;
-}
-
-.slide.theme-royal-indigo {
-  background: linear-gradient(135deg, #312e81 0%, #4f46e5 100%);
-  color: #eef2ff;
+.slide[class*="theme-"] .comparison-side,
+.slide[class*="theme-"] .table-wrap,
+.slide[class*="theme-"] .slide-quote {
+  border-color: var(--border);
 }
 
 @media screen {

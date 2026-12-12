@@ -55,6 +55,13 @@ VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 _STATUSES = {"draft", "active", "archived", "rejected"}
 
 
+def get_theme(theme_id: str) -> dict[str, str]:
+    """Return canonical built-in theme tokens; unknown IDs fail closed."""
+    from .builtin import get_theme as get_builtin_theme
+
+    return get_builtin_theme(theme_id)
+
+
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -143,6 +150,28 @@ def validate_manifest(manifest: dict, assets_root: Path) -> list[str]:
     theme_tokens = manifest.get("theme_tokens")
     if not isinstance(theme_tokens, dict) or not theme_tokens:
         errors.append("theme_tokens bo'sh bo'lmagan lug'at bo'lishi kerak.")
+    else:
+        required_tokens = {
+            "schema_version", "bg_canvas", "bg_card", "bg_card_alt",
+            "text_primary", "text_muted", "accent", "border",
+            "font_family", "radius",
+        }
+        missing_tokens = sorted(required_tokens - set(theme_tokens))
+        if missing_tokens:
+            errors.append("theme_tokens maydonlari yetishmaydi: " + ", ".join(missing_tokens))
+        if theme_tokens.get("schema_version") != "1.0.0":
+            errors.append("theme_tokens.schema_version qo'llab-quvvatlanmaydi.")
+        for token_name in (
+            "bg_canvas", "bg_card", "bg_card_alt", "text_primary",
+            "text_muted", "accent", "border",
+        ):
+            value = theme_tokens.get(token_name)
+            if not isinstance(value, str) or not re.fullmatch(r"[0-9A-Fa-f]{6}", value):
+                errors.append(f"theme_tokens.{token_name} 6 xonali HEX rang bo'lishi kerak.")
+        for token_name in ("font_family", "radius"):
+            if not isinstance(theme_tokens.get(token_name), str) or not theme_tokens[token_name].strip():
+                errors.append(f"theme_tokens.{token_name} bo'sh bo'lmasligi kerak.")
+
 
     layout_catalog = manifest.get("layout_catalog")
     covered: set[str] = set()

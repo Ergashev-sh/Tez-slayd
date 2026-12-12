@@ -28,9 +28,55 @@ _SHARED_ASSETS = {
     "layout_css": "New dizayn/src/static/css/slide-renderer.css",
 }
 
-_PACKAGE_VERSION = "1.1.0"
+_PACKAGE_VERSION = "1.2.0"
 _LICENSE = {"type": "proprietary", "holder": "Tez Slayd"}
 _SOURCE = "original"
+
+# Versioned source of truth shared by catalog, CSS and native PPTX export.
+# Values intentionally preserve the six legacy native PPTX palette colors.
+THEME_TOKEN_SCHEMA_VERSION = "1.0.0"
+_THEME_TOKENS: dict[str, dict[str, str]] = {
+    "academic-blue": {
+        "bg_canvas": "1E3A8A", "bg_card": "244A9A", "bg_card_alt": "244A9A",
+        "text_primary": "FFFFFF", "text_muted": "DBEAFE", "accent": "93C5FD",
+        "border": "5B8CE0", "font_family": "Aptos", "radius": "14px",
+    },
+    "business-pro": {
+        "bg_canvas": "0F172A", "bg_card": "1E293B", "bg_card_alt": "1E293B",
+        "text_primary": "F8FAFC", "text_muted": "CBD5E1", "accent": "2DD4BF",
+        "border": "475569", "font_family": "Aptos", "radius": "14px",
+    },
+    "minimalist-light": {
+        "bg_canvas": "F8FAFC", "bg_card": "FFFFFF", "bg_card_alt": "FFFFFF",
+        "text_primary": "0F172A", "text_muted": "475569", "accent": "2563EB",
+        "border": "CBD5E1", "font_family": "Aptos", "radius": "14px",
+    },
+    "tech-cyan": {
+        "bg_canvas": "083344", "bg_card": "164E63", "bg_card_alt": "164E63",
+        "text_primary": "ECFEFF", "text_muted": "CFFAFE", "accent": "67E8F9",
+        "border": "0E7490", "font_family": "Aptos", "radius": "14px",
+    },
+    "emerald-edu": {
+        "bg_canvas": "064E3B", "bg_card": "065F46", "bg_card_alt": "065F46",
+        "text_primary": "ECFDF5", "text_muted": "D1FAE5", "accent": "6EE7B7",
+        "border": "10B981", "font_family": "Aptos", "radius": "14px",
+    },
+    "royal-indigo": {
+        "bg_canvas": "312E81", "bg_card": "3730A3", "bg_card_alt": "3730A3",
+        "text_primary": "EEF2FF", "text_muted": "E0E7FF", "accent": "C4B5FD",
+        "border": "6366F1", "font_family": "Aptos", "radius": "14px",
+    },
+}
+
+def get_theme(theme_id: str) -> dict[str, str]:
+    """Return a defensive copy of one active theme's versioned design tokens."""
+    if not isinstance(theme_id, str) or theme_id not in _THEMES:
+        raise ValueError(f"Noma’lum dizayn identifikatori: {theme_id!r}")
+    tokens = _THEME_TOKENS.get(theme_id)
+    if tokens is None:
+        raise ValueError(f"'{theme_id}' uchun theme tokenlari aniqlanmagan.")
+    return {"schema_version": THEME_TOKEN_SCHEMA_VERSION, **deepcopy(tokens)}
+
 
 _THEMES: dict[str, dict[str, str]] = {
     "academic-blue": {"display_name": "Akademik Ko‘k",
@@ -124,7 +170,7 @@ def build_manifest(template_id: str) -> dict:
         "display_name": meta["display_name"],
         "license": dict(_LICENSE),
         "source": _SOURCE,
-        "theme_tokens": {"css_class": meta["theme_class"]},
+        "theme_tokens": {**get_theme(template_id), "css_class": meta["theme_class"]},
         "layout_catalog": [
             {
                 **deepcopy(entry),

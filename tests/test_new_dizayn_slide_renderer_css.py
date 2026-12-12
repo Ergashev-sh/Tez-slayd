@@ -1,7 +1,10 @@
 """Regression tests for isolated New dizayn slide renderer CSS."""
 
+import re
 import unittest
 from pathlib import Path
+
+from src.templates.builtin import _THEMES, get_theme
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,16 +21,54 @@ class NewDizaynSlideRendererCssTests(unittest.TestCase):
 
     def test_all_current_templates_have_slide_styles(self) -> None:
         css = CSS_PATH.read_text(encoding="utf-8")
-        for theme in (
-            "academic-blue",
-            "business-pro",
-            "minimalist-light",
-            "tech-cyan",
-            "emerald-edu",
-            "royal-indigo",
-        ):
+        themes_css = (ROOT / "New dizayn" / "src" / "static" / "css" / "slide-themes.css").read_text(encoding="utf-8")
+        for theme in _THEMES:
             with self.subTest(theme=theme):
-                self.assertIn(f".slide.theme-{theme}", css)
+                self.assertIn(f".theme-{theme}", themes_css)
+        self.assertIn('.slide[class*="theme-"]', css)
+
+    def test_each_theme_css_custom_property_matches_catalog_tokens(self) -> None:
+        themes_css = (ROOT / "New dizayn" / "src" / "static" / "css" / "slide-themes.css").read_text(encoding="utf-8")
+        css_names = {
+            "bg_canvas": "--bg-canvas",
+            "bg_card": "--bg-card",
+            "bg_card_alt": "--bg-card-alt",
+            "text_primary": "--text-primary",
+            "text_muted": "--text-muted",
+            "accent": "--accent",
+            "border": "--border",
+            "radius": "--radius",
+        }
+        for theme_id in _THEMES:
+            with self.subTest(theme=theme_id):
+                match = re.search(
+                    rf"\.theme-{re.escape(theme_id)}\s*\{{([^}}]+)\}}",
+                    themes_css,
+                    re.DOTALL,
+                )
+                self.assertIsNotNone(match, f"Missing CSS block for {theme_id}")
+                block = match.group(1)
+                tokens = get_theme(theme_id)
+                for token_name, css_name in css_names.items():
+                    declaration = re.search(
+                        rf"{re.escape(css_name)}\s*:\s*([^;]+);",
+                        block,
+                    )
+                    self.assertIsNotNone(declaration, f"{theme_id}: missing {css_name}")
+                    actual = declaration.group(1).strip()
+                    expected = tokens[token_name]
+                    if token_name != "radius":
+                        expected = "#" + expected
+                    self.assertEqual(actual.upper(), expected.upper(), f"{theme_id}: {css_name}")
+
+    def test_slide_renderer_consumes_theme_custom_properties(self) -> None:
+        css = CSS_PATH.read_text(encoding="utf-8")
+        for variable in (
+            "--bg-canvas", "--bg-card", "--bg-card-alt", "--text-primary",
+            "--text-muted", "--accent", "--border", "--radius",
+        ):
+            with self.subTest(variable=variable):
+                self.assertIn(f"var({variable}", css)
 
     def test_styles_are_isolated_from_miniapp_shell(self) -> None:
         css = CSS_PATH.read_text(encoding="utf-8")

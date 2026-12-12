@@ -1,32 +1,86 @@
 /* Slide Preview Theme Styles (Isolated for template cards & preview modal) */
 .theme-academic-blue {
-  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
-  color: #ffffff;
+  --bg-canvas: #1E3A8A;
+  --bg-card: #244A9A;
+  --bg-card-alt: #244A9A;
+  --text-primary: #FFFFFF;
+  --text-muted: #DBEAFE;
+  --accent: #93C5FD;
+  --border: #5B8CE0;
+  --font-family: "Aptos", Inter, "Segoe UI", Arial, sans-serif;
+  --radius: 14px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
 }
 
 .theme-business-pro {
-  background: linear-gradient(135deg, #0f172a 0%, #334155 100%);
-  color: #f8fafc;
+  --bg-canvas: #0F172A;
+  --bg-card: #1E293B;
+  --bg-card-alt: #1E293B;
+  --text-primary: #F8FAFC;
+  --text-muted: #CBD5E1;
+  --accent: #2DD4BF;
+  --border: #475569;
+  --font-family: "Aptos", Inter, "Segoe UI", Arial, sans-serif;
+  --radius: 14px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
 }
 
 .theme-minimalist-light {
-  background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
-  color: #0f172a;
+  --bg-canvas: #F8FAFC;
+  --bg-card: #FFFFFF;
+  --bg-card-alt: #FFFFFF;
+  --text-primary: #0F172A;
+  --text-muted: #475569;
+  --accent: #2563EB;
+  --border: #CBD5E1;
+  --font-family: "Aptos", Inter, "Segoe UI", Arial, sans-serif;
+  --radius: 14px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
 }
 
 .theme-tech-cyan {
-  background: linear-gradient(135deg, #083344 0%, #0e7490 100%);
-  color: #ecfeff;
+  --bg-canvas: #083344;
+  --bg-card: #164E63;
+  --bg-card-alt: #164E63;
+  --text-primary: #ECFEFF;
+  --text-muted: #CFFAFE;
+  --accent: #67E8F9;
+  --border: #0E7490;
+  --font-family: "Aptos", Inter, "Segoe UI", Arial, sans-serif;
+  --radius: 14px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
 }
 
 .theme-emerald-edu {
-  background: linear-gradient(135deg, #064e3b 0%, #059669 100%);
-  color: #ecfdf5;
+  --bg-canvas: #064E3B;
+  --bg-card: #065F46;
+  --bg-card-alt: #065F46;
+  --text-primary: #ECFDF5;
+  --text-muted: #D1FAE5;
+  --accent: #6EE7B7;
+  --border: #10B981;
+  --font-family: "Aptos", Inter, "Segoe UI", Arial, sans-serif;
+  --radius: 14px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
 }
 
 .theme-royal-indigo {
-  background: linear-gradient(135deg, #312e81 0%, #4f46e5 100%);
-  color: #eef2ff;
+  --bg-canvas: #312E81;
+  --bg-card: #3730A3;
+  --bg-card-alt: #3730A3;
+  --text-primary: #EEF2FF;
+  --text-muted: #E0E7FF;
+  --accent: #C4B5FD;
+  --border: #6366F1;
+  --font-family: "Aptos", Inter, "Segoe UI", Arial, sans-serif;
+  --radius: 14px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
 }
 
 .mini-slide-badge {
