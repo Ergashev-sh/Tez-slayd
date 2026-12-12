@@ -5,7 +5,9 @@ uploaded-PPTX pipeline. It does not alter user-provided design assets.
 """
 from __future__ import annotations
 
+import base64
 import logging
+from pathlib import Path
 from html import escape
 from typing import Any
 
@@ -14,12 +16,8 @@ from src.templates import builtin, catalog
 
 MAX_SLIDES = 25
 THEMES = {
-    "academic-blue": "Akademik Ko‘k",
-    "business-pro": "Biznes Pro",
-    "minimalist-light": "Minimalist",
-    "tech-cyan": "Texnologiya",
-    "emerald-edu": "Ekologiya va Tabiat",
-    "royal-indigo": "Strategiya Indigo",
+    template_id: metadata["display_name"]
+    for template_id, metadata in builtin._THEMES.items()
 }
 ROLES = {"title", "agenda", "introduction", "content", "image", "table",
          "chart", "conclusion", "references", "thanks"}
@@ -279,13 +277,48 @@ SAMPLE_PREVIEW_SLIDES: list[dict] = [
 
 
 def render_preview_html(theme: str) -> str:
-    """Render the same canonical sample deck through the production renderer.
-
-    Used so a catalog/admin preview is never a hand-maintained mockup: it is
-    pixel-for-pixel the HTML the real export pipeline would produce for this
-    theme (doc 3-bosqich: "Preview asset'lari final renderer'dan olinadi").
-    """
+    """Render the imported Presenton thumbnail, otherwise the native sample deck."""
+    if builtin.is_presenton_template(theme):
+        metadata = builtin.get_presenton_metadata(theme)
+        preview_path = (Path(__file__).resolve().parent / "presenton" / theme / "static" / "preview.webp")
+        if not preview_path.is_file():
+            raise FileNotFoundError(f"{theme} preview.webp topilmadi.")
+        encoded = base64.b64encode(preview_path.read_bytes()).decode("ascii")
+        name = _safe_text(metadata.get("name") or theme.title())
+        description = _safe_text(metadata.get("description") or "")
+        count = int(metadata.get("layout_count") or 0)
+        return (
+            '<!doctype html><html lang="uz"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<title>{name}</title>'
+            '<style>body{margin:0;padding:18px;background:#f1f5f9;font-family:Arial,sans-serif}'
+            '.presenton-preview{max-width:1100px;margin:auto;background:white;border-radius:16px;'
+            'padding:16px;box-shadow:0 8px 28px #0f172a18}'
+            '.presenton-preview img{display:block;width:100%;height:auto;max-height:72vh;object-fit:contain}'
+            '.presenton-preview h1{font-size:20px;margin:14px 0 6px;color:#0f172a}'
+            '.presenton-preview p{font-size:13px;line-height:1.5;color:#475569}</style></head><body>'
+            '<main class="presenton-preview">'
+            f'<img alt="{name} shablon preview" src="data:image/webp;base64,{encoded}">'
+            f'<h1>{name}</h1><p>{description}</p>'
+            f'<p>{count} ta tayyor layout · Presenton</p>'
+            '</main></body></html>'
+        )
     return render_deck_html(SAMPLE_PREVIEW_SLIDES, theme=theme, title="Namuna taqdimot")
+
+
+def _presenton_theme_css(theme: str) -> str:
+    """Build tiny inline CSS tokens from registry metadata without loading template.json."""
+    tokens = builtin.get_theme(theme)
+    font = "".join(ch for ch in str(tokens["font_family"]) if ch.isalnum() or ch in " ,_-") or "Arial"
+    return (
+        f'.theme-{theme}' + '{'
+        f'--bg-canvas:#{tokens["bg_canvas"]};--bg-card:#{tokens["bg_card"]};'
+        f'--bg-card-alt:#{tokens["bg_card_alt"]};--text-primary:#{tokens["text_primary"]};'
+        f'--text-muted:#{tokens["text_muted"]};--accent:#{tokens["accent"]};'
+        f'--border:#{tokens["border"]};--font-family:"{font}",Arial,sans-serif;'
+        f'--radius:{tokens["radius"]};background:var(--bg-canvas);color:var(--text-primary);'
+        '}'
+    )
 
 
 def render_deck_html(
@@ -364,5 +397,6 @@ def render_deck_html(
         f'<title>{_safe_text(title)}</title>'
         '<link rel="stylesheet" href="/miniapp/static/css/slide-themes.css">'
         '<link rel="stylesheet" href="/miniapp/static/css/slide-renderer.css">'
-        '</head><body><main class="deck">' + articles + '</main></body></html>'
+        + (f'<style>{_presenton_theme_css(theme)}</style>' if builtin.is_presenton_template(theme) else '')
+        + '</head><body><main class="deck">' + articles + '</main></body></html>'
     )
