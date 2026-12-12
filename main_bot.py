@@ -451,8 +451,8 @@ def _parse_outline(
         }
         structured_visual = visual_key in structural_types
         structural_position = index in {
-            1, 2, 3, expected_slide_count - 3,
-            expected_slide_count - 2, expected_slide_count,
+            1, 2, 3, expected_slide_count - 2,
+            expected_slide_count - 1, expected_slide_count,
         }
         note = item.get("speaker_note", "")
         if not isinstance(title, str) or not title.strip():
