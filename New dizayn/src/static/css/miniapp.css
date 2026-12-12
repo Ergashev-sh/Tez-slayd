@@ -1881,3 +1881,12 @@ html[data-theme="dark"] .tpl-thumb .mini-slide-heading {
   font-size: 12.5px;
   line-height: 1.45;
 }
+
+#modalSlideCanvas .preview-slide-body {
+  max-height: none;
+  overflow: visible;
+}
+#modalSlideCanvas .preview-slide-title,
+#modalSlideCanvas .preview-slide-body {
+  flex-shrink: 0;
+}
