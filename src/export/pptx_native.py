@@ -455,11 +455,26 @@ def build_editable_pptx(
     presentation.core_properties.author = "Tez Slayd"
     blank = presentation.slide_layouts[6]
     total = len(slides)
+    catalog_entries = builtin.build_manifest(theme)["layout_catalog"]
+    archetype_by_layout_id = {
+        entry["layout_id"]: entry["archetype"]
+        for entry in catalog_entries
+        if isinstance(entry, dict) and entry.get("layout_id") and entry.get("archetype")
+    }
     for index, item in enumerate(slides, start=1):
-        normalized = item if isinstance(item, dict) else {}
+        normalized = dict(item) if isinstance(item, dict) else {}
         normalized_theme = normalized.get("theme_id")
         if normalized_theme and normalized_theme != theme:
             raise ValueError(f"{index}-slayd theme_id qiymati export theme bilan mos emas.")
+        layout_id = normalized.get("layout_id")
+        archetype = normalized.get("selected_archetype") or normalized.get("layout_type")
+        catalog_archetype = archetype_by_layout_id.get(layout_id) if layout_id else None
+        if layout_id and catalog_archetype is None:
+            raise ValueError(f"{index}-slayd layout_id katalogda topilmadi.")
+        if layout_id and archetype and catalog_archetype != archetype:
+            raise ValueError(f"{index}-slayd layout_id selected_archetype bilan mos emas.")
+        if layout_id and not archetype:
+            normalized["selected_archetype"] = catalog_archetype
         slide = presentation.slides.add_slide(blank)
         _render_slide(slide, normalized, index, total, theme, topic)
 
