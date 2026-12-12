@@ -830,6 +830,37 @@
       root.setAttribute("data-theme", next);
     });
 
+    document.querySelectorAll("[data-presentation-theme]").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.documentElement.setAttribute(
+          "data-theme",
+          button.dataset.presentationTheme,
+        );
+      });
+    });
+
+    document.querySelectorAll("[contenteditable='true']").forEach((element) => {
+      element.addEventListener("input", () => {
+        const slide = element.closest("[data-slide]");
+        if (!slide) return;
+        const key = `tez-slayd-slide-${slide.dataset.slide}`;
+        const saved = JSON.parse(sessionStorage.getItem(key) || "{}");
+        saved[element.dataset.editField || "text"] = element.innerText;
+        sessionStorage.setItem(key, JSON.stringify(saved));
+      });
+    });
+
+    document.querySelectorAll("[data-layout-reroll]").forEach((button) => {
+      const alternatives = ["bento_3", "timeline_steps", "big_stats", "comparison"];
+      button.addEventListener("click", () => {
+        const current = button.dataset.layoutReroll;
+        const next = alternatives[(alternatives.indexOf(current) + 1 + alternatives.length) % alternatives.length];
+        button.dataset.layoutReroll = next;
+        button.closest("[data-layout-type]").dataset.layoutType = next;
+        showToast(`Layout ${next} ga o‘zgartirildi`);
+      });
+    });
+
     // Navigation buttons
     document.querySelectorAll("[data-nav]").forEach((btn) => {
       btn.addEventListener("click", () => {

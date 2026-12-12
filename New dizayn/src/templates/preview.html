@@ -6,7 +6,9 @@
   <title>TEZ SLAYD — AI Taqdimot Platformasi</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="../static/css/miniapp.css" />
+  <link rel="stylesheet" href="../static/css/themes.css" />
   <link rel="stylesheet" href="../static/css/slide-themes.css" />
+  <link rel="stylesheet" href="../static/css/layout-components.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -40,6 +42,18 @@
         </button>
       </div>
     </header>
+
+    <aside id="presentationThemeSwitcher" class="presentation-theme-switcher"
+      aria-label="Slayd mavzulari">
+      <button type="button" data-presentation-theme="midnight_tech">Midnight</button>
+      <button type="button" data-presentation-theme="minimal_editorial">Editorial</button>
+      <button type="button" data-presentation-theme="corporate_royal">Royal</button>
+      <button type="button" data-presentation-theme="emerald_growth">Emerald</button>
+      <button type="button" data-presentation-theme="warm_terracotta">Terracotta</button>
+      <button type="button" data-presentation-theme="cyber_violet">Cyber</button>
+      <button type="button" data-presentation-theme="clean_slate">Slate</button>
+      <button type="button" data-presentation-theme="sunset_pitch">Sunset</button>
+    </aside>
 
     <!-- Main Content Container -->
     <main class="app-main">
