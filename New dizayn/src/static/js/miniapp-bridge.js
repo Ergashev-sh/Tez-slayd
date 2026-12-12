@@ -201,9 +201,7 @@
 
   function editorLayoutOptions(slide) {
     const current = slide.selected_archetype || slide.role || "single_focus";
-    const options = EDITOR_LAYOUT_LABELS.filter(([value]) =>
-      !["title", "agenda", "introduction", "conclusion", "references", "thanks"].includes(value)
-    );
+    const options = EDITOR_LAYOUT_LABELS.slice();
     if (!options.some(([value]) => value === current)) {
       options.unshift([current, current.replace(/_/g, " ")]);
     }
