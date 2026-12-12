@@ -1,7 +1,8 @@
-"""Reusable semantic design profiles for template-aware slide generation."""
+"""Reusable semantic design profiles and Gamma theme tokens."""
 from __future__ import annotations
 
 from slide_structure import get_slide_structure
+from .themes import get_theme, get_theme_rgb, hex_to_rgb
 
 
 ARCHETYPE_GUIDANCE = {
@@ -117,3 +118,12 @@ def build_design_system(template_info: dict, slide_count: int) -> dict:
             "Asosiy mazmun slaydlarini reja bandlari bo‘yicha teng va izchil taqsimla.",
         ],
     }
+
+
+__all__ = [
+    "ARCHETYPE_GUIDANCE",
+    "build_design_system",
+    "get_theme",
+    "get_theme_rgb",
+    "hex_to_rgb",
+]

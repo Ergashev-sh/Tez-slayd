@@ -1,9 +1,53 @@
 import unittest
+from pathlib import Path
 
 from design_system import build_design_system
+from design_system.themes import THEMES, get_theme, get_theme_rgb, hex_to_rgb
 
 
 class DesignSystemTests(unittest.TestCase):
+    def test_stage1_theme_catalog_contains_all_eight_profiles(self):
+        expected = {
+            "midnight_tech",
+            "minimal_editorial",
+            "corporate_royal",
+            "emerald_growth",
+            "warm_terracotta",
+            "cyber_violet",
+            "clean_slate",
+            "sunset_pitch",
+        }
+        self.assertEqual(set(THEMES), expected)
+
+    def test_stage1_theme_tokens_are_complete_and_valid_hex(self):
+        required = {
+            "bg_canvas", "bg_card", "bg_card_alt", "text_primary",
+            "text_secondary", "accent_primary", "accent_soft",
+            "border_color", "font_heading", "font_body", "border_radius",
+        }
+        for theme_id in THEMES:
+            theme = get_theme(theme_id)
+            self.assertEqual(set(theme), required)
+            for name in required - {"font_heading", "font_body", "border_radius"}:
+                self.assertRegex(theme[name], r"^#[0-9A-F]{6}(?:[0-9A-F]{2})?$")
+
+    def test_stage1_theme_rgb_helpers_return_rgb_tuples(self):
+        self.assertEqual(hex_to_rgb("#38BDF8"), (56, 189, 248))
+        rgb_theme = get_theme_rgb("midnight_tech")
+        self.assertEqual(rgb_theme["bg_canvas"], (11, 18, 32))
+        self.assertEqual(rgb_theme["accent_primary"], (56, 189, 248))
+
+    def test_stage1_css_contains_all_theme_selectors_and_token_aliases(self):
+        css_path = Path("New dizayn/src/static/css/themes.css")
+        css = css_path.read_text(encoding="utf-8")
+        for theme_id in THEMES:
+            self.assertIn(f':root[data-theme="{theme_id}"]', css)
+        for token in (
+            "bg_canvas", "bg_card", "bg_card_alt", "text_primary",
+            "text_secondary", "accent_primary", "accent_soft",
+            "border_color", "font_heading", "font_body", "border_radius",
+        ):
+            self.assertIn(f"--{token}", css)
     def make_template_info(self):
         return {
             "slides": [

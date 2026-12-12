@@ -1,0 +1,224 @@
+:root {
+  --bg-canvas: #F7F5EF;
+  --bg_canvas: #F7F5EF;
+  --bg-card: #FFFFFF;
+  --bg_card: #FFFFFF;
+  --bg-card-alt: #ECE8DE;
+  --bg_card_alt: #ECE8DE;
+  --text-primary: #171717;
+  --text_primary: #171717;
+  --text-secondary: #5F5F5F;
+  --text_secondary: #5F5F5F;
+  --accent-primary: #1F2937;
+  --accent_primary: #1F2937;
+  --accent-soft: #1F293726;
+  --accent_soft: #1F293726;
+  --border-color: #D8D4CA;
+  --border_color: #D8D4CA;
+  --font-heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font_heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font-body: Inter, "Segoe UI", Arial, sans-serif;
+  --font_body: Inter, "Segoe UI", Arial, sans-serif;
+  --border-radius: 12px;
+  --border_radius: 12px;
+}
+
+:root[data-theme="midnight_tech"] {
+  --bg-canvas: #0B1220;
+  --bg_canvas: #0B1220;
+  --bg-card: #111C2E;
+  --bg_card: #111C2E;
+  --bg-card-alt: #172338;
+  --bg_card_alt: #172338;
+  --text-primary: #F8FAFC;
+  --text_primary: #F8FAFC;
+  --text-secondary: #A7B5C8;
+  --text_secondary: #A7B5C8;
+  --accent-primary: #38BDF8;
+  --accent_primary: #38BDF8;
+  --accent-soft: #38BDF826;
+  --accent_soft: #38BDF826;
+  --border-color: #26364D;
+  --border_color: #26364D;
+  --font-heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font_heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font-body: Inter, "Segoe UI", Arial, sans-serif;
+  --font_body: Inter, "Segoe UI", Arial, sans-serif;
+  --border-radius: 16px;
+  --border_radius: 16px;
+}
+
+:root[data-theme="minimal_editorial"] {
+  --bg-canvas: #F7F5EF;
+  --bg_canvas: #F7F5EF;
+  --bg-card: #FFFFFF;
+  --bg_card: #FFFFFF;
+  --bg-card-alt: #ECE8DE;
+  --bg_card_alt: #ECE8DE;
+  --text-primary: #171717;
+  --text_primary: #171717;
+  --text-secondary: #5F5F5F;
+  --text_secondary: #5F5F5F;
+  --accent-primary: #1F2937;
+  --accent_primary: #1F2937;
+  --accent-soft: #1F293726;
+  --accent_soft: #1F293726;
+  --border-color: #D8D4CA;
+  --border_color: #D8D4CA;
+  --font-heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font_heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font-body: Inter, "Segoe UI", Arial, sans-serif;
+  --font_body: Inter, "Segoe UI", Arial, sans-serif;
+  --border-radius: 12px;
+  --border_radius: 12px;
+}
+
+:root[data-theme="corporate_royal"] {
+  --bg-canvas: #102A43;
+  --bg_canvas: #102A43;
+  --bg-card: #173F63;
+  --bg_card: #173F63;
+  --bg-card-alt: #1F4E79;
+  --bg_card_alt: #1F4E79;
+  --text-primary: #FFFFFF;
+  --text_primary: #FFFFFF;
+  --text-secondary: #C8D8E8;
+  --text_secondary: #C8D8E8;
+  --accent-primary: #D6B36A;
+  --accent_primary: #D6B36A;
+  --accent-soft: #D6B36A26;
+  --accent_soft: #D6B36A26;
+  --border-color: #365D7A;
+  --border_color: #365D7A;
+  --font-heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font_heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font-body: Inter, "Segoe UI", Arial, sans-serif;
+  --font_body: Inter, "Segoe UI", Arial, sans-serif;
+  --border-radius: 14px;
+  --border_radius: 14px;
+}
+
+:root[data-theme="emerald_growth"] {
+  --bg-canvas: #EAF7F1;
+  --bg_canvas: #EAF7F1;
+  --bg-card: #FFFFFF;
+  --bg_card: #FFFFFF;
+  --bg-card-alt: #D7EFE3;
+  --bg_card_alt: #D7EFE3;
+  --text-primary: #12372A;
+  --text_primary: #12372A;
+  --text-secondary: #557266;
+  --text_secondary: #557266;
+  --accent-primary: #1F9D68;
+  --accent_primary: #1F9D68;
+  --accent-soft: #1F9D6826;
+  --accent_soft: #1F9D6826;
+  --border-color: #B9DBC8;
+  --border_color: #B9DBC8;
+  --font-heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font_heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font-body: Inter, "Segoe UI", Arial, sans-serif;
+  --font_body: Inter, "Segoe UI", Arial, sans-serif;
+  --border-radius: 16px;
+  --border_radius: 16px;
+}
+
+:root[data-theme="warm_terracotta"] {
+  --bg-canvas: #F4EADD;
+  --bg_canvas: #F4EADD;
+  --bg-card: #FFF9F2;
+  --bg_card: #FFF9F2;
+  --bg-card-alt: #EAD3BE;
+  --bg_card_alt: #EAD3BE;
+  --text-primary: #4A3327;
+  --text_primary: #4A3327;
+  --text-secondary: #806958;
+  --text_secondary: #806958;
+  --accent-primary: #C06C47;
+  --accent_primary: #C06C47;
+  --accent-soft: #C06C4726;
+  --accent_soft: #C06C4726;
+  --border-color: #D6BDA8;
+  --border_color: #D6BDA8;
+  --font-heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font_heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font-body: Inter, "Segoe UI", Arial, sans-serif;
+  --font_body: Inter, "Segoe UI", Arial, sans-serif;
+  --border-radius: 14px;
+  --border_radius: 14px;
+}
+
+:root[data-theme="cyber_violet"] {
+  --bg-canvas: #17122B;
+  --bg_canvas: #17122B;
+  --bg-card: #251A45;
+  --bg_card: #251A45;
+  --bg-card-alt: #35245F;
+  --bg_card_alt: #35245F;
+  --text-primary: #FAF7FF;
+  --text_primary: #FAF7FF;
+  --text-secondary: #C7BCE2;
+  --text_secondary: #C7BCE2;
+  --accent-primary: #A78BFA;
+  --accent_primary: #A78BFA;
+  --accent-soft: #A78BFA26;
+  --accent_soft: #A78BFA26;
+  --border-color: #4B3A78;
+  --border_color: #4B3A78;
+  --font-heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font_heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font-body: Inter, "Segoe UI", Arial, sans-serif;
+  --font_body: Inter, "Segoe UI", Arial, sans-serif;
+  --border-radius: 16px;
+  --border_radius: 16px;
+}
+
+:root[data-theme="clean_slate"] {
+  --bg-canvas: #EDF1F5;
+  --bg_canvas: #EDF1F5;
+  --bg-card: #FFFFFF;
+  --bg_card: #FFFFFF;
+  --bg-card-alt: #F7F9FB;
+  --bg_card_alt: #F7F9FB;
+  --text-primary: #1E293B;
+  --text_primary: #1E293B;
+  --text-secondary: #667085;
+  --text_secondary: #667085;
+  --accent-primary: #3B82F6;
+  --accent_primary: #3B82F6;
+  --accent-soft: #3B82F626;
+  --accent_soft: #3B82F626;
+  --border-color: #D6DEE7;
+  --border_color: #D6DEE7;
+  --font-heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font_heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font-body: Inter, "Segoe UI", Arial, sans-serif;
+  --font_body: Inter, "Segoe UI", Arial, sans-serif;
+  --border-radius: 16px;
+  --border_radius: 16px;
+}
+
+:root[data-theme="sunset_pitch"] {
+  --bg-canvas: #FFF9F5;
+  --bg_canvas: #FFF9F5;
+  --bg-card: #FFFFFF;
+  --bg_card: #FFFFFF;
+  --bg-card-alt: #FFE8DF;
+  --bg_card_alt: #FFE8DF;
+  --text-primary: #3A2019;
+  --text_primary: #3A2019;
+  --text-secondary: #7A5A50;
+  --text_secondary: #7A5A50;
+  --accent-primary: #F97316;
+  --accent_primary: #F97316;
+  --accent-soft: #F9731626;
+  --accent_soft: #F9731626;
+  --border-color: #EFCDBF;
+  --border_color: #EFCDBF;
+  --font-heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font_heading: Montserrat, "Segoe UI", Arial, sans-serif;
+  --font-body: Inter, "Segoe UI", Arial, sans-serif;
+  --font_body: Inter, "Segoe UI", Arial, sans-serif;
+  --border-radius: 12px;
+  --border_radius: 12px;
+}
