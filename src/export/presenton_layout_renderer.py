@@ -261,6 +261,16 @@ def _score_layout(layout: dict, data: dict, index: int, total: int) -> int:
         return 100 if any(word in text for word in ("timeline", "process", "step", "sequence")) else 0
     if role in {"list", "agenda"}:
         return 100 if any(word in text for word in ("list", "overview", "item", "feature")) else 0
+    if role in {"introduction", "intro"}:
+        return 100 if any(word in text for word in ("introduction", "intro", "overview", "context", "background")) else 0
+    if role in {"references", "bibliography", "sources"}:
+        return 100 if any(word in text for word in ("reference", "bibliography", "source", "citation")) else 0
+    if role in {"conclusion", "summary"}:
+        return 100 if any(word in text for word in ("conclusion", "summary", "key takeaway", "insight")) else 0
+    if role in {"content", "single_focus", "introduction"}:
+        if any(word in text for word in ("cover", "title slide", "thank you", "closing")):
+            return 0
+        return 80 if any(word in text for word in ("content", "section", "detail", "feature", "story", "card")) else 10
     return 1
 
 
