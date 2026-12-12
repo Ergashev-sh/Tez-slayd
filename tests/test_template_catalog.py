@@ -353,5 +353,38 @@ class SeedBuiltinTemplatesTests(unittest.TestCase):
         self.assertNotIn("academic-blue", catalog.active_template_ids(self.conn))
 
 
+
+    def test_builtin_layout_catalog_matches_only_renderable_planner_archetypes(self):
+        from universal_layout_engine import ARCHETYPES
+        manifest = _valid_manifest()
+        catalog_archetypes = {item["archetype"] for item in manifest["layout_catalog"]}
+        self.assertEqual(catalog_archetypes, ARCHETYPES)
+        for item in manifest["layout_catalog"]:
+            self.assertEqual(
+                sum(region["max_words"] for region in item["regions"]),
+                item["capacity"]["max_total_words"],
+            )
+
+    def test_report_capacity_is_explicitly_marked_for_bounded_repair(self):
+        manifest = _valid_manifest()
+        plans = [{
+            "output_slide": 4,
+            "selected_archetype": "comparison",
+            "content_metrics": {"word_count": 90},
+        }]
+        resolved = catalog.resolve_layout_compatibility(manifest, plans)
+        self.assertTrue(resolved[0]["overflow"])
+        self.assertTrue(resolved[0]["repair_required"])
+        self.assertGreater(resolved[0]["capacity_ratio"], 1.0)
+
+    def test_gamma_only_layout_names_are_not_catalog_archetypes(self):
+        manifest = _valid_manifest()
+        for unsupported in ("hero", "kpi_stats", "case_study", "conclusion_cta"):
+            altered = dict(manifest)
+            altered["layout_catalog"] = [dict(item) for item in manifest["layout_catalog"]]
+            altered["layout_catalog"][0]["archetype"] = unsupported
+            errors = catalog.validate_manifest(altered, REPO_ROOT)
+            self.assertTrue(any("archetype" in error for error in errors))
+
 if __name__ == "__main__":
     unittest.main()
