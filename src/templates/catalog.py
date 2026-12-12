@@ -290,6 +290,46 @@ def validate_manifest(manifest: dict, assets_root: Path) -> list[str]:
         if not resolved.is_file():
             errors.append(f"assets.{name} fayli topilmadi: {raw_path!r}.")
 
+    # Presenton layout summaries are deliberately small. Their complete
+    # component trees remain in template.json and are lazy-loaded on selection.
+    if "presenton_layouts" in manifest:
+        presenton_layouts = manifest.get("presenton_layouts")
+        if not isinstance(presenton_layouts, list) or not presenton_layouts:
+            errors.append("presenton_layouts bo'sh bo'lmagan ro'yxat bo'lishi kerak.")
+        else:
+            seen_presenton_ids: set[str] = set()
+            for index, layout in enumerate(presenton_layouts):
+                label = f"presenton_layouts[{index}]"
+                if not isinstance(layout, dict):
+                    errors.append(f"{label} obyekt bo'lishi kerak.")
+                    continue
+                layout_id = layout.get("id")
+                if not isinstance(layout_id, str) or not layout_id.strip():
+                    errors.append(f"{label}.id majburiy.")
+                elif layout_id in seen_presenton_ids:
+                    errors.append(f"{label}.id takrorlangan: {layout_id}.")
+                else:
+                    seen_presenton_ids.add(layout_id)
+                if not isinstance(layout.get("description"), str):
+                    errors.append(f"{label}.description matn bo'lishi kerak.")
+                component_ids = layout.get("component_ids")
+                if not isinstance(component_ids, list) or not all(
+                    isinstance(value, str) and value for value in component_ids
+                ):
+                    errors.append(f"{label}.component_ids satrlar ro'yxati bo'lishi kerak.")
+                count = layout.get("component_count")
+                if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+                    errors.append(f"{label}.component_count musbat son bo'lishi kerak.")
+
+        template_path = manifest.get("presenton_template_path")
+        safe, resolved = _is_safe_relative_asset(template_path, assets_root)
+        if not safe or not resolved.is_file():
+            errors.append("presenton_template_path xavfsiz yoki mavjud fayl bo'lishi kerak.")
+        if not isinstance(manifest.get("presenton_template_sha256"), str) or not re.fullmatch(
+            r"[0-9a-f]{64}", manifest.get("presenton_template_sha256", "")
+        ):
+            errors.append("presenton_template_sha256 64 belgili SHA-256 bo'lishi kerak.")
+
     return errors
 
 
