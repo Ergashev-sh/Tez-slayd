@@ -395,3 +395,48 @@ body {
     box-shadow: none;
   }
 }
+
+
+/* Screen preview adapts to Mini App viewports; never clip long slide content. */
+@media screen {
+  html, body { width: 100%; max-width: 100%; overflow-x: hidden; }
+  .deck { width: min(100%, 1280px); max-width: 100%; padding: 0 10px; }
+  .slide {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 16 / 9;
+    overflow: visible;
+    padding: clamp(14px, 3.5vw, 52px);
+  }
+  .slide-main { min-height: 0; padding: clamp(8px, 1.8vw, 24px) 0; }
+  .slide-copy, .slide-body, .slide-subtitle, .slide ul, .slide ol,
+  .comparison-side, .table-wrap, .chart-bars, .slide-quote {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+  .slide h1 { max-width: 100%; font-size: clamp(18px, 3.2vw, 36pt); }
+  .slide.role-title h1, .slide.role-thanks h1 { font-size: clamp(22px, 4vw, 48pt); }
+  .slide-subtitle { font-size: clamp(11px, 1.7vw, 17pt); }
+  .slide-body, .slide ul, .slide ol { font-size: clamp(11px, 1.65vw, 18pt); }
+  .table-wrap { overflow-x: auto; }
+  .slide table { width: 100%; table-layout: fixed; }
+  .slide td { overflow-wrap: anywhere; word-break: break-word; }
+  .slide-image, .image-placeholder { width: min(100%, 5.4in); max-width: 100%; }
+  .slide-image img, .image-placeholder svg { max-width: 100%; }
+  .comparison-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chart-item { grid-template-columns: minmax(0, 2.1in) minmax(0, 1fr); }
+}
+@media screen and (max-width: 620px) {
+  .deck { padding: 0 6px; }
+  .slide { aspect-ratio: auto; min-height: 300px; padding: 18px 16px; }
+  .slide-main { align-items: flex-start; }
+  .slide-top, .slide-footer { gap: 8px; font-size: 9px; letter-spacing: .06em; }
+  .comparison-grid { grid-template-columns: minmax(0, 1fr); }
+  .chart-item { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .slide-quote p { font-size: clamp(16px, 5vw, 25pt); }
+  .role-agenda ul { grid-template-columns: minmax(0, 1fr) !important; }
+}
