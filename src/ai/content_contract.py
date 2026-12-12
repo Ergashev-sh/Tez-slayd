@@ -10,6 +10,8 @@ import re
 from typing import Any
 from urllib.parse import urlparse
 
+from universal_layout_engine import ARCHETYPES as RENDERABLE_ARCHETYPES
+
 SCHEMA_VERSION = "1.0"
 LANGUAGE = "uz-Latn"
 MIN_SLIDES = 10
@@ -23,15 +25,19 @@ SLIDE_ROLES = frozenset({
 VISUAL_INTENTS = frozenset({
     "image", "chart", "table", "timeline", "diagram", "comparison", "none",
 })
-# Keep this set in lockstep with universal_layout_engine.ARCHETYPES.
-# A contract-valid intent must never silently fall back because the planner
-# does not recognize its name.
-LAYOUT_ARCHETYPES = frozenset({
-    "title", "agenda", "introduction", "single_focus", "two_column",
-    "comparison", "process", "timeline", "data_table", "chart",
-    "visual_story", "quote", "conclusion", "references", "thanks",
-    "hero", "kpi_stats", "case_study", "conclusion_cta",
-})
+# Only archetypes with complete builtin catalog metadata and deterministic
+# HTML + native PPTX rendering are accepted by the contract.
+LAYOUT_ARCHETYPES = frozenset(RENDERABLE_ARCHETYPES)
+GAMMA_LAYOUT_MAP = {
+    "cover": "title",
+    "split_image": "visual_story",
+    "bento_3": "single_focus",
+    "bento_4": "two_column",
+    "timeline_steps": "timeline",
+    "big_stats": "chart",
+    "comparison": "comparison",
+    "chart_insight": "chart",
+}
 BLOCK_TYPES = frozenset({"paragraph", "bullets", "quote", "table"})
 
 
@@ -248,8 +254,12 @@ def validate_presentation(payload: Any, *, expected_slide_count: int | None = No
         layout_intent = slide.get("layout_intent")
         _require(isinstance(layout_intent, dict), f"{prefix}.layout_intent obyekt bo‘lishi kerak.")
         archetype = layout_intent.get("semantic_archetype")
-        _require(isinstance(archetype, str) and archetype in LAYOUT_ARCHETYPES,
-                 f"{prefix}.layout_intent.semantic_archetype katalogdagi ruxsat etilgan archetype emas.")
+        _require(isinstance(archetype, str),
+                 f"{prefix}.layout_intent.semantic_archetype matn bo'lishi kerak.")
+        requested_archetype = archetype
+        archetype = GAMMA_LAYOUT_MAP.get(archetype, archetype)
+        _require(archetype in LAYOUT_ARCHETYPES,
+                 f"{prefix}.layout_intent.semantic_archetype qo'llab-quvvatlanmaydi: {requested_archetype!r}.")
         layout_id = layout_intent.get("layout_id")
         if layout_id is not None:
             layout_id = _text(layout_id, f"{prefix}.layout_intent.layout_id", maximum=100)
