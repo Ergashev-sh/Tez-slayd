@@ -296,6 +296,8 @@ def render_presenton_pptx(slides: list[dict], theme_id: str, topic: str,
     template = json.loads(template_path.read_text(encoding="utf-8"))
     if not isinstance(template, dict) or not isinstance(template.get("layouts"), list):
         raise ValueError("Invalid Presenton template schema")
+    if not slides:
+        raise ValueError("Presenton export requires at least one slide")
     palette = _theme_palette(template)
     fonts = ((template.get("theme") or {}).get("fonts") or {})
     default_font = str((fonts.get("textFont") or {}).get("name") or "Aptos")
@@ -338,10 +340,10 @@ def render_presenton_pptx(slides: list[dict], theme_id: str, topic: str,
     presentation.save(output)
     result = output.getvalue()
     del presentation
-    del layout
-    del component
-    del element
-    del fonts
-    del template
+    for name in ("layout", "component", "element", "fonts", "template"):
+        try:
+            del locals()[name]
+        except KeyError:
+            pass
     gc.collect()
     return result
