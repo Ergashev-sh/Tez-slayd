@@ -417,7 +417,7 @@ def _parse_outline(
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
         logging.getLogger("tez-slayd.gemini").error("Noto'g'ri JSON: %s", raw[:300])
-        raise ValueError("Gemini javobini parse qilib bo'lmadi.") from exc
+        raise ContractError("Gemini javobini parse qilib bo'lmadi.") from exc
 
     if not isinstance(data, dict):
         raise ValueError("Gemini javobi JSON obyekt bo‘lishi kerak.")
@@ -725,7 +725,7 @@ def _parse_outline(
     try:
         validate_presentation(contract_payload, expected_slide_count=expected_slide_count)
     except ContractError as exc:
-        raise ValueError(f"AI kontent kontrakti buzildi: {exc}") from exc
+        raise ContractError(f"AI kontent kontrakti buzildi: {exc}") from exc
 
     return PresentationOutline(
         topic=topic,
@@ -771,15 +771,33 @@ async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
                 prompt, max_output_tokens=settings.gemini_max_output_tokens
             )
             outline = _parse_outline(response_text, topic, slide_count)
-            quality_slides = [
-                {
+            from src.templates.builtin import _LAYOUT_CAPACITY
+            visual_layouts = {
+                "content": "single_focus", "comparison": "comparison",
+                "process": "process", "timeline": "timeline", "table": "data_table",
+                "chart": "chart", "image": "visual_story",
+            }
+            quality_slides = []
+            for slide_index, slide in enumerate(outline.slides):
+                archetype = (
+                    "title" if slide_index == 0 else
+                    "thanks" if slide_index == slide_count - 1 else
+                    "conclusion" if slide_index == slide_count - 3 else
+                    "references" if slide_index == slide_count - 2 else
+                    "agenda" if slide_index == 1 else
+                    "introduction" if slide_index == 2 else
+                    visual_layouts.get(slide.visual_type, "single_focus")
+                )
+                quality_slides.append({
                     "title": slide.title,
                     "subtitle": slide.subtitle,
                     "bullets": slide.bullets,
-                    "layout": slide.visual_type,
-                }
-                for slide in outline.slides
-            ]
+                    "steps": slide.steps,
+                    "events": slide.steps if slide.visual_type == "timeline" else [],
+                    "layout": archetype,
+                    "max_words": _LAYOUT_CAPACITY.get(archetype),
+                    "overflow_policy": "reject",
+                })
             quality_report = assess_slide_content(quality_slides)
             if quality_report["needs_repair"] and not repair_used and attempt < _MAX_RETRIES - 1:
                 repair_used = True
