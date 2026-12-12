@@ -177,5 +177,145 @@ class MiniAppBackendRegressionTests(unittest.TestCase):
         self.assertEqual(jobs, 1)
 
 
+    def _seed_editor_order(self) -> int:
+        with main_bot._db_connection() as conn:
+            miniapp_routes._ensure_orders_table(conn)
+            cursor = conn.execute(
+                """INSERT INTO miniapp_orders
+                   (telegram_id,topic,slide_count,template_id,template_name,amount_uzs,status)
+                   VALUES(777,'Editor contract',10,'academic-blue','Akademik Ko‘k',5000,'sent')"""
+            )
+            order_id = int(cursor.lastrowid)
+        from src.templates.builtin import build_manifest
+        ids = {item["archetype"]: item["layout_id"] for item in build_manifest("academic-blue")["layout_catalog"]}
+        slides = [
+            {"role":"title","title":"Muqova","subtitle":"Qisqa izoh","bullets":[],"selected_archetype":"title"},
+            {"role":"agenda","title":"Reja","bullets":["Kirish","Asosiy qism"],"selected_archetype":"agenda"},
+            {"role":"introduction","title":"Kirish","body":"Kirish matni","bullets":[],"selected_archetype":"introduction"},
+            {"role":"content","title":"Oddiy slayd","body":"Asosiy matn","bullets":["Birinchi fikr"],"selected_archetype":"single_focus"},
+            {"role":"content","title":"Taqqoslash","comparison_sides":[{"title":"A","body":"Birinchi"},{"title":"B","body":"Ikkinchi"}],"bullets":[],"selected_archetype":"comparison"},
+            {"role":"content","title":"Diagramma","values":[{"label":"A","value":10},{"label":"B","value":20}],"bullets":[],"selected_archetype":"chart"},
+            {"role":"content","title":"Vizual","image_alt":"Oddiy sxema","bullets":[],"selected_archetype":"visual_story"},
+            {"role":"conclusion","title":"Xulosa","bullets":["Natija"],"selected_archetype":"conclusion"},
+            {"role":"references","title":"Manbalar","bullets":["Manba"],"selected_archetype":"references"},
+            {"role":"thanks","title":"Rahmat","bullets":[],"selected_archetype":"thanks"},
+        ]
+        for slide in slides:
+            slide["layout_id"] = ids[slide["selected_archetype"]]
+            slide["layout_type"] = slide["selected_archetype"]
+        miniapp_routes._ORDER_EDITOR_CACHE[order_id] = {
+            "owner":777,"topic":"Editor contract","theme_id":"academic-blue",
+            "slides":slides,"base_revision":"base-revision-test",
+        }
+        self.addCleanup(miniapp_routes._ORDER_EDITOR_CACHE.pop, order_id, None)
+        return order_id
+
+    def _editor_state(self, order_id: int) -> dict:
+        response = self.client.get(f"/api/presentation/preview/{order_id}")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        return response.get_json()["state"]
+
+    def test_editor_preview_sanitizes_html_and_xss_payloads(self) -> None:
+        order_id = self._seed_editor_order()
+        state = self._editor_state(order_id)
+        state["revision"] = 2
+        state["slides"][3]["title"] = "Safe <img src=x onerror=alert(1)> title"
+        state["slides"][3]["body"] = "<script>alert(1)</script>Plain text"
+        response = self.client.post(
+            f"/api/presentation/preview/{order_id}", data=json.dumps(state),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200, response.get_json())
+        rendered = response.get_json()["html"]
+        self.assertNotIn("<script>", rendered)
+        self.assertNotIn("onerror=", rendered)
+        self.assertIn("Safe", rendered)
+        self.assertIn("Plain text", rendered)
+
+    def test_editor_preview_and_native_export_use_same_revision(self) -> None:
+        order_id = self._seed_editor_order()
+        state = self._editor_state(order_id)
+        state["theme_id"] = "royal-indigo"
+        state["revision"] = 7
+        for slide in state["slides"]:
+            slide["layout_id"] = "royal-indigo:" + slide["selected_archetype"] + ":v1"
+        state["slides"][4]["selected_archetype"] = "comparison"
+        state["slides"][4]["layout_id"] = "royal-indigo:comparison:v1"
+        state["slides"][4]["title"] = "Revision yetti"
+        preview = self.client.post(
+            f"/api/presentation/preview/{order_id}", data=json.dumps(state),
+            content_type="application/json",
+        )
+        self.assertEqual(preview.status_code, 200, preview.get_json())
+        self.assertEqual(preview.get_json()["revision"], 7)
+        self.assertIn("theme-royal-indigo", preview.get_json()["html"])
+        self.assertIn('data-layout="comparison"', preview.get_json()["html"])
+        captured = {}
+        def fake_native_export(slides, theme, topic):
+            captured.update(slides=slides, theme=theme, topic=topic)
+            return b"editable-pptx-test"
+        with patch("src.export.pptx_native.build_editable_pptx", side_effect=fake_native_export):
+            exported = self.client.post(
+                f"/api/presentation/export/{order_id}", data=json.dumps(state),
+                content_type="application/json",
+            )
+        self.assertEqual(exported.status_code, 200, exported.get_data(as_text=True))
+        self.assertEqual(exported.data, b"editable-pptx-test")
+        self.assertEqual(exported.headers["X-Deck-Revision"], "7")
+        self.assertEqual(captured["theme"], "royal-indigo")
+        self.assertEqual(captured["slides"][4]["title"], "Revision yetti")
+        self.assertEqual(captured["slides"][4]["layout_plan"]["selected_archetype"], "comparison")
+
+    def test_editor_preview_and_export_reject_unauthenticated_requests(self) -> None:
+        order_id = self._seed_editor_order()
+        with patch.object(miniapp_routes, "_authenticated_user", side_effect=ValueError("invalid initData")):
+            preview = self.client.get(f"/api/presentation/preview/{order_id}")
+            export = self.client.post(f"/api/presentation/export/{order_id}", json={})
+        self.assertEqual(preview.status_code, 401)
+        self.assertEqual(export.status_code, 401)
+
+    def test_editor_preview_and_export_hide_orders_from_other_telegram_users(self) -> None:
+        order_id = self._seed_editor_order()
+        with patch.object(miniapp_routes, "_authenticated_user", return_value={"id":999}):
+            preview = self.client.get(f"/api/presentation/preview/{order_id}")
+            export = self.client.post(f"/api/presentation/export/{order_id}", json={})
+        self.assertEqual(preview.status_code, 404)
+        self.assertEqual(export.status_code, 404)
+
+    def test_editor_rejects_stale_revision_and_unknown_layout(self) -> None:
+        order_id = self._seed_editor_order()
+        state = self._editor_state(order_id)
+        state["base_revision"] = "stale"
+        stale = self.client.post(
+            f"/api/presentation/preview/{order_id}", data=json.dumps(state),
+            content_type="application/json",
+        )
+        self.assertEqual(stale.status_code, 400)
+        state["base_revision"] = "base-revision-test"
+        state["slides"][3]["selected_archetype"] = "unknown-layout"
+        invalid = self.client.post(
+            f"/api/presentation/export/{order_id}", data=json.dumps(state),
+            content_type="application/json",
+        )
+        self.assertEqual(invalid.status_code, 400)
+
+    def test_editor_state_is_volatile_and_does_not_add_project_history_tables(self) -> None:
+        order_id = self._seed_editor_order()
+        with main_bot._db_connection() as conn:
+            names = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        self.assertNotIn("user_projects", names)
+        self.assertNotIn("project_history", names)
+        self.assertEqual(miniapp_routes._ORDER_EDITOR_CACHE[order_id]["owner"], 777)
+
+    def test_frontend_keeps_existing_idempotency_and_uses_text_inputs_not_contenteditable(self) -> None:
+        bridge = BRIDGE.read_text(encoding="utf-8")
+        slide_js = SLIDE_JS.read_text(encoding="utf-8")
+        self.assertIn("pendingOrderRequest.fingerprint !== requestFingerprint", bridge)
+        self.assertIn("pendingOrderRequest.key", bridge)
+        self.assertIn("window.TezSlaydDeckState", slide_js)
+        self.assertIn('editorTitleInput', bridge)
+        self.assertNotIn("contenteditable", bridge)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -7,6 +7,20 @@
     tg.expand();
   }
 
+  // Shared normalized deck state used by the live preview/editor and the order bridge.
+  window.TezSlaydDeckState = {
+    value: null,
+    set(deck) {
+      if (!deck || typeof deck !== "object" || !Array.isArray(deck.slides) ||
+          deck.slides.length < 10 || deck.slides.length > 25 ||
+          typeof deck.theme_id !== "string") return null;
+      this.value = JSON.parse(JSON.stringify(deck));
+      return this.value;
+    },
+    get() { return this.value; },
+    clear() { this.value = null; }
+  };
+
   const state = {
     balance: 0,
     isAdmin: false,
