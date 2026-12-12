@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from universal_layout_engine import build_layout_plan, _global_assignment
 
 
@@ -237,6 +238,40 @@ class UniversalLayoutEngineTests(unittest.TestCase):
         self.assertIsNone(plan["plans"][0]["source_template_slide"])
 
 
+
+
+    def test_repeat_policy_blocks_adjacent_variant_group_reuse(self):
+        slides = [{"role": "concept", "intent": "single_focus", "body": f"Matn {i}"} for i in range(10)]
+        plan = build_layout_plan(slides, {"renderer": "builtin_html"})
+        selected = [item["selected_archetype"] for item in plan["plans"]]
+        self.assertTrue(all(a != b for a, b in zip(selected, selected[1:])))
+        self.assertTrue(all(item["repeat_policy"] for item in plan["plans"]))
+
+    def test_repeat_policy_enforces_max_per_deck(self):
+        slides = [{"role": "content", "intent": "title", "title": f"Muqova {i}"} for i in range(10)]
+        plan = build_layout_plan(slides, {"renderer": "builtin_html"})
+        selected = [item["selected_archetype"] for item in plan["plans"]]
+        self.assertLessEqual(selected.count("title"), 1)
+        self.assertTrue(any("repeat_policy" in str(item.get("fallback")) for item in plan["plans"][1:]))
+
+    def test_ten_and_twenty_five_slide_decks_have_deterministic_policy_fallback(self):
+        for count in (10, 25):
+            slides = [{"role": "concept", "intent": "single_focus", "body": f"Matn {i}"} for i in range(count)]
+            with patch("universal_layout_engine._catalog_repeat_policies", return_value={
+                "title": {"max_per_deck": 1, "min_gap": 0, "variant_group": "only"}
+            }):
+                plan = build_layout_plan(slides, {"renderer": "builtin_html"})
+            self.assertEqual(plan["slide_count"], count)
+            self.assertTrue(all(item["selected_archetype"] == "single_focus" for item in plan["plans"]))
+            self.assertTrue(all("deterministik single_focus" in str(item.get("fallback")) for item in plan["plans"]))
+
+    def test_planner_rejects_unknown_explicit_layout_intent_via_safe_fallback(self):
+        plan = build_layout_plan(
+            [{"role": "concept", "intent": "not_a_catalog_layout", "body": "Oddiy matn"}],
+            {"renderer": "builtin_html"},
+        )
+        self.assertEqual(plan["plans"][0]["selected_archetype"], "single_focus")
+        self.assertIsNotNone(plan["plans"][0]["fallback"])
 
 if __name__ == "__main__":
     unittest.main()
