@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import gc
 import io
+import json
+import logging
+import time
 import zipfile
 from dataclasses import dataclass
 from typing import Any
@@ -22,6 +25,8 @@ from universal_layout_engine import build_layout_plan
 from src.templates.builtin import get_theme
 from src.templates import builtin, catalog
 
+
+log = logging.getLogger("tez-slayd.pptx-export")
 
 SLIDE_W = Inches(13.333333)
 SLIDE_H = Inches(7.5)
@@ -435,6 +440,7 @@ def build_editable_pptx(
     slides: list[dict], theme: str, topic: str, *, return_quality_report: bool = False
 ) -> bytes | tuple[bytes, dict]:
     """Build a 16:9 editable PPTX; optionally return its structural quality report."""
+    started_at = time.perf_counter()
     _theme_palette(theme)  # Fail closed for unknown theme IDs.
     if not isinstance(slides, list) or not 10 <= len(slides) <= 25:
         raise ValueError("Taqdimot 10–25 slayd oralig'ida bo'lishi kerak.")
@@ -497,6 +503,19 @@ def build_editable_pptx(
             xml = archive.read(name).decode("utf-8")
             if "<p:pic>" in xml:
                 raise RuntimeError("Editable PPTX ichida full-slide rasm topildi.")
+    duration_ms = round((time.perf_counter() - started_at) * 1000, 2)
+    log.info(
+        "pptx_export_complete %s",
+        json.dumps({
+            "event": "pptx_export_complete",
+            "slide_count": total,
+            "theme_id": theme,
+            "duration_ms": duration_ms,
+            "output_bytes": len(result),
+            "format": "pptx",
+            "layout": "16:9",
+        }, sort_keys=True, separators=(",", ":")),
+    )
     del presentation
     gc.collect()
     return (result, quality_report) if return_quality_report else result
