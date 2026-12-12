@@ -458,8 +458,10 @@ def _parse_outline(
             "two_column": "comparison",
             "data_table": "table",
         }
+        semantic_alias_visual = False
         if isinstance(raw_visual_type, str):
             requested_visual_type = raw_visual_type.strip().casefold()
+            semantic_alias_visual = requested_visual_type in {"kpi_stats", "two_column"}
             raw_visual_type = visual_type_aliases.get(requested_visual_type, requested_visual_type)
             # Semantic aliases may arrive without their structured payload. In that
             # case, keep the slide renderable as ordinary content instead of failing
@@ -472,9 +474,11 @@ def _parse_outline(
                 sides = item.get("comparison_sides")
                 if not isinstance(sides, list) or len(sides) != 2:
                     raw_visual_type = "content"
-        structured_visual = isinstance(raw_visual_type, str) and raw_visual_type in {
-            "comparison", "process", "timeline", "table", "chart", "image"
-        }
+        structured_visual = semantic_alias_visual or (
+            isinstance(raw_visual_type, str) and raw_visual_type in {
+                "comparison", "process", "timeline", "table", "chart", "image"
+            }
+        )
         note = item.get("speaker_note", "")
         if not isinstance(title, str) or not title.strip():
             raise ValueError(f"{index}-slayd sarlavhasi bo‘sh yoki noto‘g‘ri.")
@@ -530,7 +534,7 @@ def _parse_outline(
             if not thanks_words.intersection(normalized_title.split()):
                 raise ValueError("Oxirgi slayd sarlavhasi E’tiboringiz uchun rahmat mazmunida bo‘lishi kerak.")
         is_conclusion_or_references = index in (
-            expected_slide_count - 3, expected_slide_count - 2
+            expected_slide_count - 2, expected_slide_count - 1
         )
         if (
             index not in (1, expected_slide_count)
