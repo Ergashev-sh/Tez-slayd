@@ -176,6 +176,33 @@ class MainBotOutlineTests(unittest.TestCase):
         result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
         self.assertEqual(result.slides[-1].bullets, [])
 
+    def test_normalizes_gemini_aliases_body_and_realistic_outline(self):
+        data = make_outline(10)
+        data["slides"][0]["bullets"] = None
+        data["slides"][-1]["title"] = "Katta rahmat sizga"
+        data["slides"][-1]["bullets"] = None
+        data["slides"][3].update({
+            "visual_type": "kpi_stats",
+            "bullets": [" ".join(["Ko‘rsatkichlar tahlili va natijalarning amaliy izohi"] * 5)],
+            "values": [
+                {"label": "2024", "value": 12},
+                {"label": "2025", "value": 18},
+            ],
+        })
+        data["slides"][-3]["bullets"] = None
+        data["slides"][-3]["body"] = "Natija birinchi yo‘nalishda yaxshilandi."
+        data["slides"][-2]["bullets"] = None
+        data["slides"][-2]["body"] = "Rasmiy hisobotlar va ilmiy manbalar."
+
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slides[0].bullets, [])
+        self.assertEqual(result.slides[-1].bullets, [])
+        self.assertEqual(result.slides[-1].title, "Katta rahmat sizga")
+        self.assertEqual(result.slides[3].visual_type, "chart")
+        self.assertEqual(len(result.slides[3].bullets[0]), 240)
+        self.assertTrue(result.slides[-3].bullets)
+        self.assertTrue(result.slides[-2].bullets)
+
     def test_invalid_visual_type_is_rejected(self):
         data = make_outline(10)
         data["slides"][3]["visual_type"] = ["not", "a", "type"]
