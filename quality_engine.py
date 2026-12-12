@@ -271,7 +271,6 @@ def _fit_frame(shape, frame, report: QualityReport) -> None:
         )
         if final_size <= MIN_FONT_PT + 0.05:
             report.min_font_violations += 1
-            report.text_shapes_at_minimum += 1
 
 
 def _check_bounds(shape, slide_width: int, slide_height: int, report: QualityReport, slide_no: int) -> None:
