@@ -237,6 +237,8 @@ class MiniAppBackendRegressionTests(unittest.TestCase):
         state = self._editor_state(order_id)
         state["theme_id"] = "royal-indigo"
         state["revision"] = 7
+        for slide in state["slides"]:
+            slide["layout_id"] = "royal-indigo:" + slide["selected_archetype"] + ":v1"
         state["slides"][4]["selected_archetype"] = "comparison"
         state["slides"][4]["layout_id"] = "royal-indigo:comparison:v1"
         state["slides"][4]["title"] = "Revision yetti"
