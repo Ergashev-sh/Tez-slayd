@@ -74,13 +74,24 @@ def assess_slide_content(slides: Iterable[dict]) -> dict:
             and (capacity_ratio > 1.25 or overflow_policy == "report")
         )
         exempt_layouts = {
-            "table", "data_table", "chart", "image", "visual_story",
-            "comparison", "two_column", "process", "timeline", "quote",
+            "title", "cover", "hero", "thanks", "agenda", "introduction",
+            "conclusion", "references", "table", "data_table", "chart",
+            "image", "visual_story", "comparison", "two_column", "process",
+            "timeline", "quote", "single_focus",
+        }
+        structural_roles = {
+            "cover", "title", "agenda", "introduction", "conclusion",
+            "references", "thanks",
+        }
+        role = str(slide.get("role") or "").strip().casefold()
+        structural_positions = {
+            1, 2, 3, max(1, len(slides) - 2),
+            max(1, len(slides) - 1), len(slides),
         }
         exempt_from_minimum = (
-            index == 1
-            or index == len(slides)
+            index in structural_positions
             or layout.casefold() in exempt_layouts
+            or role in structural_roles
         )
         shallow = words < MIN_SLIDE_WORDS and not exempt_from_minimum
         repeated = repeated_layout_run >= 3
