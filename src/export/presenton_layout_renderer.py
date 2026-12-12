@@ -340,9 +340,18 @@ def render_presenton_pptx(slides: list[dict], theme_id: str, topic: str,
     presentation.save(output)
     result = output.getvalue()
     del presentation
-    try:
-        del layout, component, element, fonts, template
-    except UnboundLocalError:
-        del template
+    for reference in ("layout", "component", "element", "fonts"):
+        try:
+            if reference == "layout":
+                del layout
+            elif reference == "component":
+                del component
+            elif reference == "element":
+                del element
+            else:
+                del fonts
+        except UnboundLocalError:
+            pass
+    del template
     gc.collect()
     return result
