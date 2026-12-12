@@ -1,7 +1,7 @@
 # Gamma implementation roadmap — `main` arxitekturasiga mos reja
 
 **Asos:** `main` SHA `59b476362c43e67d1fddf991beb39cbbd48e84d2` bo‘yicha 0-bosqich source auditi.<br>
-**Holati:** taklif etilgan ketma-ket reja; 1-bosqich hali boshlanmagan.<br>
+**Holati:** 1-bosqich PR #85 va 2-bosqich PR #86 alohida branchlarda bajarilgan; ikkalasi ham merge qilinmagan. 2-bosqich CI tekshiruvi davom etmoqda.<br>
 **Chegara:** foydalanuvchi tasdiqlamaguncha kod yoki production o‘zgartirilmaydi; Mini App-only generation, SQLite wallet/order/queue/FSM, manual UZS va 16:9 editable PPTX-only qarorlari saqlanadi.
 
 ## Arxitektura tamoyillari
@@ -143,3 +143,21 @@ Production/SSH’ga o‘zgartirish kiritishdan avval release gate bajarilsin. UI
 ## Audit bilan bog‘liq keyingi qadam
 
 0-bosqich source audit tugadi, lekin production’dan dalil olish imkoni bo‘lmagani sababli umumiy 0-bosqich yopilmadi. Birinchi operational dependency — Alwaysdata/production access’ni tiklab server SHA, backup, WSGI, webhook va live smoke evidence olish. 1-bosqich alohida user approval bo‘lmaguncha boshlanmaydi.
+
+
+## Amalga oshirish qaydi — 2026-12-13
+
+### 1-bosqich — PR #85
+- Branch: `feat/gamma-stage-1-theme-token-parity`.
+- Oltita amaldagi theme uchun versioned token schema va CSS/native PPTX parity.
+- PR ochiq; `main` ga merge qilinmagan va production'ga deploy qilinmagan.
+
+### 2-bosqich — PR #86
+- Branch: `feat/gamma-stage-2-ai-layout-capacity`; base: 1-bosqich branchi.
+- Planner va contract faqat 15 ta builtin layout catalog'ida region/capacity hamda deterministic renderer yo'li mavjud archetype'larni qabul qiladi.
+- Gamma semantic layout mapping: `cover → title`, `split_image → visual_story`, `bento_3 → single_focus`, `bento_4 → two_column`, `timeline_steps → timeline`, `big_stats → chart`, `comparison → comparison`, `chart_insight → chart`.
+- Image intent faqat `image_alt` descriptor'ini saqlaydi; tashqi rasm fetch qilinmaydi.
+- Planner catalog'dagi `min_gap`, `max_per_deck`, `variant_group` qoidalarini har bir plan uchun qo'llaydi; mos muqobil bo'lmasa deterministic `single_focus` fallback izoh bilan qaytariladi.
+- Catalog capacity natijasi `capacity_ratio` va `repair_required` bilan ochiq ko'rsatiladi; AI generation oqimida mavjud bitta call + bitta bounded repair saqlanadi, sig'im oshganda qisqartirish ko'rsatmasi beriladi.
+- SQLite, Mini App-only, 10–25 slayd, 16:9 native editable PPTX o'zgartirilmaydi.
+- PR ochiq; CI yakunlanmaguncha bosqichni qabul qilingan deb hisoblamaslik kerak. Merge va production deploy bajarilmaydi.
