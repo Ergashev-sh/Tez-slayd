@@ -170,6 +170,14 @@ class MainBotOutlineTests(unittest.TestCase):
         self.assertFalse(bullet.endswith(" "))
         self.assertFalse(bullet.endswith("Mazmunli so"))
 
+    def test_normalizes_null_bullets_for_structural_slide_positions(self):
+        data = make_outline(10)
+        for index in (0, 1, 2, 7, 8, 9):
+            data["slides"][index]["bullets"] = None
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        for index in (0, 1, 2, 7, 8, 9):
+            self.assertEqual(result.slides[index].bullets, [], f"slide {index + 1}")
+
     def test_accepts_missing_bullets_on_final_thanks_slide(self):
         data = make_outline(10)
         data["slides"][-1].pop("bullets")
