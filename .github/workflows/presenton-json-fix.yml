@@ -23,18 +23,22 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
-          import json
+          import hashlib, json
           root = Path("src/templates/presenton")
-          fixed = 0
-          for path in root.rglob("*.json"):
-              raw = path.read_text(encoding="utf-8").lstrip()
-              data, end = json.JSONDecoder().raw_decode(raw)
-              trailing = raw[end:].strip()
-              if any(char not in (chr(92), "n") for char in trailing):
-                  raise SystemExit(f"Unexpected trailing data in {path}: {trailing[:20]!r}")
-              path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + chr(10), encoding="utf-8")
-              fixed += 1
-          print(f"Normalized and validated {fixed} Presenton JSON files.")
+          registry_path = root / "registry.json"
+          registry = json.loads(registry_path.read_text(encoding="utf-8"))
+          for template_id, metadata in registry["templates"].items():
+              template_path = Path(metadata["template_json"])
+              raw = template_path.read_bytes()
+              data = json.loads(raw.decode("utf-8"))
+              if data.get("id") != template_id:
+                  raise SystemExit(f"Template id mismatch: {template_id}")
+              digest = hashlib.sha256(raw).hexdigest()
+              metadata["template_sha256"] = digest
+              metadata_path = root / template_id / "metadata.json"
+              metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, separators=(",", ":")) + chr(10), encoding="utf-8")
+          registry_path.write_text(json.dumps(registry, ensure_ascii=False, separators=(",", ":")) + chr(10), encoding="utf-8")
+          print(f"Validated and refreshed integrity hashes for {len(registry['templates'])} Presenton templates.")
           PY
       - name: Commit normalized JSON
         run: |
