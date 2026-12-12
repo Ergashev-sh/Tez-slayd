@@ -303,6 +303,51 @@ def _render_quote(slide, item, palette):
                   size=14, color=palette["accent"], align=PP_ALIGN.CENTER)
 
 
+
+
+def _render_agenda(slide, item, palette):
+    """Two-column native agenda cards matching the browser hierarchy."""
+    values = [str(value).strip() for value in (item.get("bullets") or []) if str(value).strip()][:8]
+    if not values:
+        return
+    gap, card_w = 0.28, 5.72
+    for index, value in enumerate(values):
+        column, row = index % 2, index // 2
+        x, y = 0.82 + column * (card_w + gap), 2.05 + row * 1.02
+        _add_rect(slide, x, y, card_w, 0.82, palette["card"] if row % 2 == 0 else palette["card_alt"],
+                  line=palette["border"], rounded=True)
+        _add_oval(slide, x + 0.2, y + 0.22, 0.34, palette["accent"])
+        _add_text(slide, str(index + 1), x + 0.2, y + 0.22, 0.34, 0.34,
+                  size=10, color=palette["bg"], bold=True, align=PP_ALIGN.CENTER)
+        _add_text(slide, value, x + 0.68, y + 0.12, card_w - 0.9, 0.58,
+                  size=15, color=palette["text"], bold=True)
+
+
+def _render_single_focus(slide, item, palette):
+    """One dominant editable focus card with supporting bullets."""
+    body = str(item.get("body") or item.get("key_message") or "").strip()
+    bullets = item.get("bullets") or []
+    _add_rect(slide, 1.0, 2.0, 11.3, 2.35, palette["card"],
+              line=palette["border"], rounded=True)
+    focus = body or (str(bullets[0]) if bullets else str(item.get("title") or ""))
+    _add_text(slide, focus, 1.42, 2.35, 10.45, 1.55,
+              size=23, color=palette["text"], bold=True, align=PP_ALIGN.CENTER)
+    remaining = bullets[1:] if bullets and not body else bullets
+    if remaining:
+        _add_bullets(slide, remaining, palette, top=4.65, font_size=13, max_items=4)
+
+
+def _render_introduction(slide, item, palette):
+    body = str(item.get("body") or item.get("key_message") or "").strip()
+    if body:
+        _add_rect(slide, 0.9, 2.0, 11.5, 1.35, palette["card"],
+                  line=palette["border"], rounded=True)
+        _add_text(slide, body, 1.22, 2.2, 10.85, 0.95,
+                  size=18, color=palette["text"], valign=MSO_ANCHOR.TOP)
+        _add_bullets(slide, item.get("bullets"), palette, top=3.65, font_size=14)
+    else:
+        _add_bullets(slide, item.get("bullets"), palette, top=2.05, font_size=16)
+
 def _render_slide(slide, item, index, total, theme, topic):
     palette = _theme_palette(theme)
     slide.background.fill.solid()
@@ -327,18 +372,39 @@ def _render_slide(slide, item, index, total, theme, topic):
                   size=lead_size, color=palette["muted"], valign=MSO_ANCHOR.TOP)
     intent = str(item.get("intent") or "")
     layout_plan = item.get("layout_plan") if isinstance(item.get("layout_plan"), dict) else {}
-    planned_intent = str(layout_plan.get("selected_archetype") or item.get("layout_type") or "")
-    if intent in {"", "content"} and planned_intent:
-        intent = planned_intent
-    if role == "table" or intent == "table" or item.get("rows"):
+    archetype = str(item.get("selected_archetype") or layout_plan.get("selected_archetype")
+                    or item.get("layout_type") or intent or "")
+    if archetype == "agenda":
+        _render_agenda(slide, item, palette)
+    elif archetype == "introduction":
+        _render_introduction(slide, item, palette)
+    elif archetype == "single_focus":
+        _render_single_focus(slide, item, palette)
+    elif archetype in {"two_column", "comparison"}:
+        _render_comparison(slide, item, palette)
+    elif archetype in {"process", "timeline"}:
+        _render_sequence(slide, item, palette)
+    elif archetype == "data_table":
+        _render_table(slide, item, palette)
+    elif archetype == "chart":
+        _render_chart(slide, item, palette)
+    elif archetype == "visual_story":
+        _render_image_placeholder(slide, item, palette)
+    elif archetype == "quote":
+        _render_quote(slide, item, palette)
+    elif archetype == "references":
+        _add_bullets(slide, item.get("bullets"), palette, top=2.0, font_size=13, max_items=10)
+    elif archetype == "conclusion":
+        _render_single_focus(slide, item, palette)
+    elif role == "table" or intent == "table" or item.get("rows"):
         _render_table(slide, item, palette)
     elif role == "chart" or intent == "chart" or item.get("values"):
         _render_chart(slide, item, palette)
     elif role == "image" or intent in {"image", "visual_story"} or item.get("image_alt"):
         _render_image_placeholder(slide, item, palette)
-    elif item.get("comparison_sides") or intent in {"comparison", "two_column"}:
+    elif item.get("comparison_sides"):
         _render_comparison(slide, item, palette)
-    elif item.get("steps") or item.get("events") or intent in {"process", "timeline"}:
+    elif item.get("steps") or item.get("events"):
         _render_sequence(slide, item, palette)
     elif item.get("quote"):
         _render_quote(slide, item, palette)
@@ -353,8 +419,10 @@ def _render_slide(slide, item, index, total, theme, topic):
             _add_bullets(slide, item.get("bullets"), palette, top=top, font_size=15)
 
 
-def build_editable_pptx(slides: list[dict], theme: str, topic: str) -> bytes:
-    """Build a 16:9 PPTX with editable native PowerPoint elements."""
+def build_editable_pptx(
+    slides: list[dict], theme: str, topic: str, *, return_quality_report: bool = False
+) -> bytes | tuple[bytes, dict]:
+    """Build a 16:9 editable PPTX; optionally return its structural quality report."""
     _theme_palette(theme)  # Fail closed for unknown theme IDs.
     if not isinstance(slides, list) or not 10 <= len(slides) <= 25:
         raise ValueError("Taqdimot 10–25 slayd oralig'ida bo'lishi kerak.")
@@ -374,7 +442,7 @@ def build_editable_pptx(slides: list[dict], theme: str, topic: str) -> bytes:
 
     # Reuse the canonical lightweight quality engine before serializing.
     # It adjusts text fitting and reports out-of-bounds elements without a browser.
-    apply_quality_pass(presentation, strict=False)
+    quality_report = apply_quality_pass(presentation, strict=False)
     buffer = io.BytesIO()
     presentation.save(buffer)
     result = buffer.getvalue()
@@ -393,7 +461,7 @@ def build_editable_pptx(slides: list[dict], theme: str, topic: str) -> bytes:
                 raise RuntimeError("Editable PPTX ichida full-slide rasm topildi.")
     del presentation
     gc.collect()
-    return result
+    return (result, quality_report) if return_quality_report else result
 
 
 @dataclass(frozen=True)
@@ -403,6 +471,7 @@ class NativeExportedDeck:
     pptx: bytes
     slide_count: int
     theme: str
+    quality_report: dict | None = None
 
 
 def outline_to_native_slides(outline: Any) -> list[dict]:
@@ -482,9 +551,15 @@ def outline_to_native_slides(outline: Any) -> list[dict]:
             })
     # Share the exact semantic planner used by the Mini App HTML renderer.
     plan = build_layout_plan(result, {"renderer": "builtin_html"})
+    schema_version = getattr(outline, "schema_version", "1.0.0")
+    revision = getattr(outline, "revision", None)
     for item, slide_plan in zip(result, plan["plans"]):
         item["layout_type"] = slide_plan["selected_archetype"]
+        item["selected_archetype"] = slide_plan["selected_archetype"]
         item["layout_plan"] = slide_plan
+        item["schema_version"] = str(schema_version)
+        if revision is not None:
+            item["revision"] = str(revision)
     return result
 
 
@@ -493,5 +568,10 @@ async def export_outline(outline: Any, theme: str) -> NativeExportedDeck:
     _theme_palette(theme)  # Fail closed for unknown theme IDs.
     slides = outline_to_native_slides(outline)
     topic = str(getattr(outline, "topic", "Tez Slayd")).strip() or "Tez Slayd"
-    pptx = build_editable_pptx(slides, theme, topic)
-    return NativeExportedDeck(pptx=pptx, slide_count=len(slides), theme=theme)
+    pptx, quality_report = build_editable_pptx(
+        slides, theme, topic, return_quality_report=True
+    )
+    return NativeExportedDeck(
+        pptx=pptx, slide_count=len(slides), theme=theme,
+        quality_report=quality_report,
+    )
