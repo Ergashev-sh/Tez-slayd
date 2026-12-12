@@ -20,6 +20,7 @@ from pptx.util import Inches, Pt
 from quality_engine import apply_quality_pass
 from universal_layout_engine import build_layout_plan
 from src.templates.builtin import get_theme
+from src.templates import builtin, catalog
 
 
 SLIDE_W = Inches(13.333333)
@@ -447,9 +448,12 @@ def build_editable_pptx(
     blank = presentation.slide_layouts[6]
     total = len(slides)
     for index, item in enumerate(slides, start=1):
+        normalized = item if isinstance(item, dict) else {}
+        normalized_theme = normalized.get("theme_id")
+        if normalized_theme and normalized_theme != theme:
+            raise ValueError(f"{index}-slayd theme_id qiymati export theme bilan mos emas.")
         slide = presentation.slides.add_slide(blank)
-        _render_slide(slide, item if isinstance(item, dict) else {},
-                      index, total, theme, topic)
+        _render_slide(slide, normalized, index, total, theme, topic)
 
     # Reuse the canonical lightweight quality engine before serializing.
     # It adjusts text fitting and reports out-of-bounds elements without a browser.
@@ -485,8 +489,9 @@ class NativeExportedDeck:
     quality_report: dict | None = None
 
 
-def outline_to_native_slides(outline: Any) -> list[dict]:
-    """Normalize the canonical AI outline without importing a browser renderer."""
+def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dict]:
+    """Normalize the outline and resolve the same versioned layout catalog as HTML."""
+
     source = list(getattr(outline, "slides", []) or [])
     count = int(getattr(outline, "slide_count", 0) or len(source))
     if not 10 <= count <= 25 or len(source) != count:
@@ -560,14 +565,36 @@ def outline_to_native_slides(outline: Any) -> list[dict]:
                 "role": role, "title": title, "bullets": clean_bullets,
                 **visual_fields,
             })
-    # Share the exact semantic planner used by the Mini App HTML renderer.
+    # Use the same semantic planner AND manifest resolver as the HTML preview.
+    layout_theme = theme or str(getattr(outline, "theme_id", "academic-blue") or "academic-blue")
+    tokens = get_theme(layout_theme)
     plan = build_layout_plan(result, {"renderer": "builtin_html"})
-    schema_version = getattr(outline, "schema_version", "1.0.0")
+    raw_plans = plan["plans"]
+    supported = {
+        "title", "agenda", "introduction", "single_focus", "two_column",
+        "comparison", "process", "timeline", "data_table", "chart",
+        "visual_story", "quote", "conclusion", "references", "thanks",
+    }
+    for item, slide_plan in zip(result, raw_plans):
+        requested = item.get("selected_archetype") or item.get("layout_type")
+        if isinstance(requested, str) and requested in supported:
+            slide_plan["selected_archetype"] = requested
+    resolved_layouts = catalog.resolve_layout_compatibility(
+        {"layout_catalog": builtin.build_manifest(layout_theme)["layout_catalog"]},
+        raw_plans,
+    )
+    schema_version = getattr(outline, "schema_version", tokens.get("schema_version", "1.0.0"))
     revision = getattr(outline, "revision", None)
-    for item, slide_plan in zip(result, plan["plans"]):
+    for item, slide_plan, resolved in zip(result, raw_plans, resolved_layouts):
+        slide_plan["layout_id"] = resolved["layout_id"]
+        slide_plan["regions"] = resolved["regions"]
+        slide_plan["capacity"] = resolved["capacity"]
+        slide_plan["layout_overflow"] = resolved["overflow"]
         item["layout_type"] = slide_plan["selected_archetype"]
         item["selected_archetype"] = slide_plan["selected_archetype"]
+        item["layout_id"] = resolved["layout_id"]
         item["layout_plan"] = slide_plan
+        item["theme_id"] = layout_theme
         item["schema_version"] = str(schema_version)
         if revision is not None:
             item["revision"] = str(revision)
@@ -577,7 +604,7 @@ def outline_to_native_slides(outline: Any) -> list[dict]:
 async def export_outline(outline: Any, theme: str) -> NativeExportedDeck:
     """Production export path: normalize and build editable PPTX without HTML/browser work."""
     _theme_palette(theme)  # Fail closed for unknown theme IDs.
-    slides = outline_to_native_slides(outline)
+    slides = outline_to_native_slides(outline, theme=theme)
     topic = str(getattr(outline, "topic", "Tez Slayd")).strip() or "Tez Slayd"
     pptx, quality_report = build_editable_pptx(
         slides, theme, topic, return_quality_report=True
