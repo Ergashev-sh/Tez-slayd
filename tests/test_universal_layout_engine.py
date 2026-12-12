@@ -273,5 +273,21 @@ class UniversalLayoutEngineTests(unittest.TestCase):
         self.assertEqual(plan["plans"][0]["selected_archetype"], "single_focus")
         self.assertIsNotNone(plan["plans"][0]["fallback"])
 
+
+    def test_variant_group_gap_applies_across_different_archetypes(self):
+        slides = [
+            {"role": "content", "intent": "single_focus", "body": "Birinchi mazmun"},
+            {"role": "content", "intent": "two_column", "comparison_sides": [{"title": "A"}, {"title": "B"}]},
+        ]
+        policies = {
+            "single_focus": {"max_per_deck": None, "min_gap": 1, "variant_group": "shared-content"},
+            "two_column": {"max_per_deck": None, "min_gap": 1, "variant_group": "shared-content"},
+        }
+        with patch("universal_layout_engine._catalog_repeat_policies", return_value=policies):
+            plan = build_layout_plan(slides, {"renderer": "builtin_html"})
+        self.assertEqual(plan["plans"][0]["selected_archetype"], "single_focus")
+        self.assertEqual(plan["plans"][1]["selected_archetype"], "single_focus")
+        self.assertIn("repeat_policy", str(plan["plans"][1]["fallback"]))
+
 if __name__ == "__main__":
     unittest.main()
