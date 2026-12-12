@@ -70,6 +70,23 @@ class TemplateAdminRoutesTests(unittest.TestCase):
             {item["id"] for item in config_after.get_json()["templates"]},
         )
 
+    def test_presenton_catalog_exposes_optimized_thumbnail_and_lazy_preview(self):
+        response = self.client.get("/api/design-catalog")
+        self.assertEqual(response.status_code, 200)
+        civic = next(item for item in response.get_json()["templates"] if item["id"] == "civic")
+        self.assertEqual(civic["category"], "presenton")
+        self.assertEqual(civic["thumbnail_url"], "/api/design-catalog/civic/thumbnail")
+
+        thumbnail = self.client.get(civic["thumbnail_url"])
+        self.assertEqual(thumbnail.status_code, 200)
+        self.assertEqual(thumbnail.mimetype, "image/webp")
+        self.assertLessEqual(len(thumbnail.data), 50 * 1024)
+
+        preview = self.client.get(civic["preview_url"])
+        self.assertEqual(preview.status_code, 200)
+        self.assertIn(b"data:image/webp;base64,", preview.data)
+        self.assertIn(b"Civic", preview.data)
+
     def test_preview_uses_final_renderer_and_rejects_unpublished(self):
         response = self.client.get("/api/design-catalog/academic-blue/preview")
         self.assertEqual(response.status_code, 200)
