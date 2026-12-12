@@ -272,8 +272,8 @@
 
     document.getElementById("modalDesignTitle").textContent = tpl.name;
     document.getElementById("modalDesignDesc").textContent = tpl.description;
-    renderModalSlide();
     document.getElementById("previewModal").classList.remove("hidden");
+    renderModalSlide();
   }
 
   function closePreviewModal() {
