@@ -357,6 +357,8 @@ def _validate_editor_state(raw_state: object, cached: dict) -> dict:
                 if field not in keep:
                     item.pop(field, None)
         item["role"] = role if role in fixed else "content"
+        # Theme changes update the normalized slide contract before native export.
+        item["theme_id"] = theme_id
         item["intent"] = _EDITOR_INTENTS.get(archetype, "content")
         item["selected_archetype"] = archetype
         item["layout_type"] = archetype
@@ -560,7 +562,7 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
             raise RuntimeError(f"order_not_processable:{transition}")
         outline = await main_bot.generate_outline(topic, slide_count)
         deck = await export_outline(outline, template_id)
-        editor_slides = outline_to_native_slides(outline)
+        editor_slides = outline_to_native_slides(outline, theme=template_id)
         manifest = build_manifest(template_id)
         layout_ids = {item["archetype"]: item["layout_id"] for item in manifest["layout_catalog"]}
         for item in editor_slides:
