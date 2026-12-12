@@ -55,7 +55,7 @@ from pptx.enum.text import MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
 
 from slide_structure import get_slide_structure
-from design_system import ARCHETYPE_GUIDANCE, build_design_system
+from design_system import build_design_system
 from src.billing import wallet
 from src.ai.content_contract import ContractError, validate_presentation
 from src.ai.provider import GeminiProvider
@@ -758,14 +758,7 @@ async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
     log = logging.getLogger("tez-slayd.gemini")
     get_slide_structure(slide_count)
     provider = GeminiProvider(api_key=settings.gemini_api_key, model=settings.gemini_model)
-    design_guidance = "\n".join(
-        f"- {name}: {guidance}" for name, guidance in ARCHETYPE_GUIDANCE.items()
-    )
-    base_prompt = (
-        _OUTLINE_PROMPT.format(topic=topic, slide_count=slide_count)
-        + "\n\nSEMANTIK DIZAYN KO‘RSATMALARI:\n"
-        + design_guidance
-    )
+    base_prompt = _OUTLINE_PROMPT.format(topic=topic, slide_count=slide_count)
     prompt = base_prompt
     repair_used = False
     last_exc: Exception | None = None
