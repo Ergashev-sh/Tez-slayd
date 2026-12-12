@@ -84,7 +84,9 @@ class TemplateAdminRoutesTests(unittest.TestCase):
 
         preview = self.client.get(civic["preview_url"])
         self.assertEqual(preview.status_code, 200)
-        self.assertIn(b"data:image/webp;base64,", preview.data)
+        self.assertIn(b"<article", preview.data)
+        self.assertEqual(preview.data.count(b"<article"), 10)
+        self.assertIn(b"theme-civic", preview.data)
         self.assertIn(b"Civic", preview.data)
 
     def test_preview_uses_final_renderer_and_rejects_unpublished(self):
