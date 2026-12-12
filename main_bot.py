@@ -494,7 +494,7 @@ def _parse_outline(
             normalized_title = re.sub(r"[^a-z]+", " ", title.casefold().replace("‘", "").replace("’", "").replace("'", ""))
             if "etiboringiz uchun rahmat" not in " ".join(normalized_title.split()):
                 raise ValueError("Oxirgi slayd sarlavhasi 'E’tiboringiz uchun rahmat' bo‘lishi kerak.")
-        if index not in (1, expected_slide_count) and not structured_visual:
+        if index not in (1, expected_slide_count) and not structured_visual and not structural_position:
             if not 3 <= len(bullets) <= 5:
                 raise ValueError(f"{index}-slaydda 3 tadan 5 tagacha mazmunli bullet bo‘lishi kerak.")
         visual_type = raw_visual_type
