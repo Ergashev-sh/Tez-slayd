@@ -184,23 +184,29 @@
   const EDITOR_THEMES = [
     ["academic-blue", "Akademik ko‘k"], ["business-pro", "Business Pro"],
     ["minimalist-light", "Minimalist"], ["tech-cyan", "Tech Cyan"],
-    ["emerald-edu", "Emerald"], ["royal-indigo", "Royal Indigo"]
+    ["emerald-edu", "Emerald"], ["royal-indigo", "Royal Indigo"],
+    ["civic", "Civic"], ["dynamic", "Dynamic"], ["editorial", "Editorial"],
+    ["executive", "Executive"], ["general", "General"], ["horizon", "Horizon"],
+    ["landmark", "Landmark"], ["modern", "Modern"], ["momentum", "Momentum"],
+    ["mosaic", "Mosaic"], ["nova", "Nova"], ["pulse", "Pulse"],
+    ["signal", "Signal"], ["standard", "Standard"], ["swift", "Swift"],
+    ["verdant", "Verdant"]
+  ];
+  const EDITOR_LAYOUT_LABELS = [
+    ["title", "Muqova"], ["agenda", "Reja"], ["introduction", "Kirish"],
+    ...EDITOR_LAYOUTS, ["conclusion", "Xulosa"], ["references", "Manbalar"], ["thanks", "Rahmat"]
   ];
 
   function editorNode(id) { return document.getElementById(id); }
 
   function editorLayoutOptions(slide) {
-    const options = [["single_focus", "Bir markazli"]];
-    if (Array.isArray(slide.comparison_sides) && slide.comparison_sides.length === 2) {
-      options.push(["two_column", "Ikki ustun"], ["comparison", "Taqqoslash"]);
+    const current = slide.selected_archetype || slide.role || "single_focus";
+    const options = EDITOR_LAYOUT_LABELS.filter(([value]) =>
+      !["title", "agenda", "introduction", "conclusion", "references", "thanks"].includes(value)
+    );
+    if (!options.some(([value]) => value === current)) {
+      options.unshift([current, current.replace(/_/g, " ")]);
     }
-    if ((Array.isArray(slide.steps) && slide.steps.length) || (Array.isArray(slide.events) && slide.events.length)) {
-      options.push(["process", "Jarayon"], ["timeline", "Vaqt jadvali"]);
-    }
-    if (Array.isArray(slide.rows) && slide.rows.length) options.push(["data_table", "Jadval"]);
-    if (Array.isArray(slide.values) && slide.values.length >= 2) options.push(["chart", "Diagramma"]);
-    options.push(["visual_story", "Vizual sxema"]);
-    if (slide.quote) options.push(["quote", "Iqtibos"]);
     return options;
   }
 
@@ -212,7 +218,11 @@
     const slide = editorState.slides[currentIndex];
     themeSelect.value = editorState.theme_id;
     editorNode("editorTitleInput").value = slide.title || "";
+    editorNode("editorSubtitleInput").value = slide.subtitle || "";
     editorNode("editorBodyInput").value = slide.body || "";
+    editorNode("editorBulletsInput").value = Array.isArray(slide.bullets)
+      ? slide.bullets.map((item) => typeof item === "string" ? item : String(item.text || item.content || "")).join("\\n")
+      : "";
     const layoutSelect = editorNode("editorLayoutSelect");
     layoutSelect.replaceChildren();
     editorLayoutOptions(slide).forEach(([value, label]) => {
@@ -223,7 +233,7 @@
     });
     layoutSelect.value = slide.selected_archetype;
     layoutSelect.disabled = ["title", "agenda", "introduction", "conclusion", "references", "thanks"].includes(slide.role);
-    editorNode("editorRevisionLabel").textContent = "Revision " + editorState.revision;
+    editorNode("editorRevisionLabel").textContent = editorState.revision + "-versiya";
   }
 
   async function renderEditorPreview() {
@@ -235,9 +245,14 @@
       });
       if (!editorState || revision !== editorState.revision || data.revision !== revision) return;
       editorNode("deckEditorFrame").srcdoc = data.html;
-      editorNode("editorRevisionLabel").textContent = "Revision " + revision + " • Preview yangilandi";
+      editorNode("editorRevisionLabel").textContent = revision + "-versiya • Preview yangilandi";
+      const validation = editorNode("editorValidationMessage");
+      validation.textContent = "";
+      validation.classList.add("hidden");
     } catch (error) {
-      toast(error.message || "Preview yangilanmadi.");
+      const validation = editorNode("editorValidationMessage");
+      validation.textContent = error.message || "Slayd validatsiyasidan o‘tmadi. Layout va matnlarni tekshiring.";
+      validation.classList.remove("hidden");
     }
   }
 
@@ -245,7 +260,7 @@
     if (!editorState) return;
     editorState.revision += 1;
     if (window.TezSlaydDeckState) editorState = window.TezSlaydDeckState.set(editorState);
-    editorNode("editorRevisionLabel").textContent = "Revision " + editorState.revision + " • Yangilanmoqda…";
+    editorNode("editorRevisionLabel").textContent = editorState.revision + "-versiya • Yangilanmoqda…";
     if (editorPreviewTimer) window.clearTimeout(editorPreviewTimer);
     editorPreviewTimer = window.setTimeout(renderEditorPreview, 180);
   }
@@ -262,6 +277,12 @@
         const option = document.createElement("option");
         option.value = value; option.textContent = label; themeSelect.appendChild(option);
       });
+      if (!EDITOR_THEMES.some(([value]) => value === editorState.theme_id)) {
+        const option = document.createElement("option");
+        option.value = editorState.theme_id;
+        option.textContent = editorState.theme_id;
+        themeSelect.appendChild(option);
+      }
       const slideSelect = editorNode("editorSlideSelect");
       slideSelect.replaceChildren();
       editorState.slides.forEach((slide, index) => {
@@ -300,7 +321,7 @@
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      toast("Aynan revision " + editorState.revision + " PPTX fayli tayyor.");
+      toast("Aynan " + editorState.revision + "-versiya PPTX fayli tayyor.");
     } catch (error) {
       toast(error.message || "PPTX eksportida xatolik.");
     } finally {
@@ -333,9 +354,20 @@
       editorState.slides[Number(slideSelect.value)].title = event.target.value;
       scheduleEditorPreview();
     });
+    editorNode("editorSubtitleInput").addEventListener("input", (event) => {
+      if (!editorState) return;
+      editorState.slides[Number(slideSelect.value)].subtitle = event.target.value;
+      scheduleEditorPreview();
+    });
     editorNode("editorBodyInput").addEventListener("input", (event) => {
       if (!editorState) return;
       editorState.slides[Number(slideSelect.value)].body = event.target.value;
+      scheduleEditorPreview();
+    });
+    editorNode("editorBulletsInput").addEventListener("input", (event) => {
+      if (!editorState) return;
+      editorState.slides[Number(slideSelect.value)].bullets = event.target.value
+        .split(/\\r?\\n/).map((item) => item.trim()).filter(Boolean);
       scheduleEditorPreview();
     });
     editorNode("exportEditedDeckBtn").addEventListener("click", exportEditedDeck);
