@@ -173,5 +173,47 @@ class ContentContractTests(unittest.TestCase):
         )
 
 
+
+    def test_gamma_semantic_layouts_normalize_to_renderable_catalog_archetypes(self):
+        mapping = {
+            "cover": "title", "split_image": "visual_story",
+            "bento_3": "single_focus", "bento_4": "two_column",
+            "timeline_steps": "timeline", "big_stats": "chart",
+            "comparison": "comparison", "chart_insight": "chart",
+        }
+        for semantic, expected in mapping.items():
+            payload = make_payload()
+            payload["slides"][3]["layout_intent"]["semantic_archetype"] = semantic
+            if semantic in {"big_stats", "chart_insight"}:
+                payload["slides"][3]["visual_intent"] = "chart"
+                payload["slides"][3]["visual_data"] = {
+                    "values": [{"label": "A", "value": 10}, {"label": "B", "value": 12}]
+                }
+            result = validate_presentation(payload)
+            self.assertEqual(
+                result["slides"][3]["layout_intent"]["semantic_archetype"], expected
+            )
+
+    def test_unknown_or_unrenderable_archetype_fails_closed(self):
+        for archetype in ("hero", "kpi_stats", "case_study", "conclusion_cta", "unknown"):
+            payload = make_payload()
+            payload["slides"][3]["layout_intent"]["semantic_archetype"] = archetype
+            with self.subTest(archetype=archetype), self.assertRaises(ContractError):
+                validate_presentation(payload)
+
+    def test_image_contract_keeps_only_alt_descriptor(self):
+        payload = make_payload()
+        payload["slides"][3]["visual_intent"] = "image"
+        payload["slides"][3]["visual_data"] = {
+            "image_alt": "Laboratoriyada tajriba",
+            "image_url": "https://example.com/image.jpg",
+            "url": "https://example.com/image.jpg",
+        }
+        result = validate_presentation(payload)
+        self.assertEqual(
+            result["slides"][3]["visual_data"],
+            {"image_alt": "Laboratoriyada tajriba"},
+        )
+
 if __name__ == "__main__":
     unittest.main()
