@@ -306,6 +306,45 @@ def _validate_editor_state(raw_state: object, cached: dict) -> dict:
         if archetype == "visual_story":
             item["image_alt"] = _sanitize_editor_text(raw.get("image_alt", source.get("image_alt", "Vizual sxema")), f"{index}.image_alt", maximum=500)
             item.pop("image_url", None)
+        # The selected archetype is authoritative: discard competing visual
+        # payloads so HTML and native PPTX cannot choose a different branch.
+        visual_fields = ("comparison_sides", "steps", "events", "rows", "values",
+                         "image_alt", "image_url", "quote", "attribution")
+        if archetype == "single_focus":
+            if not item.get("body"):
+                fragments = []
+                if item.get("comparison_sides"):
+                    fragments.extend(
+                        ": ".join(str(side.get(k, "")) for k in ("title", "body") if side.get(k))
+                        for side in item["comparison_sides"] if isinstance(side, dict)
+                    )
+                if item.get("steps") or item.get("events"):
+                    fragments.extend(
+                        " — ".join(str(value.get(k, "")) for k in ("title", "body") if value.get(k))
+                        if isinstance(value, dict) else str(value)
+                        for value in (item.get("steps") or item.get("events") or [])
+                    )
+                if item.get("values"):
+                    fragments.extend(f"{value['label']}: {value['value']}" for value in item["values"])
+                if item.get("rows"):
+                    fragments.extend(" | ".join(map(str, row)) for row in item["rows"])
+                if item.get("quote"):
+                    fragments.append(item["quote"])
+                if item.get("image_alt"):
+                    fragments.append(item["image_alt"])
+                item["body"] = "\\n".join(fragment for fragment in fragments if fragment)[:4000]
+            for field in visual_fields:
+                item.pop(field, None)
+        else:
+            keep = {
+                "two_column": {"comparison_sides"}, "comparison": {"comparison_sides"},
+                "process": {"steps", "events"}, "timeline": {"steps", "events"},
+                "data_table": {"rows"}, "chart": {"values"},
+                "visual_story": {"image_alt"}, "quote": {"quote", "attribution"},
+            }.get(archetype, set())
+            for field in visual_fields:
+                if field not in keep:
+                    item.pop(field, None)
         item["role"] = role if role in fixed else "content"
         item["intent"] = _EDITOR_INTENTS.get(archetype, "content")
         item["selected_archetype"] = archetype
