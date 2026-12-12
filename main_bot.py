@@ -334,8 +334,14 @@ Qoidalar:
 - Oxirgi slayd — "E'tiboringiz uchun rahmat" (faqat shu sarlavha, bullets bo'sh).
 - Oxiridan 2-slayd — "Foydalanilgan manbalar": faqat haqiqiy va ishonchli manba nomlari/tashkilotlar; URL yoki bibliografik ma'lumotni to'qima.
 - Oxiridan 3-slayd — xulosa va asosiy natijalar.
-- Ketma-ket ikki slayd bir xil layout bo'lmasin. Mavzuga mos hero, agenda, two_column, kpi_stats,
-  comparison, timeline, process_steps, case_study, conclusion_cta layoutlarini navbatma-navbat ishlat.
+- Faqat katalogda mavjud va HTML hamda native PPTX renderer ikkalasida ishlaydigan archetype ishlat:
+  title, agenda, introduction, single_focus, two_column, comparison, process, timeline,
+  data_table, chart, visual_story, quote, conclusion, references, thanks.
+- Gamma semantic layout mapping: cover→title, split_image→visual_story, bento_3→single_focus,
+  bento_4→two_column, timeline_steps→timeline, big_stats→chart, comparison→comparison,
+  chart_insight→chart. chart/big_stats/chart_insight faqat values (label + numeric value) bilan.
+- Ketma-ket ikki slaydda bir xil variant_group ishlatma; catalog max_per_deck/min_gap qoidalariga rioya qil.
+- image visual_intent uchun faqat image_alt descriptor ber; URL, image_url yoki tashqi rasm qidiruvi yaratma.
 - Mavzu o'zbek lotin tilida bo'lsa o‘zbek tilida; rus/ingliz tilida mos ravishda rus/ingliz tilida yoz.
 - Har bir slayd sarlavhasi o'ziga xos bo'lsin; mazmunni takrorlama.
 - Oddiy kontent slaydida ham 4–5 ta, vizual tuzilmali slaydda 4 ta mazmunli band yoki asosiy
