@@ -17,6 +17,8 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
 
+from quality_engine import apply_quality_pass
+
 log = logging.getLogger("tez-slayd.presenton-pptx")
 
 CANVAS_WIDTH = 1280.0
@@ -285,7 +287,8 @@ def select_layout(template: dict, slide_data: dict, index: int, total: int) -> d
 
 
 def render_presenton_pptx(slides: list[dict], theme_id: str, topic: str,
-                          template_root: Path | None = None) -> bytes:
+                          template_root: Path | None = None,
+                          return_quality_report: bool = False) -> bytes | tuple[bytes, dict]:
     """Render selected Presenton layout/component tree into editable PPTX bytes."""
     root = template_root or Path(__file__).resolve().parents[1] / "templates" / "presenton"
     template_dir = (root / theme_id).resolve()
@@ -336,6 +339,7 @@ def render_presenton_pptx(slides: list[dict], theme_id: str, topic: str,
                     run.font.name = default_font
                     run.font.size = Pt(30)
                     run.font.color.rgb = _color(palette["primary_text"])
+    quality_report = apply_quality_pass(presentation, strict=False)
     output = __import__("io").BytesIO()
     presentation.save(output)
     result = output.getvalue()
@@ -354,4 +358,4 @@ def render_presenton_pptx(slides: list[dict], theme_id: str, topic: str,
             pass
     del template
     gc.collect()
-    return result
+    return (result, quality_report) if return_quality_report else result
