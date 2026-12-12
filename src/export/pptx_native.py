@@ -5,8 +5,10 @@ No full-slide screenshots are embedded, so users can edit slide content in Power
 """
 from __future__ import annotations
 
+import gc
 import io
 import zipfile
+from dataclasses import dataclass
 from typing import Any
 
 from pptx import Presentation
@@ -392,3 +394,100 @@ def build_editable_pptx(slides: list[dict], theme: str, topic: str) -> bytes:
             if "<p:pic>" in xml:
                 raise RuntimeError("Editable PPTX ichida full-slide rasm topildi.")
     return result
+
+
+@dataclass(frozen=True)
+class NativeExportedDeck:
+    """Small in-memory result returned by the production native exporter."""
+
+    pptx: bytes
+    slide_count: int
+    theme: str
+
+
+def outline_to_native_slides(outline: Any) -> list[dict]:
+    """Normalize the canonical AI outline without importing a browser renderer."""
+    source = list(getattr(outline, "slides", []) or [])
+    count = int(getattr(outline, "slide_count", 0) or len(source))
+    if not 10 <= count <= 25 or len(source) != count:
+        raise ValueError("Taqdimot 10–25 slayd oralig‘ida va to‘liq bo‘lishi kerak.")
+    topic = str(getattr(outline, "topic", "Tez Slayd")).strip() or "Tez Slayd"
+    result: list[dict] = []
+    for index, item in enumerate(source):
+        title = str(getattr(item, "title", "") or "").strip()
+        bullets = getattr(item, "bullets", [])
+        if not isinstance(bullets, list):
+            bullets = []
+        clean_bullets = [str(value).strip() for value in bullets if str(value).strip()][:8]
+        visual_type = str(getattr(item, "visual_type", "content") or "content")
+        rows = getattr(item, "rows", [])
+        sides = getattr(item, "comparison_sides", [])
+        steps = getattr(item, "steps", [])
+        values = getattr(item, "values", [])
+        visual_fields = {
+            "intent": visual_type,
+            "rows": rows if isinstance(rows, list) else [],
+            "comparison_sides": sides if isinstance(sides, list) else [],
+            "steps": steps if isinstance(steps, list) else [],
+            "values": values if isinstance(values, list) else [],
+            "quote": str(getattr(item, "quote", "") or ""),
+            "attribution": str(getattr(item, "attribution", "") or ""),
+            "image_alt": str(getattr(item, "image_alt", "") or ""),
+        }
+        # Preserve newer normalized fields when present; older SlideContent
+        # objects simply omit them and remain fully compatible.
+        for field in ("layout_type", "layout_id", "layout_intent", "key_message", "body", "body_blocks"):
+            value = getattr(item, field, None)
+            if value is not None:
+                visual_fields[field] = value
+        if index == 0:
+            result.append({
+                "role": "title", "title": title or topic,
+                "subtitle": str(getattr(item, "subtitle", "") or topic),
+                "bullets": [],
+            })
+        elif index == count - 1:
+            result.append({
+                "role": "thanks", "title": title or "E’tiboringiz uchun rahmat",
+                "bullets": [],
+            })
+        elif index == count - 3:
+            result.append({
+                "role": "conclusion", "title": title or "Xulosa",
+                "bullets": clean_bullets,
+            })
+        elif index == count - 2:
+            result.append({
+                "role": "references", "title": title or "Foydalanilgan manbalar",
+                "bullets": clean_bullets,
+            })
+        elif index == 1:
+            result.append({
+                "role": "agenda", "title": title or "Reja",
+                "bullets": clean_bullets,
+            })
+        elif index == 2:
+            result.append({
+                "role": "introduction", "title": title or "Kirish",
+                "bullets": clean_bullets,
+                **visual_fields,
+            })
+        else:
+            if not title or not clean_bullets:
+                raise ValueError(f"{index + 1}-slaydda sarlavha yoki mazmun yetishmayapti.")
+            role = visual_type if visual_type in {"table", "chart", "image"} else "content"
+            result.append({
+                "role": role, "title": title, "bullets": clean_bullets,
+                **visual_fields,
+            })
+    return result
+
+
+async def export_outline(outline: Any, theme: str) -> NativeExportedDeck:
+    """Production export path: normalize and build editable PPTX without HTML/browser work."""
+    if theme not in THEME_PALETTES:
+        raise ValueError(f"Noma’lum dizayn: {theme}")
+    slides = outline_to_native_slides(outline)
+    topic = str(getattr(outline, "topic", "Tez Slayd")).strip() or "Tez Slayd"
+    pptx = build_editable_pptx(slides, theme, topic)
+    return NativeExportedDeck(pptx=pptx, slide_count=len(slides), theme=theme)
