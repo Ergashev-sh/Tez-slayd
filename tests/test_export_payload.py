@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from src.export.browser import outline_to_render_slides
 from src.export.pptx_native import outline_to_native_slides
+from src.templates.slide_renderer import render_deck_html
 
 
 def make_outline(count=10):
@@ -72,6 +73,19 @@ class ExportPayloadTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "mazmun yetishmayapti"):
             outline_to_render_slides(outline)
 
+
+
+    def test_normalized_layout_revision_and_schema_metadata_are_preserved(self):
+        outline = make_outline()
+        outline.schema_version = "1.0.0"
+        outline.revision = "rev-42"
+        slides = outline_to_native_slides(outline)
+        self.assertTrue(all(item["schema_version"] == "1.0.0" for item in slides))
+        self.assertTrue(all(item["revision"] == "rev-42" for item in slides))
+        self.assertTrue(all(item["selected_archetype"] == item["layout_plan"]["selected_archetype"] for item in slides))
+        html = render_deck_html(slides, theme="academic-blue")
+        self.assertIn('data-schema-version="1.0.0"', html)
+        self.assertIn('data-revision="rev-42"', html)
 
 if __name__ == "__main__":
     unittest.main()
