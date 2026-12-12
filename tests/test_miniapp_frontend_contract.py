@@ -23,8 +23,15 @@ class MiniAppFrontendContractTests(unittest.TestCase):
     def test_preview_html_loads_the_authenticated_order_bridge(self) -> None:
         source = HTML.read_text(encoding="utf-8")
         self.assertIn('/miniapp/static/js/miniapp-bridge.js', source)
+        self.assertIn('../static/css/slide-renderer.css', source)
+        self.assertIn('../static/css/slide-themes.css', source)
         self.assertLess(source.index("slide-preview.js"), source.index("miniapp-bridge.js"))
         self.assertEqual(source.count("miniapp-bridge.js"), 1)
+
+    def test_production_generation_uses_native_exporter_not_browser_adapter(self) -> None:
+        source = (ROOT / "miniapp_routes.py").read_text(encoding="utf-8")
+        self.assertIn("from src.export.pptx_native import export_outline", source)
+        self.assertNotIn("from src.export.browser import export_deck", source)
 
     def test_presentation_create_sends_required_idempotency_key(self) -> None:
         source = BRIDGE.read_text(encoding="utf-8")
@@ -88,6 +95,10 @@ class MiniAppBackendRegressionTests(unittest.TestCase):
         response = self.client.get("/miniapp")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data.count(b"miniapp-bridge.js"), 1)
+        self.assertIn(b"/miniapp/static/css/slide-renderer.css", response.data)
+        css = self.client.get("/miniapp/static/css/slide-renderer.css")
+        self.assertEqual(css.status_code, 200)
+        self.assertIn(b".slide", css.data)
 
     def test_settings_expose_topup_card_fields(self) -> None:
         settings_fields = main_bot.Settings.__dataclass_fields__

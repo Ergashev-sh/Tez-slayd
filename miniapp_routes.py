@@ -317,7 +317,7 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
     """Generate a native editable PPTX and deliver only that presentation file."""
     try:
         import webhook_app
-        from src.export.browser import export_deck
+        from src.export.pptx_native import export_outline
 
         bot = webhook_app._bot
         if bot is None:
@@ -326,7 +326,7 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
         if transition not in {"updated", "unchanged"}:
             raise RuntimeError(f"order_not_processable:{transition}")
         outline = await main_bot.generate_outline(topic, slide_count)
-        deck = await export_deck(outline, template_id)
+        deck = await export_outline(outline, template_id)
         safe_topic = re.sub(r"[^A-Za-z0-9А-Яа-яЁё _-]+", "", topic).strip()[:48] or "Taqdimot"
         pptx_name = f"{safe_topic}.pptx"
         caption = (

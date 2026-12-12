@@ -3,6 +3,7 @@ import unittest
 from types import SimpleNamespace
 
 from src.export.browser import outline_to_render_slides
+from src.export.pptx_native import outline_to_native_slides
 
 
 def make_outline(count=10):
@@ -50,6 +51,14 @@ class ExportPayloadTests(unittest.TestCase):
         self.assertEqual(slides[4]["role"], "table")
         self.assertEqual(slides[5]["comparison_sides"][1]["title"], "B")
         self.assertEqual(slides[6]["steps"][0]["date"], "2024")
+
+    def test_native_payload_uses_shared_universal_layout_planner(self):
+        slides = outline_to_native_slides(make_outline())
+        self.assertEqual(len(slides), 10)
+        self.assertTrue(all(isinstance(item.get("layout_plan"), dict) for item in slides))
+        self.assertTrue(all(item.get("layout_type") for item in slides))
+        self.assertEqual(slides[0]["layout_type"], "title")
+        self.assertEqual(slides[-1]["layout_type"], "thanks")
 
     def test_rejects_incomplete_outline(self):
         outline = make_outline(10)
