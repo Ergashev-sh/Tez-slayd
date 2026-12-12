@@ -14,12 +14,8 @@ from src.templates import builtin, catalog
 
 MAX_SLIDES = 25
 THEMES = {
-    "academic-blue": "Akademik Ko‘k",
-    "business-pro": "Biznes Pro",
-    "minimalist-light": "Minimalist",
-    "tech-cyan": "Texnologiya",
-    "emerald-edu": "Ekologiya va Tabiat",
-    "royal-indigo": "Strategiya Indigo",
+    template_id: metadata["display_name"]
+    for template_id, metadata in builtin._THEMES.items()
 }
 ROLES = {"title", "agenda", "introduction", "content", "image", "table",
          "chart", "conclusion", "references", "thanks"}
@@ -279,13 +275,30 @@ SAMPLE_PREVIEW_SLIDES: list[dict] = [
 
 
 def render_preview_html(theme: str) -> str:
-    """Render the same canonical sample deck through the production renderer.
-
-    Used so a catalog/admin preview is never a hand-maintained mockup: it is
-    pixel-for-pixel the HTML the real export pipeline would produce for this
-    theme (doc 3-bosqich: "Preview asset'lari final renderer'dan olinadi").
-    """
+    """Render a ten-slide, navigable sample deck using the selected theme tokens."""
+    if builtin.is_presenton_template(theme):
+        metadata = builtin.get_presenton_metadata(theme)
+        return render_deck_html(
+            SAMPLE_PREVIEW_SLIDES,
+            theme=theme,
+            title=str(metadata.get("name") or theme.title()),
+        )
     return render_deck_html(SAMPLE_PREVIEW_SLIDES, theme=theme, title="Namuna taqdimot")
+
+
+def _presenton_theme_css(theme: str) -> str:
+    """Build tiny inline CSS tokens from registry metadata without loading template.json."""
+    tokens = builtin.get_theme(theme)
+    font = "".join(ch for ch in str(tokens["font_family"]) if ch.isalnum() or ch in " ,_-") or "Arial"
+    return (
+        f'.theme-{theme}' + '{'
+        f'--bg-canvas:#{tokens["bg_canvas"]};--bg-card:#{tokens["bg_card"]};'
+        f'--bg-card-alt:#{tokens["bg_card_alt"]};--text-primary:#{tokens["text_primary"]};'
+        f'--text-muted:#{tokens["text_muted"]};--accent:#{tokens["accent"]};'
+        f'--border:#{tokens["border"]};--font-family:"{font}",Arial,sans-serif;'
+        f'--radius:{tokens["radius"]};background:var(--bg-canvas);color:var(--text-primary);'
+        '}'
+    )
 
 
 def render_deck_html(
@@ -364,5 +377,6 @@ def render_deck_html(
         f'<title>{_safe_text(title)}</title>'
         '<link rel="stylesheet" href="/miniapp/static/css/slide-themes.css">'
         '<link rel="stylesheet" href="/miniapp/static/css/slide-renderer.css">'
-        '</head><body><main class="deck">' + articles + '</main></body></html>'
+        + (f'<style>{_presenton_theme_css(theme)}</style>' if builtin.is_presenton_template(theme) else '')
+        + '</head><body><main class="deck">' + articles + '</main></body></html>'
     )

@@ -52,10 +52,18 @@ class ValidateManifestTests(unittest.TestCase):
             "text_primary", "text_muted", "accent", "border",
             "font_family", "radius",
         }
-        self.assertEqual(set(builtin._THEMES), {
+        legacy_ids = {
             "academic-blue", "business-pro", "minimalist-light",
             "tech-cyan", "emerald-edu", "royal-indigo",
-        })
+        }
+        presenton_ids = {
+            "civic", "dynamic", "editorial", "executive", "general", "horizon",
+            "landmark", "modern", "momentum", "mosaic", "nova", "pulse",
+            "signal", "standard", "swift", "verdant",
+        }
+        self.assertTrue(legacy_ids.issubset(builtin._THEMES))
+        self.assertEqual(set(builtin.PRESENTON_TEMPLATE_IDS), presenton_ids)
+        self.assertEqual(set(builtin._THEMES), legacy_ids | presenton_ids)
         for theme_id in builtin._THEMES:
             with self.subTest(theme=theme_id):
                 tokens = builtin.get_theme(theme_id)
@@ -146,6 +154,54 @@ class ValidateManifestTests(unittest.TestCase):
         manifest["fallbacks"] = {"thanks": "conclusion"}
         errors = catalog.validate_manifest(manifest, REPO_ROOT)
         self.assertEqual(errors, [])
+
+
+class PresentonTemplateIntegrationTests(unittest.TestCase):
+    def test_all_presenton_templates_have_lightweight_tokens_and_optimized_previews(self):
+        expected = {
+            "civic", "dynamic", "editorial", "executive", "general", "horizon",
+            "landmark", "modern", "momentum", "mosaic", "nova", "pulse",
+            "signal", "standard", "swift", "verdant",
+        }
+        self.assertEqual(set(builtin.PRESENTON_TEMPLATE_IDS), expected)
+        for template_id in sorted(expected):
+            with self.subTest(template=template_id):
+                metadata = builtin.get_presenton_metadata(template_id)
+                tokens = builtin.get_theme(template_id)
+                self.assertEqual(len(tokens["bg_canvas"]), 6)
+                self.assertTrue(tokens["font_family"])
+                self.assertGreater(metadata["layout_count"], 0)
+                preview = REPO_ROOT / metadata["preview"]
+                self.assertTrue(preview.is_file())
+                self.assertLessEqual(preview.stat().st_size, 50 * 1024)
+                self.assertTrue((REPO_ROOT / metadata["template_json"]).is_file())
+
+    def test_presenton_theme_lookup_does_not_read_full_template_json(self):
+        from unittest.mock import patch
+
+        original = Path.read_bytes
+        def guarded_read(path):
+            if path.name == "template.json":
+                raise AssertionError("full Presenton template must be lazy-loaded")
+            return original(path)
+
+        with patch.object(Path, "read_bytes", guarded_read):
+            tokens = builtin.get_theme("civic")
+            metadata = builtin.get_presenton_metadata("civic")
+        self.assertEqual(tokens["font_family"], metadata["font_family"])
+
+    def test_presenton_full_template_is_loaded_only_on_explicit_selection(self):
+        template = builtin.load_presenton_template("civic")
+        metadata = builtin.get_presenton_metadata("civic")
+        self.assertEqual(template["id"], "civic")
+        self.assertEqual(len(template["layouts"]), metadata["layout_count"])
+
+    def test_presenton_manifest_registers_layout_summaries_without_embedding_components(self):
+        manifest = builtin.build_manifest("civic")
+        self.assertEqual(catalog.validate_manifest(manifest, REPO_ROOT), [])
+        self.assertEqual(len(manifest["presenton_layouts"]), manifest["presenton_layouts"] and len(manifest["presenton_layouts"]))
+        self.assertTrue(manifest["presenton_template_sha256"])
+        self.assertNotIn("template.json", str(manifest["assets"]))
 
 
 class LayoutCompatibilityTests(unittest.TestCase):

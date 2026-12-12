@@ -71,6 +71,37 @@ class NewDizaynSlideRendererCssTests(unittest.TestCase):
             with self.subTest(variable=variable):
                 self.assertIn(f"var({variable}", css)
 
+    def test_miniapp_dark_mode_safe_area_and_template_preview_contract(self) -> None:
+        root = ROOT / "New dizayn" / "src"
+        mini_css = (root / "static" / "css" / "miniapp.css").read_text(encoding="utf-8")
+        mini_js = (root / "static" / "js" / "slide-preview.js").read_text(encoding="utf-8")
+        bridge_js = (root / "static" / "js" / "miniapp-bridge.js").read_text(encoding="utf-8")
+        html = (root / "templates" / "preview.html").read_text(encoding="utf-8")
+        for selector in (
+            'html[data-theme="dark"] body',
+            'html[data-theme="dark"] .app-shell',
+            'html[data-theme="dark"] .app-main',
+            "padding-bottom: max(96px",
+            ".filter-pills::-webkit-scrollbar",
+            "object-fit: cover",
+            "#modalSlideCanvas iframe",
+            ".editor-validation",
+        ):
+            with self.subTest(selector=selector):
+                self.assertIn(selector, mini_css)
+        self.assertNotIn('<div class="mini-slide-heading">', mini_js)
+        self.assertIn('state.modalPreviewSlideCount = slides.length || 1', mini_js)
+        self.assertIn('state.modalSlideIndex + 1) + " / " + state.modalPreviewSlideCount', mini_js)
+        for element_id in (
+            "editorSubtitleInput", "editorBulletsInput", "editorValidationMessage",
+        ):
+            with self.subTest(element_id=element_id):
+                self.assertIn(f'id="{element_id}"', html)
+                self.assertIn(element_id, bridge_js)
+        self.assertIn('"-versiya', bridge_js)
+        self.assertIn('["civic", "Civic"]', bridge_js)
+        self.assertIn('["verdant", "Verdant"]', bridge_js)
+
     def test_styles_are_isolated_from_miniapp_shell(self) -> None:
         css = CSS_PATH.read_text(encoding="utf-8")
         self.assertNotIn(".app-shell", css)

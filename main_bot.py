@@ -442,8 +442,17 @@ def _parse_outline(
         title = item.get("title")
         bullets = item.get("bullets")
         raw_visual_type = item.get("visual_type", "content")
-        structured_visual = isinstance(raw_visual_type, str) and raw_visual_type in {
-            "comparison", "process", "timeline", "table", "chart", "image"
+        visual_key = str(raw_visual_type or "content").strip().casefold()
+        structural_types = {
+            "title", "cover", "hero", "agenda", "introduction", "conclusion",
+            "references", "thanks", "comparison", "process", "timeline",
+            "table", "chart", "image", "single_focus", "two_column",
+            "data_table", "visual_story", "quote",
+        }
+        structured_visual = visual_key in structural_types
+        structural_position = index in {
+            1, 2, 3, expected_slide_count - 2,
+            expected_slide_count - 1, expected_slide_count,
         }
         note = item.get("speaker_note", "")
         if not isinstance(title, str) or not title.strip():
@@ -454,9 +463,7 @@ def _parse_outline(
         if normalized_title in seen_titles and index != expected_slide_count:
             raise ValueError(f"{index}-slaydda takrorlangan sarlavha bor.")
         seen_titles.add(normalized_title)
-        if bullets is None and (
-            index in (1, expected_slide_count) or structured_visual
-        ):
+        if bullets is None and (structural_position or structured_visual):
             bullets = []
         if not isinstance(bullets, list):
             raise ValueError(f"{index}-slayd bullets ro‘yxati bo‘lishi kerak.")
@@ -487,7 +494,7 @@ def _parse_outline(
             normalized_title = re.sub(r"[^a-z]+", " ", title.casefold().replace("‘", "").replace("’", "").replace("'", ""))
             if "etiboringiz uchun rahmat" not in " ".join(normalized_title.split()):
                 raise ValueError("Oxirgi slayd sarlavhasi 'E’tiboringiz uchun rahmat' bo‘lishi kerak.")
-        if index not in (1, expected_slide_count) and not structured_visual:
+        if index not in (1, expected_slide_count) and not structured_visual and not structural_position:
             if not 3 <= len(bullets) <= 5:
                 raise ValueError(f"{index}-slaydda 3 tadan 5 tagacha mazmunli bullet bo‘lishi kerak.")
         visual_type = raw_visual_type

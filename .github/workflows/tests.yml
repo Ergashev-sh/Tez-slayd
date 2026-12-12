@@ -2,9 +2,9 @@ name: Tests
 
 on:
   pull_request:
-    branches: [main, feat/gamma-stage-1-theme-token-parity, feat/gamma-stage-2-ai-layout-capacity, feat/gamma-stage-3-miniapp-preview-editor, feat/gamma-stage-4-pptx-parity-quality, feat/gamma-stage-5-production-release-gate]
+    branches: [main, feat/integrate-16-presenton-templates, feat/gamma-stage-1-theme-token-parity, feat/gamma-stage-2-ai-layout-capacity, feat/gamma-stage-3-miniapp-preview-editor, feat/gamma-stage-4-pptx-parity-quality, feat/gamma-stage-5-production-release-gate]
   push:
-    branches: [main, feat/gamma-stage-1-theme-token-parity, feat/gamma-stage-2-ai-layout-capacity, feat/gamma-stage-3-miniapp-preview-editor, feat/gamma-stage-4-pptx-parity-quality, feat/gamma-stage-5-production-release-gate]
+    branches: [main, feat/integrate-16-presenton-templates, feat/gamma-stage-1-theme-token-parity, feat/gamma-stage-2-ai-layout-capacity, feat/gamma-stage-3-miniapp-preview-editor, feat/gamma-stage-4-pptx-parity-quality, feat/gamma-stage-5-production-release-gate]
     paths-ignore:
       - "**.md"
       - "docs/**"

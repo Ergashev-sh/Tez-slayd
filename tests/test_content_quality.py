@@ -67,6 +67,24 @@ class ContentQualityTests(unittest.TestCase):
             self.assertFalse(slide["shallow"], slide)
         self.assertFalse(report["slides"][-1]["shallow"])
 
+    def test_short_structural_roles_and_positions_skip_minimum_word_gate(self):
+        slides = [
+            {"title": "Muqova", "layout": "title", "bullets": None},
+            {"title": "Reja", "layout": "agenda", "bullets": None},
+            {"title": "Kirish", "layout": "introduction", "bullets": None},
+            *[
+                {"title": f"{index}-slayd", "layout": "single_focus", "bullets": [" ".join(["mazmun"] * 50)]}
+                for index in range(4, 8)
+            ],
+            {"title": "Xulosa", "layout": "conclusion", "bullets": None},
+            {"title": "Manbalar", "layout": "references", "bullets": None},
+            {"title": "Rahmat", "layout": "thanks", "bullets": None},
+        ]
+        report = assess_slide_content(slides)
+        for index in (0, 1, 2, 7, 8, 9):
+            self.assertFalse(report["slides"][index]["shallow"], report["slides"][index])
+        self.assertFalse(any("juda qisqa" in issue for issue in report["issues"]))
+
     def test_10_slide_content_keeps_legacy_plan_distribution(self):
         report = validate_slide_content(make_content(10), 10)
         self.assertEqual(report["plan_parts"], [1, 1, 2])

@@ -90,6 +90,18 @@ class ExportPayloadTests(unittest.TestCase):
         self.assertIn('data-revision="rev-42"', html)
 
 
+    def test_native_pptx_accepts_presenton_palette_and_font(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        slides = outline_to_native_slides(make_outline(), theme="civic")
+        pptx = build_editable_pptx(slides, "civic", "Presenton theme")
+        self.assertTrue(pptx.startswith(b"PK"))
+        with ZipFile(BytesIO(pptx)) as archive:
+            slide_xml = archive.read("ppt/slides/slide2.xml")
+            self.assertIn(b"ECECEC", slide_xml)
+            self.assertIn(b"Montserrat", slide_xml)
+
     def test_native_payload_uses_requested_theme_and_rejects_stale_theme(self):
         slides = outline_to_native_slides(make_outline(), theme="business-pro")
         self.assertTrue(all(item["theme_id"] == "business-pro" for item in slides))

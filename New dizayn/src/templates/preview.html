@@ -498,8 +498,11 @@
         <label class="input-group"><span>Slayd</span><select id="editorSlideSelect" class="form-input"></select></label>
         <label class="input-group"><span>Layout</span><select id="editorLayoutSelect" class="form-input"></select></label>
         <label class="input-group"><span>Sarlavha</span><input id="editorTitleInput" class="form-input" maxlength="180" type="text"></label>
-        <label class="input-group"><span>Asosiy matn</span><textarea id="editorBodyInput" class="form-input" rows="4" maxlength="4000"></textarea></label>
-        <p id="editorRevisionLabel" class="editor-revision" aria-live="polite">Revision 1</p>
+        <label class="input-group"><span>Subtitle</span><textarea id="editorSubtitleInput" class="form-input" rows="2" maxlength="500"></textarea></label>
+        <label class="input-group"><span>Asosiy matn</span><textarea id="editorBodyInput" class="form-input" rows="3" maxlength="4000"></textarea></label>
+        <label class="input-group"><span>Bulletlar (har biri alohida qatorda)</span><textarea id="editorBulletsInput" class="form-input" rows="5" maxlength="4000"></textarea></label>
+        <div id="editorValidationMessage" class="editor-validation hidden" role="alert" aria-live="polite"></div>
+        <p id="editorRevisionLabel" class="editor-revision" aria-live="polite">1-versiya</p>
       </div>
       <div class="deck-editor-preview"><iframe id="deckEditorFrame" title="Taqdimot jonli preview" sandbox="allow-same-origin"></iframe></div>
       <button type="button" id="exportEditedDeckBtn" class="btn btn-primary btn-block">Tahrirlangan PPTX yuklab olish</button>

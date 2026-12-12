@@ -573,6 +573,32 @@ html, body {
   cursor: pointer;
 }
 
+.tpl-thumb.presenton-thumb {
+  overflow: hidden;
+  color: #ffffff;
+}
+.tpl-thumb.presenton-thumb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(180deg, rgba(15, 23, 42, .12), rgba(15, 23, 42, .76));
+  pointer-events: none;
+}
+.tpl-thumbnail {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.tpl-thumb.presenton-thumb > :not(.tpl-thumbnail) {
+  position: relative;
+  z-index: 1;
+}
+
 .tpl-check {
   position: absolute;
   top: 7px;
@@ -1768,4 +1794,99 @@ html, body {
     height: 48vh;
     min-height: 260px;
   }
+}
+
+
+/* Requested dark-mode and safe-area refinements. */
+html[data-theme="dark"],
+html[data-theme="dark"] body,
+html[data-theme="dark"] .app-shell,
+html[data-theme="dark"] .app-main {
+  background-color: #0B1120;
+}
+html[data-theme="dark"] .tpl-name,
+html[data-theme="dark"] .tpl-thumb .mini-slide-heading {
+  color: #F8FAFC;
+}
+.app-main,
+.page {
+  padding-bottom: max(96px, calc(96px + var(--safe-bottom)));
+}
+.filter-pills {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.filter-pills::-webkit-scrollbar {
+  display: none;
+}
+
+/* Template previews use the real optimized artwork without a duplicate title. */
+.tpl-thumb.presenton-thumb {
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  background: var(--surface-alt);
+}
+.tpl-thumb.presenton-thumb::after {
+  display: none;
+}
+.tpl-thumbnail {
+  object-fit: cover;
+}
+.tpl-thumb.presenton-thumb .mini-slide-heading {
+  display: none;
+}
+.tpl-thumb.presenton-thumb .mini-slide-badge {
+  position: absolute;
+  z-index: 2;
+  left: 8px;
+  top: 8px;
+  background: rgba(15, 23, 42, .72);
+  color: #F8FAFC;
+  border-radius: 999px;
+  padding: 3px 7px;
+}
+
+/* Template modal and editor canvases stay true 16:9 without nested scrolling. */
+#modalSlideCanvas {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 0;
+  height: auto !important;
+  overflow: hidden !important;
+}
+#modalSlideCanvas iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0 !important;
+  border: 0;
+}
+.deck-editor-preview {
+  aspect-ratio: 16 / 9;
+}
+.deck-editor-preview iframe {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+}
+.editor-validation {
+  position: static;
+  grid-column: 1 / -1;
+  margin: 4px 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--error);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--error) 8%, var(--surface));
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+#modalSlideCanvas .preview-slide-body {
+  max-height: none;
+  overflow: visible;
+}
+#modalSlideCanvas .preview-slide-title,
+#modalSlideCanvas .preview-slide-body {
+  flex-shrink: 0;
 }
