@@ -473,7 +473,7 @@ def _parse_outline(
         if normalized_title in seen_titles and index != expected_slide_count:
             raise ValueError(f"{index}-slaydda takrorlangan sarlavha bor.")
         seen_titles.add(normalized_title)
-        if bullets is None and index in (expected_slide_count - 2, expected_slide_count - 3):
+        if bullets is None and index in (expected_slide_count - 2, expected_slide_count - 1):
             # Gemini ba'zan xulosa/manbalarni bullets o'rniga body maydonida beradi.
             body_value = item.get("body", item.get("text"))
             if isinstance(body_value, str) and body_value.strip():
