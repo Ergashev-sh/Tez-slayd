@@ -459,8 +459,19 @@ def _parse_outline(
             "data_table": "table",
         }
         if isinstance(raw_visual_type, str):
-            raw_visual_type = raw_visual_type.strip().casefold()
-            raw_visual_type = visual_type_aliases.get(raw_visual_type, raw_visual_type)
+            requested_visual_type = raw_visual_type.strip().casefold()
+            raw_visual_type = visual_type_aliases.get(requested_visual_type, requested_visual_type)
+            # Semantic aliases may arrive without their structured payload. In that
+            # case, keep the slide renderable as ordinary content instead of failing
+            # the shared contract for missing chart/comparison data.
+            if requested_visual_type == "kpi_stats":
+                values = item.get("values")
+                if not isinstance(values, list) or len(values) < 2:
+                    raw_visual_type = "content"
+            elif requested_visual_type == "two_column":
+                sides = item.get("comparison_sides")
+                if not isinstance(sides, list) or len(sides) != 2:
+                    raw_visual_type = "content"
         structured_visual = isinstance(raw_visual_type, str) and raw_visual_type in {
             "comparison", "process", "timeline", "table", "chart", "image"
         }
