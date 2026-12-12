@@ -108,6 +108,7 @@ class MainBotOutlineTests(unittest.TestCase):
         })
         result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
         self.assertEqual(result.slides[3].visual_type, "chart")
+        self.assertEqual(result.slides[4].visual_type, "table")
         self.assertEqual(result.slides[3].values[1]["value"], 18)
         self.assertEqual(result.slides[4].rows[1][1], "10")
 
@@ -175,6 +176,31 @@ class MainBotOutlineTests(unittest.TestCase):
         data["slides"][-1].pop("bullets")
         result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
         self.assertEqual(result.slides[-1].bullets, [])
+
+    def test_normalizes_gemini_aliases_body_and_realistic_outline(self):
+        data = make_outline(10)
+        data["slides"][0]["bullets"] = None
+        data["slides"][-1]["title"] = "Katta rahmat sizga"
+        data["slides"][-1]["bullets"] = None
+        data["slides"][3].update({
+            "visual_type": "kpi_stats",
+            "bullets": ["Ko‘rsatkichlar tahlili va amaliy natijalar Ko‘rsatkichlar tahlili va amaliy natijalar Ko‘rsatkichlar tahlili va amaliy natijalar Ko‘rsatkichlar tahlili va amaliy natijalar Ko‘rsatkichlar tahlili va amaliy natijalar aniq natijalar asoslandi."],
+        })
+        data["slides"][4]["visual_type"] = "two_column"
+        data["slides"][-3]["bullets"] = None
+        data["slides"][-3]["body"] = "Natija birinchi yo‘nalishda yaxshilandi."
+        data["slides"][-2]["bullets"] = None
+        data["slides"][-2]["body"] = "Rasmiy hisobotlar va ilmiy manbalar."
+
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slides[0].bullets, [])
+        self.assertEqual(result.slides[-1].bullets, [])
+        self.assertEqual(result.slides[-1].title, "Katta rahmat sizga")
+        self.assertEqual(result.slides[3].visual_type, "content")
+        self.assertEqual(result.slides[4].visual_type, "content")
+        self.assertEqual(len(result.slides[3].bullets[0]), 240)
+        self.assertTrue(result.slides[-3].bullets)
+        self.assertTrue(result.slides[-2].bullets)
 
     def test_invalid_visual_type_is_rejected(self):
         data = make_outline(10)

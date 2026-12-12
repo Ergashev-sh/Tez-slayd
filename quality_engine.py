@@ -74,6 +74,7 @@ def assess_slide_content(slides: Iterable[dict]) -> dict:
             and (capacity_ratio > 1.25 or overflow_policy == "report")
         )
         exempt_layouts = {
+            "title", "cover", "thanks", "conclusion", "references",
             "table", "data_table", "chart", "image", "visual_story",
             "comparison", "two_column", "process", "timeline", "quote",
         }

@@ -118,6 +118,26 @@ class GeminiContractIntegrationTests(unittest.TestCase):
 
 
 
+    def test_valid_first_outline_survives_contract_error_during_quality_repair(self):
+        class RepairFailsProvider:
+            def __init__(self, **kwargs):
+                self.calls = 0
+
+            async def generate_json(self, prompt, max_output_tokens):
+                self.calls += 1
+                if self.calls == 1:
+                    return json.dumps(make_legacy_payload(), ensure_ascii=False)
+                raise ContractError("repair javobi kontraktga mos emas")
+
+        provider = RepairFailsProvider()
+        with patch.object(main_bot, "GeminiProvider", return_value=provider):
+            import asyncio
+            outline = asyncio.run(main_bot.generate_outline("Sinov mavzusi", 10))
+
+        self.assertEqual(provider.calls, 2)
+        self.assertEqual(outline.slide_count, 10)
+        self.assertEqual(len(outline.slides), 10)
+
     def test_invalid_json_uses_one_bounded_repair_then_terminal_contract_error(self):
         class BrokenProvider:
             def __init__(self, **kwargs):
