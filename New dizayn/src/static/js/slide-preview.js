@@ -289,8 +289,8 @@
     title.style.fontSize = `${titleSize}px`;
     body.style.fontSize = `${bodySize}px`;
     body.style.lineHeight = bodySize < 11 ? "1.35" : "1.42";
-    body.style.overflow = "hidden";
-    body.style.maxHeight = "58%";
+    body.style.overflow = "visible";
+    body.style.maxHeight = "none";
   }
 
   function renderModalSlide() {
