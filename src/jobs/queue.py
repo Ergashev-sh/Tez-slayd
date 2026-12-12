@@ -2,12 +2,53 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import time
 from typing import Any
 
 MAX_ATTEMPTS = 3
 LEASE_SECONDS = 180
+log = logging.getLogger("tez-slayd.generation-queue")
+_sqlite_busy_events = 0
+
+
+def record_sqlite_busy(error: sqlite3.OperationalError) -> None:
+    """Count lock contention without retaining SQL, paths, or bound values."""
+    global _sqlite_busy_events
+    message = str(error).lower()
+    if "locked" in message or "busy" in message:
+        _sqlite_busy_events += 1
+
+
+def queue_diagnostics(conn: sqlite3.Connection, now: float | None = None) -> dict[str, Any]:
+    current = time.time() if now is None else now
+    statuses = {
+        str(row["status"]): int(row["total"])
+        for row in conn.execute(
+            "SELECT status, COUNT(*) AS total FROM generation_jobs GROUP BY status"
+        ).fetchall()
+    }
+    leases = conn.execute(
+        """SELECT
+             SUM(CASE WHEN status='processing' AND locked_at IS NOT NULL AND locked_at>=? THEN 1 ELSE 0 END) AS active,
+             SUM(CASE WHEN status='processing' AND locked_at IS NOT NULL AND locked_at<? THEN 1 ELSE 0 END) AS expired,
+             COALESCE(SUM(CASE WHEN attempts>1 THEN attempts-1 ELSE 0 END), 0) AS retries
+           FROM generation_jobs""",
+        (current - LEASE_SECONDS, current - LEASE_SECONDS),
+    ).fetchone()
+    return {
+        "statuses": statuses,
+        "active_leases": int(leases["active"] or 0),
+        "expired_leases": int(leases["expired"] or 0),
+        "generation_retry_attempts": int(leases["retries"] or 0),
+        "sqlite_busy_events": int(_sqlite_busy_events),
+        "lease_seconds": LEASE_SECONDS,
+    }
+
+
+def _log_queue_event(event: str, **fields: Any) -> None:
+    log.info(json.dumps({"event": event, **fields}, sort_keys=True, separators=(",", ":")))
 
 
 def ensure_generation_jobs(conn: sqlite3.Connection) -> None:
@@ -72,11 +113,13 @@ def claim_next_job(conn: sqlite3.Connection, now: float | None = None) -> dict |
     )
     if cur.rowcount != 1:
         return None
+    attempt = int(row["attempts"]) + 1
+    _log_queue_event("generation_job_claimed", attempt=attempt, lease_seconds=LEASE_SECONDS)
     return {
         "id": int(row["id"]),
         "order_id": int(row["order_id"]),
         "payload": json.loads(row["payload"]),
-        "attempt": int(row["attempts"]) + 1,
+        "attempt": attempt,
     }
 
 
@@ -125,6 +168,12 @@ def fail_job(conn: sqlite3.Connection, job_id: int, attempt: int,
     )
     if cur.rowcount != 1:
         return None
+    _log_queue_event(
+        "generation_job_failed" if final else "generation_job_retry_scheduled",
+        attempt=int(attempt),
+        retry_delay_seconds=0 if final else int(next_run - current),
+        terminal=bool(final),
+    )
     return final
 
 
