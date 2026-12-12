@@ -18,6 +18,7 @@ from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
 
 from quality_engine import apply_quality_pass
+from universal_layout_engine import build_layout_plan
 
 
 SLIDE_W = Inches(13.333333)
@@ -336,6 +337,10 @@ def _render_slide(slide, item, index, total, theme, topic):
         _add_text(slide, lead, 0.82, 1.58, 11.65, 0.46,
                   size=lead_size, color=palette["muted"], valign=MSO_ANCHOR.TOP)
     intent = str(item.get("intent") or "")
+    layout_plan = item.get("layout_plan") if isinstance(item.get("layout_plan"), dict) else {}
+    planned_intent = str(layout_plan.get("selected_archetype") or item.get("layout_type") or "")
+    if intent in {"", "content"} and planned_intent:
+        intent = planned_intent
     if role == "table" or intent == "table" or item.get("rows"):
         _render_table(slide, item, palette)
     elif role == "chart" or intent == "chart" or item.get("values"):
@@ -487,6 +492,11 @@ def outline_to_native_slides(outline: Any) -> list[dict]:
                 "role": role, "title": title, "bullets": clean_bullets,
                 **visual_fields,
             })
+    # Share the exact semantic planner used by the Mini App HTML renderer.
+    plan = build_layout_plan(result, {"renderer": "builtin_html"})
+    for item, slide_plan in zip(result, plan["plans"]):
+        item["layout_type"] = slide_plan["selected_archetype"]
+        item["layout_plan"] = slide_plan
     return result
 
 
