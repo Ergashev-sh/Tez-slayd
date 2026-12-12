@@ -1,0 +1,44 @@
+name: Normalize Presenton JSON files
+
+on:
+  push:
+    branches: [feat/integrate-16-presenton-templates]
+    paths:
+      - ".github/workflows/presenton-json-fix.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  normalize:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - name: Normalize generated JSON newline suffixes
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          root = Path("src/templates/presenton")
+          fixed = 0
+          for path in root.rglob("*.json"):
+              raw = path.read_text(encoding="utf-8")
+              if raw.endswith("\\\\n"):
+                  raw = raw[:-2] + "\\n"
+                  path.write_text(raw, encoding="utf-8")
+                  fixed += 1
+              json.loads(raw)
+          print(f"Validated JSON files; normalized {fixed} escaped newline suffixes.")
+          PY
+      - name: Commit normalized JSON
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/templates/presenton
+          git commit -m "Normalize imported Presenton JSON files" || exit 0
+          git push origin HEAD:${{ github.ref_name }}
