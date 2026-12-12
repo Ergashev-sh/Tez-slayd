@@ -1,0 +1,50 @@
+name: Inspect Presenton template archive
+
+on:
+  push:
+    branches: [feat/integrate-16-presenton-templates]
+    paths:
+      - ".github/workflows/presenton-inspect.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract and package Presenton templates for inspection
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import json
+          archive = Path("presenton_templates_full_optimized.zip")
+          if not archive.exists():
+              raise SystemExit("Presenton archive is missing from repository root")
+          target = Path("presenton-inspect")
+          target.mkdir()
+          with ZipFile(archive) as zf:
+              names = zf.namelist()
+              print("ZIP entries:", len(names))
+              print("Top-level:", sorted({n.split("/")[0] for n in names if n}))
+              zf.extractall(target)
+          candidates = list(target.rglob("template.json"))
+          print("template.json count:", len(candidates))
+          for path in candidates:
+              try:
+                  data = json.loads(path.read_text(encoding="utf-8"))
+              except Exception as exc:
+                  print("INVALID", path, repr(exc))
+                  continue
+              print("TEMPLATE", path, "keys=", sorted(data)[:30])
+              print("  name=", data.get("name"), "theme=", data.get("theme"))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: presenton-templates-inspection
+          path: presenton-inspect/
+          if-no-files-found: error
+          retention-days: 1
