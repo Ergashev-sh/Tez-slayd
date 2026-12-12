@@ -55,6 +55,7 @@ from pptx.enum.text import MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
 
 from slide_structure import get_slide_structure
+from design_system import ARCHETYPE_GUIDANCE, build_design_system
 from src.billing import wallet
 from src.ai.content_contract import ContractError, validate_presentation
 from src.ai.provider import GeminiProvider
@@ -634,13 +635,11 @@ def _parse_outline(
     # Validate the complete Gemini result against the shared semantic contract
     # before the renderer can consume it. This catches malformed structured data
     # that the legacy parser previously could silently drop.
+    design_profile = build_design_system({"slides": []}, expected_slide_count)
     role_by_position = {
-        0: "cover",
-        1: "agenda",
-        2: "introduction",
-        expected_slide_count - 3: "conclusion",
-        expected_slide_count - 2: "references",
-        expected_slide_count - 1: "thanks",
+        index: item["role"]
+        for index, item in enumerate(design_profile["fixed_sequence"])
+        if item.get("role") != "content"
     }
     archetype_by_visual = {
         "content": "single_focus",
@@ -759,7 +758,14 @@ async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
     log = logging.getLogger("tez-slayd.gemini")
     get_slide_structure(slide_count)
     provider = GeminiProvider(api_key=settings.gemini_api_key, model=settings.gemini_model)
-    base_prompt = _OUTLINE_PROMPT.format(topic=topic, slide_count=slide_count)
+    design_guidance = "\n".join(
+        f"- {name}: {guidance}" for name, guidance in ARCHETYPE_GUIDANCE.items()
+    )
+    base_prompt = (
+        _OUTLINE_PROMPT.format(topic=topic, slide_count=slide_count)
+        + "\n\nSEMANTIK DIZAYN KO‘RSATMALARI:\n"
+        + design_guidance
+    )
     prompt = base_prompt
     repair_used = False
     last_exc: Exception | None = None
