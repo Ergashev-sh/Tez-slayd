@@ -208,7 +208,7 @@ class EditablePowerPointExportTests(unittest.TestCase):
 
     def test_export_integrity_bounds_and_resource_budget_for_10_15_25_slides(self):
         themes = list(_THEMES)
-        for count, density in ((10, "sparse"), (15, "dense"), (25, "sparse"), (25, "dense")):
+        for count, density in ((10, "sparse"), (10, "dense"), (15, "sparse"), (15, "dense"), (25, "sparse"), (25, "dense")):
             slides = []
             for index in range(count):
                 text = "Short point." if density == "sparse" else (
