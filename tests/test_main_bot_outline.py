@@ -89,9 +89,9 @@ class MainBotOutlineTests(unittest.TestCase):
             _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
 
         data = make_outline(10)
-        data["slides"][4]["bullets"][0] = "A" * 221
+        data["slides"][4]["bullets"][0] = "A" * 301
         result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
-        self.assertEqual(len(result.slides[4].bullets[0]), 220)
+        self.assertEqual(len(result.slides[4].bullets[0]), 280)
 
     def test_accepts_grounded_structured_visual_data(self):
         data = make_outline(10)
