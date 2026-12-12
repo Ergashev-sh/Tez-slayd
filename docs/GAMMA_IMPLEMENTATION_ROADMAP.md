@@ -185,3 +185,15 @@ Production/SSH’ga o‘zgartirish kiritishdan avval release gate bajarilsin. UI
 - Preview markup'da schema version va revision metadata saqlanadi; CSS faqat browser preview uchun, native eksport esa solid theme token ranglaridan foydalanadi.
 - 10/15/25 slayd, sparse/dense fixture, ZIP integrity, 16:9, no-picture, bounds, text-fit va `tracemalloc` peak allocation <60 MB / export duration threshold regression testlari qo'shildi.
 - PR ochilishidan oldin GitHub Actions'da `node --check`, `python -m compileall -q .` va `pytest -q tests/` natijalari tekshiriladi. Merge va production deploy alohida tasdiqsiz bajarilmaydi.
+
+
+## Amalga oshirish qaydi — 5-bosqich (Production optimization va release gate)
+
+- Branch: `feat/gamma-stage-5-production-release-gate`; base: 4-bosqich PR #88 branchi.
+- Backup utility SQLite online snapshot uchun `PRAGMA integrity_check` va jadval/qator sonlarini oladi; `.tar.gz` arxivni xavfsiz vaqtinchalik papkaga ochib, SQLite nusxasini qayta tiklaydi va jadval/qator sonlari mosligini tekshiradi. Restore dalili maxfiy bo‘lmagan manifest maydonlarida qayd etiladi.
+- Deploy staging tekshiruvi umumiy CI bilan bir xil `python -m pytest -q tests/` oqimidan foydalanadi; `node --check` va `python -m compileall -q .` ham bajariladi. Live smoke ro‘yxatiga `slide-renderer.css` va `slide-themes.css` qo‘shiladi.
+- `TARGET_SHA == origin/main` tekshiruvi va post-switch xatoda `OLD_SHA` ga `rollback_if_needed` saqlanadi. Deploy workflow faqat `main` branchdagi muvaffaqiyatli Tests workflow_run’dan keyin ishlaydi; Stage 5 PR branchini deploy qilmaydi.
+- Queue telemetry lease/status/expired lease, generation retry urinishlari va SQLite lock/busy hodisalarini strukturali JSON loglarda beradi; PPTX eksporti duration_ms va output_bytes qayd etadi.
+- `_safe_generation_error` faqat exception class nomini qaytaradi; exception matni, foydalanuvchi prompti va credential qiymatlari log yoki queue error diagnostic’iga yozilmaydi.
+- `docs/RELEASE_GATE_STAGE_5.md` vakolatli operator uchun SSH/WSGI, backup restore evidence, Telegram 10/25 slaydli live order va WSGI worker RSS <60 MiB checklist’ini beradi.
+- Agent production SSH’ga ulanmagan va live deploy qilmagan. Backup/restore avtomatik testlarda vaqtinchalik papkada bajariladi; live host backup va Telegram smoke sinovi operator tomonidan release vaqtida bajariladi.
