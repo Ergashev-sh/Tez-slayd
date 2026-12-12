@@ -6,7 +6,9 @@
 > **GitHub qayta tekshiruvi:** `main` — `2f287fd8370ff3fb273e34e34981c7469c7d6675` (2026-12-05)  
 > **AI arxitekturasining joriy holati:** AI/template arxitekturasi va native editable PPTX export `main`da. Loyiha 2-bosqichi — wallet/receipt/ledger, order lifecycle, queue fencing, refund, private histories, concurrency checks va admin reconciliation — PR #72, #73, #74 orqali `main`ga birlashtirildi. PR #71 webhook va local rejim uchun yagona dispatcher + SQLite FSM’ni birlashtirdi. Eski Gamma branch’lari joriy source of truth emas.  
 > **Hujjat joylashuvi:** `YAKUNIY_TEXNIK_TOPSHIRIQ.md`  
-> **Oxirgi texnik yangilanish:** 2026-12-05 (shared dispatcher/SQLite FSM, wallet/receipt integrity, order idempotency, order event history, generation lease fencing, refund recovery, wallet/order history APIs, admin reconciliation)
+> **Oxirgi kod yangilanishi:** 2026-12-10 (AI slide quality/budget va native PPTX render fixes; 2026-12-05 dagi dispatcher/SQLite FSM, wallet/receipt integrity, order lifecycle va admin reconciliation yangilanishlaridan keyin)
+>
+> **Audit snapshot (2026-12-12):** GitHub `main` HEAD `59b476362c43e67d1fddf991beb39cbbd48e84d2` bo‘yicha Gamma dizayn arxitekturasi source audit yangilandi. Bu hujjatdagi 2026-12-05 tarixiy xulosalar o‘zgartirilgani yo‘q. Batafsil audit va `main`ga mos Gamma reja: `docs/GAMMA_PHASE_0_FULL_AUDIT.md` va `docs/GAMMA_IMPLEMENTATION_ROADMAP.md`. Production server SHA/backup/live smoke DNS/SSH cheklovi sabab tasdiqlanmagan; production yangilandi deb hisoblamang.
 
 
 
