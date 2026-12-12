@@ -444,6 +444,14 @@ def build_editable_pptx(
     presentation.slide_height = SLIDE_H
     presentation.core_properties.title = str(topic)[:250]
     presentation.core_properties.subject = f"Tez Slayd • {theme}"
+    first_normalized = next((item for item in slides if isinstance(item, dict)), {})
+    metadata = [
+        f"theme_id={theme}",
+        f"schema_version={first_normalized.get('schema_version', '1.0.0')}",
+    ]
+    if first_normalized.get("revision") is not None:
+        metadata.append(f"revision={first_normalized['revision']}")
+    presentation.core_properties.keywords = ";".join(metadata)[:255]
     presentation.core_properties.author = "Tez Slayd"
     blank = presentation.slide_layouts[6]
     total = len(slides)
