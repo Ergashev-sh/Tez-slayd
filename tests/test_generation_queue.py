@@ -13,6 +13,8 @@ from src.jobs.queue import (
     fail_job,
     mark_refund_done,
     pending_failed_jobs,
+    queue_diagnostics,
+    record_sqlite_busy,
 )
 
 
@@ -77,6 +79,41 @@ class GenerationQueueTests(unittest.TestCase):
         self.assertEqual((row["status"], row["attempts"]), ("processing", 2))
         self.assertTrue(renew_lease(self.conn, second["id"], second["attempt"], now=self.now + 200))
         self.assertTrue(complete_job(self.conn, second["id"], second["attempt"]))
+
+    def test_queue_diagnostics_report_lease_status_retries_and_sqlite_contention(self):
+        enqueue_generation_job(self.conn, 21, {"topic": "Telemetry fixture"})
+        first = claim_next_job(self.conn, now=self.now + 1)
+        active = queue_diagnostics(self.conn, now=self.now + 2)
+        self.assertEqual(active["active_leases"], 1)
+        self.assertEqual(active["statuses"]["processing"], 1)
+        self.assertEqual(active["generation_retry_attempts"], 0)
+
+        self.assertFalse(fail_job(self.conn, first["id"], first["attempt"], "TemporaryError", now=self.now + 2))
+        second = claim_next_job(self.conn, now=self.now + 20)
+        self.assertEqual(second["attempt"], 2)
+        record_sqlite_busy(sqlite3.OperationalError("database is locked"))
+        diagnostics = queue_diagnostics(self.conn, now=self.now + 21)
+        self.assertEqual(diagnostics["generation_retry_attempts"], 1)
+        self.assertGreaterEqual(diagnostics["sqlite_busy_events"], 1)
+        self.assertEqual(diagnostics["lease_seconds"], 180)
+
+    def test_generation_error_telemetry_omits_user_text_and_all_credentials(self):
+        from webhook_app import _safe_generation_error
+
+        secrets = (
+            "AIzaSyExampleGeminiKey_12345678901234567890",
+            "123456789:TelegramBotToken_abcdefghijklmnopqrstuvwxyz",
+            "webhook-secret-value-should-never-appear",
+            "BOT_TOKEN=telegram-secret",
+            "GEMINI_API_KEY=gemini-secret",
+            "WEBHOOK_SECRET=webhook-secret",
+            "student's private presentation topic",
+        )
+        error = RuntimeError(" | ".join(secrets))
+        safe = _safe_generation_error(error)
+        self.assertEqual(safe, "RuntimeError")
+        for secret in secrets:
+            self.assertNotIn(secret, safe)
 
     def test_lease_renewal_rejects_wrong_attempt(self):
         enqueue_generation_job(self.conn, 16, {"topic": "Lease"})
