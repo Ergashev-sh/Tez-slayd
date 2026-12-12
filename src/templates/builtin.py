@@ -13,6 +13,8 @@ duplicates rows nor re-publishes an already-active version.
 """
 from __future__ import annotations
 
+import json
+import hashlib
 import sqlite3
 from copy import deepcopy
 from pathlib import Path
@@ -68,10 +70,73 @@ _THEME_TOKENS: dict[str, dict[str, str]] = {
     },
 }
 
+_PRESENTON_ROOT = Path(__file__).resolve().parent / "presenton"
+_REGISTRY_PATH = _PRESENTON_ROOT / "registry.json"
+
+def _read_presenton_registry() -> dict[str, dict]:
+    """Load only the compact registry; large template.json files stay on disk."""
+    try:
+        payload = json.loads(_REGISTRY_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    templates = payload.get("templates", {}) if isinstance(payload, dict) else {}
+    return templates if isinstance(templates, dict) else {}
+
+_PRESENTON_REGISTRY = _read_presenton_registry()
+PRESENTON_TEMPLATE_IDS = frozenset(_PRESENTON_REGISTRY)
+
+
+def is_presenton_template(template_id: str) -> bool:
+    return isinstance(template_id, str) and template_id in _PRESENTON_REGISTRY
+
+
+def get_presenton_metadata(template_id: str) -> dict:
+    """Return lightweight metadata without opening the full template definition."""
+    if not is_presenton_template(template_id):
+        raise ValueError(f"Noma’lum Presenton dizayni: {template_id!r}")
+    return deepcopy(_PRESENTON_REGISTRY[template_id])
+
+
+def load_presenton_template(template_id: str) -> dict:
+    """Lazy-load exactly one full Presenton template when that design is selected."""
+    metadata = get_presenton_metadata(template_id)
+    raw_path = metadata.get("template_json")
+    if not isinstance(raw_path, str):
+        raise ValueError(f"{template_id} template.json yo‘li noto‘g‘ri.")
+    path = (REPO_ROOT / raw_path).resolve()
+    root = REPO_ROOT.resolve()
+    if root not in path.parents or not path.is_file():
+        raise ValueError(f"{template_id} template.json topilmadi.")
+    raw = path.read_bytes()
+    expected = metadata.get("template_sha256")
+    if expected and hashlib.sha256(raw).hexdigest() != expected:
+        raise ValueError(f"{template_id} template.json yaxlitligi tekshiruvdan o‘tmadi.")
+    data = json.loads(raw.decode("utf-8"))
+    if not isinstance(data, dict) or data.get("id") != template_id:
+        raise ValueError(f"{template_id} template.json identifikatori mos emas.")
+    return data
+
+
 def get_theme(theme_id: str) -> dict[str, str]:
-    """Return a defensive copy of one active theme's versioned design tokens."""
+    """Return a defensive copy of one active theme's lightweight design tokens."""
     if not isinstance(theme_id, str) or theme_id not in _THEMES:
         raise ValueError(f"Noma’lum dizayn identifikatori: {theme_id!r}")
+    if is_presenton_template(theme_id):
+        metadata = _PRESENTON_REGISTRY[theme_id]
+        colors = metadata.get("colors") or {}
+        font_family = str(metadata.get("font_family") or "Arial")
+        tokens = {
+            "bg_canvas": str(colors.get("background") or "#FFFFFF").lstrip("#"),
+            "bg_card": str(colors.get("card") or colors.get("background") or "#FFFFFF").lstrip("#"),
+            "bg_card_alt": str(colors.get("card") or colors.get("background") or "#FFFFFF").lstrip("#"),
+            "text_primary": str(colors.get("background_text") or "#111827").lstrip("#"),
+            "text_muted": str(colors.get("background_text") or "#4B5563").lstrip("#"),
+            "accent": str(colors.get("primary") or "#2563EB").lstrip("#"),
+            "border": str(colors.get("stroke") or "#CBD5E1").lstrip("#"),
+            "font_family": font_family,
+            "radius": "10px",
+        }
+        return {"schema_version": THEME_TOKEN_SCHEMA_VERSION, **tokens}
     tokens = _THEME_TOKENS.get(theme_id)
     if tokens is None:
         raise ValueError(f"'{theme_id}' uchun theme tokenlari aniqlanmagan.")
@@ -92,6 +157,16 @@ _THEMES: dict[str, dict[str, str]] = {
     "royal-indigo": {"display_name": "Strategiya Indigo",
                       "theme_class": "theme-royal-indigo"},
 }
+
+# Presenton registry contains only small metadata, palette and layout summaries.
+# Full template.json files are opened exclusively by load_presenton_template().
+_THEMES.update({
+    template_id: {
+        "display_name": str(metadata.get("name") or template_id.title()),
+        "theme_class": f"theme-{template_id}",
+    }
+    for template_id, metadata in _PRESENTON_REGISTRY.items()
+})
 
 # One shared layout catalog: the renderer picks an archetype from content
 # semantics alone (see universal_layout_engine.py), identically for every
@@ -164,7 +239,7 @@ _LAYOUT_CATALOG = [
 
 def build_manifest(template_id: str) -> dict:
     meta = _THEMES[template_id]
-    return {
+    manifest = {
         "template_id": template_id,
         "version": _PACKAGE_VERSION,
         "display_name": meta["display_name"],
@@ -194,6 +269,21 @@ def build_manifest(template_id: str) -> dict:
         ],
         "assets": dict(_SHARED_ASSETS),
     }
+    if is_presenton_template(template_id):
+        metadata = _PRESENTON_REGISTRY[template_id]
+        manifest["source"] = "user-supplied Presenton template archive"
+        manifest["license"] = {
+            "type": "not-specified",
+            "holder": "License information was not included in the supplied archive",
+        }
+        manifest["presenton_layouts"] = deepcopy(metadata.get("layouts") or [])
+        manifest["presenton_template_path"] = metadata.get("template_json")
+        manifest["presenton_template_sha256"] = metadata.get("template_sha256")
+        manifest["assets"] = {
+            "metadata": f"src/templates/presenton/{template_id}/metadata.json",
+            "preview": f"src/templates/presenton/{template_id}/static/preview.webp",
+        }
+    return manifest
 
 
 def seed_builtin_templates(conn: sqlite3.Connection,
