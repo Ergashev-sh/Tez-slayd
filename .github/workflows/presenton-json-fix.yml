@@ -27,13 +27,14 @@ jobs:
           root = Path("src/templates/presenton")
           fixed = 0
           for path in root.rglob("*.json"):
-              raw = path.read_text(encoding="utf-8")
-              if raw.endswith(chr(92) + "n"):
-                  raw = raw[:-2] + chr(10)
-                  path.write_text(raw, encoding="utf-8")
-                  fixed += 1
-              json.loads(raw)
-          print(f"Validated JSON files; normalized {fixed} escaped newline suffixes.")
+              raw = path.read_text(encoding="utf-8").lstrip()
+              data, end = json.JSONDecoder().raw_decode(raw)
+              trailing = raw[end:].strip()
+              if any(char not in (chr(92), "n") for char in trailing):
+                  raise SystemExit(f"Unexpected trailing data in {path}: {trailing[:20]!r}")
+              path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + chr(10), encoding="utf-8")
+              fixed += 1
+          print(f"Normalized and validated {fixed} Presenton JSON files.")
           PY
       - name: Commit normalized JSON
         run: |
