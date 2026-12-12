@@ -472,6 +472,11 @@ def resolve_layout_compatibility(manifest: dict, plans: list[dict]) -> list[dict
             and word_count > max_words
         )
         policy = capacity.get("overflow_policy", "report")
+        capacity_ratio = (word_count / max_words) if isinstance(max_words, int) and max_words > 0 else None
+        repair_required = bool(
+            overflow or policy == "report"
+            or (capacity_ratio is not None and capacity_ratio > 1.25)
+        )
         if overflow and policy == "reject":
             raise ValueError(
                 f"{index}-slayd matni template sig'imidan oshdi: {word_count}/{max_words} so'z."
@@ -483,7 +488,9 @@ def resolve_layout_compatibility(manifest: dict, plans: list[dict]) -> list[dict
             "capacity": capacity,
             "repeat_policy": repeat_policy if isinstance(repeat_policy, dict) else {},
             "word_count": word_count,
+            "capacity_ratio": round(capacity_ratio, 3) if capacity_ratio is not None else None,
             "overflow": overflow,
             "overflow_policy": policy,
+            "repair_required": repair_required,
         })
     return resolved
