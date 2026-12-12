@@ -61,8 +61,24 @@ def assess_slide_content(slides: Iterable[dict]) -> dict:
         else:
             repeated_layout_run = 1
         previous_layout = layout
+        max_words = slide.get("max_words")
+        overflow_policy = str(slide.get("overflow_policy") or "reject")
+        capacity_ratio = (
+            words / max_words
+            if isinstance(max_words, int) and not isinstance(max_words, bool) and max_words > 0
+            else None
+        )
+        over_capacity = bool(
+            capacity_ratio is not None
+            and (capacity_ratio > 1.25 or overflow_policy == "report")
+        )
         shallow = words < MIN_SLIDE_WORDS
         repeated = repeated_layout_run >= 3
+        if over_capacity:
+            issues.append(
+                f"{index}-slayd matni sig'imdan oshdi: {words}/{max_words} so'z "
+                f"(capacity_ratio={capacity_ratio:.2f}); mazmunni qisqartirish shart."
+            )
         if shallow:
             issues.append(f"{index}-slayd juda qisqa: {words} ta so‘z (kamida {MIN_SLIDE_WORDS}).")
         if repeated:
@@ -74,26 +90,36 @@ def assess_slide_content(slides: Iterable[dict]) -> dict:
             "layout": layout,
             "shallow": shallow,
             "repeated_layout": repeated,
+            "max_words": max_words if isinstance(max_words, int) else None,
+            "capacity_ratio": round(capacity_ratio, 3) if capacity_ratio is not None else None,
+            "over_capacity": over_capacity,
         })
     needs_repair = bool(issues)
     return {"needs_repair": needs_repair, "issues": issues, "slides": slide_reports}
 
 
 def repair_prompt(topic: str, slide: dict | None = None, issues: Iterable[str] = ()) -> str:
-    """Build a bounded Gemini repair instruction for shallow or repetitive slides."""
+    """Build a bounded Gemini repair instruction for capacity, shallow or repeated slides."""
     slide_text = ""
     if isinstance(slide, dict):
         slide_text = str(slide.get("title") or slide.get("slide_id") or "")
-    reason = " ".join(str(item) for item in issues).strip()
+    issue_list = [str(item) for item in issues]
+    reason = " ".join(issue_list).strip()
+    capacity_overflow = any("sig'imdan oshdi" in item.casefold() for item in issue_list)
+    instruction = (
+        "SIG'IM OSHGAN: matnni qisqartir, takrorlarni olib tashla, faqat asosiy dalil va xulosani saqla; "
+        "max_words chegarasidan va 1.25 capacity_ratio dan oshirma. Yangi tafsilot qo'shma. "
+        if capacity_overflow else
+        "Bu slaydni yuqori zichlikka ko'tarib, 350–650 belgiga yaqin boyit: "
+        "15–25 so‘zlik lead/subtitle, 4 yoki 5 ta mazmunli band va aniq dalil qo'sh. "
+    )
     return (
         f"Mavzu: {topic}. "
         f"{('Slayd: ' + slide_text + '. ') if slide_text else ''}"
         f"{('Muammo: ' + reason + '. ') if reason else ''}"
-        "Bu slaydni yuqori zichlikka ko'tarib, 350–650 belgiga yaqin boyit: "
-        "15–25 so‘zlik lead/subtitle, 4 yoki 5 ta qalin sarlavhacha (2–4 so‘z) "
-        "+ 15–25 so‘zlik tushuntirishdan iborat band, kamida bitta aniq raqam, "
-        "sabab-oqibat, mexanizm yoki real misol qo‘sh. Umumiy/suvli gaplarni olib tashla "
-        "va avvalgi slayd layoutidan boshqa layout tanla. Faqat JSON qaytar."
+        + instruction
+        + "Umumiy/suvli gaplarni olib tashla va avvalgi slayd layoutidan boshqa layout tanla. "
+        "Faqat JSON qaytar."
     )
 
 

@@ -1,7 +1,10 @@
 """Regression tests for the Gemini-to-content-contract production bridge."""
 import json
 import unittest
+from unittest.mock import patch
 from types import SimpleNamespace
+
+from src.ai.content_contract import ContractError
 
 import main_bot
 from src.export.browser import outline_to_render_slides
@@ -113,6 +116,27 @@ class GeminiContractIntegrationTests(unittest.TestCase):
         self.assertEqual(rendered[-2]["role"], "references")
         self.assertEqual(rendered[-1]["role"], "thanks")
 
+
+
+    def test_invalid_json_uses_one_bounded_repair_then_terminal_contract_error(self):
+        class BrokenProvider:
+            def __init__(self, **kwargs):
+                self.calls = 0
+                self.prompts = []
+
+            async def generate_json(self, prompt, max_output_tokens):
+                self.calls += 1
+                self.prompts.append(prompt)
+                return "{ definitely not valid JSON"
+
+        provider = BrokenProvider()
+        with patch.object(main_bot, "GeminiProvider", return_value=provider):
+            with self.assertRaises(ContractError):
+                import asyncio
+                asyncio.run(main_bot.generate_outline("Sinov mavzusi", 10))
+        self.assertEqual(provider.calls, 2)
+        self.assertIn("validatsiyadan o'tmadi", provider.prompts[1])
+        self.assertNotIn("definitely not valid JSON", provider.prompts[1])
 
 if __name__ == "__main__":
     unittest.main()

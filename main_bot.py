@@ -334,8 +334,14 @@ Qoidalar:
 - Oxirgi slayd — "E'tiboringiz uchun rahmat" (faqat shu sarlavha, bullets bo'sh).
 - Oxiridan 2-slayd — "Foydalanilgan manbalar": faqat haqiqiy va ishonchli manba nomlari/tashkilotlar; URL yoki bibliografik ma'lumotni to'qima.
 - Oxiridan 3-slayd — xulosa va asosiy natijalar.
-- Ketma-ket ikki slayd bir xil layout bo'lmasin. Mavzuga mos hero, agenda, two_column, kpi_stats,
-  comparison, timeline, process_steps, case_study, conclusion_cta layoutlarini navbatma-navbat ishlat.
+- Faqat katalogda mavjud va HTML hamda native PPTX renderer ikkalasida ishlaydigan archetype ishlat:
+  title, agenda, introduction, single_focus, two_column, comparison, process, timeline,
+  data_table, chart, visual_story, quote, conclusion, references, thanks.
+- Gamma semantic layout mapping: cover→title, split_image→visual_story, bento_3→single_focus,
+  bento_4→two_column, timeline_steps→timeline, big_stats→chart, comparison→comparison,
+  chart_insight→chart. chart/big_stats/chart_insight faqat values (label + numeric value) bilan.
+- Ketma-ket ikki slaydda bir xil variant_group ishlatma; catalog max_per_deck/min_gap qoidalariga rioya qil.
+- image visual_intent uchun faqat image_alt descriptor ber; URL, image_url yoki tashqi rasm qidiruvi yaratma.
 - Mavzu o'zbek lotin tilida bo'lsa o‘zbek tilida; rus/ingliz tilida mos ravishda rus/ingliz tilida yoz.
 - Har bir slayd sarlavhasi o'ziga xos bo'lsin; mazmunni takrorlama.
 - Oddiy kontent slaydida ham 4–5 ta, vizual tuzilmali slaydda 4 ta mazmunli band yoki asosiy
@@ -417,7 +423,7 @@ def _parse_outline(
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
         logging.getLogger("tez-slayd.gemini").error("Noto'g'ri JSON: %s", raw[:300])
-        raise ValueError("Gemini javobini parse qilib bo'lmadi.") from exc
+        raise ContractError("Gemini javobini parse qilib bo'lmadi.") from exc
 
     if not isinstance(data, dict):
         raise ValueError("Gemini javobi JSON obyekt bo‘lishi kerak.")
@@ -725,7 +731,7 @@ def _parse_outline(
     try:
         validate_presentation(contract_payload, expected_slide_count=expected_slide_count)
     except ContractError as exc:
-        raise ValueError(f"AI kontent kontrakti buzildi: {exc}") from exc
+        raise ContractError(f"AI kontent kontrakti buzildi: {exc}") from exc
 
     return PresentationOutline(
         topic=topic,
@@ -771,15 +777,33 @@ async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
                 prompt, max_output_tokens=settings.gemini_max_output_tokens
             )
             outline = _parse_outline(response_text, topic, slide_count)
-            quality_slides = [
-                {
+            from src.templates.builtin import _LAYOUT_CAPACITY
+            visual_layouts = {
+                "content": "single_focus", "comparison": "comparison",
+                "process": "process", "timeline": "timeline", "table": "data_table",
+                "chart": "chart", "image": "visual_story",
+            }
+            quality_slides = []
+            for slide_index, slide in enumerate(outline.slides):
+                archetype = (
+                    "title" if slide_index == 0 else
+                    "thanks" if slide_index == slide_count - 1 else
+                    "conclusion" if slide_index == slide_count - 3 else
+                    "references" if slide_index == slide_count - 2 else
+                    "agenda" if slide_index == 1 else
+                    "introduction" if slide_index == 2 else
+                    visual_layouts.get(slide.visual_type, "single_focus")
+                )
+                quality_slides.append({
                     "title": slide.title,
                     "subtitle": slide.subtitle,
                     "bullets": slide.bullets,
-                    "layout": slide.visual_type,
-                }
-                for slide in outline.slides
-            ]
+                    "steps": slide.steps,
+                    "events": slide.steps if slide.visual_type == "timeline" else [],
+                    "layout": archetype,
+                    "max_words": _LAYOUT_CAPACITY.get(archetype),
+                    "overflow_policy": "reject",
+                })
             quality_report = assess_slide_content(quality_slides)
             if quality_report["needs_repair"] and not repair_used and attempt < _MAX_RETRIES - 1:
                 repair_used = True

@@ -2,9 +2,9 @@ name: Tests
 
 on:
   pull_request:
-    branches: [main]
-  push:
     branches: [main, feat/gamma-stage-1-theme-token-parity]
+  push:
+    branches: [main, feat/gamma-stage-1-theme-token-parity, feat/gamma-stage-2-ai-layout-capacity]
     paths-ignore:
       - "**.md"
       - "docs/**"

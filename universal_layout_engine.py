@@ -13,7 +13,6 @@ ARCHETYPES = {
     "title", "agenda", "introduction", "single_focus", "two_column",
     "comparison", "process", "timeline", "data_table", "chart",
     "visual_story", "quote", "conclusion", "references", "thanks",
-    "hero", "kpi_stats", "case_study", "conclusion_cta",
 }
 ROLE_DEFAULTS = {
     "title": "title", "agenda": "agenda", "introduction": "introduction",
@@ -400,6 +399,79 @@ def _global_assignment(score_matrix: list[list[float]]) -> list[int | None]:
     return assigned
 
 
+def _catalog_repeat_policies() -> dict[str, dict]:
+    """Load repeat rules from the canonical builtin catalog without duplicating it."""
+    try:
+        from src.templates.builtin import _LAYOUT_CATALOG
+        return {
+            entry["archetype"]: dict(entry.get("repeat_policy") or {})
+            for entry in _LAYOUT_CATALOG
+            if isinstance(entry, dict) and entry.get("archetype") in ARCHETYPES
+        }
+    except (ImportError, KeyError, TypeError):
+        return {}
+
+
+def _enforce_repeat_policy(plans: list[dict]) -> None:
+    """Apply catalog min_gap/max_per_deck rules to every planned slide."""
+    policies = _catalog_repeat_policies()
+    alternatives = {
+        "title": ["single_focus", "introduction"],
+        "agenda": ["single_focus", "two_column"],
+        "introduction": ["single_focus", "two_column", "quote"],
+        "single_focus": ["two_column", "comparison", "process", "timeline", "quote", "chart", "data_table"],
+        "two_column": ["comparison", "single_focus", "quote"],
+        "comparison": ["two_column", "single_focus", "quote"],
+        "process": ["timeline", "single_focus", "two_column"],
+        "timeline": ["process", "single_focus", "two_column"],
+        "data_table": ["chart", "single_focus", "two_column"],
+        "chart": ["data_table", "single_focus", "two_column"],
+        "visual_story": ["single_focus", "two_column", "quote"],
+        "quote": ["single_focus", "two_column", "comparison"],
+        "conclusion": ["single_focus", "quote", "two_column"],
+        "references": ["single_focus", "two_column"],
+        "thanks": ["single_focus", "quote"],
+    }
+    used: dict[str, int] = {}
+    history: list[str] = []
+    for plan in plans:
+        requested = str(plan.get("selected_archetype") or "single_focus")
+        candidates = [requested] + alternatives.get(requested, []) + ["single_focus"]
+        chosen = None
+        for candidate in candidates:
+            if candidate not in policies:
+                continue
+            policy = policies[candidate]
+            group = str(policy.get("variant_group") or candidate)
+            maximum = policy.get("max_per_deck")
+            gap = max(0, int(policy.get("min_gap") or 0))
+            recent = history[-gap:] if gap else []
+            if maximum is not None and used.get(candidate, 0) >= int(maximum):
+                continue
+            if gap and group in {
+                str(policies.get(previous, {}).get("variant_group") or previous)
+                for previous in recent
+            }:
+                continue
+            chosen = candidate
+            break
+        if chosen is None:
+            chosen = "single_focus"
+            plan["fallback"] = (
+                (str(plan.get("fallback")) + " ") if plan.get("fallback") else ""
+            ) + "Catalog repeat_policy uchun muqobil qolmadi; deterministik single_focus fallback qo'llandi."
+            plan.setdefault("selection_reason", []).append("repeat_policy_terminal_fallback")
+        elif chosen != requested:
+            plan["fallback"] = (
+                (str(plan.get("fallback")) + " ") if plan.get("fallback") else ""
+            ) + f"repeat_policy cheklovi sabab '{requested}' o'rniga '{chosen}' tanlandi."
+            plan.setdefault("selection_reason", []).append("repeat_policy_alternative")
+        plan["selected_archetype"] = chosen
+        plan["repeat_policy"] = dict(policies.get(chosen) or {})
+        used[chosen] = used.get(chosen, 0) + 1
+        history.append(chosen)
+
+
 def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> dict:
     """Create a deterministic, explainable plan with controlled source reuse.
 
@@ -517,6 +589,7 @@ def build_layout_plan(slides: list[dict], template_info: dict | None = None) -> 
             "preservation": ["Mavjud rang, shrift, fon, rasm va dekorativ obyektlarni o‘zgartirma.",
                              "Matnni faqat ko‘rsatilgan target regionlarga joylashtir."],
         })
+    _enforce_repeat_policy(plans)
     assigned_sources = [p["source_template_slide"] for p in plans if p["source_template_slide"] is not None]
     return {"schema_version": 1, "slide_count": len(slides), "plans": plans,
             "assigned_source_count": len(assigned_sources),
