@@ -6,6 +6,7 @@ No full-slide screenshots are embedded, so users can edit slide content in Power
 from __future__ import annotations
 
 import io
+import gc
 import zipfile
 from typing import Any
 
@@ -43,6 +44,38 @@ THEME_PALETTES = {
     "royal-indigo": {
         "bg": "312E81", "accent": "C4B5FD", "text": "EEF2FF",
         "muted": "E0E7FF", "card": "3730A3", "border": "6366F1",
+    },
+    "midnight_tech": {
+        "bg": "0B1220", "accent": "38BDF8", "text": "F8FAFC",
+        "muted": "A7B5C8", "card": "111C2E", "border": "26364D",
+    },
+    "minimal_editorial": {
+        "bg": "F7F5EF", "accent": "1F2937", "text": "171717",
+        "muted": "5F5F5F", "card": "FFFFFF", "border": "D8D4CA",
+    },
+    "corporate_royal": {
+        "bg": "102A43", "accent": "D6B36A", "text": "FFFFFF",
+        "muted": "C8D8E8", "card": "173F63", "border": "365D7A",
+    },
+    "emerald_growth": {
+        "bg": "EAF7F1", "accent": "1F9D68", "text": "12372A",
+        "muted": "557266", "card": "FFFFFF", "border": "B9DBC8",
+    },
+    "warm_terracotta": {
+        "bg": "F4EADD", "accent": "C06C47", "text": "4A3327",
+        "muted": "806958", "card": "FFF9F2", "border": "D6BDA8",
+    },
+    "cyber_violet": {
+        "bg": "17122B", "accent": "A78BFA", "text": "FAF7FF",
+        "muted": "C7BCE2", "card": "251A45", "border": "4B3A78",
+    },
+    "clean_slate": {
+        "bg": "EDF1F5", "accent": "3B82F6", "text": "1E293B",
+        "muted": "667085", "card": "FFFFFF", "border": "D6DEE7",
+    },
+    "sunset_pitch": {
+        "bg": "FFF9F5", "accent": "F97316", "text": "3A2019",
+        "muted": "7A5A50", "card": "FFFFFF", "border": "EFCDBF",
     },
 }
 
@@ -316,6 +349,34 @@ def _render_slide(slide, item, index, total, theme, topic):
     role = str(item.get("role") or "content")
     title = str(item.get("title") or topic)
 
+    layout_type = str(item.get("layout_type") or "").strip()
+    if layout_type:
+        from services.pptx_engine.layout_drawers import (
+            draw_bento_3,
+            draw_bento_4,
+            draw_big_stats,
+            draw_chart,
+            draw_comparison,
+            draw_cover,
+            draw_split_image,
+            draw_timeline,
+        )
+        drawer = {
+            "cover": draw_cover,
+            "split_image": draw_split_image,
+            "bento_3": draw_bento_3,
+            "bento_4": draw_bento_4,
+            "timeline_steps": draw_timeline,
+            "big_stats": draw_big_stats,
+            "comparison": draw_comparison,
+            "chart_insight": draw_chart,
+        }.get(layout_type)
+        if drawer:
+            drawer(slide, item, palette)
+            _add_text(slide, f"{index:02d} / {total:02d}", 11.35, 7.03, 1.2, 0.22,
+                      size=8, color=palette["muted"], align=PP_ALIGN.RIGHT)
+            return
+
     if role == "title":
         _render_cover(slide, item, topic, palette)
         return
@@ -378,6 +439,8 @@ def build_editable_pptx(slides: list[dict], theme: str, topic: str) -> bytes:
     buffer = io.BytesIO()
     presentation.save(buffer)
     result = buffer.getvalue()
+    del presentation
+    gc.collect()
     with zipfile.ZipFile(io.BytesIO(result)) as archive:
         if archive.testzip() is not None:
             raise RuntimeError("PPTX arxivi buzilgan.")
