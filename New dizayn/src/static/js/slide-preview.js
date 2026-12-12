@@ -978,7 +978,9 @@
     });
 
     document.getElementById("nextSlideBtn").addEventListener("click", () => {
-      if (state.modalDesign && state.modalSlideIndex < state.modalDesign.slides.length - 1) {
+      const slides = state.modalDesign && Array.isArray(state.modalDesign.slides)
+        ? state.modalDesign.slides : [];
+      if (state.modalDesign && state.modalSlideIndex < slides.length - 1) {
         state.modalSlideIndex += 1;
         renderModalSlide();
       }
