@@ -108,6 +108,157 @@ def _valid_sequence(items: Any) -> bool:
     return True
 
 
+def _render_layout_component(slide: dict, number: int) -> str:
+    """Render one of the Stage 3 Gamma layout components inside a 16:9 slide."""
+    layout_type = str(slide.get("layout_type") or "").strip()
+    if layout_type not in {
+        "cover", "split_image", "bento_3", "bento_4",
+        "timeline_steps", "big_stats", "comparison", "chart_insight",
+    }:
+        return ""
+
+    reroll = (
+        '<button type="button" class="slide-layout-reroll" '
+        f'data-layout-reroll="{_safe_text(layout_type)}">'
+        'Layoutni o‘zgartirish</button>'
+    )
+    title = _safe_text(slide.get("title", ""))
+
+    if layout_type == "cover":
+        subtitle = _safe_text(slide.get("subtitle", slide.get("body", "")))
+        tag = _safe_text(slide.get("tag", ""))
+        body = (
+            '<section class="gamma-layout gamma-cover" data-layout-type="cover">'
+            '<div class="gamma-card gamma-cover-copy">'
+            f'<p class="gamma-tag">{tag}</p>'
+            f'<h1 contenteditable="true" data-edit-field="title">{title}</h1>'
+            f'<p contenteditable="true" data-edit-field="subtitle">{subtitle}</p>'
+            '</div></section>'
+        )
+    elif layout_type == "split_image":
+        copy = _safe_text(slide.get("body", ""))
+        highlights = slide.get("highlights", [])
+        highlights_html = "".join(
+            f"<li contenteditable=\"true\" data-edit-field=\"highlights\">{_safe_text(item)}</li>"
+            for item in highlights[:3]
+        ) if isinstance(highlights, list) else ""
+        body = (
+            '<section class="gamma-layout gamma-split-image" data-layout-type="split_image">'
+            '<div class="gamma-card gamma-copy">'
+            f'<h1 contenteditable="true" data-edit-field="title">{title}</h1>'
+            f'<p contenteditable="true" data-edit-field="body">{copy}</p>'
+            f'<ul>{highlights_html}</ul>'
+            '</div><figure class="gamma-card gamma-media">'
+            '<span>16:9 vizual</span></figure></section>'
+        )
+    elif layout_type in {"bento_3", "bento_4"}:
+        cards = slide.get("cards", [])
+        card_count = 3 if layout_type == "bento_3" else 4
+        cards_html = ""
+        for index, card in enumerate(cards[:card_count], 1):
+            if not isinstance(card, dict):
+                continue
+            card_title = _safe_text(card.get("card_title", ""))
+            card_text = _safe_text(card.get("card_text", ""))
+            icon = _safe_text(card.get("icon", "◆"))[:50]
+            cards_html += (
+                '<article class="gamma-bento-card">'
+                f'<div class="gamma-card-icon" aria-label="{icon}">{icon[:2]}</div>'
+                f'<h2 contenteditable="true" data-edit-field="card_title" '
+                f'data-card="{index}">{card_title}</h2>'
+                f'<p contenteditable="true" data-edit-field="card_text" '
+                f'data-card="{index}">{card_text}</p></article>'
+            )
+        body = (
+            f'<section class="gamma-layout gamma-bento {layout_type.replace("_", "-")}" '
+            f'data-layout-type="{layout_type}">'
+            f'<h1 contenteditable="true" data-edit-field="title">{title}</h1>'
+            f'<div class="gamma-bento-grid">{cards_html}</div></section>'
+        )
+    elif layout_type == "timeline_steps":
+        steps = slide.get("steps", [])
+        steps_html = "".join(
+            '<li class="gamma-timeline-step">'
+            f'<span class="gamma-step-num">{_safe_text(step.get("step_num", ""))}</span>'
+            f'<h2 contenteditable="true" data-edit-field="step_title" '
+            f'data-step="{index}">{_safe_text(step.get("step_title", ""))}</h2>'
+            f'<p contenteditable="true" data-edit-field="step_desc" '
+            f'data-step="{index}">{_safe_text(step.get("step_desc", ""))}</p></li>'
+            for index, step in enumerate(steps[:4], 1)
+            if isinstance(step, dict)
+        )
+        body = (
+            '<section class="gamma-layout gamma-timeline" data-layout-type="timeline_steps">'
+            f'<h1 contenteditable="true" data-edit-field="title">{title}</h1>'
+            f'<ol class="gamma-timeline-list">{steps_html}</ol></section>'
+        )
+    elif layout_type == "big_stats":
+        metrics = slide.get("metrics", [])
+        metrics_html = "".join(
+            '<article class="gamma-metric">'
+            f'<strong class="gamma-metric-value" contenteditable="true" '
+            f'data-edit-field="value" data-metric="{index}">{_safe_text(metric.get("value", ""))}</strong>'
+            f'<h2 contenteditable="true" data-edit-field="label" '
+            f'data-metric="{index}">{_safe_text(metric.get("label", ""))}</h2>'
+            f'<p contenteditable="true" data-edit-field="subtext" '
+            f'data-metric="{index}">{_safe_text(metric.get("subtext", ""))}</p></article>'
+            for index, metric in enumerate(metrics[:3], 1)
+            if isinstance(metric, dict)
+        )
+        body = (
+            '<section class="gamma-layout gamma-big-stats" data-layout-type="big_stats">'
+            f'<h1 contenteditable="true" data-edit-field="title">{title}</h1>'
+            f'<div class="gamma-metrics-grid">{metrics_html}</div></section>'
+        )
+    elif layout_type == "comparison":
+        sides_html = ""
+        for side_name, side_title in (("left_col", "Left"), ("right_col", "Right")):
+            side = slide.get(side_name, {})
+            if not isinstance(side, dict):
+                side = {}
+            header = _safe_text(side.get("header", side_title))
+            points = side.get("points", [])
+            points_html = "".join(
+                f'<li contenteditable="true" data-edit-field="points" '
+                f'data-side="{side_name}" data-point="{index}">{_safe_text(point)}</li>'
+                for index, point in enumerate(points[:4], 1)
+                if isinstance(point, str)
+            )
+            sides_html += (
+                '<article class="gamma-comparison-side">'
+                f'<h2 contenteditable="true" data-edit-field="header" '
+                f'data-side="{side_name}">{header}</h2><ul>{points_html}</ul></article>'
+            )
+        body = (
+            '<section class="gamma-layout gamma-comparison" data-layout-type="comparison">'
+            f'<h1 contenteditable="true" data-edit-field="title">{title}</h1>'
+            f'<div class="gamma-comparison-grid">{sides_html}</div></section>'
+        )
+    else:
+        labels = slide.get("labels", [])
+        values = slide.get("values", [])
+        bars = ""
+        maximum = max((abs(float(value)) for value in values if isinstance(value, (int, float))), default=1) or 1
+        for label, value in zip(labels[:5], values[:5]):
+            if not isinstance(value, (int, float)):
+                continue
+            height = max(8, min(100, abs(float(value)) / maximum * 100))
+            bars += (
+                f'<span class="gamma-chart-bar" style="height:{height:.1f}%" '
+                f'title="{_safe_text(label)}"></span>'
+            )
+        insight = _safe_text(slide.get("insight_text", ""))
+        body = (
+            '<section class="gamma-layout gamma-chart" data-layout-type="chart_insight">'
+            '<div class="gamma-card gamma-chart-copy">'
+            f'<h1 contenteditable="true" data-edit-field="title">{title}</h1>'
+            f'<p contenteditable="true" data-edit-field="insight_text">{insight}</p>'
+            f'</div><div class="gamma-chart-bars" role="img">{bars}</div></section>'
+        )
+
+    return reroll + body
+
+
 def _render_sequence(items: Any) -> str:
     if not isinstance(items, (list, tuple)):
         return ""
@@ -140,7 +291,10 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     quote = str(slide.get("quote") or "").strip()
     attribution = str(slide.get("attribution") or "").strip()
 
-    if role in {"agenda", "references"}:
+    layout_component = _render_layout_component(slide, number)
+    if layout_component:
+        content = layout_component
+    elif role in {"agenda", "references"}:
         content += _render_bullets(bullets)
     elif role == "table" or (isinstance(rows, list) and rows):
         if _valid_table_rows(rows):
@@ -211,6 +365,19 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     if role == "title" and not subtitle:
         subtitle = "Ilmiy taqdimot"
     subtitle_html = f'<p class="slide-subtitle">{subtitle}</p>' if subtitle else ""
+
+    layout_type = str(slide.get("layout_type") or "").strip()
+    layout_type_attr = (
+        f' data-layout-type="{_safe_text(layout_type)}"' if layout_type else ""
+    )
+    if layout_component:
+        return (
+            f'<article class="slide theme-{theme} role-{role}" data-slide="{number}"'
+            f'{layout_type_attr}>'
+            f'<div class="slide-main gamma-slide-main">{layout_component}</div>'
+            f'<div class="slide-footer"><span>TEZ SLAYD</span>'
+            f'<span>{number:02d} / {{total}}</span></div></article>'
+        )
 
     layout = layout if isinstance(layout, dict) else {}
     raw_archetype = layout.get("selected_archetype", "")
@@ -356,6 +523,8 @@ def render_deck_html(
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<title>{_safe_text(title)}</title>'
         '<link rel="stylesheet" href="/miniapp/static/css/slide-themes.css">'
+        '<link rel="stylesheet" href="/miniapp/static/css/themes.css">'
+        '<link rel="stylesheet" href="/miniapp/static/css/layout-components.css">'
         '<link rel="stylesheet" href="/miniapp/static/css/slide-renderer.css">'
         '</head><body><main class="deck">' + articles + '</main></body></html>'
     )
