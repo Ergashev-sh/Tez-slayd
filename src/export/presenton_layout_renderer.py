@@ -246,7 +246,7 @@ def _score_layout(layout: dict, data: dict, index: int, total: int) -> int:
     text = (str(layout.get("id", "")) + " " + str(layout.get("description", ""))).lower()
     role = str(data.get("role") or data.get("layout_type") or data.get("intent") or "").lower()
     title = index == 0 or role in {"title", "title_slide", "cover"}
-    final = index == total - 1 or role in {"thanks", "final", "closing", "conclusion"}
+    final = index == total - 1 or role in {"thanks", "final", "closing"}
     if title:
         return 100 if any(word in text for word in ("cover", "title", "opening")) else 0
     if final:
