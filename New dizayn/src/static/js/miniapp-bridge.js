@@ -219,7 +219,7 @@
     editorNode("editorSubtitleInput").value = slide.subtitle || "";
     editorNode("editorBodyInput").value = slide.body || "";
     editorNode("editorBulletsInput").value = Array.isArray(slide.bullets)
-      ? slide.bullets.map((item) => typeof item === "string" ? item : String(item.text || item.content || "")).join("\\n")
+      ? slide.bullets.map((item) => typeof item === "string" ? item : String(item.text || item.content || "")).join("\n")
       : "";
     const layoutSelect = editorNode("editorLayoutSelect");
     layoutSelect.replaceChildren();
@@ -365,7 +365,7 @@
     editorNode("editorBulletsInput").addEventListener("input", (event) => {
       if (!editorState) return;
       editorState.slides[Number(slideSelect.value)].bullets = event.target.value
-        .split(/\\r?\\n/).map((item) => item.trim()).filter(Boolean);
+        .split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
       scheduleEditorPreview();
     });
     editorNode("exportEditedDeckBtn").addEventListener("click", exportEditedDeck);
