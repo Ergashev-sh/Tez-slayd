@@ -17,6 +17,8 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
 
+from quality_engine import apply_quality_pass
+
 
 SLIDE_W = Inches(13.333333)
 SLIDE_H = Inches(7.5)
@@ -377,6 +379,9 @@ def build_editable_pptx(slides: list[dict], theme: str, topic: str) -> bytes:
         _render_slide(slide, item if isinstance(item, dict) else {},
                       index, total, theme, topic)
 
+    # Reuse the canonical lightweight quality engine before serializing.
+    # It adjusts text fitting and reports out-of-bounds elements without a browser.
+    apply_quality_pass(presentation, strict=False)
     buffer = io.BytesIO()
     presentation.save(buffer)
     result = buffer.getvalue()
@@ -393,6 +398,8 @@ def build_editable_pptx(slides: list[dict], theme: str, topic: str) -> bytes:
             xml = archive.read(name).decode("utf-8")
             if "<p:pic>" in xml:
                 raise RuntimeError("Editable PPTX ichida full-slide rasm topildi.")
+    del presentation
+    gc.collect()
     return result
 
 
