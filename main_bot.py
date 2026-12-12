@@ -528,7 +528,7 @@ def _parse_outline(
             )
             thanks_words = {"rahmat", "tashakkur", "thanks"}
             if not thanks_words.intersection(normalized_title.split()):
-                raise ValueError("Oxirgi slayd sarlavhasi rahmat/tashakkur mazmunida bo‘lishi kerak.")
+                raise ValueError("Oxirgi slayd sarlavhasi E’tiboringiz uchun rahmat mazmunida bo‘lishi kerak.")
         is_conclusion_or_references = index in (
             expected_slide_count - 3, expected_slide_count - 2
         )
