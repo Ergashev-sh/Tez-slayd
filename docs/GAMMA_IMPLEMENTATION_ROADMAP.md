@@ -173,4 +173,4 @@ Production/SSH’ga o‘zgartirish kiritishdan avval release gate bajarilsin. UI
 - Preview/export route'lari `_authenticated_user` Telegram initData HMAC'ni ishlatadi va order'ni `id + telegram_id` bo'yicha tekshiradi.
 - User project history uchun DB jadvali yoki migration qo'shilmagan. Editor deck faqat cheklangan process-memory cache'da turadi; process restart bo'lsa preview session tugaydi, mavjud order va Telegram'da yuborilgan PPTX saqlanadi.
 - Responsive preview CSS'da mobile breakpoint, word wrapping, table scroll fallback va overflow/clipping himoyasi qo'shilgan.
-- PR #87 ochiq; CI run #1222 yakunini kutmoqda. Merge va production deploy bajarilmagan.
+- PR #87 ochiq; GitHub Actions run #1223 muvaffaqiyatli: node --check PASS, python -m compileall -q . PASS, pytest — 256 passed, 123 subtests passed. Merge va production deploy bajarilmagan.
