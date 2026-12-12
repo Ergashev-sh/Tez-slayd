@@ -1707,3 +1707,65 @@ html, body {
   border-radius: var(--radius-sm);
   background: var(--surface-alt);
 }
+
+
+/* Normalized deck editor — responsive controls and contained live preview. */
+.deck-editor-sheet {
+  width: min(960px, calc(100vw - 20px));
+  max-width: 960px;
+  max-height: calc(100dvh - 20px - var(--safe-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.deck-editor-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px 0;
+}
+.deck-editor-controls .input-group {
+  min-width: 0;
+}
+.deck-editor-controls input,
+.deck-editor-controls textarea,
+.deck-editor-controls select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.editor-revision {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.deck-editor-preview {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  margin: 8px 0 14px;
+}
+.deck-editor-preview iframe {
+  display: block;
+  width: 100%;
+  height: clamp(280px, 55vh, 680px);
+  border: 0;
+  background: #fff;
+}
+@media (max-width: 560px) {
+  .deck-editor-sheet {
+    width: calc(100vw - 12px);
+    max-height: calc(100dvh - 12px - var(--safe-bottom, 0px));
+    padding: 14px;
+  }
+  .deck-editor-controls {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .deck-editor-preview iframe {
+    height: 48vh;
+    min-height: 260px;
+  }
+}
