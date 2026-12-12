@@ -184,7 +184,20 @@ class ContentContractTests(unittest.TestCase):
         for semantic, expected in mapping.items():
             payload = make_payload()
             payload["slides"][3]["layout_intent"]["semantic_archetype"] = semantic
-            if semantic in {"big_stats", "chart_insight"}:
+            if semantic == "split_image":
+                payload["slides"][3]["visual_intent"] = "image"
+                payload["slides"][3]["visual_data"] = {"image_alt": "Taqdimot rasmi"}
+            elif semantic == "timeline_steps":
+                payload["slides"][3]["visual_intent"] = "timeline"
+                payload["slides"][3]["visual_data"] = {
+                    "events": [{"title": "Birinchi bosqich"}, {"title": "Ikkinchi bosqich"}]
+                }
+            elif semantic == "comparison":
+                payload["slides"][3]["visual_intent"] = "comparison"
+                payload["slides"][3]["visual_data"] = {
+                    "comparison_sides": [{"title": "A"}, {"title": "B"}]
+                }
+            elif semantic in {"big_stats", "chart_insight"}:
                 payload["slides"][3]["visual_intent"] = "chart"
                 payload["slides"][3]["visual_data"] = {
                     "values": [{"label": "A", "value": 10}, {"label": "B", "value": 12}]
