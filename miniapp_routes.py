@@ -279,11 +279,22 @@ def _validate_editor_state(raw_state: object, cached: dict) -> dict:
         if sides:
             if not isinstance(sides, list) or len(sides) != 2:
                 raise ValueError(f"{index}.comparison_sides aynan ikki tomondan iborat bo'lishi kerak.")
-            item["comparison_sides"] = [
-                {key: _sanitize_editor_text(side.get(key, ""), f"{index}.comparison.{key}", maximum=800)
-                 for key in ("title", "body", "text") if isinstance(side, dict) and side.get(key) is not None}
-                for side in sides
-            ]
+            item["comparison_sides"] = []
+            for side in sides:
+                if not isinstance(side, dict):
+                    raise ValueError(f"{index}.comparison_sides elementi obyekt bo'lishi kerak.")
+                clean_side = {
+                    key: _sanitize_editor_text(side.get(key, ""), f"{index}.comparison.{key}", maximum=800)
+                    for key in ("title", "body", "text") if side.get(key) is not None
+                }
+                side_bullets = side.get("bullets", [])
+                if not isinstance(side_bullets, list) or len(side_bullets) > 8:
+                    raise ValueError(f"{index}.comparison.bullets noto'g'ri.")
+                clean_side["bullets"] = [
+                    _sanitize_editor_text(value, f"{index}.comparison.bullet", maximum=300)
+                    for value in side_bullets
+                ]
+                item["comparison_sides"].append(clean_side)
         values = raw.get("values", source.get("values", []))
         if values:
             if not isinstance(values, list) or not 2 <= len(values) <= 8:
@@ -1504,6 +1515,8 @@ def register_miniapp_routes(app) -> None:
         cached = _ORDER_EDITOR_CACHE.get(order_id)
         if not cached or cached.get("owner") != int(user["id"]):
             return jsonify({"ok": False, "error": "preview_session_expired"}), 410
+        if order["status"] != "sent":
+            return jsonify({"ok": False, "error": "presentation_not_ready"}), 409
         try:
             state = _validate_editor_state(request.get_json(silent=True), cached)
             html = _editor_preview_html(state, cached["topic"])
