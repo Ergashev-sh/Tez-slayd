@@ -90,7 +90,8 @@ class NewDizaynSlideRendererCssTests(unittest.TestCase):
             with self.subTest(selector=selector):
                 self.assertIn(selector, mini_css)
         self.assertNotIn('<div class="mini-slide-heading">', mini_js)
-        self.assertIn('textContent = `${state.modalSlideIndex + 1} /', mini_js)
+        self.assertIn('state.modalPreviewSlideCount = slides.length || 1', mini_js)
+        self.assertIn('state.modalSlideIndex + 1) + " / " + state.modalPreviewSlideCount', mini_js)
         for element_id in (
             "editorSubtitleInput", "editorBulletsInput", "editorValidationMessage",
         ):
