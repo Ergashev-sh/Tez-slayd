@@ -221,7 +221,6 @@
         <div class="tpl-thumb ${escapeHtml(tpl.themeClass)} ${tpl.thumbnail_url ? "presenton-thumb" : ""}" data-action="preview" data-id="${escapeHtml(tpl.id)}">
           ${tpl.thumbnail_url ? `<img class="tpl-thumbnail" src="${escapeHtml(tpl.thumbnail_url)}" alt="${escapeHtml(tpl.name)} preview" loading="lazy">` : ""}
           <span class="mini-slide-badge">${tpl.type.toUpperCase()}</span>
-          <div class="mini-slide-heading">${escapeHtml(tpl.name)}</div>
           ${isSelected ? '<span class="tpl-check" aria-label="Tanlangan">✓</span>' : ""}
         </div>
         <div class="tpl-body">
@@ -300,28 +299,30 @@
     const canvas = document.getElementById("modalSlideCanvas");
     const previousButton = document.getElementById("prevSlideBtn");
     const nextButton = document.getElementById("nextSlideBtn");
-    if (tpl.preview_url) {
+    if (tpl.preview_url && (!Array.isArray(tpl.slides) || tpl.slides.length === 0)) {
       canvas.className = "slide-preview-frame live-render-preview";
-      canvas.style.aspectRatio = "auto";
-      canvas.style.height = "min(70vh, 620px)";
+      canvas.style.aspectRatio = "16 / 9";
+      canvas.style.height = "auto";
       canvas.style.padding = "0";
       canvas.style.display = "block";
-      canvas.style.overflow = "auto";
+      canvas.style.overflow = "hidden";
       canvas.replaceChildren();
       const frame = document.createElement("iframe");
       frame.title = `${tpl.name} — haqiqiy shablon ko‘rinishi`;
       frame.src = tpl.preview_url;
       frame.setAttribute("sandbox", "allow-same-origin");
-      frame.style.cssText = "display:block;width:100%;height:100%;min-height:620px;border:0;background:#fff";
+      frame.style.cssText = "display:block;width:100%;height:100%;min-height:0;border:0;background:#fff";
       canvas.appendChild(frame);
-      document.getElementById("slideCounterLabel").textContent = "10 ta namunaviy slayd";
-      previousButton.hidden = true;
-      nextButton.hidden = true;
+      document.getElementById("slideCounterLabel").textContent = "1 / 1";
+      previousButton.hidden = false;
+      nextButton.hidden = false;
+      previousButton.disabled = true;
+      nextButton.disabled = true;
       return;
     }
     previousButton.hidden = false;
     nextButton.hidden = false;
-    const slides = tpl.slides || [];
+    const slides = Array.isArray(tpl.slides) ? tpl.slides : [];
     const current = slides[state.modalSlideIndex] || { title: tpl.name, body: tpl.description };
     canvas.className = `slide-preview-frame ${tpl.themeClass || ""}`;
     canvas.innerHTML = `
@@ -330,9 +331,9 @@
       <div class="preview-slide-body">${escapeHtml(current.body)}</div>
     `;
     fitPreviewText(canvas);
-    document.getElementById("slideCounterLabel").textContent = `${state.modalSlideIndex + 1} / ${slides.length}`;
-    document.getElementById("prevSlideBtn").disabled = state.modalSlideIndex === 0;
-    document.getElementById("nextSlideBtn").disabled = state.modalSlideIndex >= slides.length - 1;
+    document.getElementById("slideCounterLabel").textContent = `${state.modalSlideIndex + 1} / ${Math.max(1, slides.length)}`;
+    document.getElementById("prevSlideBtn").disabled = state.modalSlideIndex === 0 || slides.length <= 1;
+    document.getElementById("nextSlideBtn").disabled = state.modalSlideIndex >= slides.length - 1 || slides.length <= 1;
   }
 
   function selectDesign(designId, switchToWizardStep2 = false) {
