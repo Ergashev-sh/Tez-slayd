@@ -49,6 +49,9 @@
     catalogFilter: "all",
     modalDesign: null,
     modalSlideIndex: 0,
+    modalPreviewFrame: null,
+    modalPreviewSlideCount: 0,
+    modalPreviewUrl: null,
     selectedUserId: null,
     selectedPlanId: null,
     adminStats: {
@@ -263,6 +266,9 @@
     if (!tpl) return;
     state.modalDesign = tpl;
     state.modalSlideIndex = 0;
+    state.modalPreviewFrame = null;
+    state.modalPreviewSlideCount = 0;
+    state.modalPreviewUrl = null;
 
     document.getElementById("modalDesignTitle").textContent = tpl.name;
     document.getElementById("modalDesignDesc").textContent = tpl.description;
@@ -273,6 +279,9 @@
   function closePreviewModal() {
     document.getElementById("previewModal").classList.add("hidden");
     state.modalDesign = null;
+    state.modalPreviewFrame = null;
+    state.modalPreviewSlideCount = 0;
+    state.modalPreviewUrl = null;
   }
 
   function fitPreviewText(canvas) {
@@ -293,6 +302,39 @@
     body.style.maxHeight = "none";
   }
 
+  function updateIframePreviewSlide() {
+    const frame = state.modalPreviewFrame;
+    if (!frame || !frame.contentDocument) return;
+    const doc = frame.contentDocument;
+    const slides = Array.from(doc.querySelectorAll("main.deck > article.slide, article.slide"));
+    state.modalPreviewSlideCount = slides.length || 1;
+    const maxIndex = Math.max(0, state.modalPreviewSlideCount - 1);
+    state.modalSlideIndex = Math.max(0, Math.min(state.modalSlideIndex, maxIndex));
+    const scale = Math.max(0.1, frame.clientWidth / 1280);
+    doc.documentElement.style.width = "100%";
+    doc.documentElement.style.height = "100%";
+    doc.body.style.cssText = "margin:0;width:100%;height:100%;overflow:hidden;background:#fff";
+    const deck = doc.querySelector("main.deck");
+    if (deck) deck.style.cssText = "position:relative;width:1280px;height:720px;margin:0;overflow:hidden";
+    slides.forEach((slide, index) => {
+      slide.style.display = index === state.modalSlideIndex ? "flex" : "none";
+      slide.style.position = "absolute";
+      slide.style.left = "0";
+      slide.style.top = "0";
+      slide.style.width = "1280px";
+      slide.style.height = "720px";
+      slide.style.minHeight = "720px";
+      slide.style.margin = "0";
+      slide.style.transformOrigin = "top left";
+      slide.style.transform = "scale(" + scale + ")";
+    });
+    document.getElementById("slideCounterLabel").textContent =
+      (state.modalSlideIndex + 1) + " / " + state.modalPreviewSlideCount;
+    document.getElementById("prevSlideBtn").disabled = state.modalSlideIndex === 0;
+    document.getElementById("nextSlideBtn").disabled =
+      state.modalSlideIndex >= state.modalPreviewSlideCount - 1;
+  }
+
   function renderModalSlide() {
     const tpl = state.modalDesign;
     if (!tpl) return;
@@ -303,18 +345,37 @@
       canvas.className = "slide-preview-frame live-render-preview";
       canvas.style.aspectRatio = "16 / 9";
       canvas.style.height = "auto";
+      canvas.style.minHeight = "0";
       canvas.style.padding = "0";
       canvas.style.display = "block";
       canvas.style.overflow = "hidden";
+      previousButton.hidden = false;
+      nextButton.hidden = false;
+      if (state.modalPreviewFrame && state.modalPreviewUrl === tpl.preview_url) {
+        updateIframePreviewSlide();
+        return;
+      }
       canvas.replaceChildren();
       const frame = document.createElement("iframe");
-      frame.title = `${tpl.name} — haqiqiy shablon ko‘rinishi`;
-      frame.src = tpl.preview_url;
+      frame.title = `${tpl.name} — haqiqiy shablon slaydlari`;
       frame.setAttribute("sandbox", "allow-same-origin");
       frame.style.cssText = "display:block;width:100%;height:100%;min-height:0;border:0;background:#fff";
+      frame.onload = () => {
+        state.modalPreviewFrame = frame;
+        state.modalPreviewUrl = tpl.preview_url;
+        updateIframePreviewSlide();
+      };
+      state.modalPreviewFrame = frame;
+      state.modalPreviewUrl = tpl.preview_url;
+      state.modalPreviewSlideCount = 0;
+      document.getElementById("slideCounterLabel").textContent = "Yuklanmoqda…";
+      previousButton.disabled = true;
+      nextButton.disabled = true;
+      frame.src = tpl.preview_url;
       canvas.appendChild(frame);
-      document.getElementById("slideCounterLabel").textContent = "1 / 1";
-      previousButton.hidden = false;
+      return;
+    }
+    previousButton.hidden = false;
       nextButton.hidden = false;
       previousButton.disabled = true;
       nextButton.disabled = true;
@@ -971,16 +1032,17 @@
     });
 
     document.getElementById("prevSlideBtn").addEventListener("click", () => {
-      if (state.modalSlideIndex > 0) {
-        state.modalSlideIndex -= 1;
-        renderModalSlide();
-      }
+      if (state.modalSlideIndex <= 0) return;
+      state.modalSlideIndex -= 1;
+      renderModalSlide();
     });
 
     document.getElementById("nextSlideBtn").addEventListener("click", () => {
-      const slides = state.modalDesign && Array.isArray(state.modalDesign.slides)
-        ? state.modalDesign.slides : [];
-      if (state.modalDesign && state.modalSlideIndex < slides.length - 1) {
+      if (!state.modalDesign) return;
+      const slideCount = state.modalDesign.preview_url && state.modalPreviewSlideCount
+        ? state.modalPreviewSlideCount
+        : (Array.isArray(state.modalDesign.slides) ? state.modalDesign.slides.length : 0);
+      if (state.modalSlideIndex < slideCount - 1) {
         state.modalSlideIndex += 1;
         renderModalSlide();
       }
