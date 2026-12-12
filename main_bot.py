@@ -442,6 +442,25 @@ def _parse_outline(
         title = item.get("title")
         bullets = item.get("bullets")
         raw_visual_type = item.get("visual_type", "content")
+        visual_type_aliases = {
+            "hero": "content",
+            "title": "content",
+            "single_focus": "content",
+            "kpi_stats": "chart",
+            "big_stats": "chart",
+            "case_study": "content",
+            "conclusion_cta": "content",
+            "agenda": "content",
+            "introduction": "content",
+            "conclusion": "content",
+            "references": "content",
+            "thanks": "content",
+            "two_column": "comparison",
+            "data_table": "table",
+        }
+        if isinstance(raw_visual_type, str):
+            raw_visual_type = raw_visual_type.strip().casefold()
+            raw_visual_type = visual_type_aliases.get(raw_visual_type, raw_visual_type)
         structured_visual = isinstance(raw_visual_type, str) and raw_visual_type in {
             "comparison", "process", "timeline", "table", "chart", "image"
         }
@@ -454,6 +473,14 @@ def _parse_outline(
         if normalized_title in seen_titles and index != expected_slide_count:
             raise ValueError(f"{index}-slaydda takrorlangan sarlavha bor.")
         seen_titles.add(normalized_title)
+        if bullets is None and index in (expected_slide_count - 2, expected_slide_count - 3):
+            # Gemini ba'zan xulosa/manbalarni bullets o'rniga body maydonida beradi.
+            body_value = item.get("body", item.get("text"))
+            if isinstance(body_value, str) and body_value.strip():
+                body_lines = [line.strip(" •-*\\t") for line in body_value.splitlines() if line.strip(" •-*\\t")]
+                bullets = body_lines or [body_value.strip()]
+            elif isinstance(body_value, list):
+                bullets = body_value
         if bullets is None and (
             index in (1, expected_slide_count) or structured_visual
         ):
@@ -484,10 +511,21 @@ def _parse_outline(
         elif index == expected_slide_count:
             if bullets:
                 raise ValueError("Yakuniy rahmat slaydida bullet matnlari bo‘lmasligi kerak.")
-            normalized_title = re.sub(r"[^a-z]+", " ", title.casefold().replace("‘", "").replace("’", "").replace("'", ""))
-            if "etiboringiz uchun rahmat" not in " ".join(normalized_title.split()):
-                raise ValueError("Oxirgi slayd sarlavhasi 'E’tiboringiz uchun rahmat' bo‘lishi kerak.")
-        if index not in (1, expected_slide_count) and not structured_visual:
+            normalized_title = re.sub(
+                r"[^a-z]+", " ",
+                title.casefold().replace("‘", "").replace("’", "").replace("'", "")
+            )
+            thanks_words = {"rahmat", "tashakkur", "thanks"}
+            if not thanks_words.intersection(normalized_title.split()):
+                raise ValueError("Oxirgi slayd sarlavhasi rahmat/tashakkur mazmunida bo‘lishi kerak.")
+        is_conclusion_or_references = index in (
+            expected_slide_count - 3, expected_slide_count - 2
+        )
+        if (
+            index not in (1, expected_slide_count)
+            and not structured_visual
+            and not is_conclusion_or_references
+        ):
             if not 3 <= len(bullets) <= 5:
                 raise ValueError(f"{index}-slaydda 3 tadan 5 tagacha mazmunli bullet bo‘lishi kerak.")
         visual_type = raw_visual_type
