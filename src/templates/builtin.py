@@ -76,7 +76,12 @@ _REGISTRY_PATH = _PRESENTON_ROOT / "registry.json"
 def _read_presenton_registry() -> dict[str, dict]:
     """Load only the compact registry; large template.json files stay on disk."""
     try:
-        payload = json.loads(_REGISTRY_PATH.read_text(encoding="utf-8"))
+        raw = _REGISTRY_PATH.read_text(encoding="utf-8").strip()
+        # Import automation may have left an escaped newline suffix in older
+        # generated registries; tolerate it while keeping the file JSON-only.
+        if raw.endswith(chr(92) + "n"):
+            raw = raw[:-2]
+        payload = json.loads(raw)
     except FileNotFoundError:
         return {}
     templates = payload.get("templates", {}) if isinstance(payload, dict) else {}
