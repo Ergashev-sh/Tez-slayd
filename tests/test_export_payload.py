@@ -82,6 +82,8 @@ class ExportPayloadTests(unittest.TestCase):
         slides = outline_to_native_slides(outline)
         self.assertTrue(all(item["schema_version"] == "1.0.0" for item in slides))
         self.assertTrue(all(item["revision"] == "rev-42" for item in slides))
+        self.assertTrue(all(item["theme_id"] == "academic-blue" for item in slides))
+        self.assertTrue(all(item["layout_id"] for item in slides))
         self.assertTrue(all(item["selected_archetype"] == item["layout_plan"]["selected_archetype"] for item in slides))
         html = render_deck_html(slides, theme="academic-blue")
         self.assertIn('data-schema-version="1.0.0"', html)
