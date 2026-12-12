@@ -153,6 +153,9 @@
         const status = data.order.status;
         updateProgress(status);
         if (status === "sent") {
+          activeOrderId = Number(orderId);
+          const editorButton = editorNode("openDeckEditorBtn");
+          if (editorButton && data.preview_available) editorButton.classList.remove("hidden");
           toast("Taqdimot tayyor va Telegram chatga yuborildi!");
           return;
         }
@@ -167,6 +170,173 @@
     const sub = document.getElementById("genStatusSub");
     if (sub) sub.textContent = "Jarayon serverda davom etmoqda. Tayyor PPTX fayli Telegram chatga yuboriladi.";
     if (generateButton) generateButton.disabled = false;
+  }
+
+  let activeOrderId = null;
+  let editorState = null;
+  let editorPreviewTimer = null;
+  const EDITOR_LAYOUTS = [
+    ["single_focus", "Bir markazli"], ["two_column", "Ikki ustun"],
+    ["comparison", "Taqqoslash"], ["process", "Jarayon"],
+    ["timeline", "Vaqt jadvali"], ["data_table", "Jadval"],
+    ["chart", "Diagramma"], ["visual_story", "Vizual sxema"], ["quote", "Iqtibos"]
+  ];
+  const EDITOR_THEMES = [
+    ["academic-blue", "Akademik ko‘k"], ["business-pro", "Business Pro"],
+    ["minimalist-light", "Minimalist"], ["tech-cyan", "Tech Cyan"],
+    ["emerald-edu", "Emerald"], ["royal-indigo", "Royal Indigo"]
+  ];
+
+  function editorNode(id) { return document.getElementById(id); }
+
+  function editorLayoutOptions(slide) {
+    const options = [["single_focus", "Bir markazli"]];
+    if (Array.isArray(slide.comparison_sides) && slide.comparison_sides.length === 2) {
+      options.push(["two_column", "Ikki ustun"], ["comparison", "Taqqoslash"]);
+    }
+    if ((Array.isArray(slide.steps) && slide.steps.length) || (Array.isArray(slide.events) && slide.events.length)) {
+      options.push(["process", "Jarayon"], ["timeline", "Vaqt jadvali"]);
+    }
+    if (Array.isArray(slide.rows) && slide.rows.length) options.push(["data_table", "Jadval"]);
+    if (Array.isArray(slide.values) && slide.values.length >= 2) options.push(["chart", "Diagramma"]);
+    options.push(["visual_story", "Vizual sxema"]);
+    if (slide.quote) options.push(["quote", "Iqtibos"]);
+    return options;
+  }
+
+  function editorFillControls() {
+    if (!editorState) return;
+    const slideSelect = editorNode("editorSlideSelect");
+    const themeSelect = editorNode("editorThemeSelect");
+    const currentIndex = Math.max(0, Math.min(editorState.slides.length - 1, Number(slideSelect.value) || 0));
+    const slide = editorState.slides[currentIndex];
+    themeSelect.value = editorState.theme_id;
+    editorNode("editorTitleInput").value = slide.title || "";
+    editorNode("editorBodyInput").value = slide.body || "";
+    const layoutSelect = editorNode("editorLayoutSelect");
+    layoutSelect.replaceChildren();
+    editorLayoutOptions(slide).forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      layoutSelect.appendChild(option);
+    });
+    layoutSelect.value = slide.selected_archetype;
+    layoutSelect.disabled = ["title", "agenda", "introduction", "conclusion", "references", "thanks"].includes(slide.role);
+    editorNode("editorRevisionLabel").textContent = "Revision " + editorState.revision;
+  }
+
+  async function renderEditorPreview() {
+    if (!editorState || !activeOrderId) return;
+    const revision = editorState.revision;
+    try {
+      const data = await api("/api/presentation/preview/" + encodeURIComponent(activeOrderId), {
+        method: "POST", body: JSON.stringify(editorState)
+      });
+      if (!editorState || revision !== editorState.revision || data.revision !== revision) return;
+      editorNode("deckEditorFrame").srcdoc = data.html;
+      editorNode("editorRevisionLabel").textContent = "Revision " + revision + " • Preview yangilandi";
+    } catch (error) {
+      toast(error.message || "Preview yangilanmadi.");
+    }
+  }
+
+  function scheduleEditorPreview() {
+    if (!editorState) return;
+    editorState.revision += 1;
+    editorNode("editorRevisionLabel").textContent = "Revision " + editorState.revision + " • Yangilanmoqda…";
+    if (editorPreviewTimer) window.clearTimeout(editorPreviewTimer);
+    editorPreviewTimer = window.setTimeout(renderEditorPreview, 180);
+  }
+
+  async function openDeckEditor(orderId) {
+    activeOrderId = Number(orderId);
+    try {
+      const data = await api("/api/presentation/preview/" + encodeURIComponent(activeOrderId));
+      editorState = data.state;
+      const themeSelect = editorNode("editorThemeSelect");
+      themeSelect.replaceChildren();
+      EDITOR_THEMES.forEach(([value, label]) => {
+        const option = document.createElement("option");
+        option.value = value; option.textContent = label; themeSelect.appendChild(option);
+      });
+      const slideSelect = editorNode("editorSlideSelect");
+      slideSelect.replaceChildren();
+      editorState.slides.forEach((slide, index) => {
+        const option = document.createElement("option");
+        option.value = String(index); option.textContent = "Slayd " + (index + 1);
+        slideSelect.appendChild(option);
+      });
+      editorFillControls();
+      editorNode("deckEditorModal").classList.remove("hidden");
+      await renderEditorPreview();
+    } catch (error) {
+      toast(error.message || "Preview sessiyasi mavjud emas. Sahifani qayta ochib ko‘ring.");
+    }
+  }
+
+  async function exportEditedDeck() {
+    if (!editorState || !activeOrderId) return;
+    const button = editorNode("exportEditedDeckBtn");
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/presentation/export/" + encodeURIComponent(activeOrderId), {
+        method: "POST", credentials: "same-origin",
+        headers: {"Content-Type": "application/json", "X-Telegram-Init-Data": initData},
+        body: JSON.stringify(editorState)
+      });
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || "PPTX eksport bajarilmadi.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "Tez-Slayd-tahrirlangan.pptx";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast("Aynan revision " + editorState.revision + " PPTX fayli tayyor.");
+    } catch (error) {
+      toast(error.message || "PPTX eksportida xatolik.");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function bindDeckEditor() {
+    const open = editorNode("openDeckEditorBtn");
+    if (open) open.addEventListener("click", () => openDeckEditor(activeOrderId));
+    const close = editorNode("closeDeckEditorBtn");
+    if (close) close.addEventListener("click", () => editorNode("deckEditorModal").classList.add("hidden"));
+    const slideSelect = editorNode("editorSlideSelect");
+    slideSelect.addEventListener("change", editorFillControls);
+    editorNode("editorThemeSelect").addEventListener("change", (event) => {
+      if (!editorState) return;
+      editorState.theme_id = event.target.value;
+      editorState.slides.forEach((slide) => { slide.layout_id = editorState.theme_id + ":" + slide.selected_archetype + ":v1"; });
+      scheduleEditorPreview();
+    });
+    editorNode("editorLayoutSelect").addEventListener("change", (event) => {
+      if (!editorState) return;
+      const slide = editorState.slides[Number(slideSelect.value)];
+      slide.selected_archetype = event.target.value;
+      slide.layout_id = editorState.theme_id + ":" + event.target.value + ":v1";
+      scheduleEditorPreview();
+    });
+    editorNode("editorTitleInput").addEventListener("input", (event) => {
+      if (!editorState) return;
+      editorState.slides[Number(slideSelect.value)].title = event.target.value;
+      scheduleEditorPreview();
+    });
+    editorNode("editorBodyInput").addEventListener("input", (event) => {
+      if (!editorState) return;
+      editorState.slides[Number(slideSelect.value)].body = event.target.value;
+      scheduleEditorPreview();
+    });
+    editorNode("exportEditedDeckBtn").addEventListener("click", exportEditedDeck);
   }
 
   async function createPresentation() {
@@ -238,7 +408,7 @@
     createPresentation();
   }, true);
 
-  document.addEventListener("DOMContentLoaded", loadProfile);
+  document.addEventListener("DOMContentLoaded", () => { loadProfile(); bindDeckEditor(); });
   const resetButton = document.getElementById("newPresentationBtn");
   if (resetButton) resetButton.addEventListener("click", () => { if (generateButton) generateButton.disabled = false; });
 })();
