@@ -15,6 +15,7 @@ import shutil
 import sqlite3
 import subprocess
 import tarfile
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -114,18 +115,77 @@ def _archive_application(app_dir: Path, database_path: Path, archive_path: Path)
             current_path = Path(current)
             directories[:] = sorted(
                 name for name in directories
-                if name not in EXCLUDED_DIRS
+                if name not in EXCLUDED_DIRS and not (current_path / name).is_symlink()
             )
             for name in sorted(directories):
                 path = current_path / name
                 archive.add(path, arcname=path.relative_to(app_dir).as_posix(), recursive=False)
             for name in sorted(files):
                 path = current_path / name
-                if path.resolve() in excluded_database_files or path.suffix.lower() in EXCLUDED_SUFFIXES:
+                if path.is_symlink() or path.resolve() in excluded_database_files or path.suffix.lower() in EXCLUDED_SUFFIXES:
                     continue
                 archive.add(path, arcname=path.relative_to(app_dir).as_posix(), recursive=False)
                 file_count += 1
     return file_count
+
+
+def _sqlite_table_counts(database_path: Path) -> dict[str, int]:
+    connection = sqlite3.connect(str(database_path), timeout=30)
+    try:
+        integrity = connection.execute("PRAGMA integrity_check").fetchone()
+        if not integrity or integrity[0] != "ok":
+            raise RuntimeError("Restored SQLite snapshot failed integrity_check.")
+        tables = [
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+            )
+        ]
+        counts = {}
+        for table in tables:
+            quoted = '"' + table.replace('"', '""') + '"'
+            counts[table] = int(connection.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0])
+        return counts
+    finally:
+        connection.close()
+
+
+def _verify_restore(database_backup: Path, archive_path: Path, expected_database: dict[str, Any]) -> dict[str, Any]:
+    """Restore both artifacts into a temporary directory and verify their contents."""
+    with tempfile.TemporaryDirectory(prefix="tez-slayd-restore-verify-") as temporary:
+        restore_root = Path(temporary)
+        restored_database = restore_root / "database-restored.sqlite3"
+        shutil.copy2(database_backup, restored_database)
+        restored_counts = _sqlite_table_counts(restored_database)
+        if restored_counts != expected_database.get("tables", {}):
+            raise RuntimeError("Restored SQLite table/row counts do not match the snapshot manifest.")
+        application_root = restore_root / "application"
+        application_root.mkdir(mode=0o700)
+        with tarfile.open(archive_path, mode="r:gz") as archive:
+            members = archive.getmembers()
+            if not members:
+                raise RuntimeError("Application archive contains no entries.")
+            for member in members:
+                member_path = Path(member.name)
+                if member_path.is_absolute() or ".." in member_path.parts:
+                    raise RuntimeError("Application archive contains an unsafe path.")
+                if member.issym() or member.islnk() or member.isdev():
+                    raise RuntimeError("Application archive contains an unsupported special entry.")
+            archive.extractall(path=application_root, members=members, filter="data")
+        restored_env = application_root / ".env"
+        if not restored_env.is_file() or not restored_env.stat().st_size:
+            raise RuntimeError("Restored application archive is missing readable .env configuration.")
+        restored_files = sum(1 for path in application_root.rglob("*") if path.is_file())
+        if not restored_files:
+            raise RuntimeError("Restored application archive contains no readable files.")
+        return {
+            "sqlite_integrity_check": "ok",
+            "sqlite_tables_match": True,
+            "sqlite_table_count": len(restored_counts),
+            "sqlite_rows_total": sum(restored_counts.values()),
+            "application_archive_readable": True,
+            "application_files_restored": restored_files,
+            "temporary_restore": True,
+        }
 
 
 def create_backup(app_dir: Path, backup_root: Path) -> Path:
@@ -158,12 +218,9 @@ def create_backup(app_dir: Path, backup_root: Path) -> Path:
         archive_path = backup_dir / "application-files.tar.gz"
         file_count = _archive_application(app_dir, database_path, archive_path)
 
-        with tarfile.open(archive_path, "r:gz") as archive:
-            names = set(archive.getnames())
-            if ".env" not in names:
-                raise RuntimeError("Application backup is missing the .env configuration.")
-            if not archive_path.stat().st_size:
-                raise RuntimeError("Application backup archive is empty.")
+        if not archive_path.is_file() or not archive_path.stat().st_size:
+            raise RuntimeError("Application backup archive is empty or unreadable.")
+        restore_report = _verify_restore(database_backup, archive_path, database_report)
 
         os.chmod(database_backup, 0o600)
         os.chmod(archive_path, 0o600)
@@ -177,7 +234,7 @@ def create_backup(app_dir: Path, backup_root: Path) -> Path:
             "application_archive": "application-files.tar.gz",
             "application_archive_sha256": _sha256(archive_path),
             "application_files": file_count,
-            "restore_test": "SQLite integrity check passed; application archive readable; .env present",
+            "restore_test": restore_report,
         }
         manifest_path = backup_dir / "manifest.json"
         manifest_path.write_text(

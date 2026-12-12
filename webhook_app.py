@@ -12,7 +12,6 @@ import hmac
 import json
 import logging
 import os
-import re
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -32,17 +31,9 @@ log = logging.getLogger("tez-slayd.webhook")
 
 
 def _safe_generation_error(exc: Exception) -> str:
-    """Return bounded diagnostics without API keys or Telegram credentials."""
-    message = str(exc)
-    message = re.sub(r"AIza[0-9A-Za-z_-]{20,}", "[REDACTED]", message)
-    message = re.sub(r"\b\d{6,}:[A-Za-z0-9_-]{20,}\b", "[REDACTED]", message)
-    message = re.sub(r"(?i)Bearer\s+\S+", "Bearer [REDACTED]", message)
-    message = re.sub(
-        r"""(?i)(api[_ -]?key|access[_ -]?token|bot[_ -]?token|authorization)(\s*[:=]\s*)['"]?[^\s,;'" }]+""",
-        r"\1\2[REDACTED]",
-        message,
-    )
-    return f"{type(exc).__name__}: {message[:240]}"
+    """Return only a stable exception class; exception text may contain PII or secrets."""
+    name = type(exc).__name__
+    return name if name.isidentifier() else "GenerationError"
 
 WEBHOOK_PATH = "/telegram/webhook"
 WEBHOOK_URL = os.getenv(
@@ -265,7 +256,14 @@ def _pending_count() -> int:
 
 def _claim_generation_job():
     with _queue_connection() as connection:
-        return generation_queue.claim_next_job(connection)
+        job = generation_queue.claim_next_job(connection)
+        if job is not None:
+            diagnostics = generation_queue.queue_diagnostics(connection)
+            log.info(
+                "generation_queue_state %s",
+                json.dumps({"event": "generation_queue_state", **diagnostics}, sort_keys=True),
+            )
+        return job
 
 
 def _complete_generation_job(job_id: int, attempt: int) -> bool:
@@ -308,8 +306,8 @@ async def _generation_queue_worker() -> None:
     while True:
         try:
             failed_jobs = await asyncio.to_thread(_pending_failed_generation_jobs)
-        except Exception:
-            log.exception("Could not read failed generation jobs")
+        except Exception as exc:
+            log.error("Could not read failed generation jobs: %s", _safe_generation_error(exc))
             await asyncio.sleep(2)
             continue
         for failed in failed_jobs:
@@ -320,12 +318,12 @@ async def _generation_queue_worker() -> None:
                     "Taqdimot yaratish bir necha urinishdan keyin ham bajarilmadi. Mablag‘ balansga qaytarildi.",
                 )
                 await asyncio.to_thread(_mark_generation_refund_done, int(failed["id"]))
-            except Exception:
-                log.exception("Generation refund recovery failed: order_id=%s", failed["order_id"])
+            except Exception as exc:
+                log.error("Generation refund recovery failed: %s", _safe_generation_error(exc))
         try:
             job = await asyncio.to_thread(_claim_generation_job)
-        except Exception:
-            log.exception("Could not claim generation job")
+        except Exception as exc:
+            log.error("Could not claim generation job: %s", _safe_generation_error(exc))
             await asyncio.sleep(2)
             continue
         if job is None:
@@ -377,28 +375,29 @@ async def _generation_queue_worker() -> None:
             )
             if not completed:
                 log.warning(
-                    "Generation completion ignored for stale attempt: order_id=%s attempt=%s",
-                    order_id, job["attempt"],
+                    "Generation completion ignored for stale attempt: attempt=%s",
+                    job["attempt"],
                 )
         except Exception as exc:
-            log.exception(
-                "Generation job failed: order_id=%s attempt=%s",
-                order_id, job["attempt"],
+            safe_error = _safe_generation_error(exc)
+            log.error(
+                "Generation job failed: error_class=%s attempt=%s",
+                safe_error, job["attempt"],
             )
             try:
                 final = await asyncio.to_thread(
                     _fail_generation_job, int(job["id"]), int(job["attempt"]),
-                    _safe_generation_error(exc),
+                    safe_error,
                 )
                 if final is False:
                     await asyncio.to_thread(miniapp_routes._update_order, order_id, "queued")
                 elif final is None:
                     log.warning(
-                        "Ignoring stale generation failure: order_id=%s attempt=%s",
-                        order_id, job["attempt"],
+                        "Ignoring stale generation failure: attempt=%s",
+                        job["attempt"],
                     )
-            except Exception:
-                log.exception("Could not persist generation retry: order_id=%s", order_id)
+            except Exception as persist_exc:
+                log.error("Could not persist generation retry: %s", _safe_generation_error(persist_exc))
                 await asyncio.sleep(2)
 
 
@@ -416,9 +415,9 @@ async def _queue_worker(bot: Bot, dispatcher: Dispatcher) -> None:
             log.info("Webhook update processed: update_id=%s", row["update_id"])
         except Exception as exc:
             attempts = int(row["attempts"])
-            log.exception(
-                "Webhook update failed: update_id=%s attempt=%s",
-                row["update_id"],
+            log.error(
+                "Webhook update failed: error_class=%s attempt=%s",
+                _safe_generation_error(exc),
                 attempts + 1,
             )
             await asyncio.to_thread(_mark_failed, int(row["id"]), attempts, exc)
@@ -473,8 +472,8 @@ def _runtime_thread() -> None:
         _runtime_ready.set()
         loop.run_forever()
     except Exception as exc:
-        _runtime_error = f"{type(exc).__name__}: {exc}"
-        log.exception("Webhook runtime initialization failed")
+        _runtime_error = _safe_generation_error(exc)
+        log.error("Webhook runtime initialization failed: %s", _runtime_error)
         _runtime_ready.set()
     finally:
         if _bot is not None:
@@ -515,8 +514,8 @@ def health():
         }), 503
     try:
         pending = _pending_count()
-    except Exception:
-        log.exception("Health check database query failed")
+    except Exception as exc:
+        log.error("Health check database query failed: %s", _safe_generation_error(exc))
         return jsonify({"ok": False, "runtime": "ready", "database": "error"}), 503
     return jsonify(
         {
@@ -551,8 +550,8 @@ def telegram_webhook():
 
     try:
         _enqueue_update(payload["update_id"], payload)
-    except Exception:
-        log.exception("Could not persist incoming Telegram update")
+    except Exception as exc:
+        log.error("Could not persist incoming Telegram update: %s", _safe_generation_error(exc))
         return jsonify({"ok": False, "error": "queue_unavailable"}), 503
 
     # Acknowledge only after the update is durably stored in SQLite.

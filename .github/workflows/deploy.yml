@@ -106,13 +106,13 @@ jobs:
 
             echo "[6/8] Installing Python dependencies..."
             "$VENV/bin/python" -m pip install --disable-pip-version-check -r "$STAGING/requirements.txt"
+            "$VENV/bin/python" -m pip install --disable-pip-version-check pytest
 
             echo "[7/8] Running source, WSGI and test validation before activation..."
             cd "$STAGING"
-            PYTHONPATH="$STAGING" "$VENV/bin/python" -m compileall -q "$STAGING/src" "$STAGING/tests" "$STAGING/scripts" "$STAGING/quality_engine.py"
+            PYTHONPATH="$STAGING" "$VENV/bin/python" -m compileall -q .
             PYTHONPATH="$STAGING" "$VENV/bin/python" -c "from wsgi import application; assert application; print('Staged WSGI import OK')"
-            PYTHONPATH="$STAGING" "$VENV/bin/python" -m unittest discover -s "$STAGING/tests" -v
-            PYTHONPATH="$STAGING" "$VENV/bin/python" -c "from main_bot import settings; print('Staged config OK; BOT_TOKEN configured:', bool(settings.bot_token))"
+            PYTHONPATH="$STAGING" "$VENV/bin/python" -m pytest -q tests/
             cd "$APP"
 
             echo "[8/8] Confirming the tested commit is still the latest main..."
@@ -144,6 +144,8 @@ jobs:
                 ("/miniapp", "page"),
                 ("/miniapp/static/js/slide-preview.js", "asset"),
                 ("/miniapp/static/js/miniapp-bridge.js", "asset"),
+                ("/miniapp/static/css/slide-renderer.css", "asset"),
+                ("/miniapp/static/css/slide-themes.css", "asset"),
                 ("/api/design-catalog", "json"),
                 ("/api/miniapp/config", "json"),
             )
