@@ -490,8 +490,7 @@ def outline_to_native_slides(outline: Any) -> list[dict]:
 
 async def export_outline(outline: Any, theme: str) -> NativeExportedDeck:
     """Production export path: normalize and build editable PPTX without HTML/browser work."""
-    if theme not in THEME_PALETTES:
-        raise ValueError(f"Noma’lum dizayn: {theme}")
+    _theme_palette(theme)  # Fail closed for unknown theme IDs.
     slides = outline_to_native_slides(outline)
     topic = str(getattr(outline, "topic", "Tez Slayd")).strip() or "Tez Slayd"
     pptx = build_editable_pptx(slides, theme, topic)
