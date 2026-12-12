@@ -765,7 +765,10 @@ def _build_outline_repair_prompt(base_prompt: str, validation_error: str) -> str
     # O‘zbekcha harflar, apostroflar va raqamlarni saqlaymiz; faqat JSON/markup
     # belgilarini olib tashlaymiz, shunda validatsiya sababi tushunarli qoladi.
     reason = re.sub(r"[^\\w\\s‘’'\".,:;!?()/%+\\-]", "", " ".join(raw_reason.split()), flags=re.UNICODE)[:160]
-    expected_match = re.search(r"aynan\\s+(\\d+)\\s+ta\\s+slayd", raw_reason, flags=re.IGNORECASE)
+    expected_match = (
+        re.search(r"aynan\\s+(\\d+)\\s+ta\\s+slayd", raw_reason, flags=re.IGNORECASE)
+        or re.search(r"(\\d+)\\s+ta slaydli", base_prompt, flags=re.IGNORECASE)
+    )
     exact_count_instruction = (
         f"slides massivida AYNAN {expected_match.group(1)} ta obyekt bo‘lishi SHART (na kam, na ko‘p). "
         if expected_match else
