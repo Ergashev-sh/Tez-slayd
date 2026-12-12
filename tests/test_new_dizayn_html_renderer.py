@@ -3,6 +3,7 @@
 import unittest
 from pathlib import Path
 
+from src.templates import builtin
 from src.templates.slide_renderer import THEMES, render_deck_html
 
 
@@ -23,18 +24,14 @@ def sample_slides(count: int = 10) -> list[dict]:
 
 
 class NewDizaynHtmlRendererTests(unittest.TestCase):
-    def test_accepts_only_six_current_miniapp_themes(self) -> None:
-        self.assertEqual(
-            set(THEMES),
-            {
-                "academic-blue",
-                "business-pro",
-                "minimalist-light",
-                "tech-cyan",
-                "emerald-edu",
-                "royal-indigo",
-            },
-        )
+    def test_accepts_all_builtin_and_presenton_miniapp_themes(self) -> None:
+        self.assertEqual(set(THEMES), set(builtin._THEMES))
+        self.assertEqual(len(THEMES), 22)
+        self.assertEqual(set(builtin.PRESENTON_TEMPLATE_IDS), {
+            "civic", "dynamic", "editorial", "executive", "general", "horizon",
+            "landmark", "modern", "momentum", "mosaic", "nova", "pulse",
+            "signal", "standard", "swift", "verdant",
+        })
 
     def test_renders_ten_to_twenty_five_slides(self) -> None:
         for count in (10, 15, 25):
