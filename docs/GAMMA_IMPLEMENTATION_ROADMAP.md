@@ -174,3 +174,14 @@ Production/SSH’ga o‘zgartirish kiritishdan avval release gate bajarilsin. UI
 - User project history uchun DB jadvali yoki migration qo'shilmagan. Editor deck faqat cheklangan process-memory cache'da turadi; process restart bo'lsa preview session tugaydi, mavjud order va Telegram'da yuborilgan PPTX saqlanadi.
 - Responsive preview CSS'da mobile breakpoint, word wrapping, table scroll fallback va overflow/clipping himoyasi qo'shilgan.
 - PR #87 ochiq; GitHub Actions run #1223 muvaffaqiyatli: node --check PASS, python -m compileall -q . PASS, pytest — 256 passed, 123 subtests passed. Merge va production deploy bajarilmagan.
+
+
+## Amalga oshirish qaydi — 4-bosqich (Native PPTX parity va export quality)
+
+- Branch: `feat/gamma-stage-4-pptx-parity-quality`; base: 3-bosqich PR #87 branchi.
+- Native renderer 15 archetype identity'sini `selected_archetype` / `layout_plan` orqali ustuvor qabul qiladi; agenda ikki ustunli raqamlangan karta, introduction, single-focus, comparison/two-column, process/timeline, data table, chart, visual story, quote, conclusion va references uchun editable native shapes/text/table kompozitsiyalari chiziladi.
+- `quality_engine.apply_quality_pass` barcha text frame'larda `TEXT_TO_FIT_SHAPE` o'rnatadi; slayd/shakl soni, text overflow, minimal font violation, near-bounds va out-of-bounds natijalarini strukturaviy report sifatida qaytaradi.
+- `build_editable_pptx(..., return_quality_report=True)` hamda `ExportedDeck.quality_report` orqali quality natijasi eksport natijasiga qo'shiladi; odatiy bytes API backward-compatible.
+- Preview markup'da schema version va revision metadata saqlanadi; CSS faqat browser preview uchun, native eksport esa solid theme token ranglaridan foydalanadi.
+- 10/15/25 slayd, sparse/dense fixture, ZIP integrity, 16:9, no-picture, bounds, text-fit va `tracemalloc` peak allocation <60 MB / export duration threshold regression testlari qo'shildi.
+- PR ochilishidan oldin GitHub Actions'da `node --check`, `python -m compileall -q .` va `pytest -q tests/` natijalari tekshiriladi. Merge va production deploy alohida tasdiqsiz bajarilmaydi.
