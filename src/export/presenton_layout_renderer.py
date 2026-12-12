@@ -338,6 +338,10 @@ def render_presenton_pptx(slides: list[dict], theme_id: str, topic: str,
     presentation.save(output)
     result = output.getvalue()
     del presentation
+    del layout
+    del component
+    del element
+    del fonts
     del template
     gc.collect()
     return result
