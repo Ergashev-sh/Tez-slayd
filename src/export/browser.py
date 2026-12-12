@@ -13,6 +13,7 @@ class ExportedDeck:
     pptx: bytes
     slide_count: int
     theme: str
+    quality_report: dict | None = None
 
 
 def outline_to_render_slides(outline: Any) -> list[dict]:
@@ -35,4 +36,5 @@ async def export_deck(outline: Any, theme: str) -> ExportedDeck:
         pptx=native_deck.pptx,
         slide_count=native_deck.slide_count,
         theme=native_deck.theme,
+        quality_report=native_deck.quality_report,
     )
