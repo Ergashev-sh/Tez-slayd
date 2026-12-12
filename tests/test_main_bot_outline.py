@@ -141,6 +141,31 @@ class MainBotOutlineTests(unittest.TestCase):
         self.assertIn("Ko'rsatkich", result.slides[4].bullets[0])
         self.assertEqual(result.slides[4].visual_type, "table")
 
+    def test_missing_bullets_are_normalized_for_cover_and_structural_slides(self):
+        data = make_outline(10)
+        data["slides"][0].pop("bullets")
+        data["slides"][3].update({
+            "visual_type": "chart",
+            "bullets": None,
+            "values": [{"label": "2024", "value": 12}, {"label": "2025", "value": 18}],
+        })
+        data["slides"][4].update({
+            "visual_type": "table",
+            "bullets": None,
+            "rows": [["Ko‘rsatkich", "Qiymat"], ["A", "10"], ["B", "12"]],
+        })
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slides[0].bullets, [])
+        self.assertTrue(result.slides[3].bullets)
+        self.assertTrue(result.slides[4].bullets)
+
+    def test_truncates_slightly_overlong_bullets_at_word_boundary(self):
+        data = make_outline(10)
+        data["slides"][3]["bullets"][0] = ("Mazmunli so‘z " * 20).strip()
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertLessEqual(len(result.slides[3].bullets[0]), 220)
+        self.assertFalse(result.slides[3].bullets[0].endswith(" "))
+
     def test_invalid_visual_type_is_rejected(self):
         data = make_outline(10)
         data["slides"][3]["visual_type"] = ["not", "a", "type"]

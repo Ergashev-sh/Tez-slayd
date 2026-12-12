@@ -1,6 +1,7 @@
 import unittest
 
 from content_quality import validate_slide_content
+from quality_engine import assess_slide_content
 from slide_structure import content_field, get_slide_structure
 
 
@@ -29,6 +30,39 @@ class ContentQualityTests(unittest.TestCase):
                 self.assertTrue(report["valid"])
                 self.assertEqual(report["body_slide_count"], count - 6)
                 self.assertEqual(sum(report["plan_parts"]), count - 6)
+
+    def test_cover_and_thanks_short_text_do_not_trigger_quality_repair(self):
+        slides = [
+            {"title": "Sun’iy intellekt", "layout": "title", "bullets": ["Talabalar uchun taqdimot"]},
+            *[
+                {"title": f"{i}-slayd", "layout": "single_focus",
+                 "bullets": ["Mazmunli tushuntirish va amaliy misollar " * 5]}
+                for i in range(2, 10)
+            ],
+            {"title": "E’tiboringiz uchun rahmat", "layout": "thanks", "bullets": []},
+        ]
+        report = assess_slide_content(slides)
+        self.assertFalse(report["slides"][0]["shallow"])
+        self.assertFalse(report["slides"][-1]["shallow"])
+        self.assertFalse(any("1-slayd juda qisqa" in issue for issue in report["issues"]))
+        self.assertFalse(any("10-slayd juda qisqa" in issue for issue in report["issues"]))
+
+    def test_structural_visual_slides_are_exempt_from_minimum_word_count(self):
+        slides = [
+            {"title": "Muqova", "layout": "title"},
+            {"title": "Jadval", "layout": "data_table"},
+            {"title": "Diagramma", "layout": "chart"},
+            {"title": "Rasm", "layout": "visual_story"},
+            {"title": "Taqqoslash", "layout": "comparison"},
+            {"title": "Jarayon", "layout": "process"},
+            {"title": "Vaqt jadvali", "layout": "timeline"},
+            {"title": "Asosiy mazmun", "layout": "single_focus", "bullets": [" ".join(["mazmun"] * 50)]},
+            {"title": "Manbalar", "layout": "references", "bullets": [" ".join(["manba"] * 50)]},
+            {"title": "Rahmat", "layout": "thanks"},
+        ]
+        report = assess_slide_content(slides)
+        for slide in report["slides"][:7]:
+            self.assertFalse(slide["shallow"], slide)
 
     def test_10_slide_content_keeps_legacy_plan_distribution(self):
         report = validate_slide_content(make_content(10), 10)

@@ -72,7 +72,17 @@ def assess_slide_content(slides: Iterable[dict]) -> dict:
             capacity_ratio is not None
             and (capacity_ratio > 1.25 or overflow_policy == "report")
         )
-        shallow = words < MIN_SLIDE_WORDS
+        total_slides = len(slides) if hasattr(slides, "__len__") else None
+        exempt_layouts = {
+            "title", "cover", "thanks", "table", "data_table", "chart",
+            "image", "visual_story", "comparison", "process", "timeline",
+        }
+        exempt_from_minimum = (
+            index == 1
+            or (total_slides is not None and index == total_slides)
+            or layout.casefold() in exempt_layouts
+        )
+        shallow = words < MIN_SLIDE_WORDS and not exempt_from_minimum
         repeated = repeated_layout_run >= 3
         if over_capacity:
             issues.append(

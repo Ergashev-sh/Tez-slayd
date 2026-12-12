@@ -441,6 +441,10 @@ def _parse_outline(
             raise ValueError(f"{index}-slayd JSON obyekt bo‘lishi kerak.")
         title = item.get("title")
         bullets = item.get("bullets")
+        raw_visual_type = item.get("visual_type", "content")
+        structured_visual = isinstance(raw_visual_type, str) and raw_visual_type in {
+            "comparison", "process", "timeline", "table", "chart", "image"
+        }
         note = item.get("speaker_note", "")
         if not isinstance(title, str) or not title.strip():
             raise ValueError(f"{index}-slayd sarlavhasi bo‘sh yoki noto‘g‘ri.")
@@ -450,12 +454,25 @@ def _parse_outline(
         if normalized_title in seen_titles and index != expected_slide_count:
             raise ValueError(f"{index}-slaydda takrorlangan sarlavha bor.")
         seen_titles.add(normalized_title)
+        if bullets is None and (
+            index in (1, expected_slide_count) or structured_visual
+        ):
+            bullets = []
         if not isinstance(bullets, list):
             raise ValueError(f"{index}-slayd bullets ro‘yxati bo‘lishi kerak.")
         if not all(isinstance(value, str) and value.strip() for value in bullets):
             raise ValueError(f"{index}-slaydda bo‘sh yoki noto‘g‘ri bullet bor.")
-        if any(len(value.strip()) > 220 for value in bullets):
-            raise ValueError(f"{index}-slaydda juda uzun bullet bor (220 belgidan oshmasligi kerak).")
+        # Gemini repair javobi ozgina uzunroq bullet qaytarsa, butun orderni
+        # yiqitmasdan 220 belgida so‘z chegarasi bo‘yicha xavfsiz qisqartiramiz.
+        trimmed_bullets = []
+        for value in bullets:
+            value = value.strip()
+            if len(value) > 220:
+                candidate = value[:220]
+                boundary = candidate.rfind(" ")
+                value = candidate[:boundary].rstrip() if boundary >= 160 else candidate.rstrip()
+            trimmed_bullets.append(value)
+        bullets = trimmed_bullets
         normalized_bullets = [" ".join(value.casefold().split()) for value in bullets]
         if len(normalized_bullets) != len(set(normalized_bullets)):
             raise ValueError(f"{index}-slaydda takrorlangan bullet bor.")
@@ -470,10 +487,6 @@ def _parse_outline(
             normalized_title = re.sub(r"[^a-z]+", " ", title.casefold().replace("‘", "").replace("’", "").replace("'", ""))
             if "etiboringiz uchun rahmat" not in " ".join(normalized_title.split()):
                 raise ValueError("Oxirgi slayd sarlavhasi 'E’tiboringiz uchun rahmat' bo‘lishi kerak.")
-        raw_visual_type = item.get("visual_type", "content")
-        structured_visual = isinstance(raw_visual_type, str) and raw_visual_type in {
-            "comparison", "process", "timeline", "table", "chart", "image"
-        }
         if index not in (1, expected_slide_count) and not structured_visual:
             if not 3 <= len(bullets) <= 5:
                 raise ValueError(f"{index}-slaydda 3 tadan 5 tagacha mazmunli bullet bo‘lishi kerak.")
@@ -749,12 +762,21 @@ def _build_outline_repair_prompt(base_prompt: str, validation_error: str) -> str
         raw_reason = raw_reason[len(contract_prefix):].strip()
     else:
         raw_reason = raw_reason.split(":", 1)[0]
-    reason = re.sub(r"[^A-Za-z0-9_ .'-]", "", " ".join(raw_reason.split()))[:160]
+    # O‘zbekcha harflar, apostroflar va raqamlarni saqlaymiz; faqat JSON/markup
+    # belgilarini olib tashlaymiz, shunda validatsiya sababi tushunarli qoladi.
+    reason = re.sub(r"[^\\w\\s‘’'\".,:;!?()/%+\\-]", "", " ".join(raw_reason.split()), flags=re.UNICODE)[:160]
+    expected_match = re.search(r"aynan\\s+(\\d+)\\s+ta\\s+slayd", raw_reason, flags=re.IGNORECASE)
+    exact_count_instruction = (
+        f"slides massivida AYNAN {expected_match.group(1)} ta obyekt bo‘lishi SHART (na kam, na ko‘p). "
+        if expected_match else
+        "slides massivida so‘ralgan miqdordagi obyekt bo‘lishi SHART; sonini o‘zgartirma. "
+    )
     return (
         base_prompt
-        + "\n\nOldingi JSON natija validatsiyadan o'tmadi: "
+        + "\\n\\nOldingi JSON natija validatsiyadan o'tmadi: "
         + reason
-        + "\nBarcha slaydlarni boshidan qayta yarat. Xatoni tuzat, "
+        + "\\n" + exact_count_instruction
+        + "Barcha slaydlarni boshidan qayta yarat. Xatoni tuzat, "
           "barcha qat'iy format va slayd tartibi qoidalariga rioya qil. "
           "Faqat to'liq, parse qilinadigan JSON qaytar; izoh yoki markdown qo'shma."
     )

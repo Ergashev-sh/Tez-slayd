@@ -25,6 +25,8 @@ class OutlineRepairPromptTests(unittest.TestCase):
         )
         self.assertIn("1-3 ta bullet", prompt)
         self.assertNotIn("13 ta bullet", prompt)
+        self.assertIn("1–3 ta bullet", prompt)
+        self.assertIn("slides massivida AYNAN 10 ta obyekt bo‘lishi SHART (na kam, na ko‘p)", prompt)
 
     def test_repair_prompt_does_not_echo_previous_untrusted_json(self):
         base = _OUTLINE_PROMPT.format(topic="Xavfsizlik", slide_count=10)
