@@ -51,6 +51,22 @@ def _rgb(value: str) -> RGBColor:
     return RGBColor.from_string(value)
 
 
+def _apply_theme_font(slide, palette: dict[str, str]) -> None:
+    """Apply the selected template's declared font to every editable text run."""
+    font_family = str(palette.get("font_family") or "Aptos")
+    for shape in slide.shapes:
+        if getattr(shape, "has_text_frame", False):
+            for paragraph in shape.text_frame.paragraphs:
+                for run in paragraph.runs:
+                    run.font.name = font_family
+        if getattr(shape, "has_table", False):
+            for row in shape.table.rows:
+                for cell in row.cells:
+                    for paragraph in cell.text_frame.paragraphs:
+                        for run in paragraph.runs:
+                            run.font.name = font_family
+
+
 def _add_text(
     slide,
     text: Any,
@@ -483,6 +499,7 @@ def build_editable_pptx(
             normalized["selected_archetype"] = catalog_archetype
         slide = presentation.slides.add_slide(blank)
         _render_slide(slide, normalized, index, total, theme, topic)
+        _apply_theme_font(slide, _theme_palette(theme))
 
     # Reuse the canonical lightweight quality engine before serializing.
     # It adjusts text fitting and reports out-of-bounds elements without a browser.
