@@ -87,6 +87,32 @@ class PresentonPptxRendererTests(unittest.TestCase):
                 self.assertIn(b"sp", xml)
                 self.assertNotIn(b"p:pic", xml)
 
+    def test_actual_civic_template_generates_a_ten_slide_deck(self):
+        from src.templates import builtin
+
+        template = builtin.load_presenton_template("civic")
+        self.assertEqual(template["id"], "civic")
+        slides = [
+            {"role": "title", "title": "Sinov mavzusi", "subtitle": "Taqdimot"},
+            {"role": "agenda", "title": "Reja", "bullets": ["Birinchi", "Ikkinchi"]},
+            {"role": "introduction", "title": "Kirish", "body": "Kirish matni", "bullets": []},
+            *[
+                {"role": "content", "title": f"Mazmun {i}", "bullets": ["Matn"]}
+                for i in range(4, 8)
+            ],
+            {"role": "conclusion", "title": "Xulosa", "bullets": ["Yakun"]},
+            {"role": "references", "title": "Manbalar", "bullets": ["Manba"]},
+            {"role": "thanks", "title": "Rahmat", "bullets": []},
+        ]
+        result = renderer.render_presenton_pptx(slides, "civic", "Sinov")
+        with ZipFile(BytesIO(result)) as archive:
+            self.assertIsNone(archive.testzip())
+            slide_names = [
+                name for name in archive.namelist()
+                if name.startswith("ppt/slides/slide") and name.endswith(".xml")
+            ]
+            self.assertEqual(len(slide_names), 10)
+
     def test_renderer_selects_title_and_final_layouts_by_slide_role(self):
         template = _template()
         template["layouts"].extend([
