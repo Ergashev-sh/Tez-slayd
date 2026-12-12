@@ -5,9 +5,7 @@ uploaded-PPTX pipeline. It does not alter user-provided design assets.
 """
 from __future__ import annotations
 
-import base64
 import logging
-from pathlib import Path
 from html import escape
 from typing import Any
 
@@ -277,31 +275,13 @@ SAMPLE_PREVIEW_SLIDES: list[dict] = [
 
 
 def render_preview_html(theme: str) -> str:
-    """Render the imported Presenton thumbnail, otherwise the native sample deck."""
+    """Render a ten-slide, navigable sample deck using the selected theme tokens."""
     if builtin.is_presenton_template(theme):
         metadata = builtin.get_presenton_metadata(theme)
-        preview_path = (Path(__file__).resolve().parent / "presenton" / theme / "static" / "preview.webp")
-        if not preview_path.is_file():
-            raise FileNotFoundError(f"{theme} preview.webp topilmadi.")
-        encoded = base64.b64encode(preview_path.read_bytes()).decode("ascii")
-        name = _safe_text(metadata.get("name") or theme.title())
-        description = _safe_text(metadata.get("description") or "")
-        count = int(metadata.get("layout_count") or 0)
-        return (
-            '<!doctype html><html lang="uz"><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>{name}</title>'
-            '<style>body{margin:0;padding:18px;background:#f1f5f9;font-family:Arial,sans-serif}'
-            '.presenton-preview{max-width:1100px;margin:auto;background:white;border-radius:16px;'
-            'padding:16px;box-shadow:0 8px 28px #0f172a18}'
-            '.presenton-preview img{display:block;width:100%;height:auto;max-height:72vh;object-fit:contain}'
-            '.presenton-preview h1{font-size:20px;margin:14px 0 6px;color:#0f172a}'
-            '.presenton-preview p{font-size:13px;line-height:1.5;color:#475569}</style></head><body>'
-            '<main class="presenton-preview">'
-            f'<img alt="{name} shablon preview" src="data:image/webp;base64,{encoded}">'
-            f'<h1>{name}</h1><p>{description}</p>'
-            f'<p>{count} ta tayyor layout · Presenton</p>'
-            '</main></body></html>'
+        return render_deck_html(
+            SAMPLE_PREVIEW_SLIDES,
+            theme=theme,
+            title=str(metadata.get("name") or theme.title()),
         )
     return render_deck_html(SAMPLE_PREVIEW_SLIDES, theme=theme, title="Namuna taqdimot")
 
