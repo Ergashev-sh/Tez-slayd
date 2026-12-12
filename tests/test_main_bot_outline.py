@@ -107,8 +107,8 @@ class MainBotOutlineTests(unittest.TestCase):
             "rows": [["Ko‘rsatkich", "Qiymat"], ["A", "10"], ["B", "12"]],
         })
         result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
-        self.assertEqual(result.slides[3].visual_type, "content")
-        self.assertEqual(result.slides[4].visual_type, "content")
+        self.assertEqual(result.slides[3].visual_type, "chart")
+        self.assertEqual(result.slides[4].visual_type, "table")
         self.assertEqual(result.slides[3].values[1]["value"], 18)
         self.assertEqual(result.slides[4].rows[1][1], "10")
 
