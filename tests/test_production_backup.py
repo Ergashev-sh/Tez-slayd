@@ -154,7 +154,7 @@ class ProductionBackupTests(unittest.TestCase):
         workflow = (Path(".github/workflows/deploy.yml")).read_text(encoding="utf-8")
         self.assertIn('TARGET_SHA" != "$LATEST_SHA"', workflow)
         self.assertIn("rollback_if_needed()", workflow)
-        self.assertIn('git reset --hard "$OLD_SHA"', workflow)
+        self.assertIn('git -C "$APP" reset --hard "$OLD_SHA"', workflow)
         self.assertIn('"/miniapp/static/css/slide-renderer.css"', workflow)
         self.assertIn('"/miniapp/static/css/slide-themes.css"', workflow)
         self.assertIn('-m pytest -q tests/', workflow)
