@@ -384,8 +384,8 @@ def _render_introduction(slide, item, palette):
     else:
         _add_bullets(slide, item.get("bullets"), palette, top=2.05, font_size=16)
 
-def _render_slide(slide, item, index, total, theme, topic):
-    palette = _theme_palette(theme)
+def _render_slide(slide, item, index, total, theme, topic, palette=None):
+    palette = palette or _theme_palette(theme)
     slide.background.fill.solid()
     slide.background.fill.fore_color.rgb = _rgb(palette["bg"])
     role = str(item.get("role") or "content")
@@ -462,7 +462,7 @@ def build_editable_pptx(
 ) -> bytes | tuple[bytes, dict]:
     """Build a 16:9 editable PPTX; optionally return its structural quality report."""
     started_at = time.perf_counter()
-    _theme_palette(theme)  # Fail closed for unknown theme IDs.
+    palette = _theme_palette(theme)  # Resolve and validate theme tokens once per deck.
     if not isinstance(slides, list) or not 10 <= len(slides) <= 25:
         raise ValueError("Taqdimot 10–25 slayd oralig'ida bo'lishi kerak.")
 
@@ -523,11 +523,11 @@ def build_editable_pptx(
                 for partial_shape in list(slide.shapes):
                     element = partial_shape._element
                     element.getparent().remove(element)
-                _render_slide(slide, normalized, index, total, theme, topic)
+                _render_slide(slide, normalized, index, total, theme, topic, palette)
         else:
-            _render_slide(slide, normalized, index, total, theme, topic)
-        _add_slide_number(slide, index, total, _theme_palette(theme))
-        _apply_theme_font(slide, _theme_palette(theme))
+            _render_slide(slide, normalized, index, total, theme, topic, palette)
+        _add_slide_number(slide, index, total, palette)
+        _apply_theme_font(slide, palette)
     if presenton_template is not None:
         try:
             presenton_layout_renderer.clear_cache()
