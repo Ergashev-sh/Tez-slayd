@@ -60,7 +60,7 @@ class GenerationQueueTests(unittest.TestCase):
     def test_terminal_failure_syncs_full_error_to_miniapp_order(self):
         self.conn.execute(
             """CREATE TABLE miniapp_orders (
-                id INTEGER PRIMARY KEY, status TEXT, error_message TEXT, finished_at TEXT
+                id INTEGER PRIMARY KEY, status TEXT, error_message TEXT, finished_at TEXT, updated_at TEXT
             )"""
         )
         self.conn.execute(
