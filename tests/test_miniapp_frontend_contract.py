@@ -48,6 +48,13 @@ class MiniAppFrontendContractTests(unittest.TestCase):
         source = BRIDGE.read_text(encoding="utf-8")
         self.assertIn('pendingOrderRequest.fingerprint !== requestFingerprint', source)
 
+    def test_admin_retry_ui_includes_failed_and_abandoned_processing_jobs(self) -> None:
+        source = SLIDE_JS.read_text(encoding="utf-8")
+        self.assertIn('order.status === "failed"', source)
+        self.assertIn('order.job_status === "failed"', source)
+        self.assertIn('order.job_status === "processing"', source)
+        self.assertIn('order.job_locked_at', source)
+
     def test_bridge_polls_real_order_status_and_frontend_is_pptx_only(self) -> None:
         bridge = BRIDGE.read_text(encoding="utf-8")
         slide_js = SLIDE_JS.read_text(encoding="utf-8")
