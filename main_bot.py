@@ -59,7 +59,10 @@ from design_system import build_design_system
 from src.billing import wallet
 from src.ai.content_contract import ContractError, validate_presentation
 from src.ai.provider import GeminiProvider
-from quality_engine import assess_slide_content, repair_prompt
+from quality_engine import (
+    assess_slide_content, comparison_heading_from_content,
+    is_generic_comparison_heading, repair_prompt,
+)
 
 # ============================================================
 # SOZLAMALAR
@@ -348,6 +351,7 @@ Qoidalar:
   ko'rsatkich/boqich/topshiriq bo'lsin.
 - visual_type qiymati: content, comparison, process, timeline, table, chart yoki image.
 - comparison uchun comparison_sides ichida aynan 2 ta obyekt: title, body, bullets.
+- Har ikki ustun sarlavhasi mavzuga mos, mazmunni aniq nomlasin; “1-qism”, “2-qism”, “Part 1”, “Part 2”, “1-variant” kabi umumiy qoliplar qat’iyan taqiqlanadi. Sarlavhani shu ustunning body/bullets mazmunidan kelib chiqib yoz.
 - process/timeline uchun steps ichida 2–8 ta obyekt: date (ixtiyoriy), title, body.
 - table uchun rows ichida 3–8 qator bo'lsin: birinchi qator ustun sarlavhalari, keyingi kamida 2 qator ma'lumot; har qatorda bir xil 2–5 ustun.
 - chart uchun values ichida 2–8 obyekt: label, numeric value, unit (ixtiyoriy). Raqamlarni o'ylab topma; mavzuda ishonchli raqam bo'lmasa chart tanlama.
@@ -527,14 +531,29 @@ def _parse_outline(
                     comparison_sides = []
                     break
                 clean_side = {}
-                if side_title:
-                    clean_side["title"] = side_title
-                if side_body:
-                    clean_side["body"] = side_body
                 clean_side_bullets = [
                     value.strip() for value in side_bullets[:5]
                     if isinstance(value, str) and value.strip()
                 ]
+                # Gemini ba'zan mazmunli ustunlarga ham "1-qism"/"Part 2"
+                # kabi qolip sarlavha beradi. Uni ustunning o'z mazmunidan
+                # hosil qilingan aniq sarlavha bilan almashtiramiz.
+                if re.fullmatch(
+                    r"(?:\d+\s*[-.)]?\s*(?:qism|bo[‘']lim|variant)|part\s*\d+|section\s*\d+|column\s*\d+)",
+                    side_title.casefold(),
+                ):
+                    heading_source = side_body or (
+                        clean_side_bullets[0] if clean_side_bullets else ""
+                    )
+                    side_title = heading_source.split(".", 1)[0].strip()
+                    if len(side_title) > 80:
+                        shortened = side_title[:80]
+                        boundary = shortened.rfind(" ")
+                        side_title = shortened[:boundary].rstrip() if boundary > 0 else shortened
+                if side_title:
+                    clean_side["title"] = side_title
+                if side_body:
+                    clean_side["body"] = side_body
                 if clean_side_bullets:
                     clean_side["bullets"] = clean_side_bullets
                 comparison_sides.append(clean_side)
@@ -543,6 +562,11 @@ def _parse_outline(
                 for side in comparison_sides
             ):
                 comparison_sides = []
+
+        if visual_type == "comparison" and len(comparison_sides) != 2:
+            raise ValueError(
+                f"{index}-slayd comparison uchun aynan 2 ta mazmunli ustun kerak."
+            )
 
         raw_steps = item.get("steps", [])
         steps: list[dict] = []

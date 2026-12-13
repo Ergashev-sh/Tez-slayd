@@ -93,6 +93,29 @@ class MainBotOutlineTests(unittest.TestCase):
         result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
         self.assertEqual(len(result.slides[4].bullets[0]), 280)
 
+    def test_comparison_placeholder_headings_are_replaced_with_topic_specific_titles(self):
+        data = make_outline(10)
+        data["slides"][3].update({
+            "visual_type": "comparison",
+            "comparison_sides": [
+                {"title": "1-qism", "body": "Quyosh energiyasi elektr ishlab chiqaradi", "bullets": ["Toza energiya manbai"]},
+                {"title": "Part 2", "body": "Shamol turbinalari havo oqimidan foydalanadi", "bullets": ["Qayta tiklanuvchi manba"]},
+            ],
+        })
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        headings = [side["title"] for side in result.slides[3].comparison_sides]
+        self.assertEqual(headings, [
+            "Quyosh energiyasi elektr ishlab chiqaradi",
+            "Shamol turbinalari havo oqimidan foydalanadi",
+        ])
+
+    def test_comparison_without_two_semantic_sides_is_rejected(self):
+        data = make_outline(10)
+        data["slides"][3]["visual_type"] = "comparison"
+        data["slides"][3]["comparison_sides"] = []
+        with self.assertRaisesRegex(ValueError, "aynan 2 ta mazmunli ustun"):
+            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+
     def test_accepts_grounded_structured_visual_data(self):
         data = make_outline(10)
         data["slides"][3].update({

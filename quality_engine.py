@@ -119,6 +119,35 @@ def assess_slide_content(slides: Iterable[dict]) -> dict:
     return {"needs_repair": needs_repair, "issues": issues, "slides": slide_reports}
 
 
+_GENERIC_COMPARISON_HEADINGS = {
+    "1-qism", "2-qism", "part 1", "part 2", "1-variant", "2-variant",
+    "variant 1", "variant 2", "qism 1", "qism 2", "column 1", "column 2",
+    "ustun 1", "ustun 2",
+}
+
+
+def is_generic_comparison_heading(value: object) -> bool:
+    """Identify placeholder headings that do not describe a comparison side."""
+    normalized = re.sub(r"\s+", " ", str(value or "").casefold()).strip(" .:–—-")
+    return normalized in _GENERIC_COMPARISON_HEADINGS or bool(
+        re.fullmatch(r"(?:part|qism|section|variant|column|ustun)\s*[-:#]?\s*[12]", normalized)
+        or re.fullmatch(r"[12]\s*[-:#]?\s*(?:part|qism|section|variant|column|ustun)", normalized)
+    )
+
+
+def comparison_heading_from_content(body: object = "", bullets: Iterable[object] = ()) -> str:
+    """Derive a concise, topic-specific column heading from its own content."""
+    source = str(body or "").strip()
+    if not source:
+        source = next((str(value).strip() for value in bullets if str(value).strip()), "")
+    source = re.sub(r"^\s*(?:[-*•]\s*|\d+[.)]\s*)", "", source)
+    source = re.split(r"[.!?;:\n]", source, maxsplit=1)[0].strip(" ,—–-")
+    heading = " ".join(source.split()[:7]).strip()
+    if len(heading) > 58:
+        heading = heading[:58].rsplit(" ", 1)[0].rstrip(" ,;:")
+    return heading[:1].upper() + heading[1:] if heading else ""
+
+
 def repair_prompt(topic: str, slide: dict | None = None, issues: Iterable[str] = ()) -> str:
     """Build a bounded Gemini repair instruction for capacity, shallow or repeated slides."""
     slide_text = ""
@@ -127,6 +156,12 @@ def repair_prompt(topic: str, slide: dict | None = None, issues: Iterable[str] =
     issue_list = [str(item) for item in issues]
     reason = " ".join(issue_list).strip()
     capacity_overflow = any("sig'imdan oshdi" in item.casefold() for item in issue_list)
+    comparison_instruction = (
+        "Taqqoslash slaydida har ikki ustunga mazmunni aniq ifodalovchi, mavzuga xos sarlavha ber; "
+        "‘1-qism’, ‘2-qism’, ‘Part 1’, ‘Part 2’ yoki ‘1-variant’ kabi qoliplarni ishlatma. "
+        if isinstance(slide, dict) and str(slide.get("visual_type") or "").casefold() == "comparison"
+        else ""
+    )
     instruction = (
         "SIG'IM OSHGAN: matnni qisqartir, takrorlarni olib tashla, faqat asosiy dalil va xulosani saqla; "
         "max_words chegarasidan va 1.25 capacity_ratio dan oshirma. Yangi tafsilot qo'shma. "
@@ -138,6 +173,7 @@ def repair_prompt(topic: str, slide: dict | None = None, issues: Iterable[str] =
         f"Mavzu: {topic}. "
         f"{('Slayd: ' + slide_text + '. ') if slide_text else ''}"
         f"{('Muammo: ' + reason + '. ') if reason else ''}"
+        + comparison_instruction
         + instruction
         + "Umumiy/suvli gaplarni olib tashla va avvalgi slayd layoutidan boshqa layout tanla. "
         "Faqat JSON qaytar."

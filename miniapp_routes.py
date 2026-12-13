@@ -729,7 +729,9 @@ def register_miniapp_routes(app) -> None:
             if builtin_templates.is_presenton_template(template_id):
                 metadata = builtin_templates.get_presenton_metadata(template_id)
                 category = str(metadata.get("category") or "presenton")
-                description = str(metadata.get("description") or name)
+                description = template_catalog.presenton_description(
+                    template_id, str(metadata.get("description") or name)
+                )
             else:
                 category, description = descriptions.get(template_id, ("html", name))
             item = {
@@ -878,6 +880,10 @@ def register_miniapp_routes(app) -> None:
                 continue
             item = {"id": key, "name": value, "type": "html"}
             if builtin_templates.is_presenton_template(key):
+                metadata = builtin_templates.get_presenton_metadata(key)
+                item["description"] = template_catalog.presenton_description(
+                    key, str(metadata.get("description") or value)
+                )
                 item["thumbnail_url"] = f"/api/design-catalog/{key}/thumbnail"
                 item["theme_class"] = f"theme-{key}"
                 item["accent"] = TEMPLATE_ACCENTS[key]

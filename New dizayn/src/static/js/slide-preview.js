@@ -223,7 +223,6 @@
       <div class="tpl-card ${isSelected ? "selected" : ""}" data-id="${escapeHtml(tpl.id)}">
         <div class="tpl-thumb ${escapeHtml(tpl.themeClass)} ${tpl.thumbnail_url ? "presenton-thumb" : ""}" data-action="preview" data-id="${escapeHtml(tpl.id)}">
           ${tpl.thumbnail_url ? `<img class="tpl-thumbnail" src="${escapeHtml(tpl.thumbnail_url)}" alt="${escapeHtml(tpl.name)} preview" loading="lazy">` : ""}
-          <span class="mini-slide-badge">${tpl.type.toUpperCase()}</span>
           ${isSelected ? '<span class="tpl-check" aria-label="Tanlangan">✓</span>' : ""}
         </div>
         <div class="tpl-body">

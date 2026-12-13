@@ -176,6 +176,18 @@ class PresentonTemplateIntegrationTests(unittest.TestCase):
                 self.assertLessEqual(preview.stat().st_size, 50 * 1024)
                 self.assertTrue((REPO_ROOT / metadata["template_json"]).is_file())
 
+    def test_all_presenton_catalog_descriptions_are_natural_uzbek(self):
+        expected = {
+            "civic", "dynamic", "editorial", "executive", "general", "horizon",
+            "landmark", "modern", "momentum", "mosaic", "nova", "pulse",
+            "signal", "standard", "swift", "verdant",
+        }
+        self.assertEqual(set(catalog.PRESENTON_DESCRIPTIONS_UZ), expected)
+        for template_id, description in catalog.PRESENTON_DESCRIPTIONS_UZ.items():
+            with self.subTest(template=template_id):
+                self.assertGreaterEqual(len(description.split()), 7)
+                self.assertFalse(any(word in description.casefold() for word in (" for ", " with ", " and ", " the ")))
+
     def test_presenton_theme_lookup_does_not_read_full_template_json(self):
         from unittest.mock import patch
 

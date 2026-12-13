@@ -55,6 +55,33 @@ VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 _STATUSES = {"draft", "active", "archived", "rejected"}
 
 
+# Foydalanuvchiga ko‘rsatiladigan Presenton tavsiflari o‘zbek tilida saqlanadi.
+PRESENTON_DESCRIPTIONS_UZ = {
+    "civic": "Davlat boshqaruvi, jamiyat va siyosat mavzularini jiddiy, tartibli va ishonchli uslubda yoritish uchun.",
+    "dynamic": "To‘q ranglar va yorqin aksentlar bilan muhim g‘oyalar, voqealar hamda hikoyalarni ta’sirchan ko‘rsatadi.",
+    "editorial": "Jurnal uslubidagi nafis shriftlar va ko‘k aksentlar orqali tahlil, izlanish va mazmunli hikoyalarni chiroyli taqdim etadi.",
+    "executive": "Rahbarlar va mutaxassislar uchun strategiya, boshqaruv hamda muhim qarorlarni aniq va salobatli ko‘rsatadi.",
+    "general": "Har qanday mavzuga mos, sodda va ozoda dizayn. Keng bo‘shliqlar mazmunni oson o‘qishga yordam beradi.",
+    "horizon": "Ko‘zni tortuvchi suratlar va nafis egri chiziqlar bilan ko‘chmas mulk, me’morchilik hamda investitsiya loyihalarini yoritadi.",
+    "landmark": "Yirik tasvirlar va qizil aksentlar yordamida qurilish, ko‘chmas mulk va yirik loyihalarni dadil taqdim etadi.",
+    "modern": "Ortiqcha bezaklarsiz zamonaviy ko‘rinish, keng bo‘shliq va aniq urg‘ular bilan professional taqdimot yaratadi.",
+    "momentum": "Biznes, strategiya va samaradorlik uchun jo‘shqin dizayn: muhim ko‘rsatkichlar, mahsulotlar va natijalarni ravshan ochib beradi.",
+    "mosaic": "Rang-barang geometrik shakllar va modulli kompozitsiyalar bilan ijodiy, jonli hamda ko‘rgazmali taqdimotlar uchun.",
+    "nova": "Yorqin ko‘k gradientlar va futuristik uslubda texnologiya, iqtisodiyot hamda yangi g‘oyalarni ta’sirchan namoyish etadi.",
+    "pulse": "Tibbiyot, sog‘liqni saqlash va ilmiy tadqiqotlar uchun sokin ko‘k ranglar hamda puxta tartib uyg‘unligi.",
+    "signal": "Marketing, reklama va raqamli strategiyalar uchun iliq ranglar, kuchli sarlavhalar va dinamik tasvirlar.",
+    "standard": "Ishbilarmonlik va kundalik mavzular uchun muvozanatli, tushunarli va turli mazmunga oson moslashadigan dizayn.",
+    "swift": "Qisqa va mazmunli taqdimotlar uchun yorqin ranglar, ixcham tuzilma va tez ilg‘aladigan vizual urg‘ular.",
+    "verdant": "Yashil aksentlar va nafis serif shriftlar bilan tabiat, barqarorlik hamda mazmunli hikoyalarni did bilan yoritadi."
+}
+
+
+def presenton_description(template_id: str, fallback: str = "") -> str:
+    """Return the localized description for a built-in Presenton template."""
+    return PRESENTON_DESCRIPTIONS_UZ.get(str(template_id), fallback)
+
+
+
 def get_theme(theme_id: str) -> dict[str, str]:
     """Return canonical built-in theme tokens; unknown IDs fail closed."""
     from .builtin import get_theme as get_builtin_theme

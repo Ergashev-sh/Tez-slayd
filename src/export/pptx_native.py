@@ -20,7 +20,10 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
 
-from quality_engine import apply_quality_pass
+from quality_engine import (
+    apply_quality_pass, comparison_heading_from_content,
+    is_generic_comparison_heading,
+)
 from universal_layout_engine import build_layout_plan
 from src.templates.builtin import get_theme
 from src.templates import builtin, catalog
@@ -152,23 +155,18 @@ def _add_bullets(slide, items, palette, *, top=2.0, font_size=16, max_items=8):
 
 
 def _add_header(slide, title, number, total, palette):
-    _add_text(slide, f"TEZ SLAYD · {number:02d}", 0.72, 0.22, 4.8, 0.28,
-              size=9, color=palette["muted"], bold=True)
-    _add_text(slide, f"{number:02d} / {total:02d}", 11.3, 0.22, 1.25, 0.28,
-              size=9, color=palette["muted"], bold=True, align=PP_ALIGN.RIGHT)
     _add_text(slide, title, 0.72, 0.62, 11.9, 0.92,
               size=29, color=palette["text"], bold=True)
     _add_rect(slide, 0.76, 1.55, 1.15, 0.045, palette["accent"])
-    _add_rect(slide, 0.72, 6.98, 11.9, 0.012, palette["border"])
-    _add_text(slide, "TEZ SLAYD", 0.75, 7.03, 2.2, 0.22,
-              size=8, color=palette["muted"], bold=True)
+
+
+def _add_slide_number(slide, number, total, palette):
+    """Place the sole brand-free page marker in the lower-right corner."""
     _add_text(slide, f"{number:02d} / {total:02d}", 11.2, 7.03, 1.35, 0.22,
               size=8, color=palette["muted"], align=PP_ALIGN.RIGHT)
 
 
 def _render_cover(slide, item, topic, palette):
-    _add_text(slide, "TEZ SLAYD", 0.8, 1.45, 11.75, 0.4,
-              size=12, color=palette["accent"], bold=True, align=PP_ALIGN.CENTER)
     _add_text(slide, item.get("title") or topic, 0.85, 2.25, 11.65, 1.65,
               size=38, color=palette["text"], bold=True, align=PP_ALIGN.CENTER)
     _add_rect(slide, 5.25, 4.12, 2.8, 0.055, palette["accent"])
@@ -181,28 +179,24 @@ def _render_comparison(slide, item, palette):
     sides = item.get("comparison_sides") or []
     if len(sides) != 2:
         values = [str(value).strip() for value in (item.get("bullets") or []) if str(value).strip()]
-        if len(values) >= 2:
-            midpoint = (len(values) + 1) // 2
-            sides = [
-                {"title": "1-qism", "bullets": values[:midpoint]},
-                {"title": "2-qism", "bullets": values[midpoint:]},
-            ]
-        else:
-            _add_bullets(slide, values, palette)
-            return
+        _add_bullets(slide, values, palette)
+        return
     card_y, card_h, card_w = 2.0, 4.45, 5.75
     for index, side in enumerate(sides):
         x = 0.78 + index * 5.98
         _add_rect(slide, x, card_y, card_w, card_h, palette["card"],
                   line=palette["border"], rounded=True)
         if isinstance(side, dict):
-            heading = side.get("title") or f"{index + 1}-variant"
             body = side.get("body") or side.get("text") or ""
             bullets = side.get("bullets") or []
+            heading = str(side.get("title") or "").strip()
+            if not heading or is_generic_comparison_heading(heading):
+                heading = comparison_heading_from_content(body, bullets)
         else:
             heading, body, bullets = str(side), "", []
-        _add_text(slide, heading, x + 0.28, card_y + 0.25, card_w - 0.56, 0.55,
-                  size=20, color=palette["accent"], bold=True)
+        if heading:
+            _add_text(slide, heading, x + 0.28, card_y + 0.25, card_w - 0.56, 0.55,
+                      size=20, color=palette["accent"], bold=True)
         if body:
             _add_text(slide, body, x + 0.28, card_y + 0.95, card_w - 0.56, 1.15,
                       size=15, color=palette["text"], valign=MSO_ANCHOR.TOP)
@@ -499,6 +493,7 @@ def build_editable_pptx(
             normalized["selected_archetype"] = catalog_archetype
         slide = presentation.slides.add_slide(blank)
         _render_slide(slide, normalized, index, total, theme, topic)
+        _add_slide_number(slide, index, total, _theme_palette(theme))
         _apply_theme_font(slide, _theme_palette(theme))
 
     # Reuse the canonical lightweight quality engine before serializing.
