@@ -453,7 +453,7 @@ def _parse_outline(
         bullets = item.get("bullets")
         raw_visual_type = item.get("visual_type", "content")
         visual_key = str(raw_visual_type or "").strip().casefold()
-        visual_aliases = {"timeline": "process", "roadmap": "process", "steps": "process", "versus": "comparison", "pros_cons": "comparison", "stats": "chart", "numbers": "chart", "kpi": "chart", "grid": "content", "summary": "content", "conclusion": "content"}
+        visual_aliases = {"timeline": "process", "roadmap": "process", "steps": "process", "versus": "comparison", "pros_cons": "comparison", "stats": "chart", "numbers": "chart", "kpi": "chart", "metrics": "chart", "grid": "content", "cards": "content", "summary": "content", "conclusion": "content"}
         visual_key = visual_aliases.get(visual_key, visual_key)
         if visual_key not in {"content", "comparison", "process", "table", "chart", "image"}:
             visual_key = "content"
