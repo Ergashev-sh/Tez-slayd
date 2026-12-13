@@ -91,18 +91,22 @@ class MainBotOutlineTests(unittest.TestCase):
         self.assertEqual(result.slide_count, 10)
         self.assertEqual(len(result.slides), 10)
 
-    def test_rejects_empty_title_and_invalid_bullet_types(self):
+    def test_normalizes_empty_titles_and_invalid_bullet_items(self):
         data = make_outline(10)
         data["slides"][3]["title"] = " "
-        with self.assertRaisesRegex(ValueError, "sarlavhasi"):
-            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertTrue(result.slides[3].title.startswith("Mavzu"))
+        self.assertTrue(result.slides[3].title)
 
         data = make_outline(10)
-        data["slides"][3]["bullets"] = ["To‘g‘ri matn", 42, "Yana matn"]
-        with self.assertRaisesRegex(ValueError, "noto‘g‘ri bullet"):
-            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        data["slides"][3]["bullets"] = [
+            "To‘g‘ri birinchi matn", 42, "To‘g‘ri ikkinchi matn",
+            "To‘g‘ri uchinchi matn",
+        ]
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(len(result.slides[3].bullets), 3)
 
-    def test_rejects_short_body_content_and_nonempty_thanks_slide(self):
+    def test_normalizes_short_body_content_and_nonempty_thanks_slide(self):
         data = make_outline(10)
         data["slides"][4]["bullets"] = ["Faqat bitta fikr"]
         with self.assertRaisesRegex(ValueError, "3 tadan 5 tagacha"):
@@ -110,19 +114,55 @@ class MainBotOutlineTests(unittest.TestCase):
 
         data = make_outline(10)
         data["slides"][-1]["bullets"] = ["Ortiqcha matn"]
-        with self.assertRaisesRegex(ValueError, "bullet matnlari"):
-            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        data["slides"][-1]["visual_type"] = "chart"
+        data["slides"][-1]["subtitle"] = "Rahmatdan oldingi ortiqcha izoh"
+        data["slides"][-1]["values"] = [
+            {"label": "A", "value": 1}, {"label": "B", "value": 2}
+        ]
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        thanks = result.slides[-1]
+        self.assertEqual(thanks.title, "E’tiboringiz uchun rahmat")
+        self.assertEqual(thanks.bullets, [])
+        self.assertEqual(thanks.visual_type, "content")
+        self.assertEqual(thanks.subtitle, "")
+        self.assertEqual(thanks.values, [])
 
-    def test_rejects_repeated_titles_and_overflowing_bullets(self):
+    def test_normalizes_repeated_titles_and_caps_excess_bullets(self):
         data = make_outline(10)
         data["slides"][4]["title"] = data["slides"][3]["title"]
-        with self.assertRaisesRegex(ValueError, "takrorlangan sarlavha"):
-            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        data["slides"][4]["bullets"] = [
+            "Birinchi mazmunli fikr", "Ikkinchi mazmunli fikr",
+            "Uchinchi mazmunli fikr", "To‘rtinchi ortiqcha fikr",
+            "Beshinchi ortiqcha fikr", "Oltinchi ortiqcha fikr",
+        ]
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertNotEqual(result.slides[4].title, result.slides[3].title)
+        self.assertEqual(len(result.slides[4].bullets), 5)
 
         data = make_outline(10)
         data["slides"][4]["bullets"][0] = "A" * 301
         result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
         self.assertEqual(len(result.slides[4].bullets[0]), 280)
+
+    def test_final_thanks_slide_with_horizon_style_payload_is_normalized(self):
+        data = make_outline(25)
+        data["slides"][-1].update({
+            "title": "",
+            "visual_type": "timeline",
+            "bullets": ["Horizon uchun ortiqcha matn", "Yana bir ortiqcha izoh"],
+            "subtitle": "Bu matn rahmat slaydida qolmasligi kerak",
+            "steps": [
+                {"title": "Yakuniy bosqich", "body": "Ortiqcha mazmun"},
+                {"title": "Keyingi bosqich", "body": "Boshqa matn"},
+            ],
+        })
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Horizon", 25)
+        thanks = result.slides[-1]
+        self.assertEqual(thanks.title, "E’tiboringiz uchun rahmat")
+        self.assertEqual(thanks.bullets, [])
+        self.assertEqual(thanks.visual_type, "content")
+        self.assertEqual(thanks.subtitle, "")
+        self.assertEqual(thanks.steps, [])
 
     def test_comparison_placeholder_headings_are_replaced_with_topic_specific_titles(self):
         data = make_outline(10)
@@ -244,11 +284,11 @@ class MainBotOutlineTests(unittest.TestCase):
         result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
         self.assertEqual(result.slides[3].visual_type, "content")
 
-    def test_requires_the_final_thanks_title(self):
+    def test_normalizes_the_final_thanks_title(self):
         data = make_outline(10)
         data["slides"][-1]["title"] = "Yakun"
-        with self.assertRaisesRegex(ValueError, "E’tiboringiz uchun rahmat"):
-            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slides[-1].title, "E’tiboringiz uchun rahmat")
 
 
 if __name__ == "__main__":
