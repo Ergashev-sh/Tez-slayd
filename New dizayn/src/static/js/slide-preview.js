@@ -865,11 +865,14 @@
       if (!res.ok || !data.ok || !Array.isArray(data.templates)) {
         throw new Error(data.error || "Dizaynlar ro‘yxatini yuklab bo‘lmadi.");
       }
-      state.templates = data.templates.map((tpl) => ({
-        ...tpl,
-        type: "html",
-        themeClass: `theme-${tpl.id}`
-      }));
+      state.templates = data.templates
+        .map((tpl) => ({
+          ...tpl,
+          type: "html",
+          themeClass: `theme-${tpl.id}`
+        }))
+        // Show the 16 fully illustrated Presenton designs before legacy text-only cards.
+        .sort((a, b) => Number(Boolean(b.thumbnail_url)) - Number(Boolean(a.thumbnail_url)));
       if (!state.templates.some((tpl) => tpl.id === state.selectedDesignId)) {
         state.selectedDesignId = state.templates[0]?.id || null;
       }

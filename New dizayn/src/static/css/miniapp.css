@@ -185,6 +185,7 @@ html, body {
 .page {
   display: none;
   animation: fadeIn 0.2s ease;
+  padding-bottom: max(120px, calc(96px + var(--safe-bottom)));
 }
 
 .page.active {
@@ -541,11 +542,13 @@ html, body {
   color: #ffffff;
 }
 
-.template-grid {
+.template-grid,
+.templates-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 14px;
+  padding-bottom: max(120px, calc(96px + var(--safe-bottom)));
 }
 
 .tpl-card {
@@ -629,7 +632,13 @@ html, body {
 }
 
 .tpl-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.7em;
   font-size: 11.5px;
+  line-height: 1.35;
   color: var(--text-muted);
   flex: 1;
 }
@@ -1809,8 +1818,10 @@ html[data-theme="dark"] .tpl-thumb .mini-slide-heading {
   color: #F8FAFC;
 }
 .app-main,
-.page {
-  padding-bottom: max(96px, calc(96px + var(--safe-bottom)));
+.page,
+.template-grid,
+.templates-grid {
+  padding-bottom: max(120px, calc(96px + var(--safe-bottom)));
 }
 .filter-pills {
   scrollbar-width: none;
