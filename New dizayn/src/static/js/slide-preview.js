@@ -315,6 +315,7 @@
     const primary = previewCssColor(palette.primary, "#2563EB");
     const primaryText = previewCssColor(palette.primary_text, "#FFFFFF");
     const backgroundText = previewCssColor(palette.background_text, "#172033");
+    const stroke = previewCssColor(palette.stroke, "#CBD5E1");
     slide.style.setProperty("--bg-canvas", background);
     slide.style.setProperty("--bg-card", card);
     slide.style.setProperty("--bg-card-alt", card);
@@ -324,7 +325,11 @@
     slide.style.setProperty("--text-primary", backgroundText);
     slide.style.setProperty("--text-muted", backgroundText);
     slide.style.setProperty("--background-text", backgroundText);
-    slide.style.setProperty("--border", previewCssColor(palette.stroke, "#CBD5E1"));
+    slide.style.setProperty("--border", stroke);
+    slide.style.setProperty("--slide-card-bg", card);
+    slide.style.setProperty("--slide-primary", primary);
+    slide.style.setProperty("--slide-stroke", stroke);
+    slide.style.setProperty("--slide-text", backgroundText);
     slide.style.backgroundColor = background;
     slide.style.color = backgroundText;
 
@@ -340,8 +345,16 @@
     polish.textContent = [
       ".slide[class*='theme-']{background:var(--bg-canvas)!important;color:var(--text-primary)!important;font-family:var(--font-family,Inter,Arial,sans-serif)}",
       ".slide[class*='theme-'] .comparison-side,.slide[class*='theme-'] .table-wrap,.slide[class*='theme-'] .slide-quote{background:var(--bg-card);border-color:var(--border)}",
+      ".slide .comparison-side,.slide .sequence-list li{background:var(--slide-card-bg)!important;border-color:var(--slide-stroke)!important;color:var(--slide-text)!important}",
+      ".slide .comparison-side h2,.slide .comparison-side p{color:var(--slide-text)!important}",
+      ".slide .sequence-list li{border-left-color:var(--slide-primary)!important}",
+      ".slide .sequence-list li::before{color:var(--slide-primary)!important}",
       ".slide[class*='theme-'] .chart-bar{background:var(--primary)}",
-      ".slide[class*='theme-'] .slide-top,.slide[class*='theme-'] .slide-footer{color:var(--text-muted)}",
+      ".slide .slide-top{display:none!important}",
+      ".slide .slide-main{box-sizing:border-box;min-height:0;padding-bottom:56px!important}",
+      ".slide .slide-footer{position:absolute;right:58px;bottom:30px;left:auto;display:flex;justify-content:flex-end;gap:0;padding:0;border:0;color:var(--slide-text);font-size:16px;letter-spacing:0;opacity:.8}",
+      ".slide .slide-footer span:first-child{display:none!important}",
+      ".slide .slide-footer span:last-child{display:block!important}",
       ".slide h1{font-size:clamp(20px,5vw,48px)!important;line-height:1.08}",
       ".slide .slide-subtitle{font-size:clamp(15px,2.7vw,28px)!important;line-height:1.3}",
       ".slide .slide-body,.slide ul,.slide ol,.slide li{font-size:clamp(14px,2.5vw,24px)!important;line-height:1.38}",
@@ -354,39 +367,59 @@
     const frame = state.modalPreviewFrame;
     if (!frame || !frame.contentDocument) return;
     const doc = frame.contentDocument;
+    const canvas = document.getElementById("modalSlideCanvas");
     const slides = Array.from(doc.querySelectorAll("main.deck > article.slide, article.slide"));
     state.modalPreviewSlideCount = slides.length || 1;
     const maxIndex = Math.max(0, state.modalPreviewSlideCount - 1);
     state.modalSlideIndex = Math.max(0, Math.min(state.modalSlideIndex, maxIndex));
 
-    doc.documentElement.style.cssText = "width:100%;max-width:100%;height:100%;margin:0;padding:0;overflow:hidden";
-    doc.body.style.cssText = "width:100%;max-width:100%;min-height:100%;margin:0;padding:0;overflow:hidden;background:transparent";
+    const baseWidth = 1280;
+    const baseHeight = 720;
+    const availableWidth = canvas ? canvas.clientWidth : frame.clientWidth;
+    const scale = Math.max(0.05, Math.min(1, (availableWidth || baseWidth) / baseWidth));
+
+    doc.documentElement.style.cssText =
+      "width:1280px;height:720px;min-height:720px;margin:0;padding:0;overflow:hidden";
+    doc.body.style.cssText =
+      "width:1280px;height:720px;min-height:720px;margin:0;padding:0;overflow:hidden;background:transparent";
     const deck = doc.querySelector("main.deck");
     if (deck) {
-      deck.style.cssText = "display:block;position:relative;width:100%;max-width:100%;height:auto;margin:0;padding:0;overflow:visible";
+      deck.style.cssText =
+        "display:block;position:relative;width:1280px;height:720px;max-width:none;margin:0;padding:0;overflow:hidden";
     }
+
     slides.forEach((slide, index) => {
       const active = index === state.modalSlideIndex;
       slide.style.display = active ? "flex" : "none";
-      slide.style.position = "relative";
-      slide.style.left = "auto";
-      slide.style.top = "auto";
-      slide.style.width = "100%";
-      slide.style.maxWidth = "100%";
-      slide.style.height = "auto";
-      slide.style.minHeight = "0";
-      slide.style.aspectRatio = "16 / 9";
+      slide.style.position = "absolute";
+      slide.style.left = "0";
+      slide.style.top = "0";
+      slide.style.width = baseWidth + "px";
+      slide.style.maxWidth = "none";
+      slide.style.height = baseHeight + "px";
+      slide.style.minHeight = baseHeight + "px";
+      slide.style.aspectRatio = "auto";
       slide.style.margin = "0";
-      slide.style.transform = "none";
-      slide.style.transformOrigin = "initial";
+      slide.style.transform = "scale(" + scale + ")";
+      slide.style.transformOrigin = "top left";
       slide.style.overflow = "hidden";
       if (active) applyPreviewPalette(doc, slide, state.modalDesign);
     });
-    document.getElementById("slideCounterLabel").textContent =
+
+    const counter = document.getElementById("slideCounterLabel");
+    const previous = document.getElementById("prevSlideBtn");
+    const next = document.getElementById("nextSlideBtn");
+    if (counter) counter.textContent =
       (state.modalSlideIndex + 1) + " / " + state.modalPreviewSlideCount;
-    document.getElementById("prevSlideBtn").disabled = state.modalSlideIndex === 0;
-    document.getElementById("nextSlideBtn").disabled =
-      state.modalSlideIndex >= state.modalPreviewSlideCount - 1;
+    if (previous) previous.disabled = state.modalSlideIndex === 0;
+    if (next) next.disabled = state.modalSlideIndex >= state.modalPreviewSlideCount - 1;
+  }
+
+  if (!window.__tezPreviewScaleResizeBound) {
+    window.__tezPreviewScaleResizeBound = true;
+    window.addEventListener("resize", () => {
+      if (state.modalPreviewFrame) updateIframePreviewSlide();
+    });
   }
 
   function renderModalSlide() {
