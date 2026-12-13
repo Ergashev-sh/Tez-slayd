@@ -977,7 +977,9 @@ def register_miniapp_routes(app) -> None:
                            FROM miniapp_orders o
                            LEFT JOIN generation_jobs g ON g.order_id=o.id"""
                 params = ()
-                if status_filter:
+                if status_filter == "failed":
+                    query += " WHERE (o.status='failed' OR g.status='failed')"
+                elif status_filter:
                     query += " WHERE o.status=?"
                     params = (status_filter,)
                 query += " ORDER BY o.id DESC LIMIT 200"
@@ -1008,15 +1010,14 @@ def register_miniapp_routes(app) -> None:
                 ).fetchone()
                 if order is None:
                     return jsonify({"ok": False, "error": "order_not_found"}), 404
-                if str(order["status"]) != "failed":
-                    return jsonify({"ok": False, "error": "order_not_failed"}), 409
+                # Failed queue rows may be retried even when the order ledger is stale.
                 job = conn.execute(
                     "SELECT id,status FROM generation_jobs WHERE order_id=?", (order_id,)
                 ).fetchone()
                 if job is None:
                     generation_queue.enqueue_generation_job(conn, order_id, {"order_id": order_id})
-                elif str(job["status"]) != "failed":
-                    return jsonify({"ok": False, "error": "generation_job_not_failed"}), 409
+                elif str(job["status"]) != "processing":
+                    return jsonify({"ok": False, "error": "generation_job_not_retryable"}), 409
                 else:
                     conn.execute(
                         """UPDATE generation_jobs
