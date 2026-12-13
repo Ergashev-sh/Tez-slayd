@@ -742,6 +742,8 @@ def register_miniapp_routes(app) -> None:
                 "accent": TEMPLATE_ACCENTS.get(template_id, "2563EB"),
             }
             if builtin_templates.is_presenton_template(template_id):
+                item["colors"] = dict(metadata.get("colors") or {})
+                item["font_family"] = str(metadata.get("font_family") or "Inter")
                 item["thumbnail_url"] = f"/api/design-catalog/{template_id}/thumbnail"
             templates.append(item)
         return jsonify({"ok": True, "templates": templates})

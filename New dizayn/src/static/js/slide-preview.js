@@ -270,7 +270,7 @@
     state.modalPreviewUrl = null;
 
     document.getElementById("modalDesignTitle").textContent = tpl.name;
-    document.getElementById("modalDesignDesc").textContent = tpl.description;
+    document.getElementById("modalDesignDesc").textContent = tpl.description || "Tanlangan dizaynning ranglari va uslubi bilan tanishing.";
     document.getElementById("previewModal").classList.remove("hidden");
     renderModalSlide();
   }
@@ -301,6 +301,55 @@
     body.style.maxHeight = "none";
   }
 
+  function previewCssColor(value, fallback) {
+    const color = String(value || "").trim();
+    return /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color)
+      ? color
+      : fallback;
+  }
+
+  function applyPreviewPalette(doc, slide, tpl) {
+    const palette = tpl && tpl.colors && typeof tpl.colors === "object" ? tpl.colors : {};
+    const background = previewCssColor(palette.background, "#FFFFFF");
+    const card = previewCssColor(palette.card, "#F1F5F9");
+    const primary = previewCssColor(palette.primary, "#2563EB");
+    const primaryText = previewCssColor(palette.primary_text, "#FFFFFF");
+    const backgroundText = previewCssColor(palette.background_text, "#172033");
+    slide.style.setProperty("--bg-canvas", background);
+    slide.style.setProperty("--bg-card", card);
+    slide.style.setProperty("--bg-card-alt", card);
+    slide.style.setProperty("--accent", primary);
+    slide.style.setProperty("--primary", primary);
+    slide.style.setProperty("--primary-text", primaryText);
+    slide.style.setProperty("--text-primary", backgroundText);
+    slide.style.setProperty("--text-muted", backgroundText);
+    slide.style.setProperty("--background-text", backgroundText);
+    slide.style.setProperty("--border", previewCssColor(palette.stroke, "#CBD5E1"));
+    slide.style.backgroundColor = background;
+    slide.style.color = backgroundText;
+
+    const fontFamily = String(tpl.font_family || "").replace(/[^a-z0-9 ,_-]/gi, "").trim();
+    if (fontFamily) slide.style.fontFamily = '"' + fontFamily + '", Inter, Arial, sans-serif';
+
+    let polish = doc.getElementById("tez-template-preview-polish");
+    if (!polish) {
+      polish = doc.createElement("style");
+      polish.id = "tez-template-preview-polish";
+      (doc.head || doc.documentElement).appendChild(polish);
+    }
+    polish.textContent = [
+      ".slide[class*='theme-']{background:var(--bg-canvas)!important;color:var(--text-primary)!important;font-family:var(--font-family,Inter,Arial,sans-serif)}",
+      ".slide[class*='theme-'] .comparison-side,.slide[class*='theme-'] .table-wrap,.slide[class*='theme-'] .slide-quote{background:var(--bg-card);border-color:var(--border)}",
+      ".slide[class*='theme-'] .chart-bar{background:var(--primary)}",
+      ".slide[class*='theme-'] .slide-top,.slide[class*='theme-'] .slide-footer{color:var(--text-muted)}",
+      ".slide h1{font-size:clamp(20px,5vw,48px)!important;line-height:1.08}",
+      ".slide .slide-subtitle{font-size:clamp(15px,2.7vw,28px)!important;line-height:1.3}",
+      ".slide .slide-body,.slide ul,.slide ol,.slide li{font-size:clamp(14px,2.5vw,24px)!important;line-height:1.38}",
+      ".slide.role-references ul{font-size:clamp(13px,2.2vw,20px)!important}",
+      ".slide .slide-main{min-height:0;padding:clamp(8px,2vw,24px) 0}"
+    ].join("\n");
+  }
+
   function updateIframePreviewSlide() {
     const frame = state.modalPreviewFrame;
     if (!frame || !frame.contentDocument) return;
@@ -309,23 +358,29 @@
     state.modalPreviewSlideCount = slides.length || 1;
     const maxIndex = Math.max(0, state.modalPreviewSlideCount - 1);
     state.modalSlideIndex = Math.max(0, Math.min(state.modalSlideIndex, maxIndex));
-    const scale = Math.max(0.1, frame.clientWidth / 1280);
-    doc.documentElement.style.width = "100%";
-    doc.documentElement.style.height = "100%";
-    doc.body.style.cssText = "margin:0;width:100%;height:100%;overflow:hidden;background:#fff";
+
+    doc.documentElement.style.cssText = "width:100%;max-width:100%;height:100%;margin:0;padding:0;overflow:hidden";
+    doc.body.style.cssText = "width:100%;max-width:100%;min-height:100%;margin:0;padding:0;overflow:hidden;background:transparent";
     const deck = doc.querySelector("main.deck");
-    if (deck) deck.style.cssText = "position:relative;width:1280px;height:720px;margin:0;overflow:hidden";
+    if (deck) {
+      deck.style.cssText = "display:block;position:relative;width:100%;max-width:100%;height:auto;margin:0;padding:0;overflow:visible";
+    }
     slides.forEach((slide, index) => {
-      slide.style.display = index === state.modalSlideIndex ? "flex" : "none";
-      slide.style.position = "absolute";
-      slide.style.left = "0";
-      slide.style.top = "0";
-      slide.style.width = "1280px";
-      slide.style.height = "720px";
-      slide.style.minHeight = "720px";
+      const active = index === state.modalSlideIndex;
+      slide.style.display = active ? "flex" : "none";
+      slide.style.position = "relative";
+      slide.style.left = "auto";
+      slide.style.top = "auto";
+      slide.style.width = "100%";
+      slide.style.maxWidth = "100%";
+      slide.style.height = "auto";
+      slide.style.minHeight = "0";
+      slide.style.aspectRatio = "16 / 9";
       slide.style.margin = "0";
-      slide.style.transformOrigin = "top left";
-      slide.style.transform = "scale(" + scale + ")";
+      slide.style.transform = "none";
+      slide.style.transformOrigin = "initial";
+      slide.style.overflow = "hidden";
+      if (active) applyPreviewPalette(doc, slide, state.modalDesign);
     });
     document.getElementById("slideCounterLabel").textContent =
       (state.modalSlideIndex + 1) + " / " + state.modalPreviewSlideCount;
@@ -341,7 +396,7 @@
     const previousButton = document.getElementById("prevSlideBtn");
     const nextButton = document.getElementById("nextSlideBtn");
     if (tpl.preview_url && (!Array.isArray(tpl.slides) || tpl.slides.length === 0)) {
-      canvas.className = "slide-preview-frame live-render-preview";
+      canvas.className = "slide-preview-frame live-render-preview template-preview-canvas";
       canvas.style.aspectRatio = "16 / 9";
       canvas.style.height = "auto";
       canvas.style.minHeight = "0";
@@ -378,7 +433,7 @@
     nextButton.hidden = false;
     const slides = Array.isArray(tpl.slides) ? tpl.slides : [];
     const current = slides[state.modalSlideIndex] || { title: tpl.name, body: tpl.description };
-    canvas.className = `slide-preview-frame ${tpl.themeClass || ""}`;
+    canvas.className = `slide-preview-frame template-preview-canvas ${tpl.themeClass || ""}`;
     canvas.innerHTML = `
       <div class="preview-slide-kicker">${escapeHtml(tpl.name)} • Slayd ${state.modalSlideIndex + 1}</div>
       <div class="preview-slide-title">${escapeHtml(current.title)}</div>
