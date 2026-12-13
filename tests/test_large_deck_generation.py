@@ -61,7 +61,7 @@ class LargeDeckGenerationTests(unittest.TestCase):
             [
                 "Reja sarlavhasi 1", "Reja sarlavhasi 9",
                 "Reja sarlavhasi 10", "Reja sarlavhasi 17",
-                "Reja sarlavhasi 18", "Reja sarlavhasi 25",
+                "Reja sarlavhasi 18", "E’tiboringiz uchun rahmat",
             ],
         )
         self.assertTrue(all(slide["visual_type"] == "content" for slide in slides))
