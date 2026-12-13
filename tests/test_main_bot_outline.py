@@ -61,13 +61,23 @@ class MainBotOutlineTests(unittest.TestCase):
             )
 
     def test_normalizes_unknown_visual_types_and_truncates_extra_slides(self):
-        for visual, expected in (("timeline", "process"), ("roadmap", "process"), ("steps", "process"), ("versus", "comparison"), ("pros_cons", "comparison"), ("chart", "chart"), ("stats", "chart"), ("numbers", "chart"), ("kpi", "chart"), ("metrics", "chart"), ("grid", "content"), ("summary", "content"), ("conclusion", "content"), ("unknown_widget", "content"), ("", "content")):
+        for visual, expected in (("timeline", "process"), ("roadmap", "process"), ("steps", "process"), ("versus", "comparison"), ("pros_cons", "comparison"), ("chart", "chart"), ("stats", "chart"), ("numbers", "chart"), ("kpi", "chart"), ("metrics", "chart"), ("grid", "content"), ("cards", "content"), ("summary", "content"), ("conclusion", "content"), ("bullets", "content"), ("unknown_widget", "content"), ("", "content")):
             data = make_outline(10)
             data["slides"][3]["visual_type"] = visual
-            if visual == "timeline":
+            if expected == "process":
                 data["slides"][3]["steps"] = [
                     {"title": "Birinchi bosqich", "body": "Tayyorgarlik"},
                     {"title": "Ikkinchi bosqich", "body": "Amalga oshirish"},
+                ]
+            elif expected == "comparison":
+                data["slides"][3]["comparison_sides"] = [
+                    {"title": "Birinchi yondashuv", "body": "Birinchi yondashuv tavsifi"},
+                    {"title": "Ikkinchi yondashuv", "body": "Ikkinchi yondashuv tavsifi"},
+                ]
+            elif expected == "chart":
+                data["slides"][3]["values"] = [
+                    {"label": "Birinchi ko‘rsatkich", "value": 10},
+                    {"label": "Ikkinchi ko‘rsatkich", "value": 20},
                 ]
             result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
             self.assertEqual(result.slides[3].visual_type, expected)
