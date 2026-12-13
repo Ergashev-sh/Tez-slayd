@@ -1091,14 +1091,24 @@ html, body {
 
 /* Admin Page */
 .admin-section-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
   gap: 6px;
   margin: 12px 0;
-  padding: 5px;
+  padding: 7px;
+  min-height: 0;
+  overflow: visible;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-alt);
+}
+.admin-section-tab {
+  flex: 1 1 calc(25% - 6px);
+  min-width: 96px;
+}
+@media (max-width: 390px) {
+  .admin-section-tab { flex-basis: calc(50% - 6px); }
 }
 
 .admin-section-tab {
