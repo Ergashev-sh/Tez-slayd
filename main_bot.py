@@ -822,41 +822,94 @@ def _build_outline_repair_prompt(base_prompt: str, validation_error: str) -> str
 
 
 async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_prompt: str) -> str:
-    """Generate large outlines in bounded 8–10 slide Gemini requests."""
-    chunk_count = (slide_count + 9) // 10
+    """Generate a compact structural outline first, then detailed slide content in chunks."""
+    log = logging.getLogger("tez-slayd.gemini")
+    structure_prompt = (
+        "Sen taqdimot arxitektorisan. Quyidagi mavzu uchun aynan "
+        + str(slide_count) + " slaydlik ixcham STRUKTURAVIY OUTLINE yarat.\n"
+        + "Mavzu: " + topic + "\n"
+        + "Har slayd uchun faqat title, visual_type (content, comparison, process, timeline, table, chart yoki image) "
+        + "va key_points (2-3 qisqa band) ber. To'liq izoh yoki uzun bullet yozma. "
+        + "1-muqova, 2-reja, 3-kirish, oxiridan 3-xulosa, oxiridan 2-manbalar, oxirgi-rahmat bo'lsin. "
+        + "Sarlavhalar takrorlanmasin. Faqat JSON: " + '{"slides":[{"title":"...","visual_type":"content","key_points":["..."]}]}'
+    )
+    structure = None
+    structure_error = None
+    for attempt in range(_MAX_RETRIES):
+        try:
+            raw = await provider.generate_json(
+                structure_prompt,
+                max_output_tokens=min(max(settings.gemini_max_output_tokens, 2048), 4096),
+            )
+            cleaned = re.sub(r"^\s*\x60{3}(?:json)?\s*", "", str(raw).strip())
+            cleaned = re.sub(r"\s*\x60{3}\s*$", "", cleaned)
+            parsed = json.loads(cleaned)
+            candidate = parsed.get("slides") if isinstance(parsed, dict) else None
+            if not isinstance(candidate, list) or len(candidate) != slide_count:
+                actual = len(candidate) if isinstance(candidate, list) else 0
+                raise ValueError(
+                    f"Strukturaviy outline aynan {slide_count} ta slayd bo'lishi kerak; hozir {actual} ta."
+                )
+            structure = []
+            for index, item in enumerate(candidate, start=1):
+                if not isinstance(item, dict) or not str(item.get("title") or "").strip():
+                    raise ValueError(f"Strukturaviy outline {index}-slaydi sarlavhasiz.")
+                points = item.get("key_points")
+                if not isinstance(points, list):
+                    points = []
+                structure.append({
+                    "index": index,
+                    "title": str(item["title"]).strip(),
+                    "visual_type": str(item.get("visual_type") or "content"),
+                    "key_points": [str(point).strip() for point in points[:3] if str(point).strip()],
+                })
+            break
+        except Exception as exc:
+            structure_error = exc
+            log.warning("Gemini structural outline failed attempt=%d/%d: %s", attempt + 1, _MAX_RETRIES, exc)
+            if attempt + 1 < _MAX_RETRIES and _is_retryable(exc):
+                await asyncio.sleep(_RETRY_DELAYS[min(attempt, len(_RETRY_DELAYS) - 1)])
+    if structure is None:
+        raise ValueError(f"Strukturaviy outline yaratilmadi: {structure_error}") from structure_error
+
+    # 8–10 slides per chunk where mathematically possible; 13–17 slides
+    # necessarily produce a smaller final batch.
+    chunk_count = max(2, (slide_count + 9) // 10)
     base_size, remainder = divmod(slide_count, chunk_count)
     sizes = [base_size + (1 if index < remainder else 0) for index in range(chunk_count)]
-
     generated = []
     global_start = 1
     for chunk_index, chunk_size in enumerate(sizes, start=1):
         global_end = global_start + chunk_size - 1
+        chunk_plan = structure[global_start - 1:global_end]
         chunk_prompt = (
             base_prompt
-            + "\n\nCHUNK MODE — MUHIM: umumiy taqdimot aynan " + str(slide_count) + " slayd. "
+            + "\n\nGLOBAL STRUCTURAL OUTLINE (use these titles and key points; preserve order):\n"
+            + json.dumps(chunk_plan, ensure_ascii=False)
+            + "\n\nCHUNK MODE: umumiy taqdimot aynan " + str(slide_count) + " slayd. "
             + "Faqat global tartibdagi " + str(global_start) + "–" + str(global_end)
-            + "-slaydlarni yarat. JSON slides massivida aynan " + str(chunk_size)
-            + " ta obyekt bo‘lsin; boshqa slaydlarni qaytarma. "
-            + "Slayd raqamlari global taqdimotdagi o‘rnini anglatadi. "
+            + "-slaydlar uchun batafsil kontent yarat. JSON slides massivida aynan "
+            + str(chunk_size) + " ta obyekt bo'lsin. Har bir title va visual_type strukturaga mos bo'lsin; "
+            + "key_points asosida subtitle, 4-5 mazmunli bullet, zarur bo'lsa steps/rows/values/"
+            + "comparison_sides va speaker_note yoz. Boshqa slaydlarni qaytarma. "
+            + "Slayd raqamlari global taqdimotdagi o'rnini anglatadi. "
             + "1-slayd muqova, 2-slayd Reja, 3-slayd Kirish; umumiy taqdimotning "
             + str(slide_count - 2) + "-slaydi Xulosa, " + str(slide_count - 1)
             + "-slaydi Foydalanilgan manbalar, " + str(slide_count)
-            + "-slaydi E’tiboringiz uchun rahmat bo‘lishi shart. "
+            + "-slaydi E'tiboringiz uchun rahmat bo'lishi shart. "
             + "Partiya ichidagi birinchi yoki oxirgi slaydni butun taqdimotning muqovasi/rahmati deb talqin qilma. "
-            + 'Faqat JSON qaytar: {"slides":[...]}.'
+            + 'Faqat JSON qaytar: {"slides":[...]}'
         )
         last_error = None
         for attempt in range(_MAX_RETRIES):
             try:
-                logging.getLogger("tez-slayd.gemini").info(
-                    "Gemini chunk %d/%d: global_slides=%d-%d count=%d",
-                    chunk_index, len(sizes), global_start, global_end, chunk_size,
-                )
+                log.info("Gemini content chunk %d/%d: global_slides=%d-%d count=%d",
+                         chunk_index, len(sizes), global_start, global_end, chunk_size)
                 raw = await provider.generate_json(
                     chunk_prompt, max_output_tokens=settings.gemini_max_output_tokens,
                 )
-                cleaned = re.sub(r"^\s*`{3}(?:json)?\s*", "", str(raw).strip())
-                cleaned = re.sub(r"\s*`{3}\s*$", "", cleaned)
+                cleaned = re.sub(r"^\s*\x60{3}(?:json)?\s*", "", str(raw).strip())
+                cleaned = re.sub(r"\s*\x60{3}\s*$", "", cleaned)
                 parsed = json.loads(cleaned)
                 chunk_slides = parsed.get("slides") if isinstance(parsed, dict) else None
                 if not isinstance(chunk_slides, list) or len(chunk_slides) != chunk_size:
@@ -865,22 +918,23 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
                         f"Gemini chunk {chunk_index} {chunk_size} ta slayd qaytarishi kerak; hozir {actual} ta."
                     )
                 if not all(isinstance(item, dict) for item in chunk_slides):
-                    raise ValueError(f"Gemini chunk {chunk_index} ichida noto‘g‘ri slayd obyekt bor.")
+                    raise ValueError(f"Gemini chunk {chunk_index} ichida noto'g'ri slayd obyekt bor.")
+                for offset, slide in enumerate(chunk_slides):
+                    expected = chunk_plan[offset]
+                    slide["title"] = expected["title"]
+                    slide["visual_type"] = expected["visual_type"]
                 generated.extend(chunk_slides)
                 last_error = None
                 break
             except Exception as exc:
                 last_error = exc
-                if attempt + 1 < _MAX_RETRIES:
-                    if _is_retryable(exc):
-                        await asyncio.sleep(_RETRY_DELAYS[min(attempt, len(_RETRY_DELAYS) - 1)])
-                    continue
+                if attempt + 1 < _MAX_RETRIES and _is_retryable(exc):
+                    await asyncio.sleep(_RETRY_DELAYS[min(attempt, len(_RETRY_DELAYS) - 1)])
         if last_error is not None:
             raise ValueError(f"Gemini chunk {chunk_index} yaratilmadi: {last_error}") from last_error
         global_start = global_end + 1
-
     if len(generated) != slide_count:
-        raise ValueError(f"Chunk yig‘indisi xato: {len(generated)} / {slide_count} slayd.")
+        raise ValueError(f"Chunk yig'indisi xato: {len(generated)} / {slide_count} slayd.")
     return json.dumps({"slides": generated}, ensure_ascii=False)
 
 
