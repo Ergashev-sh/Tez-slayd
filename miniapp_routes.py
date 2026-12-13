@@ -18,6 +18,8 @@ from pathlib import Path
 from urllib.parse import parse_qsl
 
 from aiogram.types import BufferedInputFile
+
+from src.bot import presentation_storage
 from flask import Response, jsonify, request, send_from_directory
 
 import main_bot
@@ -128,6 +130,7 @@ def _ensure_orders_table(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_miniapp_orders_user "
         "ON miniapp_orders(telegram_id, id DESC)"
     )
+    presentation_storage.ensure_schema(conn)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS miniapp_order_requests (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -581,50 +584,54 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
             "Tahrirlash mumkin bo‘lgan PowerPoint taqdimoti tayyor."
         )
         with _db_connection() as conn:
+            presentation_storage.ensure_schema(conn)
             current_order = conn.execute(
-                "SELECT status FROM miniapp_orders WHERE id=?", (order_id,)
+                "SELECT status,tg_file_id FROM miniapp_orders WHERE id=?", (order_id,)
             ).fetchone()
         if current_order is None or current_order["status"] != "processing":
             raise RuntimeError("order_no_longer_processing")
+
+        storage_file_id = str(current_order["tg_file_id"] or "").strip()
+        if not storage_file_id:
+            slides_json = presentation_storage.encode_slides(editor_slides)
+            with _db_connection() as conn:
+                presentation_storage.ensure_schema(conn)
+                storage_chat_id, storage_thread_id = presentation_storage.storage_target(conn)
+                amount_row = conn.execute(
+                    "SELECT amount_uzs FROM miniapp_orders WHERE id=?", (order_id,)
+                ).fetchone()
+            amount = int(amount_row["amount_uzs"]) if amount_row else 0
+            archive_caption = (
+                f"📦 <b>Buyurtma #{order_id}</b>\n"
+                f"📌 Mavzu: {html_escape(topic)}\n"
+                f"📊 Slaydlar soni: {deck.slide_count}\n"
+                f"🎨 Dizayn: {html_escape(template_name)}\n"
+                f"👤 User ID: <code>{telegram_id}</code>\n"
+                f"💰 Narx: {amount:,} so‘m"
+            )
+            archived = await presentation_storage.archive_presentation(
+                bot, storage_chat_id, storage_thread_id, deck.pptx,
+                pptx_name, archive_caption,
+            )
+            storage_file_id = archived["file_id"]
+            with _db_connection() as conn:
+                presentation_storage.ensure_schema(conn)
+                conn.execute(
+                    """UPDATE miniapp_orders
+                       SET tg_file_id=?, storage_msg_id=?, slides_json=?, theme_id=?, user_id=?
+                       WHERE id=?""",
+                    (storage_file_id, archived["message_id"], slides_json,
+                     template_id, telegram_id, order_id),
+                )
+
+        # Reuse Telegram's archived file_id for user delivery: no local file.
         await bot.send_document(
-            chat_id=telegram_id,
-            document=BufferedInputFile(deck.pptx, filename=pptx_name),
-            caption=caption,
-            parse_mode="HTML",
+            chat_id=telegram_id, document=storage_file_id,
+            caption=caption, parse_mode="HTML",
         )
         delivered = _update_order(order_id, "sent", file_name=pptx_name)
         if delivered not in {"updated", "unchanged"}:
             raise RuntimeError(f"order_delivery_transition_failed:{delivered}")
-
-        # Warehouse archiving is best-effort; it must not affect user delivery.
-        try:
-            with _db_connection() as conn:
-                wallet.ensure_wallet_schema(conn)
-                warehouse_row = conn.execute(
-                    "SELECT setting_value FROM app_settings WHERE setting_key='warehouse_chat_id'"
-                ).fetchone()
-                amount_row = conn.execute(
-                    "SELECT amount_uzs FROM miniapp_orders WHERE id=?", (order_id,)
-                ).fetchone()
-            warehouse_chat_id = str(warehouse_row["setting_value"]).strip() if warehouse_row else ""
-            amount = int(amount_row["amount_uzs"]) if amount_row else 0
-            if warehouse_chat_id:
-                archive_caption = (
-                    f"📦 <b>Buyurtma #{order_id}</b>\n"
-                    f"📌 Mavzu: {html_escape(topic)}\n"
-                    f"📊 Slaydlar soni: {deck.slide_count}\n"
-                    f"🎨 Dizayn: {html_escape(template_name)}\n"
-                    f"👤 User ID: <code>{telegram_id}</code>\n"
-                    f"💰 Narx: {amount:,} so‘m"
-                )
-                await bot.send_document(
-                    chat_id=int(warehouse_chat_id),
-                    document=BufferedInputFile(deck.pptx, filename=pptx_name),
-                    caption=archive_caption,
-                    parse_mode="HTML",
-                )
-        except Exception:
-            log.exception("Warehouse archive delivery failed; order remains sent: order_id=%s", order_id)
     except Exception:
         log.exception("Mini App order generation failed: order_id=%s", order_id)
         raise

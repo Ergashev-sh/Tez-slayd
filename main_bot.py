@@ -104,6 +104,11 @@ class Settings:
     card_number: str = _env("CARD_NUMBER")
     card_holder: str = _env("CARD_HOLDER")
     miniapp_url: str = _env("MINIAPP_URL", "https://tezkorslayd.alwaysdata.net/miniapp")
+    storage_channel_id: str = _env("STORAGE_CHANNEL_ID")
+    storage_presentations_thread_id: int | None = (
+        int(_env("STORAGE_PRESENTATIONS_THREAD_ID"))
+        if _env("STORAGE_PRESENTATIONS_THREAD_ID").isdigit() else None
+    )
 
     def resolved_database_path(self) -> Path:
         path = self.database_path

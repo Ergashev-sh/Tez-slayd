@@ -41,6 +41,7 @@ class AdminChatStates(StatesGroup):
     waiting_reject_reason = State()
     waiting_template_file = State()
     waiting_warehouse_group = State()
+    waiting_storage_topic = State()
     waiting_broadcast_message = State()
     waiting_setting_value = State()
     waiting_admin_id = State()
@@ -62,6 +63,8 @@ def _ensure(conn: sqlite3.Connection) -> None:
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, finished_at TEXT
     )""")
+    from src.bot import presentation_storage
+    presentation_storage.ensure_schema(conn)
     generation_queue.ensure_generation_jobs(conn)
 
 
@@ -313,7 +316,8 @@ async def show_templates(message: Message) -> None:
 async def show_warehouse(message: Message) -> None:
     with _db() as conn:
         _ensure(conn)
-        chat_id = _settings_get(conn, "warehouse_chat_id")
+        chat_id = _settings_get(conn, "storage_channel_id") or _settings_get(conn, "warehouse_chat_id")
+        thread_id = _settings_get(conn, "storage_presentations_thread_id")
     info = "Ulanmagan"
     if chat_id:
         try:
@@ -321,9 +325,11 @@ async def show_warehouse(message: Message) -> None:
             info = f"{escape(chat.title or chat.full_name or str(chat.id))} (<code>{chat.id}</code>)"
         except Exception:
             info = f"<code>{escape(chat_id)}</code> (chat ma’lumoti olinmadi)"
-    await message.answer("🗄 <b>Omborxona</b>\nJoriy guruh: " + info,
+    topic_info = f"\nMavzu «Taqdimotlar»: <code>{escape(thread_id)}</code>" if thread_id else "\nMavzu «Taqdimotlar»: <b>ulanmagan</b>"
+    await message.answer("🗄 <b>Omborxona</b>\nJoriy guruh: " + info + topic_info,
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [_button("🔗 Guruh ulash", "adm_wh:connect"), _button("❌ Guruhni uzish", "adm_wh:disconnect")],
+            [_button("🔗 Guruh ulash", "adm_wh:connect"), _button("🧵 Taqdimotlar mavzusi ID", "adm_wh:topic")],
+            [_button("❌ Guruhni uzish", "adm_wh:disconnect")],
             [_button("⬅️ Admin menyu", "adm:home")],
         ]))
 
@@ -599,11 +605,16 @@ async def warehouse_action(callback: CallbackQuery, state: FSMContext) -> None:
     action = callback.data.split(":")[1]
     if action == "connect":
         await state.set_state(AdminChatStates.waiting_warehouse_group)
-        await callback.message.answer("Guruh ID sini (-100...) yuboring yoki guruhdan xabarni forward qiling.")
+        await callback.message.answer("Forum guruh ID sini (-100...) yuboring yoki guruhdan xabarni forward qiling. Bot administrator bo‘lishi shart.")
+    elif action == "topic":
+        await state.set_state(AdminChatStates.waiting_storage_topic)
+        await callback.message.answer("«Taqdimotlar» forum mavzusining message_thread_id raqamini yuboring.")
     else:
         with _db() as conn:
             _ensure(conn)
             _settings_set(conn, "warehouse_chat_id", "", callback.from_user.id)
+            _settings_set(conn, "storage_channel_id", "", callback.from_user.id)
+            _settings_set(conn, "storage_presentations_thread_id", "", callback.from_user.id)
         await callback.message.answer("Ombor guruhi uzildi.", reply_markup=_menu())
     await callback.answer()
 
@@ -634,6 +645,7 @@ async def warehouse_group_received(message: Message, state: FSMContext) -> None:
         with _db() as conn:
             _ensure(conn)
             _settings_set(conn, "warehouse_chat_id", str(chat_id), message.from_user.id)
+            _settings_set(conn, "storage_channel_id", str(chat_id), message.from_user.id)
         await state.clear()
         await message.answer(f"✅ Ombor ulandi: <b>{escape(chat.title or str(chat_id))}</b> (<code>{chat_id}</code>)", reply_markup=_menu())
     except (ValueError, TypeError) as exc:
@@ -641,6 +653,40 @@ async def warehouse_group_received(message: Message, state: FSMContext) -> None:
     except Exception:
         log.exception("Warehouse connection validation failed")
         await message.answer("❌ Guruhga kirish yoki xabar yuborish imkoni bo‘lmadi. Botni guruhga admin qiling.")
+
+
+@router.message(AdminChatStates.waiting_storage_topic)
+async def storage_topic_received(message: Message, state: FSMContext) -> None:
+    if not await require_admin(message):
+        return
+    raw = (message.text or "").strip()
+    if raw == "/cancel":
+        await state.clear()
+        await message.answer("Mavzu sozlamasi bekor qilindi.", reply_markup=_menu())
+        return
+    try:
+        thread_id = int(raw)
+        if thread_id <= 0:
+            raise ValueError("Thread ID musbat butun son bo‘lishi kerak.")
+        with _db() as conn:
+            _ensure(conn)
+            chat_raw = _settings_get(conn, "storage_channel_id") or _settings_get(conn, "warehouse_chat_id")
+        if not chat_raw:
+            raise ValueError("Avval ombor forum guruhini ulang.")
+        await message.bot.send_message(
+            int(chat_raw), "✅ Tez Slayd «Taqdimotlar» mavzusi ulandi.",
+            message_thread_id=thread_id,
+        )
+        with _db() as conn:
+            _ensure(conn)
+            _settings_set(conn, "storage_presentations_thread_id", str(thread_id), message.from_user.id)
+        await state.clear()
+        await message.answer(f"✅ «Taqdimotlar» mavzusi ulandi: <code>{thread_id}</code>", reply_markup=_menu())
+    except ValueError as exc:
+        await message.answer(f"❌ {escape(str(exc))}")
+    except Exception:
+        log.exception("Storage presentations topic validation failed")
+        await message.answer("❌ Mavzuga xabar yuborilmadi. Botni forum guruhda administrator qiling va thread ID ni tekshiring.")
 
 
 @router.callback_query(F.data.startswith("adm_set:"))
