@@ -58,5 +58,66 @@ class AllPresentonTemplatesExportTests(unittest.TestCase):
                             self.assertEqual(len(names), slide_count)
 
 
+    def test_horizon_25_slide_business_plan_replaces_demo_copy_and_maps_cards_once(self):
+        from pptx import Presentation
+
+        slides = []
+        for index in range(1, 26):
+            role = "title" if index == 1 else "thanks" if index == 25 else "content"
+            archetype = "title" if index == 1 else "thanks" if index == 25 else (
+                "process" if index == 3 else "single_focus"
+            )
+            bullets = (
+                [f"Yo‘nalish {n} — Biznes rejaning {n}-yo‘nalishi bo‘yicha aniq tahlil va amaliy natija."
+                 for n in range(1, 6)]
+                if index == 3 else
+                ([] if role in {"title", "thanks"} else [
+                    f"{index}-slaydning {n}-muhim fikri — O‘zbekistondagi biznes loyihasi uchun {n}-amaliy tavsiya."
+                    for n in range(1, 4)
+                ])
+            )
+            slides.append({
+                "role": role,
+                "selected_archetype": archetype,
+                "theme_id": "horizon",
+                "title": "Biznes reja" if index == 1 else (
+                    "E’tiboringiz uchun rahmat!" if index == 25 else f"Biznes reja — {index}-bo‘lim"
+                ),
+                "body": "Loyiha maqsadi, bozor tahlili va moliyaviy barqarorlik bo‘yicha yakuniy xulosa.",
+                "subtitle": "25 slaydli biznes reja taqdimoti",
+                "bullets": bullets,
+                "layout_plan": {"selected_archetype": archetype},
+            })
+
+        payload = build_editable_pptx(slides, "horizon", "Biznes reja")
+        presentation = Presentation(io.BytesIO(payload))
+        self.assertEqual(len(presentation.slides), 25)
+        all_text = [
+            shape.text
+            for slide in presentation.slides
+            for shape in slide.shapes
+            if getattr(shape, "has_text_frame", False) and shape.text.strip()
+        ]
+        normalized = "\\n".join(all_text).casefold()
+        for stale in (
+            "kathmandu", "npr 28.5m", "anantarealty", "execute nda",
+            "hello@horizonheightsite.com", "baluwatar", "infinity rooftop pool",
+            "luxury residential apartments", "1,250 sq ft", "next steps",
+        ):
+            self.assertNotIn(stale, normalized, f"Imported demo text survived: {stale}")
+
+        card_texts = [
+            shape.text.strip()
+            for shape in presentation.slides[2].shapes
+            if getattr(shape, "has_text_frame", False) and shape.text.strip()
+        ]
+        headings = [value for value in card_texts if value.startswith("Yo‘nalish ")]
+        self.assertEqual(len(headings), 5)
+        self.assertEqual(len(set(headings)), 5)
+        self.assertIn("E’tiboringiz uchun rahmat!", all_text)
+        self.assertTrue(any("Biznes reja" in value and "yakuniy xulosa" in value.casefold()
+                            for value in all_text))
+
+
 if __name__ == "__main__":
     unittest.main()
