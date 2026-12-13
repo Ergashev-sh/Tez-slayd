@@ -31,9 +31,11 @@ log = logging.getLogger("tez-slayd.webhook")
 
 
 def _safe_generation_error(exc: Exception) -> str:
-    """Return only a stable exception class; exception text may contain PII or secrets."""
+    """Return bounded exception detail for actionable generation diagnostics."""
     name = type(exc).__name__
-    return name if name.isidentifier() else "GenerationError"
+    if not name.isidentifier():
+        name = "GenerationError"
+    return f"{name}: {exc}"[:500]
 
 WEBHOOK_PATH = "/telegram/webhook"
 WEBHOOK_URL = os.getenv(
