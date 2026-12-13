@@ -228,11 +228,11 @@ class MainBotOutlineTests(unittest.TestCase):
         result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
         self.assertEqual(result.slides[-1].bullets, [])
 
-    def test_invalid_visual_type_is_rejected(self):
+    def test_non_string_visual_type_is_normalized_to_content(self):
         data = make_outline(10)
         data["slides"][3]["visual_type"] = ["not", "a", "type"]
-        with self.assertRaisesRegex(ValueError, "visual_type"):
-            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slides[3].visual_type, "content")
 
     def test_requires_the_final_thanks_title(self):
         data = make_outline(10)
