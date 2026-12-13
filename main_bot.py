@@ -821,6 +821,75 @@ def _build_outline_repair_prompt(base_prompt: str, validation_error: str) -> str
     )
 
 
+async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_prompt: str) -> str:
+    """Generate large outlines in bounded 8–10 slide Gemini requests."""
+    sizes = []
+    remaining = slide_count
+    while remaining:
+        if remaining > 10:
+            size = 9 if remaining - 9 >= 8 else 10 if remaining - 10 >= 8 else remaining
+        else:
+            size = remaining
+        sizes.append(size)
+        remaining -= size
+    generated = []
+    global_start = 1
+    for chunk_index, chunk_size in enumerate(sizes, start=1):
+        global_end = global_start + chunk_size - 1
+        chunk_prompt = (
+            base_prompt
+            + "\\n\\nCHUNK MODE — MUHIM: umumiy taqdimot aynan " + str(slide_count) + " slayd. "
+            + "Faqat global tartibdagi " + str(global_start) + "–" + str(global_end)
+            + "-slaydlarni yarat. JSON slides massivida aynan " + str(chunk_size)
+            + " ta obyekt bo‘lsin; boshqa slaydlarni qaytarma. "
+            + "Slayd raqamlari global taqdimotdagi o‘rnini anglatadi. "
+            + "1-slayd muqova, 2-slayd Reja, 3-slayd Kirish; umumiy taqdimotning "
+            + str(slide_count - 2) + "-slaydi Xulosa, " + str(slide_count - 1)
+            + "-slaydi Foydalanilgan manbalar, " + str(slide_count)
+            + "-slaydi E’tiboringiz uchun rahmat bo‘lishi shart. "
+            + "Partiya ichidagi birinchi yoki oxirgi slaydni butun taqdimotning muqovasi/rahmati deb talqin qilma. "
+            + "Faqat JSON qaytar: {\\"slides\\":[...]} ."
+        )
+        last_error = None
+        for attempt in range(_MAX_RETRIES):
+            try:
+                log = logging.getLogger("tez-slayd.gemini")
+                log.info(
+                    "Gemini chunk %d/%d: global_slides=%d-%d count=%d",
+                    chunk_index, len(sizes), global_start, global_end, chunk_size,
+                )
+                raw = await provider.generate_json(
+                    chunk_prompt, max_output_tokens=settings.gemini_max_output_tokens,
+                )
+                cleaned = re.sub(r"^\\s*\\x60{3}(?:json)?\\s*", "", str(raw).strip())
+                cleaned = re.sub(r"\\s*\\x60{3}\\s*$", "", cleaned)
+                parsed = json.loads(cleaned)
+                chunk_slides = parsed.get("slides") if isinstance(parsed, dict) else None
+                if not isinstance(chunk_slides, list) or len(chunk_slides) != chunk_size:
+                    actual = len(chunk_slides) if isinstance(chunk_slides, list) else 0
+                    raise ValueError(
+                        f"Gemini chunk {chunk_index} {chunk_size} ta slayd qaytarishi kerak; hozir {actual} ta."
+                    )
+                if not all(isinstance(item, dict) for item in chunk_slides):
+                    raise ValueError(f"Gemini chunk {chunk_index} ichida noto‘g‘ri slayd obyekt bor.")
+                generated.extend(chunk_slides)
+                last_error = None
+                break
+            except Exception as exc:
+                last_error = exc
+                if attempt + 1 < _MAX_RETRIES and _is_retryable(exc):
+                    await asyncio.sleep(_RETRY_DELAYS[min(attempt, len(_RETRY_DELAYS) - 1)])
+                    continue
+                if attempt + 1 < _MAX_RETRIES:
+                    continue
+        if last_error is not None:
+            raise ValueError(f"Gemini chunk {chunk_index} yaratilmadi: {last_error}") from last_error
+        global_start = global_end + 1
+    if len(generated) != slide_count:
+        raise ValueError(f"Chunk yig‘indisi xato: {len(generated)} / {slide_count} slayd.")
+    return json.dumps({"slides": generated}, ensure_ascii=False)
+
+
 async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
     """Gemini orqali taqdimot tarkibini yaratadi (avtomatik retry bilan)."""
     log = logging.getLogger("tez-slayd.gemini")
@@ -835,9 +904,12 @@ async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
     for attempt in range(_MAX_RETRIES):
         try:
             log.info("Gemini so'rovi (urinish %d/%d): mavzu=%r", attempt + 1, _MAX_RETRIES, topic)
-            response_text = await provider.generate_json(
-                prompt, max_output_tokens=settings.gemini_max_output_tokens
-            )
+            if slide_count > 12:
+                response_text = await _generate_outline_chunks(provider, topic, slide_count, prompt)
+            else:
+                response_text = await provider.generate_json(
+                    prompt, max_output_tokens=settings.gemini_max_output_tokens
+                )
             outline = _parse_outline(response_text, topic, slide_count)
             if first_valid_outline is None:
                 first_valid_outline = outline
