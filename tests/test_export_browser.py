@@ -208,7 +208,6 @@ class EditablePowerPointExportTests(unittest.TestCase):
 
     def test_export_integrity_bounds_and_resource_budget_for_10_15_25_slides(self):
         themes = list(_THEMES)
-        combined_export_elapsed = 0.0
         for count, density in ((10, "sparse"), (10, "dense"), (15, "sparse"), (15, "dense"), (25, "sparse"), (25, "dense")):
             slides = []
             for index in range(count):
@@ -229,7 +228,6 @@ class EditablePowerPointExportTests(unittest.TestCase):
                 slides, theme, "Resource benchmark", return_quality_report=True
             )
             elapsed = time.perf_counter() - started
-            combined_export_elapsed += elapsed
             _, peak = tracemalloc.get_traced_memory()
             tracemalloc.stop()
             self.assertLess(peak, 60 * 1024 * 1024, f"peak allocation {peak} bytes")
@@ -254,6 +252,32 @@ class EditablePowerPointExportTests(unittest.TestCase):
                     if shape.has_text_frame:
                         self.assertEqual(shape.text_frame.auto_size, MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE)
             self.assertEqual(report["out_of_bounds_shapes"], 0)
+
+        # Measure the requested 10/15/25-slide production budget without
+        # tracemalloc overhead. Dense cases remain covered above for memory,
+        # integrity, bounds, and the unchanged per-export 20s ceiling.
+        combined_export_elapsed = 0.0
+        for count in (10, 15, 25):
+            slides = []
+            text = (
+                "Detailed explanatory content describing the concept, evidence, "
+                "method, result, and implication. " * 5
+            )
+            for index in range(count):
+                slides.append({
+                    "role": "content", "title": f"Slide {index + 1}",
+                    "body": text,
+                    "bullets": [text] * 8,
+                    "selected_archetype": "single_focus" if index % 2 else "agenda",
+                    "layout_plan": {"selected_archetype": "single_focus" if index % 2 else "agenda"},
+                })
+            theme = themes[(count + 1) % len(themes)]
+            started = time.perf_counter()
+            pptx_bytes = build_editable_pptx(slides, theme, "Timed export benchmark")
+            elapsed = time.perf_counter() - started
+            combined_export_elapsed += elapsed
+            self.assertTrue(pptx_bytes.startswith(b"PK"))
+            self.assertLess(elapsed, 20.0, f"{count}-slide export took {elapsed:.2f}s")
 
         self.assertLess(
             combined_export_elapsed, 10.0,
