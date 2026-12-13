@@ -1835,17 +1835,6 @@ html[data-theme="dark"] .tpl-thumb .mini-slide-heading {
 .tpl-thumb.presenton-thumb .mini-slide-heading {
   display: none;
 }
-.tpl-thumb.presenton-thumb .mini-slide-badge {
-  position: absolute;
-  z-index: 2;
-  left: 8px;
-  top: 8px;
-  background: rgba(15, 23, 42, .72);
-  color: #F8FAFC;
-  border-radius: 999px;
-  padding: 3px 7px;
-}
-
 /* Template modal and editor canvases stay true 16:9 without nested scrolling. */
 #modalSlideCanvas {
   width: 100%;

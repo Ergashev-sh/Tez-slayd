@@ -544,6 +544,11 @@ def _parse_outline(
             ):
                 comparison_sides = []
 
+        if visual_type == "comparison" and len(comparison_sides) != 2:
+            raise ValueError(
+                f"{index}-slayd comparison uchun aynan 2 ta mazmunli ustun kerak."
+            )
+
         raw_steps = item.get("steps", [])
         steps: list[dict] = []
         if isinstance(raw_steps, list) and 2 <= len(raw_steps) <= 8:
