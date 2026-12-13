@@ -534,7 +534,7 @@ def _render_presenton_element(slide, element: dict, item: dict, theme_id: str, c
     return 0
 
 
-def _render_layout_component(slide, component: dict, item: dict, theme_id: str, colors: dict) -> int:
+def _render_layout_component(slide, component: dict, item: dict, theme_id: str, colors: dict, font_family: str) -> int:
     """Render a positioned layout component and its actual element tree."""
     position = component.get("position") if isinstance(component.get("position"), dict) else {}
     base_x, base_y = float(position.get("x", 0) or 0), float(position.get("y", 0) or 0)
@@ -545,7 +545,7 @@ def _render_layout_component(slide, component: dict, item: dict, theme_id: str, 
         # under each component's elements array.
         elements = [component] if component.get("type") else []
     return sum(
-        _render_presenton_element(slide, element, item, theme_id, colors, "Aptos", base_x, base_y)
+        _render_presenton_element(slide, element, item, theme_id, colors, font_family, base_x, base_y)
         for element in elements
     )
 
@@ -596,7 +596,7 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
     rendered_elements = 0
     for component in _component_items(layout):
         try:
-            rendered_elements += _render_layout_component(slide, component, content_item, theme_id, colors)
+            rendered_elements += _render_layout_component(slide, component, content_item, theme_id, colors, font_family)
         except Exception:
             log.warning("presenton_component_render_failed layout=%s component=%s",
                         layout.get("id"), component.get("id"), exc_info=True)
