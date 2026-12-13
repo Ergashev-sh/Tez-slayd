@@ -18,8 +18,6 @@ from pathlib import Path
 from urllib.parse import parse_qsl
 
 from aiogram.types import BufferedInputFile
-
-from src.bot import presentation_storage
 from flask import Response, jsonify, request, send_from_directory
 
 import main_bot
@@ -130,7 +128,6 @@ def _ensure_orders_table(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_miniapp_orders_user "
         "ON miniapp_orders(telegram_id, id DESC)"
     )
-    presentation_storage.ensure_schema(conn)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS miniapp_order_requests (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -584,54 +581,50 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
             "Tahrirlash mumkin bo‘lgan PowerPoint taqdimoti tayyor."
         )
         with _db_connection() as conn:
-            presentation_storage.ensure_schema(conn)
             current_order = conn.execute(
-                "SELECT status,tg_file_id FROM miniapp_orders WHERE id=?", (order_id,)
+                "SELECT status FROM miniapp_orders WHERE id=?", (order_id,)
             ).fetchone()
         if current_order is None or current_order["status"] != "processing":
             raise RuntimeError("order_no_longer_processing")
-
-        storage_file_id = str(current_order["tg_file_id"] or "").strip()
-        if not storage_file_id:
-            slides_json = presentation_storage.encode_slides(editor_slides)
-            with _db_connection() as conn:
-                presentation_storage.ensure_schema(conn)
-                storage_chat_id, storage_thread_id = presentation_storage.storage_target(conn)
-                amount_row = conn.execute(
-                    "SELECT amount_uzs FROM miniapp_orders WHERE id=?", (order_id,)
-                ).fetchone()
-            amount = int(amount_row["amount_uzs"]) if amount_row else 0
-            archive_caption = (
-                f"📦 <b>Buyurtma #{order_id}</b>\n"
-                f"📌 Mavzu: {html_escape(topic)}\n"
-                f"📊 Slaydlar soni: {deck.slide_count}\n"
-                f"🎨 Dizayn: {html_escape(template_name)}\n"
-                f"👤 User ID: <code>{telegram_id}</code>\n"
-                f"💰 Narx: {amount:,} so‘m"
-            )
-            archived = await presentation_storage.archive_presentation(
-                bot, storage_chat_id, storage_thread_id, deck.pptx,
-                pptx_name, archive_caption,
-            )
-            storage_file_id = archived["file_id"]
-            with _db_connection() as conn:
-                presentation_storage.ensure_schema(conn)
-                conn.execute(
-                    """UPDATE miniapp_orders
-                       SET tg_file_id=?, storage_msg_id=?, slides_json=?, theme_id=?, user_id=?
-                       WHERE id=?""",
-                    (storage_file_id, archived["message_id"], slides_json,
-                     template_id, telegram_id, order_id),
-                )
-
-        # Reuse Telegram's archived file_id for user delivery: no local file.
         await bot.send_document(
-            chat_id=telegram_id, document=storage_file_id,
-            caption=caption, parse_mode="HTML",
+            chat_id=telegram_id,
+            document=BufferedInputFile(deck.pptx, filename=pptx_name),
+            caption=caption,
+            parse_mode="HTML",
         )
         delivered = _update_order(order_id, "sent", file_name=pptx_name)
         if delivered not in {"updated", "unchanged"}:
             raise RuntimeError(f"order_delivery_transition_failed:{delivered}")
+
+        # Warehouse archiving is best-effort; it must not affect user delivery.
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                warehouse_row = conn.execute(
+                    "SELECT setting_value FROM app_settings WHERE setting_key='warehouse_chat_id'"
+                ).fetchone()
+                amount_row = conn.execute(
+                    "SELECT amount_uzs FROM miniapp_orders WHERE id=?", (order_id,)
+                ).fetchone()
+            warehouse_chat_id = str(warehouse_row["setting_value"]).strip() if warehouse_row else ""
+            amount = int(amount_row["amount_uzs"]) if amount_row else 0
+            if warehouse_chat_id:
+                archive_caption = (
+                    f"📦 <b>Buyurtma #{order_id}</b>\n"
+                    f"📌 Mavzu: {html_escape(topic)}\n"
+                    f"📊 Slaydlar soni: {deck.slide_count}\n"
+                    f"🎨 Dizayn: {html_escape(template_name)}\n"
+                    f"👤 User ID: <code>{telegram_id}</code>\n"
+                    f"💰 Narx: {amount:,} so‘m"
+                )
+                await bot.send_document(
+                    chat_id=int(warehouse_chat_id),
+                    document=BufferedInputFile(deck.pptx, filename=pptx_name),
+                    caption=archive_caption,
+                    parse_mode="HTML",
+                )
+        except Exception:
+            log.exception("Warehouse archive delivery failed; order remains sent: order_id=%s", order_id)
     except Exception:
         log.exception("Mini App order generation failed: order_id=%s", order_id)
         raise
@@ -976,23 +969,82 @@ def register_miniapp_routes(app) -> None:
                 if not _is_admin(conn, user["id"]):
                     return jsonify({"ok": False, "error": "forbidden"}), 403
                 _ensure_orders_table(conn)
+                generation_queue.ensure_generation_jobs(conn)
+                query = """SELECT o.id,o.telegram_id,o.topic,o.slide_count,o.template_name,
+                                  o.amount_uzs,o.status,o.error_message,
+                                  COALESCE(g.last_error,o.error_message) AS last_error,
+                                  o.file_name,o.created_at,o.updated_at,g.status AS job_status
+                           FROM miniapp_orders o
+                           LEFT JOIN generation_jobs g ON g.order_id=o.id"""
+                params = ()
                 if status_filter:
-                    rows = conn.execute(
-                        """SELECT id,telegram_id,topic,slide_count,template_name,amount_uzs,
-                                  status,error_message,file_name,created_at,updated_at
-                           FROM miniapp_orders WHERE status=? ORDER BY id DESC LIMIT 200""",
-                        (status_filter,),
-                    ).fetchall()
-                else:
-                    rows = conn.execute(
-                        """SELECT id,telegram_id,topic,slide_count,template_name,amount_uzs,
-                                  status,error_message,file_name,created_at,updated_at
-                           FROM miniapp_orders ORDER BY id DESC LIMIT 200"""
-                    ).fetchall()
+                    query += " WHERE o.status=?"
+                    params = (status_filter,)
+                query += " ORDER BY o.id DESC LIMIT 200"
+                rows = conn.execute(query, params).fetchall()
         except sqlite3.Error:
             app.logger.exception("Admin order list failed")
             return jsonify({"ok": False, "error": "database_unavailable"}), 503
         return jsonify({"ok": True, "orders": [dict(row) for row in rows]})
+
+    @app.post("/api/admin/orders/<int:order_id>/retry")
+    def miniapp_admin_retry_order(order_id: int):
+        try:
+            user = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                if not _is_admin(conn, user["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                _ensure_orders_table(conn)
+                _ensure_order_events_table(conn)
+                generation_queue.ensure_generation_jobs(conn)
+                if not conn.in_transaction:
+                    conn.execute("BEGIN IMMEDIATE")
+                order = conn.execute(
+                    "SELECT id,status FROM miniapp_orders WHERE id=?", (order_id,)
+                ).fetchone()
+                if order is None:
+                    return jsonify({"ok": False, "error": "order_not_found"}), 404
+                if str(order["status"]) != "failed":
+                    return jsonify({"ok": False, "error": "order_not_failed"}), 409
+                job = conn.execute(
+                    "SELECT id,status FROM generation_jobs WHERE order_id=?", (order_id,)
+                ).fetchone()
+                if job is None:
+                    generation_queue.enqueue_generation_job(conn, order_id, {"order_id": order_id})
+                elif str(job["status"]) != "failed":
+                    return jsonify({"ok": False, "error": "generation_job_not_failed"}), 409
+                else:
+                    conn.execute(
+                        """UPDATE generation_jobs
+                           SET status='queued',attempts=0,next_run_at=?,locked_at=NULL,
+                               last_error=NULL,updated_at=CURRENT_TIMESTAMP
+                           WHERE id=? AND status='failed'""",
+                        (time.time(), int(job["id"])),
+                    )
+                updated = conn.execute(
+                    """UPDATE miniapp_orders
+                       SET status='queued',error_message=NULL,finished_at=NULL,
+                           updated_at=CURRENT_TIMESTAMP
+                       WHERE id=? AND status='failed'""",
+                    (order_id,),
+                )
+                if updated.rowcount != 1:
+                    return jsonify({"ok": False, "error": "order_retry_conflict"}), 409
+                _record_order_event(
+                    conn, order_id, "failed", "queued",
+                    actor_telegram_id=int(user["id"]), details="admin_retry",
+                )
+        except sqlite3.Error:
+            app.logger.exception("Admin order retry failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        return jsonify({
+            "ok": True, "order_id": order_id, "status": "queued",
+            "message": "Buyurtma qayta navbatga qo‘yildi.",
+        }), 202
 
     @app.get("/api/admin/users")
     def miniapp_admin_users():
