@@ -278,6 +278,18 @@ def _renew_generation_job_lease(job_id: int, attempt: int) -> bool:
         return generation_queue.renew_lease(connection, job_id, attempt)
 
 
+def _persist_generation_order_error(order_id: int, error_text: str, terminal: bool) -> None:
+    with main_bot._db_connection() as connection:
+        connection.execute(
+            """UPDATE miniapp_orders
+               SET status=CASE WHEN ? THEN 'failed' ELSE 'queued' END,
+                   error_message=?, finished_at=CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE NULL END,
+                   updated_at=CURRENT_TIMESTAMP
+               WHERE id=? AND status != 'sent'""",
+            (int(terminal), error_text[:500], int(terminal), order_id),
+        )
+
+
 def _fail_generation_job(job_id: int, attempt: int, error_name: str) -> bool | None:
     with _queue_connection() as connection:
         return generation_queue.fail_job(connection, job_id, attempt, error_name)
@@ -391,6 +403,7 @@ async def _generation_queue_worker() -> None:
                     _fail_generation_job, int(job["id"]), int(job["attempt"]),
                     safe_error,
                 )
+                await asyncio.to_thread(_persist_generation_order_error, order_id, safe_error, bool(final))
                 if final is False:
                     await asyncio.to_thread(miniapp_routes._update_order, order_id, "queued")
                 elif final is None:
