@@ -1,55 +1,51 @@
-"""Tests for bounded Gemini outline chunk generation."""
+"""Regression tests for chunked generation of large presentation outlines."""
 from __future__ import annotations
 
 import asyncio
 import json
+import re
 import unittest
-from unittest.mock import AsyncMock
 
 import main_bot
 
 
 class LargeOutlineChunkingTests(unittest.TestCase):
-    def test_25_slide_outline_is_requested_as_9_8_8_chunks(self):
-        calls = []
-
+    def _provider(self, slide_count, calls):
         async def generate_json(prompt, max_output_tokens):
-            import re
-            match = re.search(r"global tartibdagi (\d+)–(\d+)-slaydlarni", prompt)
+            if "STRUKTURAVIY OUTLINE yarat" in prompt:
+                return json.dumps({"slides": [
+                    {"title": f"Reja sarlavhasi {i}", "visual_type": "content",
+                     "key_points": [f"Asosiy yo'nalish {i}"]}
+                    for i in range(1, slide_count + 1)
+                ]}, ensure_ascii=False)
+            match = re.search(r"global tartibdagi (\d+)–(\d+)", prompt)
             self.assertIsNotNone(match)
-            start, end = map(int, match.groups())
-            count = end - start + 1
-            calls.append((start, end, count))
-            return json.dumps({"slides": [
-                {"title": f"Slayd {index}", "bullets": ["Dalil va amaliy misol"],
-                 "speaker_note": "Izoh", "visual_type": "content"}
-                for index in range(start, end + 1)
-            ]}, ensure_ascii=False)
-
-        provider = type("Provider", (), {"generate_json": staticmethod(generate_json)})()
-        result = asyncio.run(main_bot._generate_outline_chunks(provider, "Sinov mavzusi", 25, "Asosiy prompt"))
-        slides = json.loads(result)["slides"]
-        self.assertEqual([len(slides), len(calls)], [25, 3])
-        self.assertEqual([item[2] for item in calls], [9, 8, 8])
-        self.assertEqual(calls[0][0], 1)
-        self.assertEqual(calls[-1][1], 25)
-
-    def test_20_slide_outline_uses_two_ten_slide_chunks(self):
-        calls = []
-
-        async def generate_json(prompt, max_output_tokens):
-            import re
-            match = re.search(r"global tartibdagi (\d+)–(\d+)-slaydlarni", prompt)
             start, end = map(int, match.groups())
             calls.append(end - start + 1)
             return json.dumps({"slides": [
-                {"title": f"Slayd {index}", "bullets": ["Sinov mazmuni"],
-                 "speaker_note": "Izoh", "visual_type": "content"}
-                for index in range(start, end + 1)
+                {"title": f"Draft {i}", "visual_type": "content",
+                 "bullets": ["Dalil va amaliy misol"], "speaker_note": "Izoh"}
+                for i in range(start, end + 1)
             ]}, ensure_ascii=False)
+        return type("Provider", (), {"generate_json": staticmethod(generate_json)})()
 
-        provider = type("Provider", (), {"generate_json": staticmethod(generate_json)})()
-        asyncio.run(main_bot._generate_outline_chunks(provider, "Sinov mavzusi", 20, "Asosiy prompt"))
+    def test_25_slide_outline_is_requested_as_9_8_8_chunks(self):
+        calls = []
+        result = asyncio.run(main_bot._generate_outline_chunks(
+            self._provider(25, calls), "Sinov mavzusi", 25, "Asosiy prompt"
+        ))
+        slides = json.loads(result)["slides"]
+        self.assertEqual(len(slides), 25)
+        self.assertEqual(calls, [9, 8, 8])
+        self.assertEqual(slides[0]["title"], "Reja sarlavhasi 1")
+        self.assertEqual(slides[-1]["title"], "E’tiboringiz uchun rahmat")
+
+    def test_20_slide_outline_uses_two_ten_slide_chunks(self):
+        calls = []
+        result = asyncio.run(main_bot._generate_outline_chunks(
+            self._provider(20, calls), "Sinov mavzusi", 20, "Asosiy prompt"
+        ))
+        self.assertEqual(len(json.loads(result)["slides"]), 20)
         self.assertEqual(calls, [10, 10])
 
 
