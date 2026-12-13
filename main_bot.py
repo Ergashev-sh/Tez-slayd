@@ -635,7 +635,7 @@ def _parse_outline(
 
         subtitle = "" if is_thanks_slide else str(item.get("subtitle") or "").strip()
         image_alt = "" if is_thanks_slide else str(item.get("image_alt") or "").strip()
-        if not is_thanks_slide and index != 1 and not bullets:
+        if not is_thanks_slide and index != 1 and not structural_position and not structured_visual and not bullets:
             content_value = item.get("content")
             if isinstance(content_value, dict):
                 content_value = " — ".join(
