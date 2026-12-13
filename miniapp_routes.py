@@ -1006,24 +1006,24 @@ def register_miniapp_routes(app) -> None:
                 if not conn.in_transaction:
                     conn.execute("BEGIN IMMEDIATE")
                 order = conn.execute(
-                    "SELECT id,status FROM miniapp_orders WHERE id=?", (order_id,)
+                    "SELECT id,status,error_message FROM miniapp_orders WHERE id=?", (order_id,)
                 ).fetchone()
                 if order is None:
                     return jsonify({"ok": False, "error": "order_not_found"}), 404
                 # Failed queue rows may be retried even when the order ledger is stale.
                 job = conn.execute(
-                    "SELECT id,status FROM generation_jobs WHERE order_id=?", (order_id,)
+                    "SELECT id,status,locked_at FROM generation_jobs WHERE order_id=?", (order_id,)
                 ).fetchone()
                 if job is None:
                     generation_queue.enqueue_generation_job(conn, order_id, {"order_id": order_id})
-                elif str(job["status"]) != "processing":
+                elif str(job["status"]) not in {"failed", "processing"}:
                     return jsonify({"ok": False, "error": "generation_job_not_retryable"}), 409
                 else:
                     conn.execute(
                         """UPDATE generation_jobs
                            SET status='queued',attempts=0,next_run_at=?,locked_at=NULL,
                                last_error=NULL,updated_at=CURRENT_TIMESTAMP
-                           WHERE id=? AND status='failed'""",
+                           WHERE id=? AND status IN ('failed','processing')""",
                         (time.time(), int(job["id"])),
                     )
                 updated = conn.execute(
@@ -1036,7 +1036,7 @@ def register_miniapp_routes(app) -> None:
                 if updated.rowcount != 1:
                     return jsonify({"ok": False, "error": "order_retry_conflict"}), 409
                 _record_order_event(
-                    conn, order_id, "failed", "queued",
+                    conn, order_id, str(order["status"]), "queued",
                     actor_telegram_id=int(user["id"]), details="admin_retry",
                 )
         except sqlite3.Error:
