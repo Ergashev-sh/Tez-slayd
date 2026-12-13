@@ -16,7 +16,7 @@ from typing import Any
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
 
@@ -551,10 +551,14 @@ def build_editable_pptx(
         ]
         if len(slide_xml) != total:
             raise RuntimeError("PPTX slaydlar soni tekshiruvdan o'tmadi.")
-        for name in slide_xml:
-            xml = archive.read(name).decode("utf-8")
-            if "<p:pic>" in xml:
-                raise RuntimeError("Editable PPTX ichida full-slide rasm topildi.")
+        for slide in presentation.slides:
+            for shape in slide.shapes:
+                if (
+                    shape.shape_type == MSO_SHAPE_TYPE.PICTURE
+                    and shape.width >= int(SLIDE_W * 0.98)
+                    and shape.height >= int(SLIDE_H * 0.98)
+                ):
+                    raise RuntimeError("Editable PPTX ichida full-slide rasm topildi.")
     duration_ms = round((time.perf_counter() - started_at) * 1000, 2)
     log.info(
         "pptx_export_complete %s",
