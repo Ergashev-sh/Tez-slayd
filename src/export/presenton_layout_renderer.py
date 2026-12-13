@@ -311,7 +311,7 @@ def _render_vector(slide, component: dict, colors: dict) -> None:
 # ---------------------------------------------------------------------------
 
 def _render_image(slide, component: dict, theme_id: str):
-    src = component.get("src") or component.get("path") or component.get("file")
+    src = component.get("data") or component.get("src") or component.get("path") or component.get("file")
     if not isinstance(src, str) or not src:
         return None
     theme_root = (TEMPLATES_ROOT / theme_id).resolve()
@@ -414,6 +414,128 @@ def _render_text_block(slide, component: dict, role: str, item: dict, colors: di
     return box
 
 
+def _render_presenton_element(slide, element: dict, item: dict, theme_id: str, colors: dict,
+                              parent_x: float = 0.0, parent_y: float = 0.0) -> int:
+    """Render one Presenton element, recursively preserving nested groups."""
+    if not isinstance(element, dict):
+        return 0
+    position = element.get("position") if isinstance(element.get("position"), dict) else {}
+    x = parent_x + float(position.get("x", 0) or 0)
+    y = parent_y + float(position.get("y", 0) or 0)
+    kind = str(element.get("type") or "").casefold()
+    if kind in {"group", "flex"}:
+        children = element.get("children") if isinstance(element.get("children"), list) else []
+        direction = str(element.get("direction") or "column").casefold()
+        gap = float(element.get("gap", 0) or 0)
+        cursor = 0.0
+        count = 0
+        for child in children:
+            if not isinstance(child, dict):
+                continue
+            child_position = child.get("position") if isinstance(child.get("position"), dict) else None
+            child_size = child.get("size") if isinstance(child.get("size"), dict) else {}
+            if kind == "flex" and child_position is None:
+                child_x = x + (cursor if direction == "row" else 0.0)
+                child_y = y + (cursor if direction != "row" else 0.0)
+            else:
+                child_x, child_y = x, y
+            count += _render_presenton_element(slide, child, item, theme_id, colors, child_x, child_y)
+            if kind == "flex":
+                extent_key = "width" if direction == "row" else "height"
+                cursor += float(child_size.get(extent_key, 0) or 0) + gap
+        return count
+    if kind == "vector":
+        vector = dict(element)
+        vector["position"] = {"x": x, "y": y}
+        _render_vector(slide, vector, colors)
+        return 1
+    if kind == "image":
+        image = dict(element)
+        image["position"] = {"x": x, "y": y}
+        _render_image(slide, image, theme_id)
+        return 1
+    if kind == "text":
+        size = element.get("size") if isinstance(element.get("size"), dict) else {}
+        width, height = float(size.get("width", 0) or 0), float(size.get("height", 0) or 0)
+        if width <= 0 or height <= 0:
+            return 0
+        name = str(element.get("name") or "").casefold()
+        runs = element.get("runs") if isinstance(element.get("runs"), list) else []
+        raw_text = "".join(str(run.get("text") or "") for run in runs if isinstance(run, dict))
+        replacements = {
+            "title": item.get("title") or item.get("topic"),
+            "main_title": item.get("title") or item.get("topic"),
+            "headline": item.get("title") or item.get("topic"),
+            "primary_title": item.get("title") or item.get("topic"),
+            "subtitle": item.get("subtitle") or item.get("key_message"),
+            "body": item.get("body") or item.get("key_message"),
+            "summary": item.get("body") or item.get("key_message"),
+        }
+        replacement = replacements.get(name)
+        if replacement is None and any(token in name for token in ("bullet", "description", "summary")):
+            bullets = item.get("bullets") if isinstance(item.get("bullets"), list) else []
+            if bullets:
+                replacement = "\n".join(str(value) for value in bullets[:6])
+        text_value = str(replacement) if replacement else raw_text
+        if not text_value.strip():
+            return 0
+        box = slide.shapes.add_textbox(Emu(_emu_x(x)), Emu(_emu_y(y)), Emu(_emu_w(width)), Emu(_emu_h(height)))
+        frame = box.text_frame
+        frame.clear()
+        frame.word_wrap = True
+        frame.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
+        frame.margin_left = Emu(18000)
+        frame.margin_right = Emu(18000)
+        frame.margin_top = Emu(9000)
+        frame.margin_bottom = Emu(9000)
+        alignment = element.get("alignment") if isinstance(element.get("alignment"), dict) else {}
+        align_name = str(alignment.get("horizontal") or "left").casefold()
+        paragraph = frame.paragraphs[0]
+        paragraph.alignment = {"center": PP_ALIGN.CENTER, "right": PP_ALIGN.RIGHT}.get(align_name, PP_ALIGN.LEFT)
+        paragraph.space_before = Pt(0)
+        paragraph.space_after = Pt(0)
+        font = element.get("font") if isinstance(element.get("font"), dict) else {}
+        default_family = str(font.get("family") or "Aptos")
+        default_size = float(font.get("size", 18) or 18) * 0.75
+        default_color = str(font.get("color") or colors.get("background_text") or "000000")
+        if replacement:
+            run = paragraph.add_run()
+            run.text = text_value
+            run.font.name = default_family
+            run.font.size = Pt(_fit_font_size(len(text_value), default_size))
+            run.font.bold = bool(font.get("bold", False))
+            run.font.color.rgb = _rgb(default_color)
+        elif runs:
+            for source_run in runs:
+                if not isinstance(source_run, dict):
+                    continue
+                source_font = source_run.get("font") if isinstance(source_run.get("font"), dict) else font
+                run = paragraph.add_run()
+                run.text = str(source_run.get("text") or "")
+                run.font.name = str(source_font.get("family") or default_family)
+                run.font.size = Pt(float(source_font.get("size", font.get("size", 18)) or 18) * 0.75)
+                run.font.bold = bool(source_font.get("bold", False))
+                run.font.italic = bool(source_font.get("italic", False))
+                run.font.color.rgb = _rgb(source_font.get("color") or default_color)
+        else:
+            run = paragraph.add_run()
+            run.text = text_value
+            run.font.name = default_family
+            run.font.size = Pt(default_size)
+            run.font.color.rgb = _rgb(default_color)
+        return 1
+    return 0
+
+
+def _render_layout_component(slide, component: dict, item: dict, theme_id: str, colors: dict) -> int:
+    """Render a positioned layout component and its actual element tree."""
+    position = component.get("position") if isinstance(component.get("position"), dict) else {}
+    base_x, base_y = float(position.get("x", 0) or 0), float(position.get("y", 0) or 0)
+    elements = component.get("elements") if isinstance(component.get("elements"), list) else []
+    return sum(_render_presenton_element(slide, element, item, theme_id, colors, base_x, base_y)
+               for element in elements)
+
+
 # ---------------------------------------------------------------------------
 # Public entry point
 # ---------------------------------------------------------------------------
@@ -445,7 +567,8 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
     fonts = theme.get("fonts")
     font_family = "Aptos"
     if isinstance(fonts, dict):
-        font_family = str(fonts.get("body") or fonts.get("primary") or fonts.get("family") or "Aptos")
+        text_font = fonts.get("textFont") if isinstance(fonts.get("textFont"), dict) else {}
+        font_family = str(text_font.get("name") or fonts.get("body") or fonts.get("primary") or fonts.get("family") or "Aptos")
     elif isinstance(fonts, str) and fonts.strip():
         font_family = fonts.strip()
 
@@ -456,20 +579,12 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
     if archetype == "title" and not str(content_item.get("title") or "").strip():
         content_item["title"] = topic
 
+    rendered_elements = 0
     for component in _component_items(layout):
-        kind = str(component.get("type") or "").casefold()
-        role = kind if kind in _TEXT_ROLES else str(component.get("role") or "").casefold()
         try:
-            if kind == "vector":
-                _render_vector(slide, component, colors)
-            elif kind == "image":
-                _render_image(slide, component, theme_id)
-            elif role in _TEXT_ROLES:
-                _render_text_block(slide, component, role, content_item, colors, font_family)
-            else:
-                log.debug("presenton_component_kind_unhandled layout=%s type=%r", layout.get("id"), kind)
+            rendered_elements += _render_layout_component(slide, component, content_item, theme_id, colors)
         except Exception:
-            log.warning(
-                "presenton_component_render_failed layout=%s type=%s",
-                layout.get("id"), kind or role, exc_info=True,
-            )
+            log.warning("presenton_component_render_failed layout=%s component=%s",
+                        layout.get("id"), component.get("id"), exc_info=True)
+    if rendered_elements == 0:
+        raise LayoutNotFoundError(f"'{layout.get('id')}' layoutida render qilinadigan element topilmadi.")
