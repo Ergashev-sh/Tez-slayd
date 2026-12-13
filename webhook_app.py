@@ -403,7 +403,8 @@ async def _generation_queue_worker() -> None:
                     _fail_generation_job, int(job["id"]), int(job["attempt"]),
                     safe_error,
                 )
-                await asyncio.to_thread(_persist_generation_order_error, order_id, safe_error, bool(final))
+                if final is not None:
+                    await asyncio.to_thread(_persist_generation_order_error, order_id, safe_error, bool(final))
                 if final is False:
                     await asyncio.to_thread(miniapp_routes._update_order, order_id, "queued")
                 elif final is None:
