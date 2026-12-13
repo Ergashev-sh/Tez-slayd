@@ -458,7 +458,7 @@ def _render_presenton_element(slide, element: dict, item: dict, theme_id: str, c
         # Native PPTX output intentionally remains text/vector editable and
         # picture-free; image placeholders must not introduce embedded raster
         # images that violate the export contract or inflate large decks.
-        log.debug("presenton_image_skipped theme=%s slide=%s", theme_id, index)
+        log.debug("presenton_image_skipped theme=%s", theme_id)
         return 0
     if kind == "text":
         size = element.get("size") if isinstance(element.get("size"), dict) else {}
