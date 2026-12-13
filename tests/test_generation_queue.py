@@ -57,6 +57,32 @@ class GenerationQueueTests(unittest.TestCase):
         mark_refund_done(self.conn, third["id"])
         self.assertEqual(pending_failed_jobs(self.conn), [])
 
+    def test_terminal_failure_syncs_full_error_to_miniapp_order(self):
+        self.conn.execute(
+            """CREATE TABLE miniapp_orders (
+                id INTEGER PRIMARY KEY, status TEXT, error_message TEXT, finished_at TEXT
+            )"""
+        )
+        self.conn.execute(
+            "INSERT INTO miniapp_orders(id,status) VALUES(91,'processing')"
+        )
+        enqueue_generation_job(self.conn, 91, {"topic": "Sync"})
+        job = claim_next_job(self.conn, now=self.now + 1)
+        full_error = "RuntimeError: " + ("provider detail " * 40)
+        self.assertTrue(fail_job(
+            self.conn, job["id"], 3, full_error, now=self.now + 2
+        ))
+        order = self.conn.execute(
+            "SELECT status,error_message,finished_at FROM miniapp_orders WHERE id=91"
+        ).fetchone()
+        self.assertEqual(order["status"], "failed")
+        self.assertEqual(order["error_message"], full_error[:500])
+        self.assertIsNotNone(order["finished_at"])
+        queued = self.conn.execute(
+            "SELECT last_error FROM generation_jobs WHERE id=?", (job["id"],)
+        ).fetchone()
+        self.assertEqual(queued["last_error"], full_error[:500])
+
     def test_abandoned_processing_job_is_recovered_after_lease(self):
         enqueue_generation_job(self.conn, 14, {"topic": "Recovery"})
         first = claim_next_job(self.conn, now=self.now + 1)
