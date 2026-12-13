@@ -160,6 +160,10 @@ def fail_job(conn: sqlite3.Connection, job_id: int, attempt: int,
     next_run = current + min(300, 10 * (2 ** max(0, attempt - 1)))
     if not conn.in_transaction:
         conn.execute("BEGIN IMMEDIATE")
+    job_row = conn.execute(
+        "SELECT order_id FROM generation_jobs WHERE id=? AND status='processing' AND attempts=?",
+        (job_id, attempt),
+    ).fetchone()
     cur = conn.execute(
         """UPDATE generation_jobs SET status=?,next_run_at=?,locked_at=NULL,last_error=?,
            updated_at=CURRENT_TIMESTAMP
@@ -168,6 +172,18 @@ def fail_job(conn: sqlite3.Connection, job_id: int, attempt: int,
     )
     if cur.rowcount != 1:
         return None
+    if final and job_row is not None:
+        has_orders = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='miniapp_orders'"
+        ).fetchone()
+        if has_orders:
+            conn.execute(
+                """UPDATE miniapp_orders
+                   SET status='failed',error_message=?,finished_at=CURRENT_TIMESTAMP,
+                       updated_at=CURRENT_TIMESTAMP
+                   WHERE id=? AND status!='sent'""",
+                (error_name[:500], int(job_row["order_id"])),
+            )
     _log_queue_event(
         "generation_job_failed" if final else "generation_job_retry_scheduled",
         attempt=int(attempt),
