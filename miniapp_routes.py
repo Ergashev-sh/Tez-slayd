@@ -506,18 +506,31 @@ def _fail_and_refund(order_id: int, message: str) -> None:
             "SELECT telegram_id, amount_uzs, status FROM miniapp_orders WHERE id=?",
             (order_id,),
         ).fetchone()
-        if order and order["status"] in {"queued", "processing"}:
+        if order and order["status"] in {"queued", "processing", "failed"}:
+            # Queue terminal failures now synchronize the order status immediately.
+            # The refund worker must still credit these already-failed rows; the
+            # wallet idempotency key guarantees exactly-once posting on recovery.
             wallet.post_wallet_entry(
                 conn, int(order["telegram_id"]), int(order["amount_uzs"]),
                 "credit", "order_refund", "order", str(order_id),
                 f"order-refund:{order_id}",
             )
-            transitioned = _transition_order(
-                conn, order_id, "failed", error_message=message[:300],
-                details="generation_failed_refund",
-            )
-            if transitioned != "updated":
-                raise RuntimeError(f"Order refund transition failed: {transitioned}")
+            if order["status"] in {"queued", "processing"}:
+                transitioned = _transition_order(
+                    conn, order_id, "failed", error_message=message[:500],
+                    details="generation_failed_refund",
+                )
+                if transitioned != "updated":
+                    raise RuntimeError(f"Order refund transition failed: {transitioned}")
+            else:
+                conn.execute(
+                    """UPDATE miniapp_orders
+                       SET error_message=COALESCE(error_message,?),
+                           finished_at=COALESCE(finished_at,CURRENT_TIMESTAMP),
+                           updated_at=CURRENT_TIMESTAMP
+                       WHERE id=? AND status='failed'""",
+                    (message[:500], order_id),
+                )
 
 
 def _create_generation_task(
