@@ -59,7 +59,10 @@ from design_system import build_design_system
 from src.billing import wallet
 from src.ai.content_contract import ContractError, validate_presentation
 from src.ai.provider import GeminiProvider
-from quality_engine import assess_slide_content, repair_prompt
+from quality_engine import (
+    assess_slide_content, comparison_heading_from_content,
+    is_generic_comparison_heading, repair_prompt,
+)
 
 # ============================================================
 # SOZLAMALAR
@@ -348,6 +351,7 @@ Qoidalar:
   ko'rsatkich/boqich/topshiriq bo'lsin.
 - visual_type qiymati: content, comparison, process, timeline, table, chart yoki image.
 - comparison uchun comparison_sides ichida aynan 2 ta obyekt: title, body, bullets.
+- Har ikki ustun sarlavhasi mavzuga mos, mazmunni aniq nomlasin; “1-qism”, “2-qism”, “Part 1”, “Part 2”, “1-variant” kabi umumiy qoliplar qat’iyan taqiqlanadi. Sarlavhani shu ustunning body/bullets mazmunidan kelib chiqib yoz.
 - process/timeline uchun steps ichida 2–8 ta obyekt: date (ixtiyoriy), title, body.
 - table uchun rows ichida 3–8 qator bo'lsin: birinchi qator ustun sarlavhalari, keyingi kamida 2 qator ma'lumot; har qatorda bir xil 2–5 ustun.
 - chart uchun values ichida 2–8 obyekt: label, numeric value, unit (ixtiyoriy). Raqamlarni o'ylab topma; mavzuda ishonchli raqam bo'lmasa chart tanlama.
