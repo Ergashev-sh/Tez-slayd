@@ -66,6 +66,28 @@ class LargeDeckGenerationTests(unittest.TestCase):
         )
         self.assertTrue(all(slide["visual_type"] == "content" for slide in slides))
 
+    def test_21_slide_deck_keeps_batches_bounded_with_small_final_batch(self):
+        calls = []
+
+        async def generate_json(prompt, max_output_tokens):
+            if "STRUKTURAVIY OUTLINE yarat" in prompt:
+                return json.dumps({"slides": [
+                    {"title": f"Slide {i}", "visual_type": "content", "key_points": ["Point"]}
+                    for i in range(1, 22)
+                ]})
+            match = re.search(r"global tartibdagi (\\d+)–(\\d+)", prompt)
+            start, end = map(int, match.groups())
+            calls.append(end - start + 1)
+            return json.dumps({"slides": [
+                {"title": f"Draft {i}", "visual_type": "content", "bullets": ["Point"]}
+                for i in range(start, end + 1)
+            ]})
+
+        provider = type("Provider", (), {"generate_json": staticmethod(generate_json)})()
+        result = asyncio.run(main_bot._generate_outline_chunks(provider, "IoT", 21, "Prompt"))
+        self.assertEqual(len(json.loads(result)["slides"]), 21)
+        self.assertEqual(calls, [8, 8, 5])
+
     def test_20_slide_deck_uses_two_ten_slide_content_chunks(self):
         calls = []
 
