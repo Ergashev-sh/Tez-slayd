@@ -51,7 +51,7 @@ class LargeDeckGenerationTests(unittest.TestCase):
         self.assertEqual([len(slides), len(calls)], [25, 4])
         chunk_sizes = []
         for prompt, _ in calls[1:]:
-            match = re.search(r"global tartibdagi (\\d+)–(\\d+)", prompt)
+            match = re.search(r"global tartibdagi (\d+)–(\d+)", prompt)
             self.assertIsNotNone(match)
             start, end = map(int, match.groups())
             chunk_sizes.append(end - start + 1)
