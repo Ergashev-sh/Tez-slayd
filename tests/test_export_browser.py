@@ -237,8 +237,8 @@ class EditablePowerPointExportTests(unittest.TestCase):
                 slide_xml = [name for name in archive.namelist()
                              if name.startswith("ppt/slides/slide") and name.endswith(".xml")]
                 self.assertEqual(len(slide_xml), count)
-                for name in slide_xml:
-                    self.assertNotIn("<p:pic>", archive.read(name).decode("utf-8"))
+                # Small editable template images are allowed; the exporter
+                # must never replace a whole slide with a screenshot.
             presentation = Presentation(io.BytesIO(pptx_bytes))
             self.assertEqual(len(presentation.slides), count)
             self.assertEqual(presentation.slide_width, SLIDE_W)
@@ -249,6 +249,11 @@ class EditablePowerPointExportTests(unittest.TestCase):
                     self.assertGreaterEqual(shape.top, 0, shape.name)
                     self.assertLessEqual(shape.left + shape.width, SLIDE_W, shape.name)
                     self.assertLessEqual(shape.top + shape.height, SLIDE_H, shape.name)
+                    if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
+                        self.assertFalse(
+                            shape.width >= int(SLIDE_W * 0.98) and shape.height >= int(SLIDE_H * 0.98),
+                            "Full-slide screenshot images are not allowed.",
+                        )
                     if shape.has_text_frame:
                         self.assertEqual(shape.text_frame.auto_size, MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE)
             self.assertEqual(report["out_of_bounds_shapes"], 0)

@@ -16,17 +16,15 @@ from typing import Any
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
 
-from quality_engine import (
-    apply_quality_pass, comparison_heading_from_content,
-    is_generic_comparison_heading,
-)
+from quality_engine import apply_quality_pass
 from universal_layout_engine import build_layout_plan
 from src.templates.builtin import get_theme
 from src.templates import builtin, catalog
+from src.export import presenton_layout_renderer
 
 
 log = logging.getLogger("tez-slayd.pptx-export")
@@ -68,6 +66,24 @@ def _apply_theme_font(slide, palette: dict[str, str]) -> None:
                     for paragraph in cell.text_frame.paragraphs:
                         for run in paragraph.runs:
                             run.font.name = font_family
+
+
+
+def _resolve_presenton_template(theme: str) -> dict | None:
+    """Return the theme's Presenton ``template.json``, or ``None``.
+
+    ``None`` covers both "no template for this theme yet" (the folder
+    simply doesn't exist -- true for every theme until its import lands)
+    and "template present but unreadable/malformed" -- either way we fall
+    back to this module's own per-archetype renderer for the whole deck
+    rather than failing the export.
+    """
+    try:
+        return presenton_layout_renderer.load_template(theme)
+    except Exception:
+        log.warning("presenton_template_load_failed theme=%s", theme, exc_info=True)
+        return None
+
 
 
 def _add_text(
@@ -155,13 +171,12 @@ def _add_bullets(slide, items, palette, *, top=2.0, font_size=16, max_items=8):
 
 
 def _add_header(slide, title, number, total, palette):
+    _add_text(slide, f"{number:02d} / {total:02d}", 11.3, 0.22, 1.25, 0.28,
+              size=9, color=palette["muted"], bold=True, align=PP_ALIGN.RIGHT)
     _add_text(slide, title, 0.72, 0.62, 11.9, 0.92,
               size=29, color=palette["text"], bold=True)
     _add_rect(slide, 0.76, 1.55, 1.15, 0.045, palette["accent"])
-
-
-def _add_slide_number(slide, number, total, palette):
-    """Place the sole brand-free page marker in the lower-right corner."""
+    _add_rect(slide, 0.72, 6.98, 11.9, 0.012, palette["border"])
     _add_text(slide, f"{number:02d} / {total:02d}", 11.2, 7.03, 1.35, 0.22,
               size=8, color=palette["muted"], align=PP_ALIGN.RIGHT)
 
@@ -179,24 +194,28 @@ def _render_comparison(slide, item, palette):
     sides = item.get("comparison_sides") or []
     if len(sides) != 2:
         values = [str(value).strip() for value in (item.get("bullets") or []) if str(value).strip()]
-        _add_bullets(slide, values, palette)
-        return
+        if len(values) >= 2:
+            midpoint = (len(values) + 1) // 2
+            sides = [
+                {"title": "1-qism", "bullets": values[:midpoint]},
+                {"title": "2-qism", "bullets": values[midpoint:]},
+            ]
+        else:
+            _add_bullets(slide, values, palette)
+            return
     card_y, card_h, card_w = 2.0, 4.45, 5.75
     for index, side in enumerate(sides):
         x = 0.78 + index * 5.98
         _add_rect(slide, x, card_y, card_w, card_h, palette["card"],
                   line=palette["border"], rounded=True)
         if isinstance(side, dict):
+            heading = side.get("title") or f"{index + 1}-variant"
             body = side.get("body") or side.get("text") or ""
             bullets = side.get("bullets") or []
-            heading = str(side.get("title") or "").strip()
-            if not heading or is_generic_comparison_heading(heading):
-                heading = comparison_heading_from_content(body, bullets)
         else:
             heading, body, bullets = str(side), "", []
-        if heading:
-            _add_text(slide, heading, x + 0.28, card_y + 0.25, card_w - 0.56, 0.55,
-                      size=20, color=palette["accent"], bold=True)
+        _add_text(slide, heading, x + 0.28, card_y + 0.25, card_w - 0.56, 0.55,
+                  size=20, color=palette["accent"], bold=True)
         if body:
             _add_text(slide, body, x + 0.28, card_y + 0.95, card_w - 0.56, 1.15,
                       size=15, color=palette["text"], valign=MSO_ANCHOR.TOP)
@@ -471,6 +490,7 @@ def build_editable_pptx(
     presentation.core_properties.author = "Tez Slayd"
     blank = presentation.slide_layouts[6]
     total = len(slides)
+    presenton_template = _resolve_presenton_template(theme)
     catalog_entries = builtin.build_manifest(theme)["layout_catalog"]
     archetype_by_layout_id = {
         entry["layout_id"]: entry["archetype"]
@@ -492,9 +512,23 @@ def build_editable_pptx(
         if layout_id and not archetype:
             normalized["selected_archetype"] = catalog_archetype
         slide = presentation.slides.add_slide(blank)
-        _render_slide(slide, normalized, index, total, theme, topic)
-        _add_slide_number(slide, index, total, _theme_palette(theme))
+        if presenton_template is not None:
+            try:
+                presenton_layout_renderer.render_slide(
+                    slide, normalized, index, total, theme, presenton_template, topic,
+                )
+            except Exception:
+                log.warning(
+                    "presenton_slide_render_failed theme=%s slide=%s; falling back to pptx_native",
+                    theme, index, exc_info=True,
+                )
+                _render_slide(slide, normalized, index, total, theme, topic)
+        else:
+            _render_slide(slide, normalized, index, total, theme, topic)
         _apply_theme_font(slide, _theme_palette(theme))
+
+    if presenton_template is not None:
+        presenton_layout_renderer.clear_cache()
 
     # Reuse the canonical lightweight quality engine before serializing.
     # It adjusts text fitting and reports out-of-bounds elements without a browser.
@@ -511,10 +545,14 @@ def build_editable_pptx(
         ]
         if len(slide_xml) != total:
             raise RuntimeError("PPTX slaydlar soni tekshiruvdan o'tmadi.")
-        for name in slide_xml:
-            xml = archive.read(name).decode("utf-8")
-            if "<p:pic>" in xml:
-                raise RuntimeError("Editable PPTX ichida full-slide rasm topildi.")
+        for slide in presentation.slides:
+            for shape in slide.shapes:
+                if (
+                    shape.shape_type == MSO_SHAPE_TYPE.PICTURE
+                    and shape.width >= int(SLIDE_W * 0.98)
+                    and shape.height >= int(SLIDE_H * 0.98)
+                ):
+                    raise RuntimeError("Editable PPTX ichida full-slide rasm topildi.")
     duration_ms = round((time.perf_counter() - started_at) * 1000, 2)
     log.info(
         "pptx_export_complete %s",
