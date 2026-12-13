@@ -602,3 +602,17 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
                         layout.get("id"), component.get("id"), exc_info=True)
     if rendered_elements == 0:
         raise LayoutNotFoundError(f"'{layout.get('id')}' layoutida render qilinadigan element topilmadi.")
+
+    # Keep every imported object within the presentation's physical canvas.
+    presentation = slide.part.package.presentation_part.presentation
+    slide_width, slide_height = int(presentation.slide_width), int(presentation.slide_height)
+    for shape in slide.shapes:
+        left = max(0, min(int(shape.left), slide_width - 1))
+        top = max(0, min(int(shape.top), slide_height - 1))
+        width = max(1, min(int(shape.width), slide_width - left))
+        height = max(1, min(int(shape.height), slide_height - top))
+        if (left, top, width, height) != (
+            int(shape.left), int(shape.top), int(shape.width), int(shape.height)
+        ):
+            shape.left, shape.top = Emu(left), Emu(top)
+            shape.width, shape.height = Emu(width), Emu(height)
