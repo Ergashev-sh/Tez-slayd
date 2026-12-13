@@ -24,6 +24,7 @@ from quality_engine import apply_quality_pass
 from universal_layout_engine import build_layout_plan
 from src.templates.builtin import get_theme
 from src.templates import builtin, catalog
+from src.export import presenton_layout_renderer
 
 
 log = logging.getLogger("tez-slayd.pptx-export")
@@ -65,6 +66,24 @@ def _apply_theme_font(slide, palette: dict[str, str]) -> None:
                     for paragraph in cell.text_frame.paragraphs:
                         for run in paragraph.runs:
                             run.font.name = font_family
+
+
+
+def _resolve_presenton_template(theme: str) -> dict | None:
+    """Return the theme's Presenton ``template.json``, or ``None``.
+
+    ``None`` covers both "no template for this theme yet" (the folder
+    simply doesn't exist -- true for every theme until its import lands)
+    and "template present but unreadable/malformed" -- either way we fall
+    back to this module's own per-archetype renderer for the whole deck
+    rather than failing the export.
+    """
+    try:
+        return presenton_layout_renderer.load_template(theme)
+    except Exception:
+        log.warning("presenton_template_load_failed theme=%s", theme, exc_info=True)
+        return None
+
 
 
 def _add_text(
@@ -477,6 +496,7 @@ def build_editable_pptx(
     presentation.core_properties.author = "Tez Slayd"
     blank = presentation.slide_layouts[6]
     total = len(slides)
+    presenton_template = _resolve_presenton_template(theme)
     catalog_entries = builtin.build_manifest(theme)["layout_catalog"]
     archetype_by_layout_id = {
         entry["layout_id"]: entry["archetype"]
@@ -498,8 +518,23 @@ def build_editable_pptx(
         if layout_id and not archetype:
             normalized["selected_archetype"] = catalog_archetype
         slide = presentation.slides.add_slide(blank)
-        _render_slide(slide, normalized, index, total, theme, topic)
+        if presenton_template is not None:
+            try:
+                presenton_layout_renderer.render_slide(
+                    slide, normalized, index, total, theme, presenton_template, topic,
+                )
+            except Exception:
+                log.warning(
+                    "presenton_slide_render_failed theme=%s slide=%s; falling back to pptx_native",
+                    theme, index, exc_info=True,
+                )
+                _render_slide(slide, normalized, index, total, theme, topic)
+        else:
+            _render_slide(slide, normalized, index, total, theme, topic)
         _apply_theme_font(slide, _theme_palette(theme))
+
+    if presenton_template is not None:
+        presenton_layout_renderer.clear_cache()
 
     # Reuse the canonical lightweight quality engine before serializing.
     # It adjusts text fitting and reports out-of-bounds elements without a browser.
