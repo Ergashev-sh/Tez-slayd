@@ -813,7 +813,51 @@ def _parse_outline(
     try:
         validate_presentation(contract_payload, expected_slide_count=expected_slide_count)
     except ContractError as exc:
-        raise ContractError(f"AI kontent kontrakti buzildi: {exc}") from exc
+        # Modeldan kelgan strukturaviy payload baribir kontraktga sig'masa,
+        # slaydlar soni va majburiy rollarni saqlagan xavfsiz kontent deck tuzamiz.
+        log = logging.getLogger("tez-slayd.gemini")
+        log.warning("Outline kontrakti avtomatik soddalashtirildi: %s", exc)
+        safe_slides = []
+        used_titles: set[str] = set()
+        for index, slide in enumerate(slides):
+            role = role_by_position.get(index) or {
+                "comparison": "comparison", "process": "process",
+                "timeline": "process", "chart": "statistic",
+                "table": "case_study", "image": "concept",
+            }.get(slide.visual_type, "concept")
+            safe_title = " ".join(str(slide.title or "").split())[:120] or f"Slayd {index + 1}"
+            base_title = safe_title
+            suffix = 2
+            while safe_title.casefold() in used_titles:
+                marker = f" ({suffix})"
+                safe_title = base_title[:120 - len(marker)].rstrip() + marker
+                suffix += 1
+            used_titles.add(safe_title.casefold())
+            message = next((
+                str(value).strip() for value in [*(slide.bullets or []), slide.subtitle, safe_title]
+                if isinstance(value, str) and value.strip()
+            ), f"{topic or 'Mavzu'} bo‘yicha asosiy fikr")[:500]
+            safe_blocks = [{"type": "paragraph", "text": message}]
+            safe_slides.append({
+                "slide_id": f"slide-{index + 1}",
+                "role": role,
+                "title": safe_title,
+                "key_message": message,
+                "body_blocks": safe_blocks,
+                "visual_intent": "none",
+                "visual_data": None,
+                "layout_intent": {"semantic_archetype": "single_focus"},
+                "speaker_notes": str(slide.speaker_note or "")[:5000],
+            })
+        safe_payload = {
+            "schema_version": "1.0", "language": "uz-Latn",
+            "topic": str(topic or "Mavzu").strip()[:300] or "Mavzu",
+            "slide_count": expected_slide_count,
+            "title": safe_slides[0]["title"],
+            "audience_level": "Talabalar",
+            "slides": safe_slides, "sources": [],
+        }
+        validate_presentation(safe_payload, expected_slide_count=expected_slide_count)
 
     return PresentationOutline(
         topic=topic,
