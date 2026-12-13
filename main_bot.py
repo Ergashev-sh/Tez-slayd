@@ -839,7 +839,7 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
         global_end = global_start + chunk_size - 1
         chunk_prompt = (
             base_prompt
-            + "\\n\\nCHUNK MODE — MUHIM: umumiy taqdimot aynan " + str(slide_count) + " slayd. "
+            + "\n\nCHUNK MODE — MUHIM: umumiy taqdimot aynan " + str(slide_count) + " slayd. "
             + "Faqat global tartibdagi " + str(global_start) + "–" + str(global_end)
             + "-slaydlarni yarat. JSON slides massivida aynan " + str(chunk_size)
             + " ta obyekt bo‘lsin; boshqa slaydlarni qaytarma. "
@@ -861,8 +861,8 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
                 raw = await provider.generate_json(
                     chunk_prompt, max_output_tokens=settings.gemini_max_output_tokens,
                 )
-                cleaned = re.sub(r"^\\s*`{3}(?:json)?\\s*", "", str(raw).strip())
-                cleaned = re.sub(r"\\s*`{3}\\s*$", "", cleaned)
+                cleaned = re.sub(r"^\s*`{3}(?:json)?\s*", "", str(raw).strip())
+                cleaned = re.sub(r"\s*`{3}\s*$", "", cleaned)
                 parsed = json.loads(cleaned)
                 chunk_slides = parsed.get("slides") if isinstance(parsed, dict) else None
                 if not isinstance(chunk_slides, list) or len(chunk_slides) != chunk_size:
