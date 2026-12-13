@@ -75,7 +75,7 @@ class LargeDeckGenerationTests(unittest.TestCase):
                     {"title": f"Slide {i}", "visual_type": "content", "key_points": ["Point"]}
                     for i in range(1, 22)
                 ]})
-            match = re.search(r"global tartibdagi (\\d+)–(\\d+)", prompt)
+            match = re.search(r"global tartibdagi ([0-9]+)–([0-9]+)", prompt)
             start, end = map(int, match.groups())
             calls.append(end - start + 1)
             return json.dumps({"slides": [
