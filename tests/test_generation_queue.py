@@ -68,6 +68,9 @@ class GenerationQueueTests(unittest.TestCase):
         )
         enqueue_generation_job(self.conn, 91, {"topic": "Sync"})
         job = claim_next_job(self.conn, now=self.now + 1)
+        self.conn.execute(
+            "UPDATE generation_jobs SET attempts=3 WHERE id=?", (job["id"],)
+        )
         full_error = "RuntimeError: " + ("provider detail " * 40)
         self.assertTrue(fail_job(
             self.conn, job["id"], 3, full_error, now=self.now + 2
