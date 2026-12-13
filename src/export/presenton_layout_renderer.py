@@ -415,7 +415,7 @@ def _render_text_block(slide, component: dict, role: str, item: dict, colors: di
 
 
 def _render_presenton_element(slide, element: dict, item: dict, theme_id: str, colors: dict,
-                              parent_x: float = 0.0, parent_y: float = 0.0) -> int:
+                              font_family: str, parent_x: float = 0.0, parent_y: float = 0.0) -> int:
     """Render one Presenton element, recursively preserving nested groups."""
     if not isinstance(element, dict):
         return 0
@@ -439,11 +439,16 @@ def _render_presenton_element(slide, element: dict, item: dict, theme_id: str, c
                 child_y = y + (cursor if direction != "row" else 0.0)
             else:
                 child_x, child_y = x, y
-            count += _render_presenton_element(slide, child, item, theme_id, colors, child_x, child_y)
+            count += _render_presenton_element(slide, child, item, theme_id, colors, font_family, child_x, child_y)
             if kind == "flex":
                 extent_key = "width" if direction == "row" else "height"
                 cursor += float(child_size.get(extent_key, 0) or 0) + gap
         return count
+    if kind in _TEXT_ROLES:
+        text_component = dict(element)
+        text_component["position"] = {"x": x, "y": y}
+        _render_text_block(slide, text_component, kind, item, colors, font_family)
+        return 1
     if kind == "vector":
         vector = dict(element)
         vector["position"] = {"x": x, "y": y}
@@ -462,6 +467,8 @@ def _render_presenton_element(slide, element: dict, item: dict, theme_id: str, c
         name = str(element.get("name") or "").casefold()
         runs = element.get("runs") if isinstance(element.get("runs"), list) else []
         raw_text = "".join(str(run.get("text") or "") for run in runs if isinstance(run, dict))
+        if "tez slayd" in raw_text.casefold():
+            return 0
         replacements = {
             "title": item.get("title") or item.get("topic"),
             "main_title": item.get("title") or item.get("topic"),
@@ -531,9 +538,16 @@ def _render_layout_component(slide, component: dict, item: dict, theme_id: str, 
     """Render a positioned layout component and its actual element tree."""
     position = component.get("position") if isinstance(component.get("position"), dict) else {}
     base_x, base_y = float(position.get("x", 0) or 0), float(position.get("y", 0) or 0)
-    elements = component.get("elements") if isinstance(component.get("elements"), list) else []
-    return sum(_render_presenton_element(slide, element, item, theme_id, colors, base_x, base_y)
-               for element in elements)
+    elements = component.get("elements") if isinstance(component.get("elements"), list) else None
+    if elements is None:
+        # Older/normalized fixtures expose vector and semantic text nodes
+        # directly in components; production Presenton exports nest them
+        # under each component's elements array.
+        elements = [component] if component.get("type") else []
+    return sum(
+        _render_presenton_element(slide, element, item, theme_id, colors, "Aptos", base_x, base_y)
+        for element in elements
+    )
 
 
 # ---------------------------------------------------------------------------
