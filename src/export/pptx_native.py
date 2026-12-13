@@ -513,6 +513,10 @@ def build_editable_pptx(
                     "presenton_slide_render_failed theme=%s slide=%s; falling back to native renderer",
                     theme, index, exc_info=True,
                 )
+                # Discard any partial Presenton shapes before drawing the clean fallback.
+                for partial_shape in list(slide.shapes):
+                    element = partial_shape._element
+                    element.getparent().remove(element)
                 _render_slide(slide, normalized, index, total, theme, topic)
         else:
             _render_slide(slide, normalized, index, total, theme, topic)
