@@ -213,15 +213,22 @@ class MiniAppBackendRegressionTests(unittest.TestCase):
         response = self.client.post(f"/api/admin/orders/{stuck_job_order}/retry")
         self.assertEqual(response.status_code, 202, response.get_json())
 
+        failed_order_order = seed_order("failed", "processing", time.time())
+        response = self.client.post(f"/api/admin/orders/{failed_order_order}/retry")
+        self.assertEqual(response.status_code, 202, response.get_json())
+
         with main_bot._db_connection() as conn:
             rows = conn.execute(
                 """SELECT o.status,g.status,g.attempts
                    FROM miniapp_orders o JOIN generation_jobs g ON g.order_id=o.id
-                   WHERE o.id IN (?,?) ORDER BY o.id""",
-                (failed_job_order, stuck_job_order),
+                   WHERE o.id IN (?,?,?) ORDER BY o.id""",
+                (failed_job_order, stuck_job_order, failed_order_order),
             ).fetchall()
-        self.assertEqual([(r[0], r[1]) for r in rows], [("queued", "queued"), ("queued", "queued")])
-        self.assertEqual(rows[1][2], 3)  # old worker attempt is fenced before the next claim
+        self.assertEqual([(r[0], r[1]) for r in rows], [
+            ("queued", "queued"), ("queued", "queued"), ("queued", "queued")
+        ])
+        self.assertEqual(rows[1][2], 2)  # stale worker attempt is fenced before the next claim
+        self.assertEqual(rows[2][2], 2)  # failed order also fences an inconsistent active job
 
     def _seed_editor_order(self) -> int:
         with main_bot._db_connection() as conn:
