@@ -1931,3 +1931,31 @@ html[data-theme="dark"] .tpl-thumb .mini-slide-heading {
 [data-template-format="html"] {
   display: none !important;
 }
+
+/* Fixed-size template slide viewport: scale a true 1280x720 canvas into 16:9. */
+.modal-preview-stage,
+.template-preview-stage,
+.preview-modal-stage,
+#modalSlideCanvas {
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+}
+#modalSlideCanvas.live-render-preview,
+#modalSlideCanvas.template-preview-canvas {
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  position: relative;
+}
+#modalSlideCanvas.live-render-preview iframe,
+#modalSlideCanvas.template-preview-canvas iframe {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  border: 0;
+  overflow: hidden;
+}
