@@ -875,8 +875,20 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
     # 8–10 slides per chunk where mathematically possible; 13–17 slides
     # necessarily produce a smaller final batch.
     chunk_count = max(2, (slide_count + 9) // 10)
-    base_size, remainder = divmod(slide_count, chunk_count)
-    sizes = [base_size + (1 if index < remainder else 0) for index in range(chunk_count)]
+    base_size = min(10, max(8, slide_count // chunk_count))
+    sizes = [base_size] * chunk_count
+    difference = slide_count - sum(sizes)
+    if difference > 0:
+        for index in range(difference):
+            sizes[index % chunk_count] += 1
+    elif difference < 0:
+        reduction_left = -difference
+        for index in range(chunk_count - 1, -1, -1):
+            reduction = min(reduction_left, sizes[index] - 5)
+            sizes[index] -= reduction
+            reduction_left -= reduction
+            if reduction_left == 0:
+                break
     generated = []
     global_start = 1
     for chunk_index, chunk_size in enumerate(sizes, start=1):
