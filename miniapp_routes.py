@@ -506,18 +506,31 @@ def _fail_and_refund(order_id: int, message: str) -> None:
             "SELECT telegram_id, amount_uzs, status FROM miniapp_orders WHERE id=?",
             (order_id,),
         ).fetchone()
-        if order and order["status"] in {"queued", "processing"}:
+        if order and order["status"] in {"queued", "processing", "failed"}:
+            # Queue terminal failures now synchronize the order status immediately.
+            # The refund worker must still credit these already-failed rows; the
+            # wallet idempotency key guarantees exactly-once posting on recovery.
             wallet.post_wallet_entry(
                 conn, int(order["telegram_id"]), int(order["amount_uzs"]),
                 "credit", "order_refund", "order", str(order_id),
                 f"order-refund:{order_id}",
             )
-            transitioned = _transition_order(
-                conn, order_id, "failed", error_message=message[:300],
-                details="generation_failed_refund",
-            )
-            if transitioned != "updated":
-                raise RuntimeError(f"Order refund transition failed: {transitioned}")
+            if order["status"] in {"queued", "processing"}:
+                transitioned = _transition_order(
+                    conn, order_id, "failed", error_message=message[:500],
+                    details="generation_failed_refund",
+                )
+                if transitioned != "updated":
+                    raise RuntimeError(f"Order refund transition failed: {transitioned}")
+            else:
+                conn.execute(
+                    """UPDATE miniapp_orders
+                       SET error_message=COALESCE(error_message,?),
+                           finished_at=COALESCE(finished_at,CURRENT_TIMESTAMP),
+                           updated_at=CURRENT_TIMESTAMP
+                       WHERE id=? AND status='failed'""",
+                    (message[:500], order_id),
+                )
 
 
 def _create_generation_task(
@@ -973,11 +986,13 @@ def register_miniapp_routes(app) -> None:
                 query = """SELECT o.id,o.telegram_id,o.topic,o.slide_count,o.template_name,
                                   o.amount_uzs,o.status,o.error_message,
                                   COALESCE(g.last_error,o.error_message) AS last_error,
-                                  o.file_name,o.created_at,o.updated_at,g.status AS job_status
+                                  o.file_name,o.created_at,o.updated_at,g.status AS job_status,g.locked_at AS job_locked_at
                            FROM miniapp_orders o
                            LEFT JOIN generation_jobs g ON g.order_id=o.id"""
                 params = ()
-                if status_filter:
+                if status_filter == "failed":
+                    query += " WHERE (o.status='failed' OR g.status='failed')"
+                elif status_filter:
                     query += " WHERE o.status=?"
                     params = (status_filter,)
                 query += " ORDER BY o.id DESC LIMIT 200"
@@ -1004,38 +1019,49 @@ def register_miniapp_routes(app) -> None:
                 if not conn.in_transaction:
                     conn.execute("BEGIN IMMEDIATE")
                 order = conn.execute(
-                    "SELECT id,status FROM miniapp_orders WHERE id=?", (order_id,)
+                    "SELECT id,status,error_message FROM miniapp_orders WHERE id=?", (order_id,)
                 ).fetchone()
                 if order is None:
                     return jsonify({"ok": False, "error": "order_not_found"}), 404
-                if str(order["status"]) != "failed":
-                    return jsonify({"ok": False, "error": "order_not_failed"}), 409
+                # Failed queue rows may be retried even when the order ledger is stale.
                 job = conn.execute(
-                    "SELECT id,status FROM generation_jobs WHERE order_id=?", (order_id,)
+                    "SELECT id,status,locked_at FROM generation_jobs WHERE order_id=?", (order_id,)
                 ).fetchone()
                 if job is None:
+                    if str(order["status"]) != "failed" and not order["error_message"]:
+                        return jsonify({"ok": False, "error": "order_not_retryable"}), 409
                     generation_queue.enqueue_generation_job(conn, order_id, {"order_id": order_id})
-                elif str(job["status"]) != "failed":
-                    return jsonify({"ok": False, "error": "generation_job_not_failed"}), 409
                 else:
+                    job_status = str(job["status"])
+                    stale_processing = (
+                        job_status == "processing" and (
+                            job["locked_at"] is None
+                            or float(job["locked_at"]) < time.time() - generation_queue.LEASE_SECONDS
+                        )
+                    )
+                    retryable_order = str(order["status"]) == "failed"
+                    if job_status != "failed" and not stale_processing and not retryable_order:
+                        return jsonify({"ok": False, "error": "generation_job_not_retryable"}), 409
+                    # Fence a worker that may still be finishing an expired processing attempt.
+                    reset_attempts = "attempts+1" if job_status == "processing" else "0"
                     conn.execute(
-                        """UPDATE generation_jobs
-                           SET status='queued',attempts=0,next_run_at=?,locked_at=NULL,
+                        f"""UPDATE generation_jobs
+                           SET status='queued',attempts={reset_attempts},next_run_at=?,locked_at=NULL,
                                last_error=NULL,updated_at=CURRENT_TIMESTAMP
-                           WHERE id=? AND status='failed'""",
-                        (time.time(), int(job["id"])),
+                           WHERE id=? AND status=?""",
+                        (time.time(), int(job["id"]), job_status),
                     )
                 updated = conn.execute(
                     """UPDATE miniapp_orders
                        SET status='queued',error_message=NULL,finished_at=NULL,
                            updated_at=CURRENT_TIMESTAMP
-                       WHERE id=? AND status='failed'""",
+                       WHERE id=? AND status IN ('failed','processing','queued')""",
                     (order_id,),
                 )
                 if updated.rowcount != 1:
                     return jsonify({"ok": False, "error": "order_retry_conflict"}), 409
                 _record_order_event(
-                    conn, order_id, "failed", "queued",
+                    conn, order_id, str(order["status"]), "queued",
                     actor_telegram_id=int(user["id"]), details="admin_retry",
                 )
         except sqlite3.Error:

@@ -94,11 +94,11 @@ class GeminiContractIntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "kamida 2 ta ma'lumot"):
             self.parse(payload)
 
-    def test_unknown_visual_type_is_rejected(self):
+    def test_unknown_visual_type_falls_back_to_content(self):
         payload = make_legacy_payload()
         payload["slides"][3]["visual_type"] = "made_up_visual"
-        with self.assertRaisesRegex(ValueError, "visual_type"):
-            self.parse(payload)
+        outline = self.parse(payload)
+        self.assertEqual(outline.slides[3].visual_type, "content")
 
     def test_export_preserves_contract_fixed_slide_roles(self):
         slides = [

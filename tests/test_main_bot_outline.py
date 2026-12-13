@@ -53,12 +53,43 @@ class MainBotOutlineTests(unittest.TestCase):
                     _parse_outline("{}", "Mavzu", count)
 
     def test_rejects_wrong_number_of_generated_slides(self):
-        with self.assertRaisesRegex(ValueError, "aynan 10 ta slayd"):
+        with self.assertRaisesRegex(ValueError, "kamida 10 ta slayd"):
             _parse_outline(
                 json.dumps(make_outline(9), ensure_ascii=False),
                 "Mavzu",
                 10,
             )
+
+    def test_normalizes_unknown_visual_types_and_truncates_extra_slides(self):
+        for visual, expected in (("timeline", "process"), ("roadmap", "process"), ("steps", "process"), ("versus", "comparison"), ("pros_cons", "comparison"), ("chart", "chart"), ("stats", "chart"), ("numbers", "chart"), ("kpi", "chart"), ("metrics", "chart"), ("grid", "content"), ("cards", "content"), ("summary", "content"), ("conclusion", "content"), ("bullets", "content"), ("unknown_widget", "content"), ("", "content")):
+            data = make_outline(10)
+            data["slides"][3]["visual_type"] = visual
+            if expected == "process":
+                data["slides"][3]["steps"] = [
+                    {"title": "Birinchi bosqich", "body": "Tayyorgarlik"},
+                    {"title": "Ikkinchi bosqich", "body": "Amalga oshirish"},
+                ]
+            elif expected == "comparison":
+                data["slides"][3]["comparison_sides"] = [
+                    {"title": "Birinchi yondashuv", "body": "Birinchi yondashuv tavsifi"},
+                    {"title": "Ikkinchi yondashuv", "body": "Ikkinchi yondashuv tavsifi"},
+                ]
+            elif expected == "chart":
+                data["slides"][3]["values"] = [
+                    {"label": "Birinchi ko‘rsatkich", "value": 10},
+                    {"label": "Ikkinchi ko‘rsatkich", "value": 20},
+                ]
+            result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+            self.assertEqual(result.slides[3].visual_type, expected)
+
+        data = make_outline(10)
+        data["slides"].append({
+            "title": "Ortiqcha slayd", "bullets": ["Qo‘shimcha"],
+            "speaker_note": "Kesilishi kerak",
+        })
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slide_count, 10)
+        self.assertEqual(len(result.slides), 10)
 
     def test_rejects_empty_title_and_invalid_bullet_types(self):
         data = make_outline(10)
@@ -207,11 +238,11 @@ class MainBotOutlineTests(unittest.TestCase):
         result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
         self.assertEqual(result.slides[-1].bullets, [])
 
-    def test_invalid_visual_type_is_rejected(self):
+    def test_non_string_visual_type_is_normalized_to_content(self):
         data = make_outline(10)
         data["slides"][3]["visual_type"] = ["not", "a", "type"]
-        with self.assertRaisesRegex(ValueError, "visual_type"):
-            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slides[3].visual_type, "content")
 
     def test_requires_the_final_thanks_title(self):
         data = make_outline(10)

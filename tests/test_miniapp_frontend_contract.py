@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -47,6 +48,13 @@ class MiniAppFrontendContractTests(unittest.TestCase):
     def test_order_key_changes_when_payload_changes(self) -> None:
         source = BRIDGE.read_text(encoding="utf-8")
         self.assertIn('pendingOrderRequest.fingerprint !== requestFingerprint', source)
+
+    def test_admin_retry_ui_includes_failed_and_abandoned_processing_jobs(self) -> None:
+        source = SLIDE_JS.read_text(encoding="utf-8")
+        self.assertIn('order.status === "failed"', source)
+        self.assertIn('order.job_status === "failed"', source)
+        self.assertIn('order.job_status === "processing"', source)
+        self.assertIn('order.job_locked_at', source)
 
     def test_bridge_polls_real_order_status_and_frontend_is_pptx_only(self) -> None:
         bridge = BRIDGE.read_text(encoding="utf-8")
@@ -176,6 +184,82 @@ class MiniAppBackendRegressionTests(unittest.TestCase):
         self.assertEqual(debits, 1)
         self.assertEqual(jobs, 1)
 
+
+    def test_queue_failed_order_is_refunded_exactly_once(self) -> None:
+        main_bot.upsert_user(777, "contract-test", "Test", "User")
+        with main_bot._db_connection() as conn:
+            miniapp_routes._ensure_orders_table(conn)
+            cursor = conn.execute(
+                """INSERT INTO miniapp_orders
+                   (telegram_id,topic,slide_count,template_id,template_name,amount_uzs,status,error_message)
+                   VALUES(777,'Failed queue refund',10,'academic-blue','Akademik Ko‘k',5000,'failed',
+                          'RuntimeError: full provider error')"""
+            )
+            order_id = int(cursor.lastrowid)
+
+        miniapp_routes._fail_and_refund(order_id, "Taqdimot yaratilmadi.")
+        miniapp_routes._fail_and_refund(order_id, "Taqdimot yaratilmadi.")
+
+        with main_bot._db_connection() as conn:
+            balance = conn.execute(
+                "SELECT balance_uzs FROM users WHERE telegram_id=777"
+            ).fetchone()["balance_uzs"]
+            refunds = conn.execute(
+                "SELECT COUNT(*) FROM wallet_ledger WHERE idempotency_key=?",
+                (f"order-refund:{order_id}",),
+            ).fetchone()[0]
+            error = conn.execute(
+                "SELECT error_message FROM miniapp_orders WHERE id=?", (order_id,)
+            ).fetchone()["error_message"]
+        self.assertEqual(balance, 5000)
+        self.assertEqual(refunds, 1)
+        self.assertEqual(error, "RuntimeError: full provider error")
+
+    def test_admin_retry_accepts_failed_job_and_unlocked_processing_job(self) -> None:
+        from src.jobs import queue as generation_queue
+
+        def seed_order(status: str, job_status: str, locked_at=None) -> int:
+            with main_bot._db_connection() as conn:
+                miniapp_routes._ensure_orders_table(conn)
+                generation_queue.ensure_generation_jobs(conn)
+                cursor = conn.execute(
+                    """INSERT INTO miniapp_orders
+                       (telegram_id,topic,slide_count,template_id,template_name,amount_uzs,status)
+                       VALUES(777,'Retry contract',10,'academic-blue','Akademik Ko‘k',5000,?)""",
+                    (status,),
+                )
+                order_id = int(cursor.lastrowid)
+                generation_queue.enqueue_generation_job(conn, order_id, {"order_id": order_id})
+                conn.execute(
+                    "UPDATE generation_jobs SET status=?,attempts=1,locked_at=? WHERE order_id=?",
+                    (job_status, locked_at, order_id),
+                )
+            return order_id
+
+        failed_job_order = seed_order("queued", "failed")
+        response = self.client.post(f"/api/admin/orders/{failed_job_order}/retry")
+        self.assertEqual(response.status_code, 202, response.get_json())
+
+        stuck_job_order = seed_order("processing", "processing", None)
+        response = self.client.post(f"/api/admin/orders/{stuck_job_order}/retry")
+        self.assertEqual(response.status_code, 202, response.get_json())
+
+        failed_order_order = seed_order("failed", "processing", time.time())
+        response = self.client.post(f"/api/admin/orders/{failed_order_order}/retry")
+        self.assertEqual(response.status_code, 202, response.get_json())
+
+        with main_bot._db_connection() as conn:
+            rows = conn.execute(
+                """SELECT o.status,g.status,g.attempts
+                   FROM miniapp_orders o JOIN generation_jobs g ON g.order_id=o.id
+                   WHERE o.id IN (?,?,?) ORDER BY o.id""",
+                (failed_job_order, stuck_job_order, failed_order_order),
+            ).fetchall()
+        self.assertEqual([(r[0], r[1]) for r in rows], [
+            ("queued", "queued"), ("queued", "queued"), ("queued", "queued")
+        ])
+        self.assertEqual(rows[1][2], 2)  # stale worker attempt is fenced before the next claim
+        self.assertEqual(rows[2][2], 2)  # failed order also fences an inconsistent active job
 
     def _seed_editor_order(self) -> int:
         with main_bot._db_connection() as conn:

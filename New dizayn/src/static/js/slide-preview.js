@@ -844,7 +844,7 @@
           <p><strong>${formatSom(order.amount_uzs)}</strong> • ${escapeHtml(order.created_at || "")}</p>
           ${order.file_name ? `<p>Fayl: ${escapeHtml(order.file_name)}</p>` : ""}
           ${(order.last_error || order.error_message) ? `<p class="order-error"><strong>Xatolik:</strong> ${escapeHtml(order.last_error || order.error_message)}</p>` : ""}
-          ${order.status === "failed" ? `<button type="button" class="btn btn-primary btn-sm" data-admin-order-retry="${Number(order.id)}">Qayta ishga tushirish</button>` : ""}
+          ${(order.status === "failed" || order.job_status === "failed" || (order.job_status === "processing" && (!Number(order.job_locked_at) || Number(order.job_locked_at) < Date.now() / 1000 - 180)) || Boolean(order.last_error || order.error_message)) ? `<button type="button" class="btn btn-primary btn-sm" data-admin-order-retry="${Number(order.id)}">Qayta ishga tushirish</button>` : ""}
         </article>`).join("");
     } catch (error) {
       container.innerHTML = `<p class="empty-state">${escapeHtml(error.message || "Xatolik")}</p>`;
