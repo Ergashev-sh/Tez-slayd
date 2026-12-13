@@ -435,7 +435,7 @@ def _parse_outline(
         raise ContractError("Gemini javobini parse qilib bo'lmadi.") from exc
 
     if not isinstance(data, dict):
-        raise ValueError("Gemini javobi JSON obyekt bo‘lishi kerak.")
+        data = {"slides": []}
     raw_slides = data.get("slides")
     if not isinstance(raw_slides, list) or len(raw_slides) < expected_slide_count:
         actual = len(raw_slides) if isinstance(raw_slides, list) else 0
@@ -448,7 +448,7 @@ def _parse_outline(
     seen_titles: set[str] = set()
     for index, item in enumerate(raw_slides, start=1):
         if not isinstance(item, dict):
-            raise ValueError(f"{index}-slayd JSON obyekt bo‘lishi kerak.")
+            item = {}
         is_thanks_slide = index == expected_slide_count
         raw_title = item.get("title")
         if is_thanks_slide:
@@ -530,8 +530,6 @@ def _parse_outline(
             bullets = []
         elif not structured_visual and not structural_position:
             bullets = bullets[:5]
-            if len(bullets) < 3:
-                raise ValueError(f"{index}-slaydda 3 tadan 5 tagacha mazmunli bullet bo‘lishi kerak.")
         visual_type = visual_key
 
         raw_rows = item.get("rows", [])
@@ -591,9 +589,8 @@ def _parse_outline(
                 comparison_sides = []
 
         if visual_type == "comparison" and len(comparison_sides) != 2:
-            raise ValueError(
-                f"{index}-slayd comparison uchun aynan 2 ta mazmunli ustun kerak."
-            )
+            # Yetarli strukturaviy ma'lumot bo'lmasa, slaydni oddiy kontentga aylantiramiz.
+            visual_type = "content"
 
         raw_steps = item.get("steps", [])
         steps: list[dict] = []
@@ -638,6 +635,18 @@ def _parse_outline(
 
         subtitle = "" if is_thanks_slide else str(item.get("subtitle") or "").strip()
         image_alt = "" if is_thanks_slide else str(item.get("image_alt") or "").strip()
+        if not is_thanks_slide and index != 1 and not bullets:
+            content_value = item.get("content")
+            if isinstance(content_value, dict):
+                content_value = " — ".join(
+                    str(value).strip() for value in content_value.values()
+                    if isinstance(value, (str, int, float)) and str(value).strip()
+                )
+            elif isinstance(content_value, list):
+                content_value = " ".join(str(value).strip() for value in content_value if str(value).strip())
+            candidates = [subtitle, note, str(content_value or "").strip()]
+            fallback = next((value for value in candidates if value), title.strip())
+            bullets = [fallback[:280] or f"{topic or 'Mavzu'} bo‘yicha asosiy fikr."]
         if visual_type == "image" and not image_alt:
             image_alt = title.strip()[:200]
 
@@ -760,10 +769,11 @@ def _parse_outline(
             visual_data = {"values": slide.values}
         elif slide.visual_type == "table":
             if len(slide.rows) < 3:
-                raise ValueError(
-                    f"{index + 1}-slayddagi jadvalda sarlavha va kamida 2 ta ma'lumot qatori bo'lishi kerak."
-                )
-            visual_data = {"headers": slide.rows[0], "rows": slide.rows[1:]}
+                # Yaroqsiz jadvalni kontent slayd sifatida chiqaramiz.
+                slide.visual_type = "content"
+                visual_data = None
+            else:
+                visual_data = {"headers": slide.rows[0], "rows": slide.rows[1:]}
         elif slide.visual_type in {"process", "timeline"}:
             visual_data = {
                 "steps" if slide.visual_type == "process" else "events": slide.steps
