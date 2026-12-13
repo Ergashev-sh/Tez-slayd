@@ -832,6 +832,7 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
             size = remaining
         sizes.append(size)
         remaining -= size
+
     generated = []
     global_start = 1
     for chunk_index, chunk_size in enumerate(sizes, start=1):
@@ -848,21 +849,20 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
             + "-slaydi Foydalanilgan manbalar, " + str(slide_count)
             + "-slaydi E’tiboringiz uchun rahmat bo‘lishi shart. "
             + "Partiya ichidagi birinchi yoki oxirgi slaydni butun taqdimotning muqovasi/rahmati deb talqin qilma. "
-            + "Faqat JSON qaytar: {\\"slides\\":[...]} ."
+            + 'Faqat JSON qaytar: {"slides":[...]}.'
         )
         last_error = None
         for attempt in range(_MAX_RETRIES):
             try:
-                log = logging.getLogger("tez-slayd.gemini")
-                log.info(
+                logging.getLogger("tez-slayd.gemini").info(
                     "Gemini chunk %d/%d: global_slides=%d-%d count=%d",
                     chunk_index, len(sizes), global_start, global_end, chunk_size,
                 )
                 raw = await provider.generate_json(
                     chunk_prompt, max_output_tokens=settings.gemini_max_output_tokens,
                 )
-                cleaned = re.sub(r"^\\s*\\x60{3}(?:json)?\\s*", "", str(raw).strip())
-                cleaned = re.sub(r"\\s*\\x60{3}\\s*$", "", cleaned)
+                cleaned = re.sub(r"^\\s*`{3}(?:json)?\\s*", "", str(raw).strip())
+                cleaned = re.sub(r"\\s*`{3}\\s*$", "", cleaned)
                 parsed = json.loads(cleaned)
                 chunk_slides = parsed.get("slides") if isinstance(parsed, dict) else None
                 if not isinstance(chunk_slides, list) or len(chunk_slides) != chunk_size:
@@ -877,14 +877,14 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
                 break
             except Exception as exc:
                 last_error = exc
-                if attempt + 1 < _MAX_RETRIES and _is_retryable(exc):
-                    await asyncio.sleep(_RETRY_DELAYS[min(attempt, len(_RETRY_DELAYS) - 1)])
-                    continue
                 if attempt + 1 < _MAX_RETRIES:
+                    if _is_retryable(exc):
+                        await asyncio.sleep(_RETRY_DELAYS[min(attempt, len(_RETRY_DELAYS) - 1)])
                     continue
         if last_error is not None:
             raise ValueError(f"Gemini chunk {chunk_index} yaratilmadi: {last_error}") from last_error
         global_start = global_end + 1
+
     if len(generated) != slide_count:
         raise ValueError(f"Chunk yig‘indisi xato: {len(generated)} / {slide_count} slayd.")
     return json.dumps({"slides": generated}, ensure_ascii=False)
