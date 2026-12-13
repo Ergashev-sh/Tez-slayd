@@ -64,6 +64,11 @@ class MainBotOutlineTests(unittest.TestCase):
         for visual, expected in (("timeline", "process"), ("unknown_widget", "content"), ("", "content")):
             data = make_outline(10)
             data["slides"][3]["visual_type"] = visual
+            if visual == "timeline":
+                data["slides"][3]["steps"] = [
+                    {"title": "Birinchi bosqich", "body": "Tayyorgarlik"},
+                    {"title": "Ikkinchi bosqich", "body": "Amalga oshirish"},
+                ]
             result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
             self.assertEqual(result.slides[3].visual_type, expected)
 
