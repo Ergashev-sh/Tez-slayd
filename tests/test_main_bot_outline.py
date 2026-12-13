@@ -67,7 +67,11 @@ class MainBotOutlineTests(unittest.TestCase):
             result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
             self.assertEqual(result.slides[3].visual_type, expected)
 
-        data = make_outline(11)
+        data = make_outline(10)
+        data["slides"].append({
+            "title": "Ortiqcha slayd", "bullets": ["Qo‘shimcha"],
+            "speaker_note": "Kesilishi kerak",
+        })
         result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
         self.assertEqual(result.slide_count, 10)
         self.assertEqual(len(result.slides), 10)
