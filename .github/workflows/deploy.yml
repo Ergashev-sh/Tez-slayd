@@ -99,6 +99,29 @@ jobs:
             python3 "$HOME/tez-slayd-backup.py" --app "$APP" --backup-root "$HOME/backups/tez-slayd"
             rm -f "$HOME/tez-slayd-backup.py"
 
+            echo "Pruning old production backups (keeping the 2 newest)..."
+            "$VENV/bin/python" - <<'PY'
+            import shutil
+            from pathlib import Path
+
+            backup_root = Path.home() / "backups" / "tez-slayd"
+            backups = sorted(
+                (
+                    path for path in backup_root.iterdir()
+                    if path.name.startswith("backup-")
+                    and path.is_dir()
+                    and not path.is_symlink()
+                ),
+                key=lambda path: path.stat().st_mtime_ns,
+                reverse=True,
+            )
+            removed = backups[2:]
+            for backup in removed:
+                shutil.rmtree(backup)
+                print(f"Removed old backup: {backup.name}")
+            print(f"Backup retention: kept {min(len(backups), 2)}, removed {len(removed)}")
+            PY
+
             echo "[5/8] Preparing isolated source tree for validation..."
             STAGING="$(mktemp -d "$HOME/tez-slayd-stage.XXXXXX")"
             rmdir "$STAGING"
@@ -114,6 +137,11 @@ jobs:
             PYTHONPATH="$STAGING" "$VENV/bin/python" -c "from wsgi import application; assert application; print('Staged WSGI import OK')"
             PYTHONPATH="$STAGING" "$VENV/bin/python" -m pytest -q tests/
             cd "$APP"
+
+            echo "Cleaning deployment-generated Python caches..."
+            find "$APP" "$STAGING" -type d -name .pytest_cache -prune -exec rm -rf -- {} +
+            rm -rf -- "$HOME/.cache/pip"
+            echo "Removed .pytest_cache directories and $HOME/.cache/pip"
 
             echo "[8/8] Confirming the tested commit is still the latest main..."
             git fetch --prune origin main
