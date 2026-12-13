@@ -449,9 +449,32 @@ def _parse_outline(
     for index, item in enumerate(raw_slides, start=1):
         if not isinstance(item, dict):
             raise ValueError(f"{index}-slayd JSON obyekt bo‘lishi kerak.")
-        title = item.get("title")
-        bullets = item.get("bullets")
-        raw_visual_type = item.get("visual_type", "content")
+        is_thanks_slide = index == expected_slide_count
+        raw_title = item.get("title")
+        if is_thanks_slide:
+            title = "E’tiboringiz uchun rahmat"
+        elif isinstance(raw_title, str) and raw_title.strip():
+            title = raw_title.strip()
+        else:
+            subject = str(topic or "Mavzu").strip()[:75]
+            title = f"{subject} — {index}-slayd" if subject else f"Slayd {index}"
+
+        raw_bullets = item.get("bullets")
+        if is_thanks_slide:
+            # Gemini ba'zan rahmat slaydiga ham asosiy matn yuboradi.
+            # Bu slaydning yagona vazifasi yakunlash: ortiqcha kontentni tashlaymiz.
+            bullets = []
+        elif isinstance(raw_bullets, list):
+            bullets = [
+                value.strip() for value in raw_bullets
+                if isinstance(value, str) and value.strip()
+            ]
+        elif isinstance(raw_bullets, str) and raw_bullets.strip():
+            bullets = [raw_bullets.strip()]
+        else:
+            bullets = []
+
+        raw_visual_type = "content" if is_thanks_slide else item.get("visual_type", "content")
         visual_key = str(raw_visual_type or "").strip().casefold()
         visual_aliases = {"timeline": "process", "roadmap": "process", "steps": "process", "versus": "comparison", "pros_cons": "comparison", "stats": "chart", "numbers": "chart", "kpi": "chart", "metrics": "chart", "grid": "content", "cards": "content", "summary": "content", "conclusion": "content"}
         visual_key = visual_aliases.get(visual_key, visual_key)
@@ -468,48 +491,46 @@ def _parse_outline(
             1, 2, 3, expected_slide_count - 2,
             expected_slide_count - 1, expected_slide_count,
         }
-        note = item.get("speaker_note", "")
-        if not isinstance(title, str) or not title.strip():
-            raise ValueError(f"{index}-slayd sarlavhasi bo‘sh yoki noto‘g‘ri.")
+        # Sarlavhalarni render kontraktiga moslaymiz: bo'sh qiymat yuqorida
+        # mavzudan tiklandi, uzun qiymat esa so'z chegarasida qisqartiriladi.
+        if len(title) > 120:
+            candidate = title[:120]
+            boundary = candidate.rfind(" ")
+            title = candidate[:boundary].rstrip() if boundary > 0 else candidate.rstrip()
         normalized_title = " ".join(title.casefold().split())
-        if len(title.strip()) > 120:
-            raise ValueError(f"{index}-slayd sarlavhasi juda uzun.")
-        if normalized_title in seen_titles and index != expected_slide_count:
-            raise ValueError(f"{index}-slaydda takrorlangan sarlavha bor.")
+        if normalized_title in seen_titles and not is_thanks_slide:
+            suffix = f" ({index})"
+            title = title[:120 - len(suffix)].rstrip() + suffix
+            normalized_title = " ".join(title.casefold().split())
         seen_titles.add(normalized_title)
+
         if bullets is None and (structural_position or structured_visual):
             bullets = []
-        if not isinstance(bullets, list):
-            raise ValueError(f"{index}-slayd bullets ro‘yxati bo‘lishi kerak.")
-        if not all(isinstance(value, str) and value.strip() for value in bullets):
-            raise ValueError(f"{index}-slaydda bo‘sh yoki noto‘g‘ri bullet bor.")
-        # Gemini repair javobi uzun bullet qaytarsa, butun orderni
-        # yiqitmasdan 280 belgida so‘z chegarasi bo‘yicha xavfsiz qisqartiramiz.
+        # Takroriy bulletlar, bo'sh satrlar va noto'g'ri tiplar Gemini javobini
+        # yiqitmasin; faqat yaroqli matnlarni qoldiramiz.
         trimmed_bullets = []
+        seen_bullets: set[str] = set()
         for value in bullets:
             value = value.strip()
             if len(value) > 280:
                 candidate = value[:280]
                 boundary = candidate.rfind(" ")
                 value = candidate[:boundary].rstrip() if boundary > 0 else candidate.rstrip()
-            trimmed_bullets.append(value)
+            normalized = " ".join(value.casefold().split())
+            if normalized and normalized not in seen_bullets:
+                trimmed_bullets.append(value)
+                seen_bullets.add(normalized)
         bullets = trimmed_bullets
-        normalized_bullets = [" ".join(value.casefold().split()) for value in bullets]
-        if len(normalized_bullets) != len(set(normalized_bullets)):
-            raise ValueError(f"{index}-slaydda takrorlangan bullet bor.")
-        if not isinstance(note, str):
-            raise ValueError(f"{index}-slayd speaker_note matn bo‘lishi kerak.")
+        note = item.get("speaker_note", "")
+        note = note.strip() if isinstance(note, str) else ""
+
         if index == 1:
-            if len(bullets) > 3:
-                raise ValueError("Muqova slaydida ko‘pi bilan 3 ta qisqa izoh bo‘lishi mumkin.")
-        elif index == expected_slide_count:
-            if bullets:
-                raise ValueError("Yakuniy rahmat slaydida bullet matnlari bo‘lmasligi kerak.")
-            normalized_title = re.sub(r"[^a-z]+", " ", title.casefold().replace("‘", "").replace("’", "").replace("'", ""))
-            if "etiboringiz uchun rahmat" not in " ".join(normalized_title.split()):
-                raise ValueError("Oxirgi slayd sarlavhasi 'E’tiboringiz uchun rahmat' bo‘lishi kerak.")
-        if index not in (1, expected_slide_count) and not structured_visual and not structural_position:
-            if not 3 <= len(bullets) <= 5:
+            bullets = bullets[:3]
+        elif is_thanks_slide:
+            bullets = []
+        elif not structured_visual and not structural_position:
+            bullets = bullets[:5]
+            if len(bullets) < 3:
                 raise ValueError(f"{index}-slaydda 3 tadan 5 tagacha mazmunli bullet bo‘lishi kerak.")
         visual_type = visual_key
 
@@ -615,8 +636,8 @@ def _parse_outline(
                     **({"unit": unit} if unit else {}),
                 })
 
-        subtitle = str(item.get("subtitle") or "").strip()
-        image_alt = str(item.get("image_alt") or "").strip()
+        subtitle = "" if is_thanks_slide else str(item.get("subtitle") or "").strip()
+        image_alt = "" if is_thanks_slide else str(item.get("image_alt") or "").strip()
         if visual_type == "image" and not image_alt:
             image_alt = title.strip()[:200]
 
@@ -676,15 +697,15 @@ def _parse_outline(
         slides.append(SlideContent(
             title=title.strip(),
             bullets=bullets,
-            speaker_note=note.strip(),
+            speaker_note=note,
             subtitle=subtitle,
             visual_type=visual_type,
-            rows=rows,
-            comparison_sides=comparison_sides,
-            steps=steps,
-            values=values,
-            quote=str(item.get("quote") or "").strip(),
-            attribution=str(item.get("attribution") or "").strip(),
+            rows=[] if is_thanks_slide else rows,
+            comparison_sides=[] if is_thanks_slide else comparison_sides,
+            steps=[] if is_thanks_slide else steps,
+            values=[] if is_thanks_slide else values,
+            quote="" if is_thanks_slide else str(item.get("quote") or "").strip(),
+            attribution="" if is_thanks_slide else str(item.get("attribution") or "").strip(),
             image_alt=image_alt,
         ))
 
