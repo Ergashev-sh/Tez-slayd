@@ -61,7 +61,7 @@ class MainBotOutlineTests(unittest.TestCase):
             )
 
     def test_normalizes_unknown_visual_types_and_truncates_extra_slides(self):
-        for visual, expected in (("timeline", "process"), ("unknown_widget", "content"), ("", "content")):
+        for visual, expected in (("timeline", "process"), ("roadmap", "process"), ("steps", "process"), ("versus", "comparison"), ("pros_cons", "comparison"), ("chart", "chart"), ("stats", "chart"), ("numbers", "chart"), ("kpi", "chart"), ("metrics", "chart"), ("grid", "content"), ("summary", "content"), ("conclusion", "content"), ("unknown_widget", "content"), ("", "content")):
             data = make_outline(10)
             data["slides"][3]["visual_type"] = visual
             if visual == "timeline":
