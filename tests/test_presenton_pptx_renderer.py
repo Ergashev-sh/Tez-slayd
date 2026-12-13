@@ -61,9 +61,15 @@ def _template():
 
 class PresentonPptxRendererTests(unittest.TestCase):
     def test_1280_by_720_coordinates_convert_to_widescreen_emu(self):
-        self.assertEqual(renderer.px_to_emu(1280, "x"), round(13.333 * 914400))
+        self.assertEqual(
+            renderer.px_to_emu(1280, "x"),
+            round(renderer.SLIDE_WIDTH_IN * 914400),
+        )
         self.assertEqual(renderer.px_to_emu(720, "y"), round(7.5 * 914400))
-        self.assertEqual(renderer.px_to_emu(640, "width"), round(6.6665 * 914400))
+        self.assertEqual(
+            renderer.px_to_emu(640, "width"),
+            round(renderer.SLIDE_WIDTH_IN * 914400 / 2),
+        )
 
     def test_vector_polygon_and_text_are_rendered_as_editable_shapes(self):
         with tempfile.TemporaryDirectory() as tmp:
