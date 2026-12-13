@@ -1041,11 +1041,11 @@ def register_miniapp_routes(app) -> None:
                         and float(job["locked_at"]) >= time.time() - generation_queue.LEASE_SECONDS
                     )
                     retryable_order = str(order["status"]) == "failed"
-                    if (job_status == "queued" or active_processing) and not retryable_order:
+                    if job_status == "queued" or active_processing:
                         return jsonify({
                             "ok": False,
                             "error": "generation_job_already_running",
-                            "message": "Buyurtma allaqachon navbatda yoki qayta urinish jarayonida",
+                            "message": "Buyurtma allaqachon navbatda yoki qayta ishlanmoqda",
                         }), 409
                     stale_processing = (
                         job_status == "processing" and (
