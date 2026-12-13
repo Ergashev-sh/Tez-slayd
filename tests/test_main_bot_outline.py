@@ -60,6 +60,18 @@ class MainBotOutlineTests(unittest.TestCase):
                 10,
             )
 
+    def test_normalizes_unknown_visual_types_and_truncates_extra_slides(self):
+        for visual, expected in (("timeline", "process"), ("unknown_widget", "content"), ("", "content")):
+            data = make_outline(10)
+            data["slides"][3]["visual_type"] = visual
+            result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+            self.assertEqual(result.slides[3].visual_type, expected)
+
+        data = make_outline(11)
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slide_count, 10)
+        self.assertEqual(len(result.slides), 10)
+
     def test_rejects_empty_title_and_invalid_bullet_types(self):
         data = make_outline(10)
         data["slides"][3]["title"] = " "
