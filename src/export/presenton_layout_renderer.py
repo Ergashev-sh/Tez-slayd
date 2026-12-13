@@ -610,7 +610,7 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
         content_item["title"] = topic
 
     rendered_elements = 0
-    for component in components
+    for component in components:
         try:
             rendered_elements += _render_layout_component(slide, component, content_item, theme_id, colors, font_family)
         except Exception:
