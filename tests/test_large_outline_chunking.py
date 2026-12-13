@@ -15,7 +15,7 @@ class LargeOutlineChunkingTests(unittest.TestCase):
 
         async def generate_json(prompt, max_output_tokens):
             import re
-            match = re.search(r"global tartibdagi (\\d+)–(\\d+)-slaydlarni", prompt)
+            match = re.search(r"global tartibdagi (\d+)–(\d+)-slaydlarni", prompt)
             self.assertIsNotNone(match)
             start, end = map(int, match.groups())
             count = end - start + 1
@@ -39,7 +39,7 @@ class LargeOutlineChunkingTests(unittest.TestCase):
 
         async def generate_json(prompt, max_output_tokens):
             import re
-            match = re.search(r"global tartibdagi (\\d+)–(\\d+)-slaydlarni", prompt)
+            match = re.search(r"global tartibdagi (\d+)–(\d+)-slaydlarni", prompt)
             start, end = map(int, match.groups())
             calls.append(end - start + 1)
             return json.dumps({"slides": [
