@@ -218,6 +218,50 @@ class TemplateAdminRoutesTests(unittest.TestCase):
         self.assertEqual(tuple(job), ("queued", 0, 1, None))
         self.assertEqual(debit_count, 0)
 
+    def test_admin_retry_returns_clear_message_for_queued_or_active_jobs(self):
+        import time
+        from src.jobs import queue as generation_queue
+
+        order_ids = {}
+        with main_bot._db_connection() as conn:
+            miniapp_routes._ensure_orders_table(conn)
+            for state in ("queued", "processing"):
+                cur = conn.execute(
+                    """INSERT INTO miniapp_orders
+                       (telegram_id,topic,slide_count,template_id,template_name,amount_uzs,status)
+                       VALUES (777,?,10,'academic-blue','Academic',5000,?)""",
+                    (f"{state} retry guard", state),
+                )
+                order_id = int(cur.lastrowid)
+                generation_queue.enqueue_generation_job(conn, order_id, {"order_id": order_id})
+                if state == "processing":
+                    conn.execute(
+                        """UPDATE generation_jobs
+                           SET status='processing',attempts=2,locked_at=?
+                           WHERE order_id=?""",
+                        (time.time(), order_id),
+                    )
+                order_ids[state] = order_id
+
+        for state, order_id in order_ids.items():
+            with self.subTest(job_state=state):
+                response = self.client.post(f"/api/admin/orders/{order_id}/retry")
+                self.assertEqual(response.status_code, 409, response.get_json())
+                body = response.get_json()
+                self.assertEqual(body["error"], "generation_job_already_running")
+                self.assertEqual(
+                    body["message"],
+                    "Buyurtma allaqachon navbatda yoki qayta urinish jarayonida",
+                )
+                with main_bot._db_connection() as conn:
+                    job = conn.execute(
+                        "SELECT status,attempts FROM generation_jobs WHERE order_id=?",
+                        (order_id,),
+                    ).fetchone()
+                self.assertEqual(job["status"], state)
+                if state == "processing":
+                    self.assertEqual(job["attempts"], 2)
+
     def test_insufficient_balance_does_not_leave_an_unpaid_order(self):
         self._configure_price()
         response = self.client.post(
