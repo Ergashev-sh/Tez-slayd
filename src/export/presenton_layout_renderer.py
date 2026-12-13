@@ -23,7 +23,7 @@ log = logging.getLogger("tez-slayd.presenton-pptx")
 
 CANVAS_WIDTH = 1280.0
 CANVAS_HEIGHT = 720.0
-SLIDE_WIDTH_IN = 13.333
+SLIDE_WIDTH_IN = 13.333333
 SLIDE_HEIGHT_IN = 7.5
 EMU_PER_INCH = 914400
 
