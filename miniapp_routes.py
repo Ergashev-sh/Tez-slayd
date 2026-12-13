@@ -973,7 +973,7 @@ def register_miniapp_routes(app) -> None:
                 query = """SELECT o.id,o.telegram_id,o.topic,o.slide_count,o.template_name,
                                   o.amount_uzs,o.status,o.error_message,
                                   COALESCE(g.last_error,o.error_message) AS last_error,
-                                  o.file_name,o.created_at,o.updated_at,g.status AS job_status
+                                  o.file_name,o.created_at,o.updated_at,g.status AS job_status,g.locked_at AS job_locked_at
                            FROM miniapp_orders o
                            LEFT JOIN generation_jobs g ON g.order_id=o.id"""
                 params = ()
@@ -1021,14 +1021,19 @@ def register_miniapp_routes(app) -> None:
                 else:
                     job_status = str(job["status"])
                     stale_processing = (
-                        job_status == "processing" and job["locked_at"] is not None
-                        and float(job["locked_at"]) < time.time() - generation_queue.LEASE_SECONDS
+                        job_status == "processing" and (
+                            job["locked_at"] is None
+                            or float(job["locked_at"]) < time.time() - generation_queue.LEASE_SECONDS
+                        )
                     )
-                    if job_status != "failed" and not stale_processing:
+                    retryable_order = str(order["status"]) == "failed"
+                    if job_status != "failed" and not stale_processing and not retryable_order:
                         return jsonify({"ok": False, "error": "generation_job_not_retryable"}), 409
+                    # Fence a worker that may still be finishing an expired processing attempt.
+                    reset_attempts = "attempts+1" if job_status == "processing" else "0"
                     conn.execute(
-                        """UPDATE generation_jobs
-                           SET status='queued',attempts=0,next_run_at=?,locked_at=NULL,
+                        f"""UPDATE generation_jobs
+                           SET status='queued',attempts={reset_attempts},next_run_at=?,locked_at=NULL,
                                last_error=NULL,updated_at=CURRENT_TIMESTAMP
                            WHERE id=? AND status=?""",
                         (time.time(), int(job["id"]), job_status),
