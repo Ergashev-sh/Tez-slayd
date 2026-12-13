@@ -208,6 +208,7 @@ class EditablePowerPointExportTests(unittest.TestCase):
 
     def test_export_integrity_bounds_and_resource_budget_for_10_15_25_slides(self):
         themes = list(_THEMES)
+        combined_export_elapsed = 0.0
         for count, density in ((10, "sparse"), (10, "dense"), (15, "sparse"), (15, "dense"), (25, "sparse"), (25, "dense")):
             slides = []
             for index in range(count):
@@ -228,6 +229,7 @@ class EditablePowerPointExportTests(unittest.TestCase):
                 slides, theme, "Resource benchmark", return_quality_report=True
             )
             elapsed = time.perf_counter() - started
+            combined_export_elapsed += elapsed
             _, peak = tracemalloc.get_traced_memory()
             tracemalloc.stop()
             self.assertLess(peak, 60 * 1024 * 1024, f"peak allocation {peak} bytes")
@@ -253,6 +255,10 @@ class EditablePowerPointExportTests(unittest.TestCase):
                         self.assertEqual(shape.text_frame.auto_size, MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE)
             self.assertEqual(report["out_of_bounds_shapes"], 0)
 
+        self.assertLess(
+            combined_export_elapsed, 10.0,
+            f"combined 10/15/25-slide exports took {combined_export_elapsed:.2f}s",
+        )
 
 
     def test_native_export_rejects_layout_id_archetype_mismatch(self):

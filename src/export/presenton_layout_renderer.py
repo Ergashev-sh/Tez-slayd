@@ -28,7 +28,6 @@ slide rather than the whole render.
 """
 from __future__ import annotations
 
-import gc
 import json
 import logging
 from pathlib import Path
@@ -107,11 +106,11 @@ def clear_cache() -> None:
     """Drop the cached template (if any) and free it immediately.
 
     Called once a deck that used a Presenton template is fully built, so
-    the parsed JSON doesn't linger in memory between exports.
+    the parsed JSON doesn't linger in memory between exports. Collection is
+    deliberately left to the deck-level exporter, which collects only once.
     """
     _cache["theme_id"] = None
     _cache["template"] = None
-    gc.collect()
 
 
 # ---------------------------------------------------------------------------
@@ -241,6 +240,15 @@ def select_layout(template: dict, archetype: str) -> dict:
         if any(keyword in _layout_text(layout) for keyword in _DEFAULT_KEYWORDS):
             return layout
     return layouts[0]
+
+
+def prepare_layout_index(template: dict) -> dict[str, tuple[dict, tuple[dict, ...]]]:
+    """Resolve every supported archetype and its component tree once per deck."""
+    prepared: dict[str, tuple[dict, tuple[dict, ...]]] = {}
+    for archetype in (*_ARCHETYPE_KEYWORDS.keys(), "__default__"):
+        layout = select_layout(template, archetype if archetype != "__default__" else "")
+        prepared[archetype] = (layout, tuple(_component_items(layout)))
+    return prepared
 
 
 def _component_items(layout: dict) -> list[dict]:
@@ -555,7 +563,7 @@ def _render_layout_component(slide, component: dict, item: dict, theme_id: str, 
 # Public entry point
 # ---------------------------------------------------------------------------
 
-def render_slide(slide, item: dict, index: int, total: int, theme_id: str, template: dict, topic: str) -> None:
+def render_slide(slide, item: dict, index: int, total: int, theme_id: str, template: dict, topic: str, prepared_layouts: dict | None = None) -> None:
     """Draw one slide's content from ``template``'s best-matching layout.
 
     ``item`` is the same normalized per-slide dict ``pptx_native`` builds
@@ -575,7 +583,14 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
         or item.get("role")
         or "single_focus"
     )
-    layout = select_layout(template, archetype)
+    prepared = (prepared_layouts or {}).get(archetype)
+    if prepared is None:
+        prepared = (prepared_layouts or {}).get("__default__")
+    if prepared is None:
+        layout = select_layout(template, archetype)
+        components = _component_items(layout)
+    else:
+        layout, components = prepared
 
     theme = template.get("theme") if isinstance(template.get("theme"), dict) else {}
     colors = theme.get("colors") if isinstance(theme.get("colors"), dict) else {}
@@ -595,7 +610,7 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
         content_item["title"] = topic
 
     rendered_elements = 0
-    for component in _component_items(layout):
+    for component in components:
         try:
             rendered_elements += _render_layout_component(slide, component, content_item, theme_id, colors, font_family)
         except Exception:
