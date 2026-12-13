@@ -700,7 +700,8 @@ def _parse_outline(
                 "chart": len(values) >= 2,
                 "image": bool(image_alt),
             }.get(visual_type, True)
-            if not has_visual_data and len(bullets) >= 3:
+            if not has_visual_data:
+                # Yetishmayotgan jadval/grafik/bosqich ma'lumotlari parserni yiqitmasin.
                 visual_type = "content"
 
         slides.append(SlideContent(
