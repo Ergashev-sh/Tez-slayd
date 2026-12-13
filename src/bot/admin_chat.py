@@ -19,7 +19,7 @@ from pathlib import Path, PurePosixPath
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramRetryAfter
-from aiogram.filters import StateFilter
+from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
@@ -308,6 +308,39 @@ async def show_templates(message: Message) -> None:
     await message.answer("Yangi paket uchun ZIP yoki JSON manifest yuboring:", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
         _button("➕ Yangi shablon yuklash", "adm_tpl:upload")
     ], [_button("⬅️ Admin menyu", "adm:home")]]))
+
+
+@router.message(Command("ombor_mavzu"), F.chat.type.in_({"group", "supergroup"}))
+async def warehouse_topic_command(message: Message) -> None:
+    """Serve the warehouse topic command in the exact forum topic it came from."""
+    if not await is_admin(message.from_user.id if message.from_user else None):
+        await message.bot.send_message(
+            chat_id=message.chat.id,
+            message_thread_id=message.message_thread_id,
+            text="Bu buyruq faqat administrator uchun.",
+        )
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    action = parts[1].strip().split(maxsplit=1)[0].casefold() if len(parts) > 1 else ""
+    if action != "templates":
+        response = "Foydalanish: /ombor_mavzu templates"
+    else:
+        with _db() as conn:
+            _ensure(conn)
+            rows = catalog.list_packages(conn)
+        if rows:
+            response = "🎨 <b>Shablonlar</b>\\n" + "\\n".join(
+                f"• <b>{escape(row['display_name'])}</b> — <code>{escape(row['template_id'])}</code> ({escape(row['status'])})"
+                for row in rows[:40]
+            )
+        else:
+            response = "Shablonlar topilmadi."
+    await message.bot.send_message(
+        chat_id=message.chat.id,
+        message_thread_id=message.message_thread_id,
+        text=response,
+        parse_mode="HTML",
+    )
 
 
 async def show_warehouse(message: Message) -> None:
