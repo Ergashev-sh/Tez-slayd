@@ -1040,7 +1040,8 @@ def register_miniapp_routes(app) -> None:
                         and job["locked_at"] is not None
                         and float(job["locked_at"]) >= time.time() - generation_queue.LEASE_SECONDS
                     )
-                    if job_status == "queued" or active_processing:
+                    retryable_order = str(order["status"]) == "failed"
+                    if (job_status == "queued" or active_processing) and not retryable_order:
                         return jsonify({
                             "ok": False,
                             "error": "generation_job_already_running",
@@ -1052,7 +1053,6 @@ def register_miniapp_routes(app) -> None:
                             or float(job["locked_at"]) < time.time() - generation_queue.LEASE_SECONDS
                         )
                     )
-                    retryable_order = str(order["status"]) == "failed"
                     if job_status != "failed" and not stale_processing and not retryable_order:
                         return jsonify({"ok": False, "error": "generation_job_not_retryable"}), 409
                     # Fence a worker that may still be finishing an expired processing attempt.
