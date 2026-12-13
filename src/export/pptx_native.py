@@ -16,7 +16,7 @@ from typing import Any
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
 
@@ -27,6 +27,7 @@ from quality_engine import (
 from universal_layout_engine import build_layout_plan
 from src.templates.builtin import get_theme
 from src.templates import builtin, catalog
+from src.export import presenton_layout_renderer
 
 
 log = logging.getLogger("tez-slayd.pptx-export")
@@ -68,6 +69,15 @@ def _apply_theme_font(slide, palette: dict[str, str]) -> None:
                     for paragraph in cell.text_frame.paragraphs:
                         for run in paragraph.runs:
                             run.font.name = font_family
+
+
+def _resolve_presenton_template(theme: str) -> dict | None:
+    """Load a Presenton template without making export depend on it."""
+    try:
+        return presenton_layout_renderer.load_template(theme)
+    except Exception:
+        log.warning("presenton_template_load_failed theme=%s; using native renderer", theme, exc_info=True)
+        return None
 
 
 def _add_text(
@@ -471,6 +481,7 @@ def build_editable_pptx(
     presentation.core_properties.author = "Tez Slayd"
     blank = presentation.slide_layouts[6]
     total = len(slides)
+    presenton_template = _resolve_presenton_template(theme)
     catalog_entries = builtin.build_manifest(theme)["layout_catalog"]
     archetype_by_layout_id = {
         entry["layout_id"]: entry["archetype"]
@@ -492,9 +503,33 @@ def build_editable_pptx(
         if layout_id and not archetype:
             normalized["selected_archetype"] = catalog_archetype
         slide = presentation.slides.add_slide(blank)
-        _render_slide(slide, normalized, index, total, theme, topic)
+        if presenton_template is not None:
+            try:
+                presenton_layout_renderer.render_slide(
+                    slide, normalized, index, total, theme, presenton_template, topic,
+                )
+            except Exception:
+                log.warning(
+                    "presenton_slide_render_failed theme=%s slide=%s; falling back to native renderer",
+                    theme, index, exc_info=True,
+                )
+                # Discard any partial Presenton shapes before drawing the clean fallback.
+                for partial_shape in list(slide.shapes):
+                    element = partial_shape._element
+                    element.getparent().remove(element)
+                _render_slide(slide, normalized, index, total, theme, topic)
+        else:
+            _render_slide(slide, normalized, index, total, theme, topic)
         _add_slide_number(slide, index, total, _theme_palette(theme))
         _apply_theme_font(slide, _theme_palette(theme))
+        if index % 5 == 0:
+            gc.collect()
+
+    if presenton_template is not None:
+        try:
+            presenton_layout_renderer.clear_cache()
+        except Exception:
+            log.warning("presenton_template_cache_clear_failed theme=%s", theme, exc_info=True)
 
     # Reuse the canonical lightweight quality engine before serializing.
     # It adjusts text fitting and reports out-of-bounds elements without a browser.
@@ -511,10 +546,14 @@ def build_editable_pptx(
         ]
         if len(slide_xml) != total:
             raise RuntimeError("PPTX slaydlar soni tekshiruvdan o'tmadi.")
-        for name in slide_xml:
-            xml = archive.read(name).decode("utf-8")
-            if "<p:pic>" in xml:
-                raise RuntimeError("Editable PPTX ichida full-slide rasm topildi.")
+        for slide in presentation.slides:
+            for shape in slide.shapes:
+                if (
+                    shape.shape_type == MSO_SHAPE_TYPE.PICTURE
+                    and shape.width >= int(SLIDE_W * 0.98)
+                    and shape.height >= int(SLIDE_H * 0.98)
+                ):
+                    raise RuntimeError("Editable PPTX ichida full-slide rasm topildi.")
     duration_ms = round((time.perf_counter() - started_at) * 1000, 2)
     log.info(
         "pptx_export_complete %s",
