@@ -185,6 +185,36 @@ class MiniAppBackendRegressionTests(unittest.TestCase):
         self.assertEqual(jobs, 1)
 
 
+    def test_queue_failed_order_is_refunded_exactly_once(self) -> None:
+        main_bot.upsert_user(777, "contract-test", "Test", "User")
+        with main_bot._db_connection() as conn:
+            miniapp_routes._ensure_orders_table(conn)
+            cursor = conn.execute(
+                """INSERT INTO miniapp_orders
+                   (telegram_id,topic,slide_count,template_id,template_name,amount_uzs,status,error_message)
+                   VALUES(777,'Failed queue refund',10,'academic-blue','Akademik Ko‘k',5000,'failed',
+                          'RuntimeError: full provider error')"""
+            )
+            order_id = int(cursor.lastrowid)
+
+        miniapp_routes._fail_and_refund(order_id, "Taqdimot yaratilmadi.")
+        miniapp_routes._fail_and_refund(order_id, "Taqdimot yaratilmadi.")
+
+        with main_bot._db_connection() as conn:
+            balance = conn.execute(
+                "SELECT balance_uzs FROM users WHERE telegram_id=777"
+            ).fetchone()["balance_uzs"]
+            refunds = conn.execute(
+                "SELECT COUNT(*) FROM wallet_ledger WHERE idempotency_key=?",
+                (f"order-refund:{order_id}",),
+            ).fetchone()[0]
+            error = conn.execute(
+                "SELECT error_message FROM miniapp_orders WHERE id=?", (order_id,)
+            ).fetchone()["error_message"]
+        self.assertEqual(balance, 5000)
+        self.assertEqual(refunds, 1)
+        self.assertEqual(error, "RuntimeError: full provider error")
+
     def test_admin_retry_accepts_failed_job_and_unlocked_processing_job(self) -> None:
         from src.jobs import queue as generation_queue
 
