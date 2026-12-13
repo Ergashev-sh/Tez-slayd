@@ -11,6 +11,7 @@ import json
 import logging
 import time
 import zipfile
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Any
 
@@ -482,6 +483,10 @@ def build_editable_pptx(
     blank = presentation.slide_layouts[6]
     total = len(slides)
     presenton_template = _resolve_presenton_template(theme)
+    presenton_layouts = (
+        presenton_layout_renderer.prepare_layout_index(presenton_template)
+        if presenton_template is not None else None
+    )
     catalog_entries = builtin.build_manifest(theme)["layout_catalog"]
     archetype_by_layout_id = {
         entry["layout_id"]: entry["archetype"]
@@ -507,6 +512,7 @@ def build_editable_pptx(
             try:
                 presenton_layout_renderer.render_slide(
                     slide, normalized, index, total, theme, presenton_template, topic,
+                    presenton_layouts,
                 )
             except Exception:
                 log.warning(
@@ -522,9 +528,6 @@ def build_editable_pptx(
             _render_slide(slide, normalized, index, total, theme, topic)
         _add_slide_number(slide, index, total, _theme_palette(theme))
         _apply_theme_font(slide, _theme_palette(theme))
-        if index % 5 == 0:
-            gc.collect()
-
     if presenton_template is not None:
         try:
             presenton_layout_renderer.clear_cache()
@@ -538,22 +541,34 @@ def build_editable_pptx(
     presentation.save(buffer)
     result = buffer.getvalue()
     with zipfile.ZipFile(io.BytesIO(result)) as archive:
-        if archive.testzip() is not None:
-            raise RuntimeError("PPTX arxivi buzilgan.")
-        slide_xml = [
-            name for name in archive.namelist()
-            if name.startswith("ppt/slides/slide") and name.endswith(".xml")
-        ]
-        if len(slide_xml) != total:
-            raise RuntimeError("PPTX slaydlar soni tekshiruvdan o'tmadi.")
-        for slide in presentation.slides:
-            for shape in slide.shapes:
-                if (
-                    shape.shape_type == MSO_SHAPE_TYPE.PICTURE
-                    and shape.width >= int(SLIDE_W * 0.98)
-                    and shape.height >= int(SLIDE_H * 0.98)
-                ):
+        slide_xml_count = 0
+        picture_tag = "{http://schemas.openxmlformats.org/presentationml/2006/main}pic"
+        xfrm_tag = "{http://schemas.openxmlformats.org/drawingml/2006/main}xfrm"
+        ext_tag = "{http://schemas.openxmlformats.org/drawingml/2006/main}ext"
+        for member in archive.infolist():
+            # Reading each member once validates its CRC; slide XML is parsed
+            # from those same bytes rather than reopening it later.
+            with archive.open(member, "r") as source:
+                payload = source.read()
+            name = member.filename
+            if not (name.startswith("ppt/slides/slide") and name.endswith(".xml")):
+                continue
+            slide_xml_count += 1
+            root = ET.fromstring(payload)
+            for picture in root.iter(picture_tag):
+                properties = picture.find(
+                    "{http://schemas.openxmlformats.org/presentationml/2006/main}spPr"
+                )
+                transform = properties.find(xfrm_tag) if properties is not None else None
+                extent = transform.find(ext_tag) if transform is not None else None
+                if extent is None:
+                    continue
+                width = int(extent.get("cx", "0"))
+                height = int(extent.get("cy", "0"))
+                if width >= int(SLIDE_W * 0.98) and height >= int(SLIDE_H * 0.98):
                     raise RuntimeError("Editable PPTX ichida full-slide rasm topildi.")
+        if slide_xml_count != total:
+            raise RuntimeError("PPTX slaydlar soni tekshiruvdan o'tmadi.")
     duration_ms = round((time.perf_counter() - started_at) * 1000, 2)
     log.info(
         "pptx_export_complete %s",
