@@ -1025,7 +1025,7 @@ def register_miniapp_routes(app) -> None:
                     return jsonify({"ok": False, "error": "order_not_found"}), 404
                 # Failed queue rows may be retried even when the order ledger is stale.
                 job = conn.execute(
-                    "SELECT id,status,locked_at FROM generation_jobs WHERE order_id=?", (order_id,)
+                    "SELECT id,status,locked_at,attempts FROM generation_jobs WHERE order_id=?", (order_id,)
                 ).fetchone()
                 if job is None:
                     if str(order["status"]) != "failed" and not order["error_message"]:
@@ -1033,6 +1033,19 @@ def register_miniapp_routes(app) -> None:
                     generation_queue.enqueue_generation_job(conn, order_id, {"order_id": order_id})
                 else:
                     job_status = str(job["status"])
+                    job_attempts = int(job["attempts"] or 0)
+                    active_processing = (
+                        job_status == "processing"
+                        and 1 <= job_attempts <= 3
+                        and job["locked_at"] is not None
+                        and float(job["locked_at"]) >= time.time() - generation_queue.LEASE_SECONDS
+                    )
+                    if job_status == "queued" or active_processing:
+                        return jsonify({
+                            "ok": False,
+                            "error": "generation_job_already_running",
+                            "message": "Buyurtma allaqachon navbatda yoki qayta urinish jarayonida",
+                        }), 409
                     stale_processing = (
                         job_status == "processing" and (
                             job["locked_at"] is None
