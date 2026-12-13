@@ -49,10 +49,13 @@ class LargeDeckGenerationTests(unittest.TestCase):
         self.assertEqual(len(calls), 4)  # one compact structure + three content chunks
         self.assertIn("STRUKTURAVIY OUTLINE yarat", calls[0][0])
         self.assertEqual([len(slides), len(calls)], [25, 4])
-        self.assertEqual(
-            [len(json.loads(raw)["slides"][i:i + 9]) for i in (0, 9, 17)],
-            [9, 9, 8],
-        )
+        chunk_sizes = []
+        for prompt, _ in calls[1:]:
+            match = re.search(r"global tartibdagi (\\d+)–(\\d+)", prompt)
+            self.assertIsNotNone(match)
+            start, end = map(int, match.groups())
+            chunk_sizes.append(end - start + 1)
+        self.assertEqual(chunk_sizes, [9, 8, 8])
         self.assertEqual(
             [slides[i]["title"] for i in (0, 8, 9, 16, 17, 24)],
             [
