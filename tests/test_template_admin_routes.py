@@ -178,6 +178,46 @@ class TemplateAdminRoutesTests(unittest.TestCase):
             "idempotency_key": key,
         }
 
+    def test_admin_can_retry_failed_order_without_charging_twice(self):
+        from src.jobs import queue as generation_queue
+
+        with main_bot._db_connection() as conn:
+            miniapp_routes._ensure_orders_table(conn)
+            cur = conn.execute(
+                """INSERT INTO miniapp_orders
+                   (telegram_id,topic,slide_count,template_id,template_name,amount_uzs,status,error_message)
+                   VALUES (777,'Retry mavzu',10,'academic-blue','Academic',5000,'failed','ValueError: old failure')"""
+            )
+            order_id = int(cur.lastrowid)
+            generation_queue.enqueue_generation_job(conn, order_id, {"order_id": order_id})
+            conn.execute(
+                """UPDATE generation_jobs SET status='failed',attempts=3,last_error='ValueError: retry me',
+                   refund_done=1 WHERE order_id=?""",
+                (order_id,),
+            )
+
+        listing = self.client.get("/api/admin/orders").get_json()
+        order = next(row for row in listing["orders"] if row["id"] == order_id)
+        self.assertEqual(order["last_error"], "ValueError: retry me")
+
+        response = self.client.post(f"/api/admin/orders/{order_id}/retry")
+        self.assertEqual(response.status_code, 202, response.get_json())
+        with main_bot._db_connection() as conn:
+            order = conn.execute(
+                "SELECT status,error_message FROM miniapp_orders WHERE id=?", (order_id,)
+            ).fetchone()
+            job = conn.execute(
+                "SELECT status,attempts,refund_done,last_error FROM generation_jobs WHERE order_id=?",
+                (order_id,),
+            ).fetchone()
+            debit_count = conn.execute(
+                "SELECT COUNT(*) FROM wallet_ledger WHERE reference_type='order' AND reference_id=? AND direction='debit'",
+                (str(order_id),),
+            ).fetchone()[0]
+        self.assertEqual(tuple(order), ("queued", None))
+        self.assertEqual(tuple(job), ("queued", 0, 1, None))
+        self.assertEqual(debit_count, 0)
+
     def test_insufficient_balance_does_not_leave_an_unpaid_order(self):
         self._configure_price()
         response = self.client.post(
