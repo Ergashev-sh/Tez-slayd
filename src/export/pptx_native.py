@@ -171,23 +171,17 @@ def _add_bullets(slide, items, palette, *, top=2.0, font_size=16, max_items=8):
 
 
 def _add_header(slide, title, number, total, palette):
-    _add_text(slide, f"TEZ SLAYD · {number:02d}", 0.72, 0.22, 4.8, 0.28,
-              size=9, color=palette["muted"], bold=True)
     _add_text(slide, f"{number:02d} / {total:02d}", 11.3, 0.22, 1.25, 0.28,
               size=9, color=palette["muted"], bold=True, align=PP_ALIGN.RIGHT)
     _add_text(slide, title, 0.72, 0.62, 11.9, 0.92,
               size=29, color=palette["text"], bold=True)
     _add_rect(slide, 0.76, 1.55, 1.15, 0.045, palette["accent"])
     _add_rect(slide, 0.72, 6.98, 11.9, 0.012, palette["border"])
-    _add_text(slide, "TEZ SLAYD", 0.75, 7.03, 2.2, 0.22,
-              size=8, color=palette["muted"], bold=True)
     _add_text(slide, f"{number:02d} / {total:02d}", 11.2, 7.03, 1.35, 0.22,
               size=8, color=palette["muted"], align=PP_ALIGN.RIGHT)
 
 
 def _render_cover(slide, item, topic, palette):
-    _add_text(slide, "TEZ SLAYD", 0.8, 1.45, 11.75, 0.4,
-              size=12, color=palette["accent"], bold=True, align=PP_ALIGN.CENTER)
     _add_text(slide, item.get("title") or topic, 0.85, 2.25, 11.65, 1.65,
               size=38, color=palette["text"], bold=True, align=PP_ALIGN.CENTER)
     _add_rect(slide, 5.25, 4.12, 2.8, 0.055, palette["accent"])
