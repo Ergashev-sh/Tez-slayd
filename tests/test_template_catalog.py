@@ -188,6 +188,18 @@ class PresentonTemplateIntegrationTests(unittest.TestCase):
                 self.assertGreaterEqual(len(description.split()), 7)
                 self.assertFalse(any(word in description.casefold() for word in (" for ", " with ", " and ", " the ")))
 
+    def test_presenton_descriptions_are_short_uzbek_copy(self):
+        expected = {
+            "civic", "dynamic", "editorial", "executive", "general", "horizon",
+            "landmark", "modern", "momentum", "mosaic", "nova", "pulse",
+            "signal", "standard", "swift", "verdant",
+        }
+        self.assertEqual(set(catalog.PRESENTON_DESCRIPTIONS_UZ), expected)
+        for description in catalog.PRESENTON_DESCRIPTIONS_UZ.values():
+            with self.subTest(description=description):
+                self.assertLessEqual(len(description.split()), 10)
+                self.assertNotRegex(description, r"\\b(?:for|with|and|the)\\b")
+
     def test_presenton_theme_lookup_does_not_read_full_template_json(self):
         from unittest.mock import patch
 

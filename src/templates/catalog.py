@@ -57,24 +57,23 @@ _STATUSES = {"draft", "active", "archived", "rejected"}
 
 # Foydalanuvchiga ko‘rsatiladigan Presenton tavsiflari o‘zbek tilida saqlanadi.
 PRESENTON_DESCRIPTIONS_UZ = {
-    "civic": "Davlat boshqaruvi, jamiyat va siyosat mavzularini jiddiy, tartibli va ishonchli uslubda yoritish uchun.",
-    "dynamic": "To‘q ranglar va yorqin aksentlar bilan muhim g‘oyalar, voqealar hamda hikoyalarni ta’sirchan ko‘rsatadi.",
-    "editorial": "Jurnal uslubidagi nafis shriftlar va ko‘k aksentlar orqali tahlil, izlanish va mazmunli hikoyalarni chiroyli taqdim etadi.",
-    "executive": "Rahbarlar va mutaxassislar uchun strategiya, boshqaruv hamda muhim qarorlarni aniq va salobatli ko‘rsatadi.",
-    "general": "Har qanday mavzuga mos, sodda va ozoda dizayn. Keng bo‘shliqlar mazmunni oson o‘qishga yordam beradi.",
-    "horizon": "Ko‘zni tortuvchi suratlar va nafis egri chiziqlar bilan ko‘chmas mulk, me’morchilik hamda investitsiya loyihalarini yoritadi.",
-    "landmark": "Yirik tasvirlar va qizil aksentlar yordamida qurilish, ko‘chmas mulk va yirik loyihalarni dadil taqdim etadi.",
-    "modern": "Ortiqcha bezaklarsiz zamonaviy ko‘rinish, keng bo‘shliq va aniq urg‘ular bilan professional taqdimot yaratadi.",
-    "momentum": "Biznes, strategiya va samaradorlik uchun jo‘shqin dizayn: muhim ko‘rsatkichlar, mahsulotlar va natijalarni ravshan ochib beradi.",
-    "mosaic": "Rang-barang geometrik shakllar va modulli kompozitsiyalar bilan ijodiy, jonli hamda ko‘rgazmali taqdimotlar uchun.",
-    "nova": "Yorqin ko‘k gradientlar va futuristik uslubda texnologiya, iqtisodiyot hamda yangi g‘oyalarni ta’sirchan namoyish etadi.",
-    "pulse": "Tibbiyot, sog‘liqni saqlash va ilmiy tadqiqotlar uchun sokin ko‘k ranglar hamda puxta tartib uyg‘unligi.",
-    "signal": "Marketing, reklama va raqamli strategiyalar uchun iliq ranglar, kuchli sarlavhalar va dinamik tasvirlar.",
-    "standard": "Ishbilarmonlik va kundalik mavzular uchun muvozanatli, tushunarli va turli mazmunga oson moslashadigan dizayn.",
-    "swift": "Qisqa va mazmunli taqdimotlar uchun yorqin ranglar, ixcham tuzilma va tez ilg‘aladigan vizual urg‘ular.",
-    "verdant": "Yashil aksentlar va nafis serif shriftlar bilan tabiat, barqarorlik hamda mazmunli hikoyalarni did bilan yoritadi."
+    "civic": "Jamiyat va davlat boshqaruvi mavzulari uchun jiddiy, tartibli dizayn.",
+    "dynamic": "Yorqin ranglar va kuchli urg‘ular bilan jonli, ta’sirchan taqdimot.",
+    "editorial": "Nafis shriftlar va jurnal uslubida tahlil hamda izlanishlar uchun.",
+    "executive": "Biznes strategiyasi va muhim qarorlar uchun salobatli ko‘rinish.",
+    "general": "Har qanday mavzu uchun sodda, ozoda va qulay dizayn.",
+    "horizon": "Me’morchilik va loyihalarni nafis tasvirlar bilan yoritadi.",
+    "landmark": "Yirik loyihalar uchun dadil ranglar va katta tasvirlar uyg‘unligi.",
+    "modern": "Ortiqcha bezaksiz, zamonaviy va professional taqdimot uslubi.",
+    "momentum": "Biznes natijalari va ko‘rsatkichlarini jo‘shqin taqdim etish uchun.",
+    "mosaic": "Geometrik shakllar bilan ijodiy va rang-barang taqdimotlar uchun.",
+    "nova": "Texnologiya va yangi g‘oyalar uchun futuristik ko‘k uslub.",
+    "pulse": "Tibbiyot va ilmiy mavzular uchun sokin, ishonchli dizayn.",
+    "signal": "Marketing va reklama uchun yorqin, dinamik taqdimot uslubi.",
+    "standard": "Ish va o‘qish mavzulariga mos muvozanatli dizayn.",
+    "swift": "Qisqa taqdimotlar uchun ixcham va ko‘zga tashlanarli uslub.",
+    "verdant": "Tabiat va barqarorlik mavzulari uchun nafis yashil dizayn."
 }
-
 
 def presenton_description(template_id: str, fallback: str = "") -> str:
     """Return the localized description for a built-in Presenton template."""
