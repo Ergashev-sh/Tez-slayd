@@ -118,6 +118,24 @@ class AdminChatTests(unittest.TestCase):
         self.assertIsNotNone(first_call.kwargs.get("reply_markup"))
 
 
+    def test_warehouse_templates_command_replies_in_same_forum_topic(self):
+        message = SimpleNamespace(
+            chat=SimpleNamespace(id=-1001234567890, type="supergroup"),
+            message_thread_id=77,
+            text="/ombor_mavzu@TezSlayd_roBot templates",
+            from_user=SimpleNamespace(id=456),
+            bot=SimpleNamespace(send_message=AsyncMock()),
+        )
+        rows = [{"display_name": "Academic", "template_id": "academic-blue", "status": "active"}]
+        with patch.object(admin_chat, "is_admin", new=AsyncMock(return_value=True)):
+            with patch.object(catalog, "list_packages", return_value=rows):
+                asyncio.run(admin_chat.warehouse_topic_command(message))
+        message.bot.send_message.assert_awaited_once()
+        kwargs = message.bot.send_message.await_args.kwargs
+        self.assertEqual(kwargs["chat_id"], -1001234567890)
+        self.assertEqual(kwargs["message_thread_id"], 77)
+        self.assertIn("academic-blue", kwargs["text"])
+
     def test_builtin_manifest_validation_and_zip_slip_rejection(self):
         repo_root = Path(__file__).resolve().parents[1]
         manifest = builtin.build_manifest("academic-blue")
