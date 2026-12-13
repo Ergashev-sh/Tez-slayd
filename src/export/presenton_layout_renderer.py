@@ -513,7 +513,9 @@ def _prepare_text_replacements(components: list[dict], item: dict, index: int,
                 if len(group) == 1 and not replacement and item.get("title"):
                     replacement = str(item.get("title"))
             elif any(token in name for token in value_tokens):
-                replacement = parts[slot_index][0] if slot_index < len(parts) else ""
+                # Number/metric slots are independent visual markers, not copies
+                # of the card heading; content itself lives in heading/description.
+                replacement = f"{slot_index + 1:02d}" if len(group) > 1 else ""
             elif any(token in name for token in ("card_description", "item_description",
                                                    "step_description", "feature_description",
                                                    "summary_card_description")):
