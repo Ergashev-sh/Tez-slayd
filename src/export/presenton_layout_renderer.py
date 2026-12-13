@@ -422,8 +422,120 @@ def _render_text_block(slide, component: dict, role: str, item: dict, colors: di
     return box
 
 
+def _iter_text_elements(elements):
+    """Yield semantic and imported text nodes in stable visual/template order."""
+    for element in elements:
+        if not isinstance(element, dict):
+            continue
+        kind = str(element.get("type") or "").casefold()
+        if kind in _TEXT_ROLES or kind == "text":
+            yield element
+        if kind in {"group", "flex"}:
+            children = element.get("children") if isinstance(element.get("children"), list) else []
+            yield from _iter_text_elements(children)
+
+
+def _bullet_parts(value: Any) -> tuple[str, str]:
+    """Split one content bullet into a short card heading and its explanation."""
+    text = " ".join(str(value or "").split())
+    if not text:
+        return "", ""
+    for separator in (" — ", " – ", " —", ": ", "：", "\n"):
+        if separator in text:
+            left, right = text.split(separator, 1)
+            if left.strip() and right.strip():
+                return left.strip()[:90], right.strip()[:360]
+    sentence_end = next((pos for pos in (text.find(". "), text.find("! "), text.find("? ")) if pos > 0), -1)
+    if sentence_end > 0:
+        return text[:sentence_end + 1].strip()[:90], text[sentence_end + 2:].strip()[:360]
+    return text[:90], text[90:450].strip()
+
+
+def _prepare_text_replacements(components: list[dict], item: dict, index: int,
+                               total: int, topic: str) -> dict[int, str | None]:
+    """Map each template text box to one content slot; unmapped demo text is blank."""
+    nodes = []
+    for component in components:
+        elements = component.get("elements") if isinstance(component.get("elements"), list) else None
+        nodes.extend(list(_iter_text_elements(elements if elements is not None else [component])))
+    grouped: dict[str, list[dict]] = {}
+    for node in nodes:
+        kind = str(node.get("type") or "").casefold()
+        name = str(node.get("name") or kind).strip().casefold()
+        grouped.setdefault(name, []).append(node)
+
+    bullets = [" ".join(str(value).split()) for value in (item.get("bullets") or []) if str(value).strip()]
+    parts = [_bullet_parts(value) for value in bullets]
+    body = str(item.get("body") or item.get("key_message") or item.get("subtitle") or "").strip()
+    if not body and bullets:
+        body = " ".join(bullets[:3])
+    is_thanks = index == total
+    closing_summary = body or (bullets[-1] if bullets else "") or f"{topic} bo‘yicha asosiy xulosa."
+    if is_thanks:
+        closing_summary = f"{topic}. {closing_summary}".strip()
+
+    replacements: dict[int, str | None] = {}
+    title_names = {"title", "main_title", "headline", "primary_title", "slide_title"}
+    heading_tokens = ("card_heading", "item_heading", "step_heading", "feature_heading",
+                      "metric_heading", "trend_heading", "summary_card_heading", "process_heading")
+    value_tokens = ("card_value", "card_metric", "metric_value", "featured_metric_value",
+                    "featured_card_value", "card_primary_value", "card_secondary_value",
+                    "metric_status", "item_marker", "step_number", "step_label", "step_top_label")
+    description_tokens = ("description", "summary", "body", "lead", "key_message")
+    contact_tokens = ("contact", "email", "phone", "website", "url", "metadata", "prepared_for",
+                      "client_name", "reporting_period", "date", "location", "property_type")
+
+    for name, group in grouped.items():
+        for slot_index, node in enumerate(group):
+            kind = str(node.get("type") or "").casefold()
+            replacement: str | None = ""
+            if is_thanks and name == "closing_title":
+                replacement = "E’tiboringiz uchun rahmat!"
+            elif is_thanks and name == "closing_description":
+                replacement = closing_summary[:360]
+            elif is_thanks and name == "process_title":
+                replacement = "Yakuniy xulosa"
+            elif name in title_names or name in {"closing_title", "process_title"}:
+                replacement = str(item.get("title") or topic).strip()[:180]
+            elif name in {"subtitle", "sub_title", "subheading"}:
+                replacement = str(item.get("subtitle") or item.get("key_message") or body).strip()[:360]
+            elif name in {"body", "summary", "summary_description", "description",
+                          "slide_description", "overview_description", "supporting_description",
+                          "closing_description", "trend_description"}:
+                replacement = (closing_summary if is_thanks else body or " ".join(bullets[:3]))[:500]
+            elif name in {"bullets", "bullet", "bullet_points"} or kind == "bullets":
+                if len(group) > 1:
+                    replacement = bullets[slot_index] if slot_index < len(bullets) else ""
+                else:
+                    replacement = "\n".join(bullets[:6])
+            elif any(token in name for token in heading_tokens):
+                replacement = parts[slot_index][0] if slot_index < len(parts) else ""
+                if len(group) == 1 and not replacement and item.get("title"):
+                    replacement = str(item.get("title"))
+            elif any(token in name for token in value_tokens):
+                # Number/metric slots are independent visual markers, not copies
+                # of the card heading; content itself lives in heading/description.
+                replacement = f"{slot_index + 1:02d}" if len(group) > 1 else ""
+            elif any(token in name for token in ("card_description", "item_description",
+                                                   "step_description", "feature_description",
+                                                   "summary_card_description")):
+                replacement = parts[slot_index][1] if slot_index < len(parts) else ""
+                if len(group) == 1 and not replacement:
+                    replacement = body
+            elif any(token in name for token in contact_tokens):
+                # Imported contact/metadata is user-specific demo data, never slide content.
+                replacement = str(item.get(name) or "").strip()
+            elif name in {"row_label_heading", "column_heading", "cell_value", "row_label"}:
+                replacement = ""
+            # All other names intentionally remain empty. Never fall back to raw template copy.
+            replacements[id(node)] = replacement if replacement and not (is_thanks and name.startswith(("step_", "card_"))) else ""
+
+    return replacements
+
+
 def _render_presenton_element(slide, element: dict, item: dict, theme_id: str, colors: dict,
-                              font_family: str, parent_x: float = 0.0, parent_y: float = 0.0) -> int:
+                              font_family: str, replacements: dict[int, str | None],
+                              parent_x: float = 0.0, parent_y: float = 0.0) -> int:
     """Render one Presenton element, recursively preserving nested groups."""
     if not isinstance(element, dict):
         return 0
@@ -447,15 +559,29 @@ def _render_presenton_element(slide, element: dict, item: dict, theme_id: str, c
                 child_y = y + (cursor if direction != "row" else 0.0)
             else:
                 child_x, child_y = x, y
-            count += _render_presenton_element(slide, child, item, theme_id, colors, font_family, child_x, child_y)
+            count += _render_presenton_element(
+                slide, child, item, theme_id, colors, font_family, replacements, child_x, child_y
+            )
             if kind == "flex":
                 extent_key = "width" if direction == "row" else "height"
                 cursor += float(child_size.get(extent_key, 0) or 0) + gap
         return count
     if kind in _TEXT_ROLES:
+        value = replacements.get(id(element), "")
+        if not value:
+            return 0
         text_component = dict(element)
         text_component["position"] = {"x": x, "y": y}
-        _render_text_block(slide, text_component, kind, item, colors, font_family)
+        local_item = dict(item)
+        if kind == "title":
+            local_item["title"] = value
+        elif kind == "subtitle":
+            local_item["subtitle"] = value
+        elif kind == "body":
+            local_item["body"] = value
+        elif kind == "bullets":
+            local_item["bullets"] = [value] if isinstance(value, str) else value
+        _render_text_block(slide, text_component, kind, local_item, colors, font_family)
         return 1
     if kind == "vector":
         vector = dict(element)
@@ -463,37 +589,15 @@ def _render_presenton_element(slide, element: dict, item: dict, theme_id: str, c
         _render_vector(slide, vector, colors)
         return 1
     if kind == "image":
-        # Native PPTX output intentionally remains text/vector editable and
-        # picture-free; image placeholders must not introduce embedded raster
-        # images that violate the export contract or inflate large decks.
         log.debug("presenton_image_skipped theme=%s", theme_id)
         return 0
     if kind == "text":
+        text_value = replacements.get(id(element), "")
+        if not text_value:
+            return 0
         size = element.get("size") if isinstance(element.get("size"), dict) else {}
         width, height = float(size.get("width", 0) or 0), float(size.get("height", 0) or 0)
         if width <= 0 or height <= 0:
-            return 0
-        name = str(element.get("name") or "").casefold()
-        runs = element.get("runs") if isinstance(element.get("runs"), list) else []
-        raw_text = "".join(str(run.get("text") or "") for run in runs if isinstance(run, dict))
-        if "tez slayd" in raw_text.casefold():
-            return 0
-        replacements = {
-            "title": item.get("title") or item.get("topic"),
-            "main_title": item.get("title") or item.get("topic"),
-            "headline": item.get("title") or item.get("topic"),
-            "primary_title": item.get("title") or item.get("topic"),
-            "subtitle": item.get("subtitle") or item.get("key_message"),
-            "body": item.get("body") or item.get("key_message"),
-            "summary": item.get("body") or item.get("key_message"),
-        }
-        replacement = replacements.get(name)
-        if replacement is None and any(token in name for token in ("bullet", "description", "summary")):
-            bullets = item.get("bullets") if isinstance(item.get("bullets"), list) else []
-            if bullets:
-                replacement = "\n".join(str(value) for value in bullets[:6])
-        text_value = str(replacement) if replacement else raw_text
-        if not text_value.strip():
             return 0
         box = slide.shapes.add_textbox(Emu(_emu_x(x)), Emu(_emu_y(y)), Emu(_emu_w(width)), Emu(_emu_h(height)))
         frame = box.text_frame
@@ -514,36 +618,18 @@ def _render_presenton_element(slide, element: dict, item: dict, theme_id: str, c
         default_family = str(font.get("family") or "Aptos")
         default_size = float(font.get("size", 18) or 18) * 0.75
         default_color = str(font.get("color") or colors.get("background_text") or "000000")
-        if replacement:
-            run = paragraph.add_run()
-            run.text = text_value
-            run.font.name = default_family
-            run.font.size = Pt(_fit_font_size(len(text_value), default_size))
-            run.font.bold = bool(font.get("bold", False))
-            run.font.color.rgb = _rgb(default_color)
-        elif runs:
-            for source_run in runs:
-                if not isinstance(source_run, dict):
-                    continue
-                source_font = source_run.get("font") if isinstance(source_run.get("font"), dict) else font
-                run = paragraph.add_run()
-                run.text = str(source_run.get("text") or "")
-                run.font.name = str(source_font.get("family") or default_family)
-                run.font.size = Pt(float(source_font.get("size", font.get("size", 18)) or 18) * 0.75)
-                run.font.bold = bool(source_font.get("bold", False))
-                run.font.italic = bool(source_font.get("italic", False))
-                run.font.color.rgb = _rgb(source_font.get("color") or default_color)
-        else:
-            run = paragraph.add_run()
-            run.text = text_value
-            run.font.name = default_family
-            run.font.size = Pt(default_size)
-            run.font.color.rgb = _rgb(default_color)
+        run = paragraph.add_run()
+        run.text = text_value
+        run.font.name = default_family
+        run.font.size = Pt(_fit_font_size(len(text_value), default_size))
+        run.font.bold = bool(font.get("bold", False))
+        run.font.color.rgb = _rgb(default_color)
         return 1
     return 0
 
 
-def _render_layout_component(slide, component: dict, item: dict, theme_id: str, colors: dict, font_family: str) -> int:
+def _render_layout_component(slide, component: dict, item: dict, theme_id: str, colors: dict,
+                            font_family: str, replacements: dict[int, str | None]) -> int:
     """Render a positioned layout component and its actual element tree."""
     position = component.get("position") if isinstance(component.get("position"), dict) else {}
     base_x, base_y = float(position.get("x", 0) or 0), float(position.get("y", 0) or 0)
@@ -554,7 +640,8 @@ def _render_layout_component(slide, component: dict, item: dict, theme_id: str, 
         # under each component's elements array.
         elements = [component] if component.get("type") else []
     return sum(
-        _render_presenton_element(slide, element, item, theme_id, colors, font_family, base_x, base_y)
+        _render_presenton_element(slide, element, item, theme_id, colors, font_family,
+                                  replacements, base_x, base_y)
         for element in elements
     )
 
@@ -609,10 +696,20 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
     if archetype == "title" and not str(content_item.get("title") or "").strip():
         content_item["title"] = topic
 
+    if index == total:
+        content_item["title"] = "E’tiboringiz uchun rahmat!"
+        content_item["body"] = str(content_item.get("body") or content_item.get("key_message") or "").strip()
+        if not content_item["body"]:
+            content_item["body"] = f"{topic}. Biznes reja bo‘yicha asosiy xulosalar va takliflar taqdim etildi."
+        content_item["bullets"] = []
+
+    text_replacements = _prepare_text_replacements(components, content_item, index, total, topic)
     rendered_elements = 0
     for component in components:
         try:
-            rendered_elements += _render_layout_component(slide, component, content_item, theme_id, colors, font_family)
+            rendered_elements += _render_layout_component(
+                slide, component, content_item, theme_id, colors, font_family, text_replacements
+            )
         except Exception:
             log.warning("presenton_component_render_failed layout=%s component=%s",
                         layout.get("id"), component.get("id"), exc_info=True)
