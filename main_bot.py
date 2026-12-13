@@ -437,11 +437,12 @@ def _parse_outline(
     if not isinstance(data, dict):
         raise ValueError("Gemini javobi JSON obyekt bo‘lishi kerak.")
     raw_slides = data.get("slides")
-    if not isinstance(raw_slides, list) or len(raw_slides) != expected_slide_count:
+    if not isinstance(raw_slides, list) or len(raw_slides) < expected_slide_count:
         actual = len(raw_slides) if isinstance(raw_slides, list) else 0
         raise ValueError(
-            f"Gemini aynan {expected_slide_count} ta slayd qaytarishi kerak; hozir {actual} ta."
+            f"Gemini kamida {expected_slide_count} ta slayd qaytarishi kerak; hozir {actual} ta."
         )
+    raw_slides = raw_slides[:expected_slide_count]
 
     slides: list[SlideContent] = []
     seen_titles: set[str] = set()
@@ -451,7 +452,11 @@ def _parse_outline(
         title = item.get("title")
         bullets = item.get("bullets")
         raw_visual_type = item.get("visual_type", "content")
-        visual_key = str(raw_visual_type or "content").strip().casefold()
+        visual_key = str(raw_visual_type or "").strip().casefold()
+        visual_aliases = {"timeline": "process", "roadmap": "process", "steps": "process", "versus": "comparison", "pros_cons": "comparison", "stats": "chart", "numbers": "chart", "kpi": "chart", "grid": "content", "summary": "content", "conclusion": "content"}
+        visual_key = visual_aliases.get(visual_key, visual_key)
+        if visual_key not in {"content", "comparison", "process", "table", "chart", "image"}:
+            visual_key = "content"
         structural_types = {
             "title", "cover", "hero", "agenda", "introduction", "conclusion",
             "references", "thanks", "comparison", "process", "timeline",
@@ -506,11 +511,7 @@ def _parse_outline(
         if index not in (1, expected_slide_count) and not structured_visual and not structural_position:
             if not 3 <= len(bullets) <= 5:
                 raise ValueError(f"{index}-slaydda 3 tadan 5 tagacha mazmunli bullet bo‘lishi kerak.")
-        visual_type = raw_visual_type
-        if not isinstance(visual_type, str) or visual_type not in {
-            "content", "comparison", "process", "timeline", "table", "chart", "image"
-        }:
-            raise ValueError(f"{index}-slaydda visual_type ruxsat etilmagan.")
+        visual_type = visual_key
 
         raw_rows = item.get("rows", [])
         rows: list[list[str]] = []
