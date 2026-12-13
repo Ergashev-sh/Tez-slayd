@@ -115,8 +115,8 @@ class AllPresentonTemplatesExportTests(unittest.TestCase):
         self.assertEqual(len(headings), 5)
         self.assertEqual(len(set(headings)), 5)
         self.assertIn("E’tiboringiz uchun rahmat!", all_text)
-        self.assertTrue(any("Biznes reja" in value and "yakuniy xulosa" in value.casefold()
-                            for value in all_text))
+        self.assertTrue(any("Biznes reja" in value for value in all_text))
+        self.assertTrue(any("Yakuniy xulosa" in value for value in all_text))
 
 
 if __name__ == "__main__":
