@@ -762,6 +762,31 @@
   async function loadAdminOrders() {
     const container = document.getElementById("adminOrdersList");
     if (!container || !state.isAdmin || !tg || !tg.initData) return;
+    if (!container.dataset.retryHandlerBound) {
+      container.dataset.retryHandlerBound = "1";
+      container.addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-admin-order-retry]");
+        if (!button) return;
+        const orderId = Number(button.dataset.adminOrderRetry);
+        if (!Number.isInteger(orderId) || orderId <= 0) return;
+        button.disabled = true;
+        button.textContent = "Navbatga qo‘yilmoqda…";
+        try {
+          const response = await fetch("/api/admin/orders/" + orderId + "/retry", {
+            method: "POST",
+            headers: apiHeaders(),
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || !data.ok) throw new Error(data.error || "Buyurtmani qayta boshlash imkoni bo‘lmadi.");
+          showToast("Buyurtma qayta navbatga qo‘yildi.");
+          await loadAdminOrders();
+        } catch (error) {
+          showToast(error.message || "Qayta ishga tushirishda xatolik.");
+          button.disabled = false;
+          button.textContent = "Qayta ishga tushirish";
+        }
+      });
+    }
     const filter = document.getElementById("adminOrderStatusFilter")?.value || "";
     container.innerHTML = '<p class="empty-state">Buyurtmalar yuklanmoqda...</p>';
     try {
@@ -785,7 +810,8 @@
           <p>${Number(order.slide_count)} ta slayd • ${escapeHtml(order.template_name || "—")}</p>
           <p><strong>${formatSom(order.amount_uzs)}</strong> • ${escapeHtml(order.created_at || "")}</p>
           ${order.file_name ? `<p>Fayl: ${escapeHtml(order.file_name)}</p>` : ""}
-          ${order.error_message ? `<p class="order-error">${escapeHtml(order.error_message)}</p>` : ""}
+          ${(order.last_error || order.error_message) ? `<p class="order-error"><strong>Xatolik:</strong> ${escapeHtml(order.last_error || order.error_message)}</p>` : ""}
+          ${order.status === "failed" ? `<button type="button" class="btn btn-primary btn-sm" data-admin-order-retry="${Number(order.id)}">Qayta ishga tushirish</button>` : ""}
         </article>`).join("");
     } catch (error) {
       container.innerHTML = `<p class="empty-state">${escapeHtml(error.message || "Xatolik")}</p>`;
