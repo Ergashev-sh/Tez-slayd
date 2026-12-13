@@ -184,6 +184,45 @@ class MiniAppBackendRegressionTests(unittest.TestCase):
         self.assertEqual(jobs, 1)
 
 
+    def test_admin_retry_accepts_failed_job_and_unlocked_processing_job(self) -> None:
+        from src.jobs import queue as generation_queue
+
+        def seed_order(status: str, job_status: str, locked_at=None) -> int:
+            with main_bot._db_connection() as conn:
+                miniapp_routes._ensure_orders_table(conn)
+                generation_queue.ensure_generation_jobs(conn)
+                cursor = conn.execute(
+                    """INSERT INTO miniapp_orders
+                       (telegram_id,topic,slide_count,template_id,template_name,amount_uzs,status)
+                       VALUES(777,'Retry contract',10,'academic-blue','Akademik Ko‘k',5000,?)""",
+                    (status,),
+                )
+                order_id = int(cursor.lastrowid)
+                generation_queue.enqueue_generation_job(conn, order_id, {"order_id": order_id})
+                conn.execute(
+                    "UPDATE generation_jobs SET status=?,attempts=1,locked_at=? WHERE order_id=?",
+                    (job_status, locked_at, order_id),
+                )
+            return order_id
+
+        failed_job_order = seed_order("queued", "failed")
+        response = self.client.post(f"/api/admin/orders/{failed_job_order}/retry")
+        self.assertEqual(response.status_code, 202, response.get_json())
+
+        stuck_job_order = seed_order("processing", "processing", None)
+        response = self.client.post(f"/api/admin/orders/{stuck_job_order}/retry")
+        self.assertEqual(response.status_code, 202, response.get_json())
+
+        with main_bot._db_connection() as conn:
+            rows = conn.execute(
+                """SELECT o.status,g.status,g.attempts
+                   FROM miniapp_orders o JOIN generation_jobs g ON g.order_id=o.id
+                   WHERE o.id IN (?,?) ORDER BY o.id""",
+                (failed_job_order, stuck_job_order),
+            ).fetchall()
+        self.assertEqual([(r[0], r[1]) for r in rows], [("queued", "queued"), ("queued", "queued")])
+        self.assertEqual(rows[1][2], 3)  # old worker attempt is fenced before the next claim
+
     def _seed_editor_order(self) -> int:
         with main_bot._db_connection() as conn:
             miniapp_routes._ensure_orders_table(conn)
