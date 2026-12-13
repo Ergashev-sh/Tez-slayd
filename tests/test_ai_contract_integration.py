@@ -74,25 +74,25 @@ class GeminiContractIntegrationTests(unittest.TestCase):
         outline = self.parse(payload)
         self.assertEqual(outline.slides[3].values[1]["value"], 18)
 
-    def test_invalid_chart_data_is_rejected_instead_of_silently_dropped(self):
+    def test_invalid_chart_data_falls_back_to_content_slide(self):
         payload = make_legacy_payload()
         payload["slides"][3].update({
             "visual_type": "chart",
             "bullets": ["Ko'rsatkichlar taqqoslanishi"],
             "values": [{"label": "2024", "value": "o'n ikki"}],
         })
-        with self.assertRaisesRegex(ValueError, "kontrakti"):
-            self.parse(payload)
+        outline = self.parse(payload)
+        self.assertEqual(outline.slides[3].visual_type, "content")
 
-    def test_table_requires_header_and_at_least_two_data_rows(self):
+    def test_incomplete_table_falls_back_to_content_slide(self):
         payload = make_legacy_payload()
         payload["slides"][3].update({
             "visual_type": "table",
             "bullets": ["Jadvaldagi ma'lumotlar"],
             "rows": [["Yil", "Qiymat"], ["2024", "12"]],
         })
-        with self.assertRaisesRegex(ValueError, "kamida 2 ta ma'lumot"):
-            self.parse(payload)
+        outline = self.parse(payload)
+        self.assertEqual(outline.slides[3].visual_type, "content")
 
     def test_unknown_visual_type_falls_back_to_content(self):
         payload = make_legacy_payload()

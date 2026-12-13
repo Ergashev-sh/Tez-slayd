@@ -811,8 +811,8 @@
           });
           const data = await response.json().catch(() => ({}));
           const retryMessages = {
-            generation_job_not_retryable: "Buyurtma allaqachon navbatda yoki qayta urinish jarayonida",
-            generation_job_already_running: "Buyurtma allaqachon navbatda yoki qayta urinish jarayonida"
+            generation_job_not_retryable: "Buyurtma allaqachon navbatda yoki qayta ishlanmoqda",
+            generation_job_already_running: "Buyurtma allaqachon navbatda yoki qayta ishlanmoqda"
           };
           if (!response.ok || !data.ok) {
             throw new Error(data.message || retryMessages[data.error] || data.error || "Buyurtmani qayta boshlash imkoni bo‘lmadi.");

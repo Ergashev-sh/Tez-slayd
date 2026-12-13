@@ -109,8 +109,8 @@ class MainBotOutlineTests(unittest.TestCase):
     def test_normalizes_short_body_content_and_nonempty_thanks_slide(self):
         data = make_outline(10)
         data["slides"][4]["bullets"] = ["Faqat bitta fikr"]
-        with self.assertRaisesRegex(ValueError, "3 tadan 5 tagacha"):
-            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slides[4].bullets, ["Faqat bitta fikr"])
 
         data = make_outline(10)
         data["slides"][-1]["bullets"] = ["Ortiqcha matn"]
@@ -184,8 +184,8 @@ class MainBotOutlineTests(unittest.TestCase):
         data = make_outline(10)
         data["slides"][3]["visual_type"] = "comparison"
         data["slides"][3]["comparison_sides"] = []
-        with self.assertRaisesRegex(ValueError, "aynan 2 ta mazmunli ustun"):
-            _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
+        self.assertEqual(result.slides[3].visual_type, "content")
 
     def test_accepts_grounded_structured_visual_data(self):
         data = make_outline(10)
@@ -289,6 +289,39 @@ class MainBotOutlineTests(unittest.TestCase):
         data["slides"][-1]["title"] = "Yakun"
         result = _parse_outline(json.dumps(data, ensure_ascii=False), "Mavzu", 10)
         self.assertEqual(result.slides[-1].title, "E’tiboringiz uchun rahmat")
+
+    def test_self_heals_cover_thanks_and_content_bullet_limits(self):
+        data = make_outline(10)
+        data["slides"][0]["bullets"] = [
+            "  Birinchi izoh  ", "Ikkinchi izoh", "Uchinchi izoh",
+            "To‘rtinchi izoh", "Beshinchi izoh",
+        ]
+        data["slides"][-1]["bullets"] = ["Rahmat 1", "Rahmat 2", "Rahmat 3"]
+        data["slides"][3]["bullets"] = [f"Band {i}" for i in range(10)]
+        data["slides"][4]["visual_type"] = "not-a-real-visual"
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Biznes reja", 10)
+        self.assertEqual(len(result.slides[0].bullets), 3)
+        self.assertEqual(result.slides[-1].bullets, [])
+        self.assertEqual(len(result.slides[3].bullets), 5)
+        self.assertEqual(result.slides[4].visual_type, "content")
+
+    def test_empty_content_bullets_are_built_from_subtitle_notes_or_content(self):
+        data = make_outline(10)
+        data["slides"][3].update({
+            "bullets": [], "subtitle": "Sarlavha ostidagi mazmunli izoh",
+            "speaker_note": "Taqdimotchi qaydi",
+        })
+        data["slides"][4].update({
+            "bullets": [], "subtitle": "", "speaker_note": "",
+            "content": "Ichki kontent maydonidagi mazmun",
+        })
+        data["slides"][5].update({
+            "bullets": [], "subtitle": "", "speaker_note": "", "content": "",
+        })
+        result = _parse_outline(json.dumps(data, ensure_ascii=False), "Biznes reja", 10)
+        self.assertIn("Sarlavha ostidagi", result.slides[3].bullets[0])
+        self.assertIn("Ichki kontent", result.slides[4].bullets[0])
+        self.assertTrue(result.slides[5].bullets[0])
 
 
 if __name__ == "__main__":

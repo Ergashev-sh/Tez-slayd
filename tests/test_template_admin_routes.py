@@ -251,7 +251,7 @@ class TemplateAdminRoutesTests(unittest.TestCase):
                 self.assertEqual(body["error"], "generation_job_already_running")
                 self.assertEqual(
                     body["message"],
-                    "Buyurtma allaqachon navbatda yoki qayta urinish jarayonida",
+                    "Buyurtma allaqachon navbatda yoki qayta ishlanmoqda",
                 )
                 with main_bot._db_connection() as conn:
                     job = conn.execute(
