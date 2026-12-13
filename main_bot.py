@@ -823,15 +823,9 @@ def _build_outline_repair_prompt(base_prompt: str, validation_error: str) -> str
 
 async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_prompt: str) -> str:
     """Generate large outlines in bounded 8–10 slide Gemini requests."""
-    sizes = []
-    remaining = slide_count
-    while remaining:
-        if remaining > 10:
-            size = 9 if remaining - 9 >= 8 else 10 if remaining - 10 >= 8 else remaining
-        else:
-            size = remaining
-        sizes.append(size)
-        remaining -= size
+    chunk_count = (slide_count + 9) // 10
+    base_size, remainder = divmod(slide_count, chunk_count)
+    sizes = [base_size + (1 if index < remainder else 0) for index in range(chunk_count)]
 
     generated = []
     global_start = 1
