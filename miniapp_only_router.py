@@ -88,7 +88,7 @@ async def _show_app(message: Message, text: str) -> None:
     )
 
 
-@router.message(CommandStart())
+@router.message(CommandStart(), F.chat.type == "private")
 async def start_miniapp(message: Message, state: FSMContext) -> None:
     await _remember_user(message)
     payload = (message.text or "").partition(" ")[2].strip()
@@ -129,7 +129,7 @@ async def start_miniapp(message: Message, state: FSMContext) -> None:
     )
 
 
-@router.message(ReceiptStates.waiting_receipt, F.photo)
+@router.message(ReceiptStates.waiting_receipt, F.photo, F.chat.type == "private")
 async def receive_topup_receipt(message: Message, state: FSMContext) -> None:
     user = message.from_user
     if user is None or not message.photo:
@@ -165,12 +165,12 @@ async def receive_topup_receipt(message: Message, state: FSMContext) -> None:
         await admin_chat.notify_receipt(message.bot, payment_id, user.id, photo.file_id)
 
 
-@router.message(ReceiptStates.waiting_receipt)
+@router.message(ReceiptStates.waiting_receipt, F.chat.type == "private")
 async def receipt_required(message: Message) -> None:
     await message.answer("Iltimos, to‘lov chekini rasm ko‘rinishida yuboring.")
 
 
-@router.message(F.photo, StateFilter(None))
+@router.message(F.photo, StateFilter(None), F.chat.type == "private")
 async def receipt_without_payment(message: Message) -> None:
     await message.answer(
         "Chek yuborish uchun avval Mini App’da balans to‘ldirish so‘rovini yarating "
@@ -178,8 +178,8 @@ async def receipt_without_payment(message: Message) -> None:
     )
 
 
-@router.message(Command("help"))
-@router.message(F.text.in_({"❓ Yordam", "ℹ️ yordam", "ℹ yordam", "yordam"}))
+@router.message(Command("help"), F.chat.type == "private")
+@router.message(F.text.in_({"❓ Yordam", "ℹ️ yordam", "ℹ yordam", "yordam"}), F.chat.type == "private")
 async def help_miniapp(message: Message) -> None:
     await _show_app(
         message,
@@ -189,16 +189,16 @@ async def help_miniapp(message: Message) -> None:
     )
 
 
-@router.message(Command("menu", "app", "profile", "presentations"))
-@router.message(F.text.in_({
+@router.message(Command("menu", "app", "profile", "presentations"), F.chat.type == "private")
+@router.message(F.chat.type == "private", F.text.in_({
     "📱 Mini App", "📑 Mening taqdimotlarim", "👤 Profilim", "💰 Balans",
 }))
 async def open_miniapp_menu(message: Message) -> None:
     await _show_app(message, "Tanlangan bo‘lim Mini App ichida ochiladi.")
 
 
-@router.message(Command("admin"))
-@router.message(F.text == "🛠 Admin panel")
+@router.message(Command("admin"), F.chat.type == "private")
+@router.message(F.text == "🛠 Admin panel", F.chat.type == "private")
 async def open_admin_menu(message: Message) -> None:
     user = message.from_user
     if user is None or (main_bot.settings.admin_id != user.id and not await admin_chat.is_admin(user.id)):
