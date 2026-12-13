@@ -810,7 +810,13 @@
             headers: apiHeaders(),
           });
           const data = await response.json().catch(() => ({}));
-          if (!response.ok || !data.ok) throw new Error(data.error || "Buyurtmani qayta boshlash imkoni bo‘lmadi.");
+          const retryMessages = {
+            generation_job_not_retryable: "Buyurtma allaqachon navbatda yoki qayta urinish jarayonida",
+            generation_job_already_running: "Buyurtma allaqachon navbatda yoki qayta urinish jarayonida"
+          };
+          if (!response.ok || !data.ok) {
+            throw new Error(data.message || retryMessages[data.error] || data.error || "Buyurtmani qayta boshlash imkoni bo‘lmadi.");
+          }
           showToast("Buyurtma qayta navbatga qo‘yildi.");
           await loadAdminOrders();
         } catch (error) {
