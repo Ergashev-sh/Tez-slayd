@@ -114,8 +114,11 @@ class NewDizaynSlideRendererCssTests(unittest.TestCase):
         self.assertIn("#modalSlideCanvas.live-render-preview", mini_css)
         self.assertIn("aspect-ratio: 16 / 9", mini_css)
         self.assertIn("width: 100%", mini_css)
-        self.assertIn('slide.style.width = "100%"', mini_js)
-        self.assertIn('slide.style.transform = "none"', mini_js)
+        self.assertIn('const baseWidth = 1280', mini_js)
+        self.assertIn('const baseHeight = 720', mini_js)
+        self.assertIn('slide.style.width = baseWidth + "px"', mini_js)
+        self.assertIn('slide.style.transform = "scale(" + scale + ")"', mini_js)
+        self.assertIn('slide.style.transformOrigin = "top left"', mini_js)
         for token in ("palette.background", "palette.card", "palette.primary",
                       "palette.primary_text", "palette.background_text"):
             with self.subTest(token=token):
@@ -124,6 +127,21 @@ class NewDizaynSlideRendererCssTests(unittest.TestCase):
         self.assertIn("clamp(14px,2.5vw,24px)", mini_js)
         self.assertIn('aria-describedby="modalDesignDesc"', html)
         self.assertIn("template-preview-stage", html)
+
+    def test_template_preview_uses_fixed_canvas_footer_clearance_and_theme_card_tokens(self) -> None:
+        mini_css = (ROOT / "New dizayn" / "src" / "static" / "css" / "miniapp.css").read_text(encoding="utf-8")
+        mini_js = (ROOT / "New dizayn" / "src" / "static" / "js" / "slide-preview.js").read_text(encoding="utf-8")
+        self.assertIn("aspect-ratio: 16 / 9", mini_css)
+        self.assertIn("overflow: hidden", mini_css)
+        for token in (
+            "--slide-card-bg", "--slide-primary", "--slide-stroke", "--slide-text",
+            "padding-bottom:56px", ".slide .slide-top{display:none!important}",
+            ".slide .slide-footer span:first-child{display:none!important}",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, mini_js)
+        self.assertIn("border-left-color:var(--slide-primary)", mini_js)
+        self.assertIn("position:absolute;right:58px;bottom:30px", mini_js)
 
     def test_styles_are_isolated_from_miniapp_shell(self) -> None:
         css = CSS_PATH.read_text(encoding="utf-8")
