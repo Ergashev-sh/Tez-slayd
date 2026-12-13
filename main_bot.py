@@ -857,10 +857,22 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
                 points = item.get("key_points")
                 if not isinstance(points, list):
                     points = []
+                title = str(item["title"]).strip()
+                if index == 2:
+                    title = "Reja"
+                elif index == slide_count - 2:
+                    title = "Xulosa"
+                elif index == slide_count - 1:
+                    title = "Foydalanilgan manbalar"
+                elif index == slide_count:
+                    title = "E’tiboringiz uchun rahmat"
+                visual_type = str(item.get("visual_type") or "content")
+                if visual_type not in {"content", "comparison", "process", "timeline", "table", "chart", "image"}:
+                    visual_type = "content"
                 structure.append({
                     "index": index,
-                    "title": str(item["title"]).strip(),
-                    "visual_type": str(item.get("visual_type") or "content"),
+                    "title": title,
+                    "visual_type": visual_type,
                     "key_points": [str(point).strip() for point in points[:3] if str(point).strip()],
                 })
             break
