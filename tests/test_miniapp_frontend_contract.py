@@ -257,7 +257,7 @@ class MiniAppBackendRegressionTests(unittest.TestCase):
                 (failed_job_order, stuck_job_order),
             ).fetchall()
         self.assertEqual([(r[0], r[1]) for r in rows], [
-            ("queued", "queued"), ("queued", "queued"), ("queued", "queued")
+            ("queued", "queued"), ("queued", "queued")
         ])
         self.assertEqual(rows[1][2], 2)  # stale worker attempt is fenced before the next claim
         with main_bot._db_connection() as conn:
