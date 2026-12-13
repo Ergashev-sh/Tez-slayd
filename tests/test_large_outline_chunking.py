@@ -38,7 +38,7 @@ class LargeOutlineChunkingTests(unittest.TestCase):
         self.assertEqual(len(slides), 25)
         self.assertEqual(calls, [9, 8, 8])
         self.assertEqual(slides[0]["title"], "Reja sarlavhasi 1")
-        self.assertEqual(slides[-1]["title"], "Reja sarlavhasi 25")
+        self.assertEqual(slides[-1]["title"], "E’tiboringiz uchun rahmat")
 
     def test_20_slide_outline_uses_two_ten_slide_chunks(self):
         calls = []
