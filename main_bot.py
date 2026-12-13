@@ -531,14 +531,29 @@ def _parse_outline(
                     comparison_sides = []
                     break
                 clean_side = {}
-                if side_title:
-                    clean_side["title"] = side_title
-                if side_body:
-                    clean_side["body"] = side_body
                 clean_side_bullets = [
                     value.strip() for value in side_bullets[:5]
                     if isinstance(value, str) and value.strip()
                 ]
+                # Gemini ba'zan mazmunli ustunlarga ham "1-qism"/"Part 2"
+                # kabi qolip sarlavha beradi. Uni ustunning o'z mazmunidan
+                # hosil qilingan aniq sarlavha bilan almashtiramiz.
+                if re.fullmatch(
+                    r"(?:\d+\s*[-.)]?\s*(?:qism|bo[‘']lim|variant)|part\s*\d+|section\s*\d+|column\s*\d+)",
+                    side_title.casefold(),
+                ):
+                    heading_source = side_body or (
+                        clean_side_bullets[0] if clean_side_bullets else ""
+                    )
+                    side_title = heading_source.split(".", 1)[0].strip()
+                    if len(side_title) > 80:
+                        shortened = side_title[:80]
+                        boundary = shortened.rfind(" ")
+                        side_title = shortened[:boundary].rstrip() if boundary > 0 else shortened
+                if side_title:
+                    clean_side["title"] = side_title
+                if side_body:
+                    clean_side["body"] = side_body
                 if clean_side_bullets:
                     clean_side["bullets"] = clean_side_bullets
                 comparison_sides.append(clean_side)
