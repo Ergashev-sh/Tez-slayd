@@ -56,6 +56,13 @@ def decode_slides(payload: str | None) -> list[dict[str, Any]]:
     return value
 
 
+async def deliver_by_file_id(bot, chat_id: int, file_id: str, caption: str):
+    """Forward a Telegram-hosted document without downloading or re-uploading it."""
+    if not file_id:
+        raise ValueError("telegram_file_id_missing")
+    return await bot.send_document(chat_id=chat_id, document=file_id, caption=caption, parse_mode="HTML")
+
+
 async def archive_presentation(bot, chat_id: int, thread_id: int, pptx_bytes: bytes,
                                filename: str, caption: str) -> dict[str, int | str]:
     if not pptx_bytes:

@@ -55,6 +55,14 @@ class TelegramPresentationStorageTests(unittest.TestCase):
             self.assertEqual(args["document"].filename, "slides.pptx")
         asyncio.run(run())
 
+    def test_file_id_delivery_reuses_telegram_storage(self):
+        async def run():
+            bot = SimpleNamespace(send_document=AsyncMock(return_value="sent"))
+            result = await presentation_storage.deliver_by_file_id(bot, 12345, "cached-file-id", "caption")
+            self.assertEqual(result, "sent")
+            self.assertEqual(bot.send_document.await_args.kwargs["document"], "cached-file-id")
+        asyncio.run(run())
+
     def test_pptx_is_streamed_without_creating_a_disk_file(self):
         # Exported bytes are streamed directly to Telegram, not written to disk.
         self.assertIsInstance(b"pptx-bytes", bytes)
