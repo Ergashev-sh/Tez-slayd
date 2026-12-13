@@ -81,7 +81,7 @@ class NewDizaynSlideRendererCssTests(unittest.TestCase):
             'html[data-theme="dark"] body',
             'html[data-theme="dark"] .app-shell',
             'html[data-theme="dark"] .app-main',
-            "padding-bottom: max(96px",
+            "padding-bottom: max(120px",
             ".filter-pills::-webkit-scrollbar",
             "object-fit: cover",
             "#modalSlideCanvas iframe",
