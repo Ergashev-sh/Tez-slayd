@@ -583,6 +583,8 @@ def build_editable_pptx(
         }, sort_keys=True, separators=(",", ":")),
     )
     del presentation
+    if presenton_template is not None:
+        del presenton_layouts, presenton_template
     gc.collect()
     return (result, quality_report) if return_quality_report else result
 
