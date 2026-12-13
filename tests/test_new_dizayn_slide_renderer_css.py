@@ -102,6 +102,29 @@ class NewDizaynSlideRendererCssTests(unittest.TestCase):
         self.assertIn('["civic", "Civic"]', bridge_js)
         self.assertIn('["verdant", "Verdant"]', bridge_js)
 
+    def test_template_preview_modal_uses_fluid_16_by_9_canvas_and_palette(self) -> None:
+        root = ROOT / "New dizayn" / "src"
+        mini_css = (root / "static" / "css" / "miniapp.css").read_text(encoding="utf-8")
+        mini_js = (root / "static" / "js" / "slide-preview.js").read_text(encoding="utf-8")
+        html = (root / "templates" / "preview.html").read_text(encoding="utf-8")
+        routes = (ROOT / "miniapp_routes.py").read_text(encoding="utf-8")
+        self.assertIn('item["colors"] = dict(metadata.get("colors") or {})', routes)
+        self.assertIn('item["font_family"] = str(metadata.get("font_family") or "Inter")', routes)
+        self.assertIn(".tpl-html-badge", mini_css)
+        self.assertIn("#modalSlideCanvas.live-render-preview", mini_css)
+        self.assertIn("aspect-ratio: 16 / 9", mini_css)
+        self.assertIn("width: 100%", mini_css)
+        self.assertIn('slide.style.width = "100%"', mini_js)
+        self.assertIn('slide.style.transform = "none"', mini_js)
+        for token in ("palette.background", "palette.card", "palette.primary",
+                      "palette.primary_text", "palette.background_text"):
+            with self.subTest(token=token):
+                self.assertIn(token, mini_js)
+        self.assertIn("clamp(20px,5vw,48px)", mini_js)
+        self.assertIn("clamp(14px,2.5vw,24px)", mini_js)
+        self.assertIn('aria-describedby="modalDesignDesc"', html)
+        self.assertIn("template-preview-stage", html)
+
     def test_styles_are_isolated_from_miniapp_shell(self) -> None:
         css = CSS_PATH.read_text(encoding="utf-8")
         self.assertNotIn(".app-shell", css)
