@@ -455,16 +455,11 @@ def _render_presenton_element(slide, element: dict, item: dict, theme_id: str, c
         _render_vector(slide, vector, colors)
         return 1
     if kind == "image":
-        size = element.get("size") if isinstance(element.get("size"), dict) else {}
-        image_width = float(size.get("width", 0) or 0)
-        image_height = float(size.get("height", 0) or 0)
-        if image_width >= 1240 and image_height >= 680:
-            log.warning("presenton_full_slide_image_skipped theme=%s", theme_id)
-            return 0
-        image = dict(element)
-        image["position"] = {"x": x, "y": y}
-        _render_image(slide, image, theme_id)
-        return 1
+        # Native PPTX output intentionally remains text/vector editable and
+        # picture-free; image placeholders must not introduce embedded raster
+        # images that violate the export contract or inflate large decks.
+        log.debug("presenton_image_skipped theme=%s slide=%s", theme_id, index)
+        return 0
     if kind == "text":
         size = element.get("size") if isinstance(element.get("size"), dict) else {}
         width, height = float(size.get("width", 0) or 0), float(size.get("height", 0) or 0)
