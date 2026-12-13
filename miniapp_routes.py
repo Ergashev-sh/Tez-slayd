@@ -584,12 +584,7 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
             "Tahrirlash mumkin bo‘lgan PowerPoint taqdimoti tayyor."
         )
         with _db_connection() as conn:
-            current_order = conn.execute(
-                "SELECT status FROM miniapp_orders WHERE id=?", (order_id,)
-            ).fetchone()
-        if current_order is None or current_order["status"] != "processing":
-            raise RuntimeError("order_no_longer_processing")
-        with _db_connection() as conn:
+            presentation_storage.ensure_schema(conn)
             current_order = conn.execute(
                 "SELECT status,tg_file_id FROM miniapp_orders WHERE id=?", (order_id,)
             ).fetchone()
@@ -637,8 +632,6 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
         delivered = _update_order(order_id, "sent", file_name=pptx_name)
         if delivered not in {"updated", "unchanged"}:
             raise RuntimeError(f"order_delivery_transition_failed:{delivered}")
-    except Exception:
-            log.exception("Warehouse archive delivery failed; order remains sent: order_id=%s", order_id)
     except Exception:
         log.exception("Mini App order generation failed: order_id=%s", order_id)
         raise

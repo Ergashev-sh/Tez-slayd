@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import sqlite3
 from datetime import datetime
 from html import escape
@@ -25,6 +26,7 @@ import main_bot
 from src.billing import wallet
 from src.bot import admin_chat, presentation_storage
 
+log = logging.getLogger("tez-slayd.chat")
 router = Router(name="miniapp_only")
 router.include_router(admin_chat.router)
 MINIAPP_URL = main_bot.settings.miniapp_url or "https://tezkorslayd.alwaysdata.net/miniapp"
