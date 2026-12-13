@@ -969,23 +969,82 @@ def register_miniapp_routes(app) -> None:
                 if not _is_admin(conn, user["id"]):
                     return jsonify({"ok": False, "error": "forbidden"}), 403
                 _ensure_orders_table(conn)
+                generation_queue.ensure_generation_jobs(conn)
+                query = """SELECT o.id,o.telegram_id,o.topic,o.slide_count,o.template_name,
+                                  o.amount_uzs,o.status,o.error_message,
+                                  COALESCE(g.last_error,o.error_message) AS last_error,
+                                  o.file_name,o.created_at,o.updated_at,g.status AS job_status
+                           FROM miniapp_orders o
+                           LEFT JOIN generation_jobs g ON g.order_id=o.id"""
+                params = ()
                 if status_filter:
-                    rows = conn.execute(
-                        """SELECT id,telegram_id,topic,slide_count,template_name,amount_uzs,
-                                  status,error_message,file_name,created_at,updated_at
-                           FROM miniapp_orders WHERE status=? ORDER BY id DESC LIMIT 200""",
-                        (status_filter,),
-                    ).fetchall()
-                else:
-                    rows = conn.execute(
-                        """SELECT id,telegram_id,topic,slide_count,template_name,amount_uzs,
-                                  status,error_message,file_name,created_at,updated_at
-                           FROM miniapp_orders ORDER BY id DESC LIMIT 200"""
-                    ).fetchall()
+                    query += " WHERE o.status=?"
+                    params = (status_filter,)
+                query += " ORDER BY o.id DESC LIMIT 200"
+                rows = conn.execute(query, params).fetchall()
         except sqlite3.Error:
             app.logger.exception("Admin order list failed")
             return jsonify({"ok": False, "error": "database_unavailable"}), 503
         return jsonify({"ok": True, "orders": [dict(row) for row in rows]})
+
+    @app.post("/api/admin/orders/<int:order_id>/retry")
+    def miniapp_admin_retry_order(order_id: int):
+        try:
+            user = _authenticated_user()
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 401
+        try:
+            with _db_connection() as conn:
+                wallet.ensure_wallet_schema(conn)
+                if not _is_admin(conn, user["id"]):
+                    return jsonify({"ok": False, "error": "forbidden"}), 403
+                _ensure_orders_table(conn)
+                _ensure_order_events_table(conn)
+                generation_queue.ensure_generation_jobs(conn)
+                if not conn.in_transaction:
+                    conn.execute("BEGIN IMMEDIATE")
+                order = conn.execute(
+                    "SELECT id,status FROM miniapp_orders WHERE id=?", (order_id,)
+                ).fetchone()
+                if order is None:
+                    return jsonify({"ok": False, "error": "order_not_found"}), 404
+                if str(order["status"]) != "failed":
+                    return jsonify({"ok": False, "error": "order_not_failed"}), 409
+                job = conn.execute(
+                    "SELECT id,status FROM generation_jobs WHERE order_id=?", (order_id,)
+                ).fetchone()
+                if job is None:
+                    generation_queue.enqueue_generation_job(conn, order_id, {"order_id": order_id})
+                elif str(job["status"]) != "failed":
+                    return jsonify({"ok": False, "error": "generation_job_not_failed"}), 409
+                else:
+                    conn.execute(
+                        """UPDATE generation_jobs
+                           SET status='queued',attempts=0,next_run_at=?,locked_at=NULL,
+                               last_error=NULL,updated_at=CURRENT_TIMESTAMP
+                           WHERE id=? AND status='failed'""",
+                        (time.time(), int(job["id"])),
+                    )
+                updated = conn.execute(
+                    """UPDATE miniapp_orders
+                       SET status='queued',error_message=NULL,finished_at=NULL,
+                           updated_at=CURRENT_TIMESTAMP
+                       WHERE id=? AND status='failed'""",
+                    (order_id,),
+                )
+                if updated.rowcount != 1:
+                    return jsonify({"ok": False, "error": "order_retry_conflict"}), 409
+                _record_order_event(
+                    conn, order_id, "failed", "queued",
+                    actor_telegram_id=int(user["id"]), details="admin_retry",
+                )
+        except sqlite3.Error:
+            app.logger.exception("Admin order retry failed")
+            return jsonify({"ok": False, "error": "database_unavailable"}), 503
+        return jsonify({
+            "ok": True, "order_id": order_id, "status": "queued",
+            "message": "Buyurtma qayta navbatga qo‘yildi.",
+        }), 202
 
     @app.get("/api/admin/users")
     def miniapp_admin_users():
