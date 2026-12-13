@@ -16,7 +16,16 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         "slides_json": "TEXT", "theme_id": "TEXT", "user_id": "INTEGER",
     }.items():
         if name not in columns:
-            conn.execute(f"ALTER TABLE miniapp_orders ADD COLUMN {name} {declaration}")
+            try:
+                conn.execute(f"ALTER TABLE miniapp_orders ADD COLUMN {name} {declaration}")
+            except sqlite3.OperationalError as exc:
+                # Concurrent order requests can both observe the same missing
+                # column; only one ALTER wins, and the other verifies that race.
+                if "duplicate column name" not in str(exc).casefold():
+                    raise
+                refreshed = {row["name"] for row in conn.execute("PRAGMA table_info(miniapp_orders)")}
+                if name not in refreshed:
+                    raise
     conn.execute("CREATE INDEX IF NOT EXISTS idx_miniapp_orders_telegram_file ON miniapp_orders(telegram_id,status,id DESC)")
 
 

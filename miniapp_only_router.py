@@ -396,7 +396,7 @@ async def profile_menu(message: Message) -> None:
     await _show_profile(message)
 
 
-@router.message(Command("menu", "app"))
+@router.message(Command("menu", "app", "profile", "presentations"))
 @router.message(F.text == "📱 Mini App")
 async def open_miniapp_menu(message: Message) -> None:
     await _show_app(message, "🚀 Taqdimot yaratish va tahrirlash uchun Mini App’ni oching.")
