@@ -1030,7 +1030,7 @@ def register_miniapp_routes(app) -> None:
                     """UPDATE miniapp_orders
                        SET status='queued',error_message=NULL,finished_at=NULL,
                            updated_at=CURRENT_TIMESTAMP
-                       WHERE id=? AND status='failed'""",
+                       WHERE id=? AND status IN ('failed','processing','queued')""",
                     (order_id,),
                 )
                 if updated.rowcount != 1:
