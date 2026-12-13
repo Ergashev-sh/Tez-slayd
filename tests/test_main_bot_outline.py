@@ -53,7 +53,7 @@ class MainBotOutlineTests(unittest.TestCase):
                     _parse_outline("{}", "Mavzu", count)
 
     def test_rejects_wrong_number_of_generated_slides(self):
-        with self.assertRaisesRegex(ValueError, "aynan 10 ta slayd"):
+        with self.assertRaisesRegex(ValueError, "kamida 10 ta slayd"):
             _parse_outline(
                 json.dumps(make_outline(9), ensure_ascii=False),
                 "Mavzu",
