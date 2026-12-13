@@ -194,7 +194,14 @@ async def help_miniapp(message: Message) -> None:
     "📱 Mini App", "📑 Mening taqdimotlarim", "👤 Profilim", "💰 Balans",
 }))
 async def open_miniapp_menu(message: Message) -> None:
-    await _show_app(message, "Tanlangan bo‘lim Mini App ichida ochiladi.")
+    choice = (message.text or "").strip()
+    replies = {
+        "💰 Balans": "<b>💰 Balansingiz</b>\n\nMini App’ning «Balans» bo‘limida joriy mablag‘ingizni ko‘ring, hisobni to‘ldiring va to‘lov cheki holatini kuzating.",
+        "📑 Mening taqdimotlarim": "<b>📑 Taqdimot buyurtmalari</b>\n\nMini App’da buyurtmalaringiz holatini, tayyor fayllarni va yuborilgan taqdimotlarni ko‘rishingiz mumkin.",
+        "👤 Profilim": "<b>👤 Profil</b>\n\nMini App profilida Telegram hisobingiz, balansingiz va buyurtma ma’lumotlaringizni ko‘ring.",
+        "📱 Mini App": "<b>🚀 Tez Slayd Mini App</b>\n\nMavzuni kiriting, shablon va slayd sonini tanlang — taqdimot tayyor bo‘lgach shu bot chatiga yuboriladi.",
+    }
+    await _show_app(message, replies.get(choice, replies["📱 Mini App"]))
 
 
 @router.message(Command("admin"), F.chat.type == "private")
