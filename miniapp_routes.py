@@ -1015,16 +1015,23 @@ def register_miniapp_routes(app) -> None:
                     "SELECT id,status,locked_at FROM generation_jobs WHERE order_id=?", (order_id,)
                 ).fetchone()
                 if job is None:
+                    if str(order["status"]) != "failed" and not order["error_message"]:
+                        return jsonify({"ok": False, "error": "order_not_retryable"}), 409
                     generation_queue.enqueue_generation_job(conn, order_id, {"order_id": order_id})
-                elif str(job["status"]) not in {"failed", "processing"}:
-                    return jsonify({"ok": False, "error": "generation_job_not_retryable"}), 409
                 else:
+                    job_status = str(job["status"])
+                    stale_processing = (
+                        job_status == "processing" and job["locked_at"] is not None
+                        and float(job["locked_at"]) < time.time() - generation_queue.LEASE_SECONDS
+                    )
+                    if job_status != "failed" and not stale_processing:
+                        return jsonify({"ok": False, "error": "generation_job_not_retryable"}), 409
                     conn.execute(
                         """UPDATE generation_jobs
                            SET status='queued',attempts=0,next_run_at=?,locked_at=NULL,
                                last_error=NULL,updated_at=CURRENT_TIMESTAMP
-                           WHERE id=? AND status IN ('failed','processing')""",
-                        (time.time(), int(job["id"])),
+                           WHERE id=? AND status=?""",
+                        (time.time(), int(job["id"]), job_status),
                     )
                 updated = conn.execute(
                     """UPDATE miniapp_orders
