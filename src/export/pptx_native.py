@@ -585,7 +585,7 @@ def _render_slide(slide, item, index, total, theme, topic, palette=None):
 
 
 _PRESENTON_DEMO_COPY = re.compile(
-    r"\\b(?:John\\s+Doe|JD|December\\s+2025|Product\\s+Overview|Table\\s+of\\s+Contents|Solutions)\\b",
+    r"\b(?:John\\s+Doe|JD|December\\s+2025|Product\\s+Overview|Table\\s+of\\s+Contents|Solutions)\\b",
     re.IGNORECASE,
 )
 
@@ -597,14 +597,14 @@ def _strip_presenton_demo_copy(slide) -> None:
             current = shape.text or ""
             cleaned = _PRESENTON_DEMO_COPY.sub("", current)
             if cleaned != current:
-                shape.text = re.sub(r"\\s{2,}", " ", cleaned).strip()
+                shape.text = re.sub(r"\s{2,}", " ", cleaned).strip()
         if getattr(shape, "has_table", False):
             for row in shape.table.rows:
                 for cell in row.cells:
                     current = cell.text or ""
                     cleaned = _PRESENTON_DEMO_COPY.sub("", current)
                     if cleaned != current:
-                        cell.text = re.sub(r"\\s{2,}", " ", cleaned).strip()
+                        cell.text = re.sub(r"\s{2,}", " ", cleaned).strip()
 
 def build_editable_pptx(
     slides: list[dict], theme: str, topic: str, *, return_quality_report: bool = False
