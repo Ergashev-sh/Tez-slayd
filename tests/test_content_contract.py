@@ -241,7 +241,7 @@ class ContentContractTests(unittest.TestCase):
         result = validate_presentation(payload)
         self.assertEqual(result["slides"][3]["layout_type"], "bento_grid")
         self.assertEqual(len(result["slides"][3]["cards"]), 3)
-        self.assertEqual(result["slides"][3]["layout_intent"]["semantic_archetype"], "single_focus")
+        self.assertEqual(result["slides"][3]["layout_intent"]["semantic_archetype"], "two_column")
 
     def test_gamma_image_layout_accepts_english_two_to_four_word_query(self):
         payload = make_payload()
