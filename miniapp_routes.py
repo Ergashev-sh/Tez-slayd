@@ -199,8 +199,7 @@ def _sanitize_editor_text(value, field: str, *, maximum: int, required: bool = F
     parser.feed(value)
     parser.close()
     clean = "".join(parser.parts)
-    clean = "".join(ch for ch in clean if ch in "
-\\t" or ord(ch) >= 32).strip()
+    clean = "".join(ch for ch in clean if ch in "\\n\\t" or ord(ch) >= 32).strip()
     if len(clean) > maximum or (required and not clean):
         raise ValueError(f"{field} bo'sh bo'lmasligi va {maximum} belgidan oshmasligi kerak.")
     return clean
@@ -370,8 +369,7 @@ def _validate_editor_state(raw_state: object, cached: dict) -> dict:
                     fragments.append(item["quote"])
                 if item.get("image_alt"):
                     fragments.append(item["image_alt"])
-                item["body"] = "
-".join(fragment for fragment in fragments if fragment)[:4000]
+                item["body"] = "\\n".join(fragment for fragment in fragments if fragment)[:4000]
             for field in visual_fields:
                 item.pop(field, None)
         else:
