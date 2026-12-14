@@ -30,19 +30,26 @@ VISUAL_INTENTS = frozenset({
 LAYOUT_ARCHETYPES = frozenset(RENDERABLE_ARCHETYPES)
 GAMMA_LAYOUT_MAP = {
     "cover": "title",
+    "hero_title": "title",
     "split_image": "visual_story",
+    "split_image_text": "visual_story",
     "bento_3": "single_focus",
     "bento_4": "two_column",
+    "bento_grid": "two_column",
     "timeline_steps": "timeline",
     "big_stats": "chart",
     "comparison": "comparison",
+    "comparison_columns": "comparison",
+    "key_takeaway_quote": "quote",
     "chart_insight": "chart",
 }
 GAMMA_LAYOUT_REQUIRED_INTENT = {
     "split_image": "image",
+    "split_image_text": "image",
     "timeline_steps": "timeline",
     "big_stats": "chart",
     "comparison": "comparison",
+    "comparison_columns": "comparison",
     "chart_insight": "chart",
 }
 BLOCK_TYPES = frozenset({"paragraph", "bullets", "quote", "table"})
@@ -170,6 +177,30 @@ def _normalize_visual_data(intent: str, value: Any, field: str) -> dict | None:
     raise ContractError(f"{field}: qo‘llab-quvvatlanmaydigan visual_intent: {intent!r}")
 
 
+def _normalize_gamma_cards(value: Any, field: str) -> list[dict]:
+    """Validate optional Gamma card payloads without requiring them on legacy slides."""
+    if value is None:
+        return []
+    _require(isinstance(value, list) and 3 <= len(value) <= 4,
+             f"{field} 3–4 ta kartochkadan iborat bo‘lishi kerak.")
+    cards = []
+    for index, card in enumerate(value):
+        prefix = f"{field}[{index}]"
+        _require(isinstance(card, dict), f"{prefix} obyekt bo‘lishi kerak.")
+        icon = _text(card.get("icon"), f"{prefix}.icon", maximum=8)
+        heading = _text(card.get("heading"), f"{prefix}.heading", maximum=60)
+        body = _text(card.get("body"), f"{prefix}.body", maximum=500)
+        word_count = len(body.split())
+        _require(15 <= word_count <= 25,
+                 f"{prefix}.body 15–25 so‘zdan iborat bo‘lishi kerak.")
+        clean = {"icon": icon, "heading": heading, "body": body}
+        metric = card.get("metric_or_badge")
+        if metric is not None:
+            clean["metric_or_badge"] = _text(metric, f"{prefix}.metric_or_badge", maximum=50)
+        cards.append(clean)
+    return cards
+
+
 def validate_presentation(payload: Any, *, expected_slide_count: int | None = None) -> dict:
     """Validate and normalize one complete AI-generated presentation payload.
 
@@ -252,13 +283,34 @@ def validate_presentation(payload: Any, *, expected_slide_count: int | None = No
                     ])
                 normalized_blocks.append({"type": "table", "headers": headers, "rows": clean_rows})
 
-        visual_intent = slide.get("visual_intent", "none")
+        gamma_layout = slide.get("layout_type")
+        if gamma_layout is not None:
+            _require(isinstance(gamma_layout, str) and gamma_layout in {
+                "hero_title", "split_image_text", "bento_grid", "big_stats",
+                "comparison_columns", "timeline_steps", "key_takeaway_quote",
+            }, f"{prefix}.layout_type qo‘llab-quvvatlanmaydi.")
+        intent_from_layout = {
+            "split_image_text": "image",
+            "big_stats": "chart",
+            "comparison_columns": "comparison",
+            "timeline_steps": "timeline",
+        }.get(gamma_layout, "none")
+        visual_intent = slide.get("visual_intent", intent_from_layout)
         _require(isinstance(visual_intent, str) and visual_intent in VISUAL_INTENTS, f"{prefix}.visual_intent noto‘g‘ri.")
         visual_data = _normalize_visual_data(
             visual_intent, slide.get("visual_data"), f"{prefix}.visual_data"
         )
+        cards = _normalize_gamma_cards(slide.get("cards"), f"{prefix}.cards")
+        image_query = slide.get("image_query")
+        if image_query is not None:
+            image_query = _text(image_query, f"{prefix}.image_query", maximum=100)
+            words = image_query.split()
+            _require(2 <= len(words) <= 4 and all(re.fullmatch(r"[A-Za-z-]+", word) for word in words),
+                     f"{prefix}.image_query inglizcha 2–4 so‘z bo‘lishi kerak.")
 
         layout_intent = slide.get("layout_intent")
+        if layout_intent is None and gamma_layout:
+            layout_intent = {"semantic_archetype": gamma_layout}
         _require(isinstance(layout_intent, dict), f"{prefix}.layout_intent obyekt bo‘lishi kerak.")
         archetype = layout_intent.get("semantic_archetype")
         _require(isinstance(archetype, str),
@@ -299,6 +351,9 @@ def validate_presentation(payload: Any, *, expected_slide_count: int | None = No
                 "semantic_archetype": archetype,
                 **({"layout_id": layout_id} if layout_id else {}),
             },
+            **({"layout_type": gamma_layout} if gamma_layout else {}),
+            **({"cards": cards} if cards else {}),
+            **({"image_query": image_query} if image_query else {}),
             "speaker_notes": notes.strip(),
         })
 
