@@ -316,11 +316,11 @@ def _validate_editor_state(raw_state: object, cached: dict) -> dict:
             raise ValueError(f"{index}-slayd quote layout uchun quote matni kerak.")
         if archetype == "visual_story":
             item["image_alt"] = _sanitize_editor_text(raw.get("image_alt", source.get("image_alt", "Vizual sxema")), f"{index}.image_alt", maximum=500)
-            item.pop("image_url", None)
+            # image_url is copied only from the server-side order cache, never from client input.
         # The selected archetype is authoritative: discard competing visual
         # payloads so HTML and native PPTX cannot choose a different branch.
         visual_fields = ("comparison_sides", "steps", "events", "rows", "values",
-                         "image_alt", "image_url", "quote", "attribution")
+                         "image_alt", "quote", "attribution")
         if archetype == "single_focus":
             if not item.get("body"):
                 fragments = []
@@ -590,9 +590,11 @@ def _create_generation_task(
 async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
                                 slide_count: int, template_id: str, template_name: str) -> None:
     """Generate a native editable PPTX and deliver only that presentation file."""
+    image_temp_dir = None
     try:
         import webhook_app
         from src.export.pptx_native import export_outline, outline_to_native_slides
+        from src.services.image_fetcher import fetch_slide_images
         from src.templates.builtin import build_manifest
 
         bot = webhook_app._bot
@@ -607,9 +609,23 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
             progress_callback=lambda value, stage: _set_order_progress(order_id, value, stage),
         )
         _set_order_progress(order_id, 70, "Matn tayyor")
+        image_assets, image_temp_dir = await fetch_slide_images(
+            outline.slides, main_bot.settings.pexels_api_key, order_id,
+        )
+        for slide_index, asset in image_assets.items():
+            slide = outline.slides[slide_index]
+            slide.image_path = asset["image_path"]
+            slide.image_url = asset["image_url"]
         deck = await export_outline(outline, template_id)
         _set_order_progress(order_id, 85, "Slaydlar render qilinmoqda")
         editor_slides = outline_to_native_slides(outline, theme=template_id)
+        # Editor preview/export keeps the optimized image as a data URI; the
+        # temporary filesystem copy is only needed while the initial PPTX builds.
+        for item in editor_slides:
+            item["image_path"] = ""
+        if image_temp_dir is not None:
+            image_temp_dir.cleanup()
+            image_temp_dir = None
         manifest = build_manifest(template_id)
         layout_ids = {item["archetype"]: item["layout_id"] for item in manifest["layout_catalog"]}
         for item in editor_slides:
@@ -681,6 +697,8 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
         except Exception:
             log.exception("Warehouse archive delivery failed; order remains sent: order_id=%s", order_id)
     except Exception:
+        if image_temp_dir is not None:
+            image_temp_dir.cleanup()
         log.exception("Mini App order generation failed: order_id=%s", order_id)
         raise
 
@@ -1673,6 +1691,7 @@ def register_miniapp_routes(app) -> None:
                     "steps": item.get("steps", []), "events": item.get("events", []),
                     "values": item.get("values", []), "quote": item.get("quote", ""),
                     "attribution": item.get("attribution", ""), "image_alt": item.get("image_alt", ""),
+                    "image_url": item.get("image_url", ""),
                     "selected_archetype": item["selected_archetype"], "layout_id": item["layout_id"],
                     "role": item.get("role", "content"),
                 } for item in cached["slides"]],
