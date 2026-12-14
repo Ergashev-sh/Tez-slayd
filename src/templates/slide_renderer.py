@@ -510,12 +510,12 @@ def render_deck_html(
     )
     articles = articles.replace("{total}", str(len(clean)))
     return (
-        '<!doctype html><html lang="uz"><head><meta charset="utf-8">'
+        f'<!doctype html><html lang="uz" data-theme="{_safe_text(theme)}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<title>{_safe_text(title)}</title>'
         '<link rel="stylesheet" href="/miniapp/static/css/themes.css">'
         '<link rel="stylesheet" href="/miniapp/static/css/slide-themes.css">'
         '<link rel="stylesheet" href="/miniapp/static/css/slide-renderer.css">'
         + (f'<style>{_presenton_theme_css(theme)}</style>' if builtin.is_presenton_template(theme) else '')
-        + f'</head><body data-theme="{_safe_text(theme)}"><main class="deck">' + articles + '</main></body></html>'
+        + f'</head><body><main class="deck">' + articles + '</main></body></html>'
     )
