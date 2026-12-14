@@ -5,14 +5,16 @@ from PIL import Image, ImageDraw
 
 
 def render_icon_badge(name: str, accent_soft: str, accent_primary: str, size: int = 128) -> BytesIO:
-    def rgb(value):
+    def rgba(value):
         value = str(value).lstrip("#")
-        return tuple(int(value[i:i+2], 16) for i in (0, 2, 4))
+        channels = tuple(int(value[i:i+2], 16) for i in (0, 2, 4))
+        alpha = int(value[6:8], 16) if len(value) >= 8 else 255
+        return channels + (alpha,)
     image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
     pad = size // 12
-    draw.rounded_rectangle((pad, pad, size-pad, size-pad), radius=size//5, fill=rgb(accent_soft)+(255,))
-    color = rgb(accent_primary)
+    draw.rounded_rectangle((pad, pad, size-pad, size-pad), radius=size//5, fill=rgba(accent_soft))
+    color = rgba(accent_primary)[:3]
     width = max(4, size // 22)
     key = str(name or "").casefold()
     cx = cy = size // 2
