@@ -35,7 +35,7 @@ GAMMA_LAYOUT_MAP = {
     "split_image_text": "visual_story",
     "bento_3": "single_focus",
     "bento_4": "two_column",
-    "bento_grid": "single_focus",
+    "bento_grid": "two_column",
     "timeline_steps": "timeline",
     "big_stats": "chart",
     "comparison": "comparison",
