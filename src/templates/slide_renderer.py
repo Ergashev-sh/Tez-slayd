@@ -173,6 +173,47 @@ def _render_cards(cards: Any) -> str:
     return '<div class="gamma-card-grid">' + "".join(clean) + '</div>' if clean else ""
 
 
+def _render_big_stats(values: Any) -> str:
+    if not isinstance(values, (list, tuple)):
+        return ""
+    cards = []
+    for value in values[:3]:
+        if not isinstance(value, dict) or isinstance(value.get("value"), bool):
+            continue
+        number = value.get("value")
+        if not isinstance(number, (int, float)):
+            continue
+        metric = _safe_text(f"{number:g}{str(value.get('unit') or '')}")
+        label = _safe_text(value.get("label") or "")
+        cards.append(
+            '<article class="gamma-stat-card">'
+            f'<strong>{metric}</strong><span>{label}</span></article>'
+        )
+    return '<div class="gamma-stat-grid">' + "".join(cards) + '</div>' if len(cards) == 3 else ""
+
+
+def _render_split_image(image_url: str, alt: str, has_slot: bool, cards: Any, bullets: Any) -> str:
+    if not has_slot or not image_url.startswith(("https://", "http://", "data:image/jpeg;base64,")):
+        return _render_cards(cards) or _render_bullets(bullets)
+    visual = f'<figure class="slide-image"><img src="{_safe_text(image_url)}" alt="{alt}" loading="lazy"></figure>'
+    if isinstance(cards, list) and cards:
+        text_content = []
+        for card in cards[:3]:
+            if not isinstance(card, dict):
+                continue
+            heading = _safe_text(card.get("heading") or "")
+            body = _safe_text(card.get("body") or "")
+            icon = _safe_text(card.get("icon") or "•")
+            if heading and body:
+                text_content.append(
+                    f'<article class="gamma-split-card"><h3>{icon} {heading}</h3><p>{body}</p></article>'
+                )
+        copy = '<div class="gamma-split-cards">' + "".join(text_content) + '</div>'
+    else:
+        copy = '<div class="gamma-split-copy">' + _render_bullets(bullets) + '</div>'
+    return f'<div class="gamma-split-layout">{visual}{copy}</div>'
+
+
 def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = None) -> str:
     role = slide.get("role", "content")
     if not isinstance(role, str) or role not in ROLES:
@@ -191,6 +232,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     content = f'<p class="slide-body">{body}</p>' if body else ""
     bullets = slide.get("bullets", slide.get("content", []))
     cards = slide.get("cards", [])
+    gamma_layout_type = slide.get("gamma_layout_type") or slide.get("layout_type") or ""
     rows = slide.get("rows", [])
     sides = slide.get("comparison_sides", [])
     steps = slide.get("steps", slide.get("events", slide.get("dates", [])))
@@ -199,6 +241,14 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
 
     if role in {"agenda", "references"}:
         content += _render_bullets(bullets)
+    elif gamma_layout_type == "big_stats":
+        content += _render_big_stats(slide.get("values")) or _render_bullets(bullets)
+    elif gamma_layout_type == "split_image_text":
+        content += _render_split_image(
+            str(slide.get("image_url") or "").strip(),
+            _safe_text(slide.get("image_alt") or "Mavzuga mos rasm"),
+            has_image_slot, cards, bullets,
+        )
     elif role == "table" or (isinstance(rows, list) and rows):
         if _valid_table_rows(rows):
             content += '<div class="table-wrap"><table>' + "".join(
