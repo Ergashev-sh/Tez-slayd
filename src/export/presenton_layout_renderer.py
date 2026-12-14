@@ -626,7 +626,9 @@ def _render_presenton_element(slide, element: dict, item: dict, theme_id: str, c
         _render_vector(slide, vector, colors)
         return 1
     if kind == "image":
-        picture = _render_image(slide, element, theme_id, item)
+        image_component = dict(element)
+        image_component["position"] = {"x": x, "y": y}
+        picture = _render_image(slide, image_component, theme_id, item)
         return 1 if picture is not None else 0
     if kind == "text":
         text_value = replacements.get(id(element), "")
