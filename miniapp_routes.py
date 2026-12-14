@@ -637,7 +637,7 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
         )
         _set_order_progress(order_id, 70, "Matn tayyor")
         image_assets, image_temp_dir = await fetch_slide_images(
-            outline.slides, main_bot.settings.pexels_api_key, order_id,
+            outline.slides, main_bot.settings.pixabay_api_key, order_id,
         )
         for slide_index, asset in image_assets.items():
             slide = outline.slides[slide_index]

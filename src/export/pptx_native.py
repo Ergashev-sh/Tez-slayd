@@ -10,6 +10,7 @@ import gc
 import io
 import json
 import logging
+import re
 import time
 import zipfile
 import xml.etree.ElementTree as ET
@@ -582,6 +583,29 @@ def _render_slide(slide, item, index, total, theme, topic, palette=None):
             _add_bullets(slide, item.get("bullets"), palette, top=top, font_size=15)
 
 
+
+_PRESENTON_DEMO_COPY = re.compile(
+    r"\b(?:John\\s+Doe|JD|December\\s+2025|Product\\s+Overview|Table\\s+of\\s+Contents|Solutions)\\b",
+    re.IGNORECASE,
+)
+
+
+def _strip_presenton_demo_copy(slide) -> None:
+    """Fail closed: imported template sample strings must never reach PPTX output."""
+    for shape in slide.shapes:
+        if getattr(shape, "has_text_frame", False):
+            current = shape.text or ""
+            cleaned = _PRESENTON_DEMO_COPY.sub("", current)
+            if cleaned != current:
+                shape.text = re.sub(r"\s{2,}", " ", cleaned).strip()
+        if getattr(shape, "has_table", False):
+            for row in shape.table.rows:
+                for cell in row.cells:
+                    current = cell.text or ""
+                    cleaned = _PRESENTON_DEMO_COPY.sub("", current)
+                    if cleaned != current:
+                        cell.text = re.sub(r"\s{2,}", " ", cleaned).strip()
+
 def build_editable_pptx(
     slides: list[dict], theme: str, topic: str, *, return_quality_report: bool = False
 ) -> bytes | tuple[bytes, dict]:
@@ -619,6 +643,8 @@ def build_editable_pptx(
         for entry in catalog_entries
         if isinstance(entry, dict) and entry.get("layout_id") and entry.get("archetype")
     }
+    previous_presenton_layout_id = None
+    used_presenton_layout_ids: set[str] = set()
     for index, item in enumerate(slides, start=1):
         normalized = dict(item) if isinstance(item, dict) else {}
         normalized_theme = normalized.get("theme_id")
@@ -636,9 +662,10 @@ def build_editable_pptx(
         slide = presentation.slides.add_slide(blank)
         if presenton_template is not None:
             try:
-                presenton_layout_renderer.render_slide(
+                previous_presenton_layout_id = presenton_layout_renderer.render_slide(
                     slide, normalized, index, total, theme, presenton_template, topic,
-                    presenton_layouts,
+                    presenton_layouts, used_presenton_layout_ids,
+                    previous_presenton_layout_id,
                 )
             except Exception:
                 log.warning(
@@ -652,6 +679,7 @@ def build_editable_pptx(
                 _render_slide(slide, normalized, index, total, theme, topic, palette)
         else:
             _render_slide(slide, normalized, index, total, theme, topic, palette)
+        _strip_presenton_demo_copy(slide)
         _add_slide_number(slide, index, total, palette)
         _apply_theme_font(slide, palette)
     if presenton_template is not None:

@@ -215,36 +215,29 @@ def _layout_text(layout: dict) -> str:
     return f"{layout.get('id', '')} {layout.get('description', '')}".casefold()
 
 
-def select_layout(template: dict, archetype: str) -> dict:
-    """Pick the best ``layouts[]`` entry in ``template`` for ``archetype``.
-
-    Every layout is scored against the archetype's keyword list (an earlier
-    keyword in the list wins over a later one; ties keep the first layout
-    encountered). Falls back to a generic bullet/body-ish layout, then to
-    the template's first layout, so a slide archetype Presenton has no
-    dedicated layout for still renders with *something* from the theme
-    instead of failing. Only raises when the template has no layouts at
-    all.
-    """
+def select_layout(template: dict, archetype: str, exclude_ids: set[str] | None = None) -> dict:
+    """Pick the best semantic layout, excluding layouts already used in this deck."""
     layouts = [item for item in template.get("layouts", []) if isinstance(item, dict)]
     if not layouts:
         raise LayoutNotFoundError("Shablonda birorta ham 'layouts' yozuvi yo'q.")
+    excluded = exclude_ids or set()
+    available = [item for item in layouts if str(item.get("id") or "") not in excluded]
+    # Prefer an unused layout. If every layout was consumed, let the caller
+    # reset its deck-local rotation and retry while still avoiding adjacency.
+    candidates = available or layouts
     keywords = _ARCHETYPE_KEYWORDS.get(archetype, _DEFAULT_KEYWORDS)
-    best, best_rank = None, None
-    for layout in layouts:
+    ranked = []
+    for position, layout in enumerate(candidates):
         text = _layout_text(layout)
-        for rank, keyword in enumerate(keywords):
-            if keyword in text:
-                if best_rank is None or rank < best_rank:
-                    best, best_rank = layout, rank
-                break
-    if best is not None:
-        return best
-    for layout in layouts:
+        rank = next((rank for rank, keyword in enumerate(keywords) if keyword in text), None)
+        if rank is not None:
+            ranked.append((rank, position, layout))
+    if ranked:
+        return min(ranked, key=lambda value: (value[0], value[1]))[2]
+    for layout in candidates:
         if any(keyword in _layout_text(layout) for keyword in _DEFAULT_KEYWORDS):
             return layout
-    return layouts[0]
-
+    return candidates[0]
 
 def prepare_layout_index(template: dict) -> dict[str, tuple[dict, tuple[dict, ...]]]:
     """Resolve every supported archetype and its component tree once per deck."""
@@ -575,6 +568,45 @@ def _prepare_text_replacements(components: list[dict], item: dict, index: int,
             # All other names intentionally remain empty. Never fall back to raw template copy.
             replacements[id(node)] = replacement if replacement and not (is_thanks and name.startswith(("step_", "card_"))) else ""
 
+    # Imported Presenton text nodes often have generated names such as
+    # "text_17" instead of semantic roles. Bind those nodes by their source
+    # sample text and stable visual order; never let template copy leak through.
+    content_slots = [
+        str(item.get("title") or topic or "").strip(),
+        str(item.get("subtitle") or item.get("key_message") or body or "").strip(),
+        *[part[0] or bullet for part, bullet in zip(parts, bullets)],
+        *[part[1] for part in parts if part[1]],
+    ]
+    slot_cursor = 0
+    known_names = title_names | {
+        "closing_title", "process_title", "subtitle", "sub_title", "subheading",
+        "body", "summary", "summary_description", "description", "slide_description",
+        "overview_description", "supporting_description", "closing_description",
+        "trend_description", "bullets", "bullet", "bullet_points", "row_label_heading",
+        "column_heading", "cell_value", "row_label",
+    }
+    known_names.update(contact_tokens)
+    for node in nodes:
+        node_id = id(node)
+        if replacements.get(node_id):
+            continue
+        name = str(node.get("name") or node.get("type") or "").strip().casefold()
+        sample = str(node.get("text") or node.get("content") or node.get("value") or "").strip()
+        if name in known_names or not sample:
+            continue
+        sample_folded = sample.casefold()
+        if sample_folded in {"john doe", "jd"}:
+            replacement = str(item.get("author") or item.get("presenter") or "").strip()
+        elif sample_folded in {"december 2025", "december 2024"}:
+            replacement = str(item.get("date") or "").strip()
+        elif sample_folded in {"product overview", "solutions", "table of contents"}:
+            replacement = content_slots[slot_cursor] if slot_cursor < len(content_slots) else ""
+            slot_cursor += 1
+        else:
+            replacement = content_slots[slot_cursor] if slot_cursor < len(content_slots) else ""
+            slot_cursor += 1
+        replacements[node_id] = replacement[:500] if replacement else ""
+
     return replacements
 
 
@@ -697,7 +729,7 @@ def _render_layout_component(slide, component: dict, item: dict, theme_id: str, 
 # Public entry point
 # ---------------------------------------------------------------------------
 
-def render_slide(slide, item: dict, index: int, total: int, theme_id: str, template: dict, topic: str, prepared_layouts: dict | None = None) -> None:
+def render_slide(slide, item: dict, index: int, total: int, theme_id: str, template: dict, topic: str, prepared_layouts: dict | None = None, used_layout_ids: set[str] | None = None, previous_layout_id: str | None = None) -> str:
     """Draw one slide's content from ``template``'s best-matching layout.
 
     ``item`` is the same normalized per-slide dict ``pptx_native`` builds
@@ -734,14 +766,25 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
         archetype = "two_column"
     elif archetype == "quote" and not (item.get("quote") or item.get("body")):
         archetype = "two_column"
-    prepared = (prepared_layouts or {}).get(archetype)
-    if prepared is None:
-        prepared = (prepared_layouts or {}).get("__default__")
-    if prepared is None:
-        layout = select_layout(template, archetype)
-        components = _component_items(layout)
-    else:
-        layout, components = prepared
+    used_ids = used_layout_ids if used_layout_ids is not None else set()
+    layout = select_layout(template, archetype, exclude_ids=used_ids)
+    if str(layout.get("id") or "") in used_ids:
+        # Start a fresh rotation, but never repeat the immediately preceding
+        # layout when the template provides at least one alternative.
+        used_ids.clear()
+        excluded = {previous_layout_id} if previous_layout_id else set()
+        layout = select_layout(template, archetype, exclude_ids=excluded)
+    layout_id = str(layout.get("id") or "")
+    if previous_layout_id and layout_id == previous_layout_id:
+        alternatives = [
+            candidate for candidate in template.get("layouts", [])
+            if isinstance(candidate, dict) and str(candidate.get("id") or "") != previous_layout_id
+        ]
+        if alternatives:
+            layout = select_layout(template, archetype, exclude_ids={previous_layout_id})
+            layout_id = str(layout.get("id") or "")
+    used_ids.add(layout_id)
+    components = _component_items(layout)
 
     theme = template.get("theme") if isinstance(template.get("theme"), dict) else {}
     colors = theme.get("colors") if isinstance(theme.get("colors"), dict) else {}
@@ -793,3 +836,4 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
         ):
             shape.left, shape.top = Emu(left), Emu(top)
             shape.width, shape.height = Emu(width), Emu(height)
+    return layout_id
