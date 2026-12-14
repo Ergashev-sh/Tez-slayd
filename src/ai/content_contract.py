@@ -307,6 +307,24 @@ def validate_presentation(payload: Any, *, expected_slide_count: int | None = No
             words = image_query.split()
             _require(2 <= len(words) <= 4 and all(re.fullmatch(r"[A-Za-z-]+", word) for word in words),
                      f"{prefix}.image_query inglizcha 2–4 so‘z bo‘lishi kerak.")
+        if gamma_layout in {"hero_title", "split_image_text"}:
+            _require(bool(image_query),
+                     f"{prefix}.image_query muqova va split_image_text layoutlari uchun majburiy.")
+        if gamma_layout == "big_stats":
+            values = (visual_data or {}).get("values", [])
+            _require(len(values) == 3, f"{prefix}.big_stats aynan 3 ta statistik qiymat talab qiladi.")
+        if gamma_layout == "timeline_steps":
+            steps = (visual_data or {}).get("steps") or (visual_data or {}).get("events") or []
+            _require(3 <= len(steps) <= 4,
+                     f"{prefix}.timeline_steps 3–4 ta bosqich talab qiladi.")
+        if gamma_layout == "split_image_text":
+            bullet_count = sum(
+                len(block.get("items", []))
+                for block in normalized_blocks
+                if isinstance(block, dict) and block.get("type") == "bullets"
+            )
+            _require(len(cards) == 3 or bullet_count == 3,
+                     f"{prefix}.split_image_text aynan 3 ta ixcham fikr bloki talab qiladi.")
 
         layout_intent = slide.get("layout_intent")
         if layout_intent is None and gamma_layout:
