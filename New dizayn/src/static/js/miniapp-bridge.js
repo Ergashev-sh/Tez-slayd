@@ -219,7 +219,8 @@
     editorNode("editorSubtitleInput").value = slide.subtitle || "";
     editorNode("editorBodyInput").value = slide.body || "";
     editorNode("editorBulletsInput").value = Array.isArray(slide.bullets)
-      ? slide.bullets.map((item) => typeof item === "string" ? item : String(item.text || item.content || "")).join("\n")
+      ? slide.bullets.map((item) => typeof item === "string" ? item : String(item.text || item.content || "")).join("
+")
       : "";
     const layoutSelect = editorNode("editorLayoutSelect");
     layoutSelect.replaceChildren();
@@ -359,7 +360,8 @@
     editorNode("editorThemeSelect").addEventListener("change", (event) => {
       if (!editorState) return;
       editorState.theme_id = event.target.value;
-      const catalogTheme = ["midnight_tech","minimal_editorial","corporate_royal","emerald_growth","warm_terracotta","cyber_violet","clean_slate","sunset_pitch"].includes(editorState.theme_id) ? "minimalist-light" : editorState.theme_id;\n      editorState.slides.forEach((slide) => { slide.layout_id = catalogTheme + ":" + slide.selected_archetype + ":v1"; });
+      const catalogTheme = ["midnight_tech","minimal_editorial","corporate_royal","emerald_growth","warm_terracotta","cyber_violet","clean_slate","sunset_pitch"].includes(editorState.theme_id) ? "minimalist-light" : editorState.theme_id;
+      editorState.slides.forEach((slide) => { slide.layout_id = catalogTheme + ":" + slide.selected_archetype + ":v1"; });
       scheduleEditorPreview();
     });
     editorNode("editorLayoutSelect").addEventListener("change", (event) => {
@@ -387,7 +389,8 @@
     editorNode("editorBulletsInput").addEventListener("input", (event) => {
       if (!editorState) return;
       editorState.slides[Number(slideSelect.value)].bullets = event.target.value
-        .split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+        .split(/\r?
+/).map((item) => item.trim()).filter(Boolean);
       scheduleEditorPreview();
     });
     editorNode("exportEditedDeckBtn").addEventListener("click", exportEditedDeck);
