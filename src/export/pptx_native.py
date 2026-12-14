@@ -506,7 +506,7 @@ def _render_slide(slide, item, index, total, theme, topic, palette=None):
     elif archetype == "references":
         _add_bullets(slide, item.get("bullets"), palette, top=2.0, font_size=13, max_items=10)
     elif archetype == "conclusion":
-        _render_single_focus(slide, item, palette)
+        _render_cards(slide, item, palette) or _render_single_focus(slide, item, palette)
     elif role == "table" or intent == "table" or item.get("rows"):
         _render_table(slide, item, palette)
     elif role == "chart" or intent == "chart" or item.get("values"):
@@ -728,6 +728,7 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
             result.append({
                 "role": "conclusion", "title": title or "Xulosa",
                 "bullets": clean_bullets,
+                **visual_fields,
             })
         elif index == count - 2:
             result.append({
@@ -765,6 +766,9 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
     }
     for item in result:
         if item.get("role") in {"title", "thanks"}:
+            continue
+        if item.get("role") == "conclusion":
+            item["selected_archetype"] = "conclusion"
             continue
         gamma_layout = str(item.get("layout_type") or "").strip()
         requested = gamma_layout_map.get(gamma_layout)
