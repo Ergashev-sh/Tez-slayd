@@ -536,8 +536,8 @@ def build_editable_pptx(
     """Build a 16:9 editable PPTX; optionally return its structural quality report."""
     started_at = time.perf_counter()
     palette = _theme_palette(theme)  # Resolve and validate theme tokens once per deck.
-    if not isinstance(slides, list) or not 10 <= len(slides) <= 25:
-        raise ValueError("Taqdimot 10–25 slayd oralig'ida bo'lishi kerak.")
+    if not isinstance(slides, list) or not 10 <= len(slides) <= 30:
+        raise ValueError("Taqdimot 10–30 slayd oralig'ida bo'lishi kerak.")
 
     presentation = Presentation()
     presentation.slide_width = SLIDE_W
