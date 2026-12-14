@@ -235,8 +235,8 @@ class ContentContractTests(unittest.TestCase):
         slide["layout_intent"] = {"semantic_archetype": "bento_grid"}
         slide["cards"] = [
             {"icon": "📊", "heading": "Ma’lumotlar bazasi", "body": "Ma’lumotlar bazasi foydalanuvchi so‘rovlarini tartiblaydi, saqlaydi va indekslar yordamida kerakli yozuvlarni tez topishga imkon beradi."},
-            {"icon": "⚙️", "heading": "Qayta ishlash", "body": "Server so‘rovni qabul qiladi, biznes qoidalarini tekshiradi va natijani foydalanuvchiga yagona formatda qaytaradi."},
-            {"icon": "🔒", "heading": "Kirish nazorati", "body": "Ruxsatlar foydalanuvchining rolini tekshiradi, maxfiy yozuvlarni himoyalaydi va ruxsatsiz amallarni bajarilishidan oldin to‘xtatadi."},
+            {"icon": "⚙️", "heading": "Qayta ishlash", "body": "Server so‘rovni qabul qiladi, biznes qoidalarini tekshiradi va natijani foydalanuvchiga yagona formatda xavfsiz tarzda qaytaradi."},
+            {"icon": "🔒", "heading": "Kirish nazorati", "body": "Ruxsatlar foydalanuvchining rolini tekshiradi, maxfiy yozuvlarni himoyalaydi va ruxsatsiz amallarni bajarilishidan oldin har bir so‘rov uchun to‘xtatadi."},
         ]
         result = validate_presentation(payload)
         self.assertEqual(result["slides"][3]["layout_type"], "bento_grid")
