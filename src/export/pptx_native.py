@@ -851,7 +851,7 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
 
     # Use the same semantic planner AND manifest resolver as the HTML preview.
     layout_theme = theme or str(getattr(outline, "theme_id", "academic-blue") or "academic-blue")
-    tokens = get_design_theme(layout_theme) if layout_theme in DESIGN_THEMES else get_theme(layout_theme)
+    tokens = get_design_theme(layout_theme).as_dict() if layout_theme in DESIGN_THEMES else get_theme(layout_theme)
     catalog_theme = layout_theme if layout_theme in builtin._THEMES or builtin.is_presenton_template(layout_theme) else "minimalist-light"
     plan = build_layout_plan(result, {"renderer": "builtin_html"})
     raw_plans = plan["plans"]
