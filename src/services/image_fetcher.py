@@ -114,7 +114,7 @@ async def fetch_slide_images(slides: list[Any], api_key: str, order_id: int | st
             task.cancel()
         if pending:
             await asyncio.gather(*pending, return_exceptions=True)
-        results = [task.result() if not task.cancelled() else None for task in done]
+        results = await asyncio.gather(*done, return_exceptions=True)
     images = {}
     for result in results:
         if isinstance(result, tuple) and result[1]:
