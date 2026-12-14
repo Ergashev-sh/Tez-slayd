@@ -12,7 +12,7 @@
     value: null,
     set(deck) {
       if (!deck || typeof deck !== "object" || !Array.isArray(deck.slides) ||
-          deck.slides.length < 10 || deck.slides.length > 25 ||
+          deck.slides.length < 10 || deck.slides.length > 30 ||
           typeof deck.theme_id !== "string") return null;
       this.value = JSON.parse(JSON.stringify(deck));
       return this.value;
@@ -36,7 +36,7 @@
       baseSlides: 10,
       basePrice: 0,
       increment: 0,
-      maxSlides: 25,
+      maxSlides: 30,
       configured: false
     },
     subscription: {
@@ -44,9 +44,9 @@
       monthlyLimit: 100
     },
     subscriptionPlans: [
-      { id: "standard", name: "Standart", presentations: 10, maxSlides: 25, price: 4000, discount: 10 },
-      { id: "pro", name: "Pro", presentations: 15, maxSlides: 25, price: 6500, discount: 20 },
-      { id: "max", name: "Maksimal", presentations: 25, maxSlides: 25, price: 11500, discount: 30 }
+      { id: "standard", name: "Standart", presentations: 10, maxSlides: 30, price: 4000, discount: 10 },
+      { id: "pro", name: "Pro", presentations: 15, maxSlides: 30, price: 6500, discount: 20 },
+      { id: "max", name: "Maksimal", presentations: 25, maxSlides: 30, price: 11500, discount: 30 }
     ],
     templates: [],
     catalogFilter: "all",
