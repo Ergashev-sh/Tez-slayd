@@ -189,6 +189,8 @@ def _normalize_gamma_cards(value: Any, field: str) -> list[dict]:
         _require(isinstance(card, dict), f"{prefix} obyekt bo‘lishi kerak.")
         icon = _text(card.get("icon"), f"{prefix}.icon", maximum=8)
         heading = _text(card.get("heading"), f"{prefix}.heading", maximum=60)
+        _require(2 <= len(heading.split()) <= 4,
+                 f"{prefix}.heading 2–4 so‘zdan iborat bo‘lishi kerak.")
         body = _text(card.get("body"), f"{prefix}.body", maximum=500)
         word_count = len(body.split())
         _require(15 <= word_count <= 25,
