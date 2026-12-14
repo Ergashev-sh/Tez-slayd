@@ -623,9 +623,7 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
         # temporary filesystem copy is only needed while the initial PPTX builds.
         for item in editor_slides:
             item["image_path"] = ""
-        if image_temp_dir is not None:
-            image_temp_dir.cleanup()
-            image_temp_dir = None
+        # Keep temporary image files alive until all render/export work is complete.
         manifest = build_manifest(template_id)
         layout_ids = {item["archetype"]: item["layout_id"] for item in manifest["layout_catalog"]}
         for item in editor_slides:
@@ -697,10 +695,11 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
         except Exception:
             log.exception("Warehouse archive delivery failed; order remains sent: order_id=%s", order_id)
     except Exception:
-        if image_temp_dir is not None:
-            image_temp_dir.cleanup()
         log.exception("Mini App order generation failed: order_id=%s", order_id)
         raise
+    finally:
+        if image_temp_dir is not None:
+            image_temp_dir.cleanup()
 
 
 def register_miniapp_routes(app) -> None:
