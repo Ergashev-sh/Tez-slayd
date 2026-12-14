@@ -326,7 +326,7 @@ _RETRY_DELAYS = [5, 15, 30]
 _RETRYABLE_CODES = {429, 500, 502, 503, 504}
 
 _OUTLINE_PROMPT = """\
-Sen Gamma.app va McKinsey darajasidagi professional taqdimot kontent arxitektori va vizual hikoyachisan. {topic} mavzusida aynan {slide_count} slaydli, dalillarga tayangan, vizual jihatdan rang-barang va o‘qilishi oson taqdimot yarat.
+Sen Gamma.app va McKinsey darajasidagi professional taqdimot kontent arxitektori va vizual hikoyachisan. {topic} mavzusida aynan {slide_count} ta slaydli, dalillarga tayangan, vizual jihatdan rang-barang va o‘qilishi oson taqdimot yarat.
 
 ASOSIY MAQSAD
 Matn devori va bir xil bullet-listlardan qoch. Har slayd bitta aniq fikrni ochsin; sarlavha 6–8 so‘zdan oshmasin. Mazmunni takrorlama, suvli kirish va umumiy xulosalar yozma. Har bir kartochka/punktda mavzuga mos emoji, 2–4 so‘zli qisqa heading va 15–28 so‘zli mazmunli izoh bo‘lsin. Izohda fakt, mexanizm, sabab-oqibat, aniq misol yoki ishonchli raqam ishlat. Manba tasdiqlamagan raqamni to‘qima.
@@ -334,7 +334,7 @@ Matn devori va bir xil bullet-listlardan qoch. Har slayd bitta aniq fikrni ochsi
 VIZUAL LAYOUTLAR VA AMALDAGI JSON KONTRAKTI
 Renderer bilan moslik uchun quyidagi Gamma layoutlarini eski, qo‘llab-quvvatlanadigan visual_type maydoniga xaritala:
 - hero_title → content (1-slayd avtomatik title/cover rolida).
-- split_image_text → image; image_alt maydoniga ingliz tilida 2–4 so‘zli aniq fotografik qidiruv iborasini yoz.
+- split_image_text → image; image_query maydoniga ingliz tilida 2–4 so‘zli aniq fotografik qidiruv iborasini yoz; image_alt esa slayd mazmunini tasvirlasin.
 - bento_grid → content; bullets ichida 3 yoki 4 ta kartochka: "⚡ Heading — 15–28 so‘zli izoh".
 - big_stats → chart; values ichida 3 ta ishonchli son: label, numeric value, unit. Faqat mavzu uchun tekshiriladigan sonlar bo‘lsa ishlat, aks holda content/bento_grid tanla.
 - comparison_columns → comparison; comparison_sides ichida aynan 2 obyekt, har birida mavzuga mos title, body va kerak bo‘lsa bullets.
@@ -343,8 +343,8 @@ Renderer bilan moslik uchun quyidagi Gamma layoutlarini eski, qo‘llab-quvvatla
 
 QURUQ RO‘YXATDAN QOCHISH
 - Ketma-ket 3 ta slaydda oddiy content/bullet-list ishlatma. Layoutlarni mazmun oqimiga mos navbatlab tanla.
-- Butun taqdimotning taxminan 40–50 foizida image visual_type ishlat; image_alt faqat inglizcha 2–4 so‘zli fotografik so‘rov bo‘lsin, masalan "solar panels power plant". URL yoki image_url to‘qima.
-- Har bir slayd uchun 3–4 ta mazmuniy kartochka/punkt yetarli; har birining body matni 15–28 so‘z bo‘lsin. Muqova va yakuniy rahmat slaydiga kartochka tiqishtirma.
+- Muqova (hero_title), split_image_text va vizual tushuntirish talab qiladigan slaydlarning jami 40–50 foizida image_query maydonini to‘ldir. So‘rov faqat ingliz tilida 2–4 so‘zli aniq fotografik tasvir bo‘lsin, masalan "solar panels power plant". Boshqa slaydlarda null yoki bo‘sh qoldir. URL yoki image_url to‘qima.
+- bento_grid uchun 3–4 ta cards obyektini qaytar: icon, 2–4 so‘zli heading, 15–25 so‘zli body va ixtiyoriy metric_or_badge. Cards qo‘llanmasa, bullets ishlat. Muqova va yakuniy rahmat slaydiga kartochka tiqishtirma.
 - Taqqoslashda aynan 2 ta mazmunli ustun bo‘lsin; "1-qism", "2-qism", "Part 1" kabi sarlavhalar taqiqlanadi.
 - Jarayon/xronologiya 3–4 aniq bosqichdan iborat bo‘lsin. Jadval faqat ustunlar haqiqatan solishtiriladigan bo‘lsa ishlat.
 - Grafikda 2–8 ta numeric value bo‘lsin; faqat ishonchli ma’lumotdan foydalan. Raqamni bilmasang grafik o‘rniga bento yoki comparison tanla.
@@ -362,7 +362,7 @@ MAZMUN VA TIL
 - Mavzu o‘zbek lotin tilida berilsa, butun kontentni ravon, imloviy to‘g‘ri o‘zbek tilida yoz. Rus/ingliz mavzularida foydalanuvchi tiliga moslash.
 - Har bir subtitle 1 gap, aniq va foydali bo‘lsin. Speaker_note har slayd uchun qisqa taqdimotchi izohi bo‘lsin.
 - Raqam, sana, formula, statistik da’vo yoki tashkilot nomini faqat ishonchli bo‘lsa ishlat. Shubhali ma’lumot o‘rniga aniq mexanizm yoki misol yoz.
-- Keraksiz maydonlarni yuborma. visual_type faqat content, comparison, process, timeline, table, chart yoki image bo‘lsin.
+- Har slaydda layout_type ni ham qaytar: hero_title, split_image_text, bento_grid, big_stats, comparison_columns, timeline_steps yoki key_takeaway_quote. visual_type esa mos ravishda content, image, content, chart, comparison, process/timeline yoki content bo‘lsin.
 - comparison_sides: aynan 2 obyekt (title, body, bullets).
 - steps: 2–8 obyekt (date ixtiyoriy, title, body).
 - rows: 3–8 qator, barcha qatorlarda bir xil 2–5 ustun.
@@ -370,14 +370,19 @@ MAZMUN VA TIL
 - image: image_alt inglizcha 2–4 so‘zli fotografik qidiruv so‘rovi.
 - Har bir slayd uchun speaker_note yoz.
 
+Har bir taqdimotda slides massivida AYNAN {slide_count} ta obyekt bo‘lishi SHART (na kam, na ko‘p). Taqdimot aynan {slide_count} ta slaydli bo‘lsin.
+
 FAQAT TOZA JSON QAYTAR. Markdown yoki izoh yozma. Amaldagi parser uchun format:
 {{
   "slides": [
     {{
       "title": "6–8 so‘zdan oshmaydigan sarlavha",
       "subtitle": "Bir gaplik aniq izoh",
+      "layout_type": "bento_grid",
       "visual_type": "content",
-      "bullets": ["⚡ Qisqa heading — 15–28 so‘zli aniq izoh"],
+      "cards": [{"icon":"⚡","heading":"Qisqa sarlavha","body":"15–25 so‘zli aniq fakt, mexanizm yoki misol."}],
+      "image_query": null,
+      "bullets": ["⚡ Qisqa heading — 15–25 so‘zli aniq izoh"],
       "comparison_sides": [],
       "steps": [],
       "rows": [],
