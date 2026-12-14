@@ -151,6 +151,28 @@ def _render_sequence(items: Any) -> str:
     return _render_bullets(rendered, ordered=True, css_class="sequence-list")
 
 
+def _render_cards(cards: Any) -> str:
+    if not isinstance(cards, (list, tuple)):
+        return ""
+    clean = []
+    for card in cards[:4]:
+        if not isinstance(card, dict):
+            continue
+        icon = _safe_text(card.get("icon") or "•")
+        heading = _safe_text(card.get("heading") or "")
+        body = _safe_text(card.get("body") or "")
+        metric = _safe_text(card.get("metric_or_badge") or "")
+        if not heading or not body:
+            continue
+        badge = f'<small class="gamma-card-metric">{metric}</small>' if metric else ""
+        clean.append(
+            '<article class="gamma-card">'
+            f'<div class="gamma-card-icon" aria-hidden="true">{icon}</div>'
+            f'{badge}<h3>{heading}</h3><p>{body}</p></article>'
+        )
+    return '<div class="gamma-card-grid">' + "".join(clean) + '</div>' if clean else ""
+
+
 def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = None) -> str:
     role = slide.get("role", "content")
     if not isinstance(role, str) or role not in ROLES:
@@ -168,6 +190,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     eyebrow = _safe_text(slide.get("eyebrow", f"TEZ SLAYD · {number:02d}"))
     content = f'<p class="slide-body">{body}</p>' if body else ""
     bullets = slide.get("bullets", slide.get("content", []))
+    cards = slide.get("cards", [])
     rows = slide.get("rows", [])
     sides = slide.get("comparison_sides", [])
     steps = slide.get("steps", slide.get("events", slide.get("dates", [])))
@@ -186,32 +209,15 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
             content += _render_bullets(bullets)
     elif role == "image" or slide.get("intent") == "visual_story":
         image_url = str(slide.get("image_url") or "").strip()
-        alt = _safe_text(slide.get("image_alt", "Illustration"))
+        alt = _safe_text(slide.get("image_alt") or slide.get("image_query") or "Illustration")
         if has_image_slot and image_url.startswith(("https://", "http://", "data:image/jpeg;base64,")):
             content += f'<figure class="slide-image"><img src="{_safe_text(image_url)}" alt="{alt}" loading="lazy"></figure>'
         else:
-            visual_caption = _safe_text(slide.get("image_alt") or "Mavzuga mos vizual sxema")
-            content += (
-                f'<figure class="image-placeholder" role="img" aria-label="{alt}">'
-                '<svg viewBox="0 0 640 330" aria-hidden="true" focusable="false">'
-                '<defs><linearGradient id="visualGradient" x1="0" y1="0" x2="1" y2="1">'
-                '<stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#0f766e"/>'
-                '</linearGradient></defs>'
-                '<rect x="0" y="0" width="640" height="330" rx="24" fill="url(#visualGradient)"/>'
-                '<circle cx="510" cy="74" r="92" fill="#ffffff" opacity=".14"/>'
-                '<circle cx="112" cy="282" r="126" fill="#ffffff" opacity=".10"/>'
-                '<rect x="82" y="72" width="212" height="172" rx="18" fill="#ffffff" opacity=".94"/>'
-                '<rect x="112" y="105" width="150" height="14" rx="7" fill="#2563eb" opacity=".8"/>'
-                '<rect x="112" y="137" width="118" height="10" rx="5" fill="#94a3b8"/>'
-                '<rect x="112" y="160" width="138" height="10" rx="5" fill="#cbd5e1"/>'
-                '<rect x="112" y="194" width="54" height="28" rx="8" fill="#0f766e" opacity=".9"/>'
-                '<rect x="322" y="128" width="224" height="116" rx="18" fill="#ffffff" opacity=".18" stroke="#ffffff" stroke-width="3"/>'
-                '<path d="M350 212 L398 178 L438 194 L500 150" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>'
-                '<circle cx="350" cy="212" r="8" fill="#ffffff"/><circle cx="398" cy="178" r="8" fill="#ffffff"/>'
-                '<circle cx="438" cy="194" r="8" fill="#ffffff"/><circle cx="500" cy="150" r="8" fill="#ffffff"/>'
-                '</svg>'
-                f'<figcaption>{visual_caption}</figcaption></figure>'
-            )
+            # Optional image failure is non-fatal: keep the slide's actual content,
+            # never render an empty grey image frame.
+            content += _render_cards(cards) or _render_bullets(bullets)
+    elif cards:
+        content += _render_cards(cards)
     elif _valid_comparison_sides(sides):
         content += '<div class="comparison-grid">' + "".join(
             '<section class="comparison-side"><h2>' + _safe_text(side.get("title", ""))
