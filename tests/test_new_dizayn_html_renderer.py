@@ -27,7 +27,7 @@ def sample_slides(count: int = 10) -> list[dict]:
 class NewDizaynHtmlRendererTests(unittest.TestCase):
     def test_accepts_all_builtin_and_presenton_miniapp_themes(self) -> None:
         self.assertEqual(set(THEMES), set(builtin._THEMES) | set(DESIGN_THEMES))
-        self.assertEqual(len(THEMES), len(builtin._THEMES) + 8)
+        self.assertEqual(len(THEMES), len(builtin._THEMES))
         self.assertEqual(set(builtin.PRESENTON_TEMPLATE_IDS), {
             "civic", "dynamic", "editorial", "executive", "general", "horizon",
             "landmark", "modern", "momentum", "mosaic", "nova", "pulse",
