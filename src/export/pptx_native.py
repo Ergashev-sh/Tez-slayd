@@ -482,12 +482,13 @@ def _render_cards(slide, item, palette):
         _add_rect(slide, x, y, card_w, card_h,
                   palette["card"] if row % 2 == 0 else palette["card_alt"],
                   line=palette["border"], rounded=True)
-        icon = str(card.get("icon") or "•")[:8]
+        icon = str(card.get("icon") or "sparkles")[:32]
         heading = str(card.get("heading") or "")[:70]
         body = str(card.get("body") or "")[:420]
         metric = str(card.get("metric_or_badge") or "")[:50]
-        _add_text(slide, icon, x + 0.22, y + 0.18, 0.55, 0.48,
-                  size=22, color=palette["accent"], bold=True)
+        icon_stream = render_icon_badge(icon, palette.get("accent_soft", palette["card_alt"]), palette["accent"])
+        slide.shapes.add_picture(icon_stream, Inches(x + 0.22), Inches(y + 0.16), width=Inches(0.48), height=Inches(0.48))
+        icon_stream.close()
         if metric:
             _add_text(slide, metric, x + 0.82, y + 0.18, card_w - 1.05, 0.34,
                       size=10, color=palette["accent"], bold=True)
