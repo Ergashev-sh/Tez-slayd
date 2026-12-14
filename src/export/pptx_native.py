@@ -682,6 +682,7 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
                 "role": "title", "title": title or topic,
                 "subtitle": str(getattr(item, "subtitle", "") or topic),
                 "bullets": [],
+                **visual_fields,
             })
         elif index == count - 1:
             result.append({
