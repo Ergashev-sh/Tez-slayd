@@ -504,25 +504,28 @@ def _update_order(order_id: int, status: str, *, file_name: str | None = None) -
 
 
 def _set_order_progress(order_id: int, progress: int, stage: str) -> None:
-    """Mirror progress to the order and queue in two short, bounded writes."""
+    """Mirror progress to the order and queue in a short, bounded transaction."""
     value = max(0, min(100, int(progress)))
     label = str(stage or "").strip()[:120] or "Jarayonda"
-    with _db_connection() as conn:
-        if not conn.in_transaction:
-            conn.execute("BEGIN IMMEDIATE")
-        job = conn.execute(
-            "SELECT id FROM generation_jobs WHERE order_id=? AND status='processing'",
-            (order_id,),
-        ).fetchone()
-        if job:
-            generation_queue.update_progress(conn, int(job["id"]), value, label)
-        conn.execute(
-            """UPDATE miniapp_orders
-               SET progress=MAX(progress,?),progress_stage=?,updated_at=CURRENT_TIMESTAMP
-               WHERE id=? AND status IN ('queued','processing','sent')""",
-            (value, label, order_id),
-        )
-
+    try:
+        with _db_connection() as conn:
+            if not conn.in_transaction:
+                conn.execute("BEGIN IMMEDIATE")
+            job = conn.execute(
+                "SELECT id FROM generation_jobs WHERE order_id=? AND status='processing'",
+                (order_id,),
+            ).fetchone()
+            if job:
+                generation_queue.update_progress(conn, int(job["id"]), value, label)
+            conn.execute(
+                """UPDATE miniapp_orders
+                   SET progress=MAX(progress,?),progress_stage=?,updated_at=CURRENT_TIMESTAMP
+                   WHERE id=? AND status IN ('queued','processing','sent')""",
+                (value, label, order_id),
+            )
+    except sqlite3.OperationalError as exc:
+        generation_queue.record_sqlite_busy(exc)
+        log.warning("Progress update deferred by SQLite contention: order_id=%s", order_id)
 
 
 def _fail_and_refund(order_id: int, message: str) -> None:
