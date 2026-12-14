@@ -1,7 +1,7 @@
 """Canonical eight-theme design tokens shared by HTML preview and native PPTX."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from types import MappingProxyType
 
 
@@ -22,7 +22,7 @@ class ThemeConfig:
     border_radius: str = "16px"
 
     def as_dict(self) -> dict[str, str]:
-        return {key: str(value) for key, value in self.__dict__.items()}
+        return {key: str(value) for key, value in asdict(self).items()}
 
 
 def _theme(id: str, name: str, canvas: str, card: str, alt: str,
@@ -52,7 +52,7 @@ ALIASES = {
     "emerald": "emerald_growth", "nature": "emerald_growth", "emerald-edu": "emerald_growth",
     "warm": "warm_terracotta", "terracotta": "warm_terracotta",
     "clean": "clean_slate", "modern": "clean_slate", "swiss": "clean_slate",
-    "sunset": "sunset_pitch", "creative": "sunset_pitch",
+    "sunset": "sunset_pitch", "creative": "sunset_pitch",\n    "civic": "corporate_royal", "dynamic": "cyber_violet", "executive": "corporate_royal",\n    "general": "cyber_violet", "horizon": "warm_terracotta", "landmark": "minimal_editorial",\n    "momentum": "clean_slate", "mosaic": "sunset_pitch", "nova": "clean_slate",\n    "pulse": "midnight_tech", "signal": "sunset_pitch", "standard": "emerald_growth",\n    "swift": "midnight_tech", "verdant": "emerald_growth",
 }
 THEMES = MappingProxyType(_THEMES)
 
