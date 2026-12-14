@@ -729,7 +729,7 @@ def _render_layout_component(slide, component: dict, item: dict, theme_id: str, 
 # Public entry point
 # ---------------------------------------------------------------------------
 
-def render_slide(slide, item: dict, index: int, total: int, theme_id: str, template: dict, topic: str, prepared_layouts: dict | None = None, used_layout_ids: set[str] | None = None) -> None:
+def render_slide(slide, item: dict, index: int, total: int, theme_id: str, template: dict, topic: str, prepared_layouts: dict | None = None, used_layout_ids: set[str] | None = None, previous_layout_id: str | None = None) -> str:
     """Draw one slide's content from ``template``'s best-matching layout.
 
     ``item`` is the same normalized per-slide dict ``pptx_native`` builds
@@ -768,12 +768,22 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
         archetype = "two_column"
     used_ids = used_layout_ids if used_layout_ids is not None else set()
     layout = select_layout(template, archetype, exclude_ids=used_ids)
-    if layout.get("id") in used_ids:
-        # All layouts have been used: start a new rotation without repeating
-        # the immediately preceding layout whenever another choice exists.
+    if str(layout.get("id") or "") in used_ids:
+        # Start a fresh rotation, but never repeat the immediately preceding
+        # layout when the template provides at least one alternative.
         used_ids.clear()
-        layout = select_layout(template, archetype, exclude_ids=used_ids)
-    used_ids.add(str(layout.get("id") or ""))
+        excluded = {previous_layout_id} if previous_layout_id else set()
+        layout = select_layout(template, archetype, exclude_ids=excluded)
+    layout_id = str(layout.get("id") or "")
+    if previous_layout_id and layout_id == previous_layout_id:
+        alternatives = [
+            candidate for candidate in template.get("layouts", [])
+            if isinstance(candidate, dict) and str(candidate.get("id") or "") != previous_layout_id
+        ]
+        if alternatives:
+            layout = select_layout(template, archetype, exclude_ids={previous_layout_id})
+            layout_id = str(layout.get("id") or "")
+    used_ids.add(layout_id)
     components = _component_items(layout)
 
     theme = template.get("theme") if isinstance(template.get("theme"), dict) else {}
@@ -826,3 +836,4 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
         ):
             shape.left, shape.top = Emu(left), Emu(top)
             shape.width, shape.height = Emu(width), Emu(height)
+    return layout_id
