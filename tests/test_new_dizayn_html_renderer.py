@@ -33,18 +33,18 @@ class NewDizaynHtmlRendererTests(unittest.TestCase):
             "signal", "standard", "swift", "verdant",
         })
 
-    def test_renders_ten_to_twenty_five_slides(self) -> None:
-        for count in (10, 15, 25):
+    def test_renders_ten_to_thirty_slides(self) -> None:
+        for count in (10, 15, 25, 30):
             with self.subTest(count=count):
                 html = render_deck_html(sample_slides(count), "academic-blue")
                 self.assertIn(f"{count:02d} / {count}", html)
                 self.assertEqual(html.count('<article class="slide '), count)
 
     def test_rejects_slide_counts_outside_release_range(self) -> None:
-        with self.assertRaisesRegex(ValueError, "10 tadan 25"):
+        with self.assertRaisesRegex(ValueError, "10 tadan 30"):
             render_deck_html(sample_slides(9), "academic-blue")
         with self.assertRaisesRegex(ValueError, "10 tadan 25"):
-            render_deck_html(sample_slides(26), "academic-blue")
+            render_deck_html(sample_slides(31), "academic-blue")
 
     def test_rejects_unknown_theme(self) -> None:
         with self.assertRaisesRegex(ValueError, "Noma’lum dizayn"):
