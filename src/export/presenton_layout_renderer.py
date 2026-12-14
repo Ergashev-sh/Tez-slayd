@@ -376,6 +376,23 @@ def _content_for_role(role: str, item: dict) -> Any:
     if role == "body":
         return str(item.get("body") or item.get("key_message") or "").strip()
     if role == "bullets":
+        cards = item.get("cards") or []
+        if isinstance(cards, list) and cards:
+            rendered_cards = []
+            for card in cards[:4]:
+                if not isinstance(card, dict):
+                    continue
+                icon = str(card.get("icon") or "•").strip()
+                heading = str(card.get("heading") or "").strip()
+                body = str(card.get("body") or "").strip()
+                metric = str(card.get("metric_or_badge") or "").strip()
+                if heading and body:
+                    prefix = f"{icon} {heading}"
+                    if metric:
+                        prefix += f" · {metric}"
+                    rendered_cards.append(f"{prefix} — {body}")
+            if rendered_cards:
+                return rendered_cards
         return [str(value).strip() for value in (item.get("bullets") or []) if str(value).strip()]
     return ""
 
@@ -693,6 +710,15 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
     before that check runs. Errors while drawing one component are caught
     and logged individually and do not abort the rest of the slide.
     """
+    gamma_layout_map = {
+        "hero_title": "title",
+        "split_image_text": "visual_story",
+        "bento_grid": "two_column",
+        "big_stats": "chart",
+        "comparison_columns": "comparison",
+        "timeline_steps": "timeline",
+        "key_takeaway_quote": "quote",
+    }
     archetype = str(
         item.get("selected_archetype")
         or (item.get("layout_plan") or {}).get("selected_archetype")
@@ -700,6 +726,14 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
         or item.get("role")
         or "single_focus"
     )
+    archetype = gamma_layout_map.get(archetype, archetype)
+    has_image = bool(item.get("image_path") or item.get("image_url"))
+    if has_image and archetype not in {"title", "thanks"}:
+        archetype = "visual_story"
+    elif archetype == "visual_story" and not has_image:
+        archetype = "two_column" if item.get("cards") else "single_focus"
+    elif archetype == "quote" and not (item.get("quote") or item.get("body")):
+        archetype = "single_focus"
     prepared = (prepared_layouts or {}).get(archetype)
     if prepared is None:
         prepared = (prepared_layouts or {}).get("__default__")
