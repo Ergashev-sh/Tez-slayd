@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from src.templates import builtin
+from design_system.themes import THEMES as DESIGN_THEMES
 from src.templates.slide_renderer import THEMES, render_deck_html
 
 
@@ -25,8 +26,8 @@ def sample_slides(count: int = 10) -> list[dict]:
 
 class NewDizaynHtmlRendererTests(unittest.TestCase):
     def test_accepts_all_builtin_and_presenton_miniapp_themes(self) -> None:
-        self.assertEqual(set(THEMES), set(builtin._THEMES))
-        self.assertEqual(len(THEMES), 22)
+        self.assertEqual(set(THEMES), set(builtin._THEMES) | set(DESIGN_THEMES))
+        self.assertEqual(len(THEMES), len(builtin._THEMES) + 8)
         self.assertEqual(set(builtin.PRESENTON_TEMPLATE_IDS), {
             "civic", "dynamic", "editorial", "executive", "general", "horizon",
             "landmark", "modern", "momentum", "mosaic", "nova", "pulse",
@@ -43,7 +44,7 @@ class NewDizaynHtmlRendererTests(unittest.TestCase):
     def test_rejects_slide_counts_outside_release_range(self) -> None:
         with self.assertRaisesRegex(ValueError, "10 tadan 30"):
             render_deck_html(sample_slides(9), "academic-blue")
-        with self.assertRaisesRegex(ValueError, "10 tadan 25"):
+        with self.assertRaisesRegex(ValueError, "10 tadan 30"):
             render_deck_html(sample_slides(31), "academic-blue")
 
     def test_rejects_unknown_theme(self) -> None:
