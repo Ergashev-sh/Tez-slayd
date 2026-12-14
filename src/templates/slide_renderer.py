@@ -30,6 +30,37 @@ def _safe_text(value: Any) -> str:
     return escape(str(value if value is not None else ""), quote=True)
 
 
+def _has_image_slot(theme: str, archetype: str) -> bool:
+    """Match HTML image placement to the image slots available in the PPTX layout."""
+    if not archetype:
+        return False
+    if not builtin.is_presenton_template(theme):
+        return archetype in {"title", "visual_story"}
+    try:
+        from src.export.presenton_layout_renderer import load_template, select_layout
+        template = load_template(theme)
+        if not template:
+            return False
+        layout = select_layout(template, archetype)
+
+        def contains_image(value: Any) -> bool:
+            if isinstance(value, dict):
+                kind = str(value.get("type") or "").casefold()
+                if kind in {"image", "picture"}:
+                    return True
+                return any(contains_image(child) for child in value.values())
+            if isinstance(value, list):
+                return any(contains_image(child) for child in value)
+            return False
+
+        return contains_image(layout)
+    except Exception:
+        logging.getLogger("tez-slayd.html-renderer").debug(
+            "image_slot_lookup_failed theme=%s archetype=%s", theme, archetype, exc_info=True,
+        )
+        return False
+
+
 def _render_bullets(items: Any, ordered: bool = False, css_class: str = "") -> str:
     if not isinstance(items, (list, tuple)):
         return ""
@@ -124,6 +155,13 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     role = slide.get("role", "content")
     if not isinstance(role, str) or role not in ROLES:
         role = "content"
+    archetype = (
+        (layout or {}).get("selected_archetype")
+        or slide.get("selected_archetype")
+        or slide.get("layout_type")
+        or ("visual_story" if role == "image" else role)
+    )
+    has_image_slot = _has_image_slot(theme, str(archetype))
     title = _safe_text(slide.get("title", ""))
     subtitle = _safe_text(slide.get("subtitle", ""))
     body = _safe_text(slide.get("body", ""))
@@ -149,7 +187,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     elif role == "image" or slide.get("intent") == "visual_story":
         image_url = str(slide.get("image_url") or "").strip()
         alt = _safe_text(slide.get("image_alt", "Illustration"))
-        if image_url.startswith(("https://", "http://", "data:image/jpeg;base64,")):
+        if has_image_slot and image_url.startswith(("https://", "http://", "data:image/jpeg;base64,")):
             content += f'<figure class="slide-image"><img src="{_safe_text(image_url)}" alt="{alt}" loading="lazy"></figure>'
         else:
             visual_caption = _safe_text(slide.get("image_alt") or "Mavzuga mos vizual sxema")
@@ -202,7 +240,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     else:
         content += _render_bullets(bullets)
 
-    if role not in {"image", "title", "thanks"} and slide.get("image_url"):
+    if has_image_slot and role not in {"image", "title", "thanks"} and slide.get("image_url"):
         image_url = str(slide.get("image_url") or "").strip()
         if image_url.startswith(("https://", "http://", "data:image/jpeg;base64,")):
             content += (
@@ -254,7 +292,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     )
     cover_image_html = ""
     cover_image = str(slide.get("image_url") or "").strip()
-    if role == "title" and cover_image.startswith(("https://", "http://", "data:image/jpeg;base64,")):
+    if role == "title" and has_image_slot and cover_image.startswith(("https://", "http://", "data:image/jpeg;base64,")):
         cover_image_html = (
             '<figure class="slide-image slide-image-cover" style="position:absolute;right:4%;top:18%;width:38%;height:54%;overflow:hidden;border-radius:18px;z-index:1;">'
             '<img src="' + _safe_text(cover_image) + '" alt="' + _safe_text(slide.get("image_alt") or "Mavzuga mos muqova rasmi")
