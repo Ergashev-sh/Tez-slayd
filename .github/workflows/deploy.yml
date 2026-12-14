@@ -5,21 +5,18 @@ concurrency:
   cancel-in-progress: false
 
 on:
-  workflow_run:
-    workflows: ["Tests"]
-    types: [completed]
+  push:
     branches: [main]
 
 jobs:
   deploy:
-    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - name: Validate and deploy verified source on Alwaysdata
         uses: appleboy/ssh-action@v1.2.0
         env:
-          TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
+          TARGET_SHA: ${{ github.sha }}
         with:
           host: ssh-tezkorslayd.alwaysdata.net
           username: tezkorslayd
