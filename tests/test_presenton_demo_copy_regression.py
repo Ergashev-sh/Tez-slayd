@@ -52,7 +52,7 @@ class PresentonDemoCopyRegressionTests(unittest.TestCase):
             })
         with patch("src.export.pptx_native._resolve_presenton_template", return_value=template):
             payload = build_editable_pptx(slides, "academic-blue", "O‘zbekcha taqdimot")
-        forbidden = ("John Doe", "Product Overview", "Solutions", "December 2025", "Table of Contents")
+        forbidden = ("John Doe", "JD", "Product Overview", "Solutions", "December 2025", "Table of Contents")
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
             slide_xml = "\n".join(
                 archive.read(name).decode("utf-8")
