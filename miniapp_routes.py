@@ -309,8 +309,17 @@ def _validate_editor_state(raw_state: object, cached: dict) -> dict:
                 if not isinstance(value, dict) or isinstance(value.get("value"), bool) or not isinstance(value.get("value"), (int, float)):
                     raise ValueError(f"{index}.values chart qiymati noto'g'ri.")
                 item["values"].append({"label": _sanitize_editor_text(value.get("label", ""), f"{index}.chart.label", maximum=100, required=True), "value": value["value"]})
-        if archetype in {"two_column", "comparison"} and not (isinstance(item.get("comparison_sides"), list) and len(item["comparison_sides"]) == 2):
-            raise ValueError(f"{index}-slayd comparison layout uchun ikki tomonli ma'lumot kerak.")
+        has_comparison_sides = (
+            isinstance(item.get("comparison_sides"), list)
+            and len(item["comparison_sides"]) == 2
+        )
+        has_bento_cards = (
+            archetype == "two_column"
+            and isinstance(item.get("cards"), list)
+            and 3 <= len(item["cards"]) <= 4
+        )
+        if archetype in {"two_column", "comparison"} and not (has_comparison_sides or has_bento_cards):
+            raise ValueError(f"{index}-slayd comparison/bento layout uchun kartochka yoki ikki tomonli ma'lumot kerak.")
         if archetype in {"process", "timeline"} and not (item.get("steps") or item.get("events")):
             raise ValueError(f"{index}-slayd sequence layout uchun bosqichlar kerak.")
         if archetype == "data_table" and not item.get("rows"):
