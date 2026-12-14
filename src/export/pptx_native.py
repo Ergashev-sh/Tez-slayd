@@ -5,6 +5,7 @@ No full-slide screenshots are embedded, so users can edit slide content in Power
 """
 from __future__ import annotations
 
+import base64
 import gc
 import io
 import json
@@ -182,6 +183,11 @@ def _add_picture_cover(slide, source, x: float, y: float, width: float, height: 
     """Add an image without distortion by cropping its center to the target box."""
     if not source:
         return None
+    if isinstance(source, str) and source.startswith("data:image/jpeg;base64,"):
+        try:
+            source = io.BytesIO(base64.b64decode(source.split(",", 1)[1], validate=True))
+        except (ValueError, TypeError):
+            return None
     try:
         with Image.open(source) as image:
             source_ratio = image.width / max(1, image.height)
@@ -200,7 +206,7 @@ def _add_picture_cover(slide, source, x: float, y: float, width: float, height: 
 
 
 def _render_cover(slide, item, topic, palette):
-    image_path = item.get("image_path")
+    image_path = item.get("image_path") or item.get("image_url")
     if image_path and _add_picture_cover(slide, image_path, 7.05, 1.25, 5.55, 4.95):
         _add_text(slide, item.get("title") or topic, 0.85, 2.0, 5.75, 1.9,
                   size=32, color=palette["text"], bold=True)
@@ -343,7 +349,7 @@ def _render_chart(slide, item, palette):
 
 
 def _render_image_placeholder(slide, item, palette):
-    image_path = item.get("image_path")
+    image_path = item.get("image_path") or item.get("image_url")
     picture = _add_picture_cover(slide, image_path, 3.3, 2.0, 6.75, 3.55) if image_path else None
     if not picture:
         _add_rect(slide, 3.3, 2.0, 6.75, 3.55, palette["card"],
