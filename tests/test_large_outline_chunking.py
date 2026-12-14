@@ -40,6 +40,20 @@ class LargeOutlineChunkingTests(unittest.TestCase):
         self.assertEqual(slides[0]["title"], "Reja sarlavhasi 1")
         self.assertEqual(slides[-1]["title"], "E’tiboringiz uchun rahmat")
 
+    def test_30_slide_outline_uses_three_ten_slide_chunks_and_global_layouts(self):
+        calls = []
+        result = asyncio.run(main_bot._generate_outline_chunks(
+            self._provider(30, calls), "Sinov mavzusi", 30, "Asosiy prompt"
+        ))
+        slides = json.loads(result)["slides"]
+        self.assertEqual(len(slides), 30)
+        self.assertEqual(calls, [10, 10, 10])
+        layouts = [slide["layout_type"] for slide in slides]
+        self.assertEqual(layouts[0], "hero_title")
+        self.assertEqual(layouts[-1], "hero_title")
+        for index in range(2, len(layouts) - 3):
+            self.assertFalse(layouts[index] == layouts[index - 1] == layouts[index - 2])
+
     def test_20_slide_outline_uses_two_ten_slide_chunks(self):
         calls = []
         result = asyncio.run(main_bot._generate_outline_chunks(

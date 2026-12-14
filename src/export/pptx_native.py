@@ -5,6 +5,7 @@ No full-slide screenshots are embedded, so users can edit slide content in Power
 """
 from __future__ import annotations
 
+import base64
 import gc
 import io
 import json
@@ -20,6 +21,7 @@ from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
+from PIL import Image
 
 from quality_engine import (
     apply_quality_pass, comparison_heading_from_content,
@@ -177,7 +179,43 @@ def _add_slide_number(slide, number, total, palette):
               size=8, color=palette["muted"], align=PP_ALIGN.RIGHT)
 
 
+def _add_picture_cover(slide, source, x: float, y: float, width: float, height: float):
+    """Add an image without distortion by cropping its center to the target box."""
+    if not source:
+        return None
+    if isinstance(source, str) and source.startswith("data:image/jpeg;base64,"):
+        try:
+            source = io.BytesIO(base64.b64decode(source.split(",", 1)[1], validate=True))
+        except (ValueError, TypeError):
+            return None
+    try:
+        with Image.open(source) as image:
+            source_ratio = image.width / max(1, image.height)
+        if hasattr(source, "seek"):
+            source.seek(0)
+        target_ratio = width / max(0.01, height)
+        picture = slide.shapes.add_picture(source, Inches(x), Inches(y), Inches(width), Inches(height))
+        if source_ratio > target_ratio:
+            crop = (1 - target_ratio / source_ratio) / 2
+            picture.crop_left = picture.crop_right = crop
+        elif source_ratio < target_ratio:
+            crop = (1 - source_ratio / target_ratio) / 2
+            picture.crop_top = picture.crop_bottom = crop
+        return picture
+    except (OSError, ValueError, TypeError):
+        log.warning("slide_image_embed_failed source=%r", source, exc_info=True)
+        return None
+
+
 def _render_cover(slide, item, topic, palette):
+    image_path = item.get("image_path") or item.get("image_url")
+    if image_path and _add_picture_cover(slide, image_path, 7.05, 1.25, 5.55, 4.95):
+        _add_text(slide, item.get("title") or topic, 0.85, 2.0, 5.75, 1.9,
+                  size=32, color=palette["text"], bold=True)
+        _add_rect(slide, 0.9, 4.08, 1.8, 0.055, palette["accent"])
+        _add_text(slide, item.get("subtitle") or topic, 0.9, 4.38, 5.65, 1.0,
+                  size=17, color=palette["muted"], valign=MSO_ANCHOR.TOP)
+        return
     _add_text(slide, item.get("title") or topic, 0.85, 2.25, 11.65, 1.65,
               size=38, color=palette["text"], bold=True, align=PP_ALIGN.CENTER)
     _add_rect(slide, 5.25, 4.12, 2.8, 0.055, palette["accent"])
@@ -313,18 +351,58 @@ def _render_chart(slide, item, palette):
 
 
 def _render_image_placeholder(slide, item, palette):
-    _add_rect(slide, 3.3, 2.0, 6.75, 3.55, palette["card"],
-              line=palette["border"], rounded=True)
-    _add_oval(slide, 8.55, 2.28, 0.95, palette["border"])
-    _add_oval(slide, 3.72, 4.45, 1.35, palette["border"])
-    _add_rect(slide, 4.35, 2.85, 2.2, 1.85, palette["bg"],
-              line=palette["accent"], rounded=True)
-    _add_rect(slide, 4.7, 3.2, 1.45, 0.12, palette["accent"], rounded=True)
-    _add_rect(slide, 4.7, 3.55, 1.15, 0.1, palette["border"], rounded=True)
-    _add_rect(slide, 4.7, 3.85, 1.35, 0.1, palette["border"], rounded=True)
+    image_path = item.get("image_path") or item.get("image_url")
+    picture = _add_picture_cover(slide, image_path, 3.3, 2.0, 6.75, 3.55) if image_path else None
+    if not picture:
+        return False
     _add_text(slide, item.get("image_alt") or "Mavzuga mos vizual izoh",
               3.55, 5.65, 6.25, 0.55, size=13, color=palette["muted"],
               align=PP_ALIGN.CENTER)
+    return True
+
+
+def _render_big_stats(slide, item, palette):
+    values = item.get("values") or []
+    valid = [value for value in values[:3] if isinstance(value, dict)
+             and isinstance(value.get("value"), (int, float))
+             and not isinstance(value.get("value"), bool)]
+    if len(valid) != 3:
+        _render_chart(slide, item, palette)
+        return
+    gap, card_w, card_h = 0.28, 3.78, 3.45
+    for index, value in enumerate(valid):
+        x, y = 0.82 + index * (card_w + gap), 2.25
+        _add_rect(slide, x, y, card_w, card_h,
+                  palette["card"] if index % 2 == 0 else palette["card_alt"],
+                  line=palette["border"], rounded=True)
+        number = f"{value['value']:g}{str(value.get('unit') or '')}"
+        _add_text(slide, number, x + 0.18, y + 0.72, card_w - 0.36, 1.0,
+                  size=34, color=palette["accent"], bold=True, align=PP_ALIGN.CENTER)
+        _add_text(slide, str(value.get("label") or ""), x + 0.22, y + 1.9,
+                  card_w - 0.44, 0.9, size=15, color=palette["text"],
+                  bold=True, align=PP_ALIGN.CENTER)
+    return
+
+
+def _render_split_image(slide, item, palette):
+    image_path = item.get("image_path") or item.get("image_url")
+    picture = _add_picture_cover(slide, image_path, 0.82, 2.0, 5.35, 3.95) if image_path else None
+    cards = [card for card in (item.get("cards") or [])[:3]
+             if isinstance(card, dict) and card.get("heading") and card.get("body")]
+    if not picture:
+        return _render_cards(slide, item, palette) or _add_bullets(
+            slide, item.get("bullets"), palette, top=2.05, font_size=14, max_items=4
+        )
+    if cards:
+        for index, card in enumerate(cards):
+            y = 2.0 + index * 1.38
+            _add_text(slide, f"{str(card.get('icon') or '•')[:8]} {str(card['heading'])[:60]}",
+                      6.55, y, 5.7, 0.38, size=15, color=palette["accent"], bold=True)
+            _add_text(slide, str(card["body"])[:420], 6.55, y + 0.42, 5.7, 0.82,
+                      size=12.5, color=palette["text"], valign=MSO_ANCHOR.TOP)
+    else:
+        _add_bullets(slide, item.get("bullets"), palette, top=2.0, font_size=14, max_items=4)
+    return True
 
 
 def _render_quote(slide, item, palette):
@@ -373,6 +451,42 @@ def _render_single_focus(slide, item, palette):
         _add_bullets(slide, remaining, palette, top=4.65, font_size=13, max_items=4)
 
 
+def _render_cards(slide, item, palette):
+    """Render 3–4 concise Gamma cards as editable PowerPoint shapes."""
+    cards = item.get("cards") or []
+    cards = [card for card in cards[:4] if isinstance(card, dict)
+             and str(card.get("heading") or "").strip()
+             and str(card.get("body") or "").strip()]
+    if not cards:
+        return False
+    columns = 2 if len(cards) > 2 else len(cards)
+    rows = (len(cards) + columns - 1) // columns
+    gap_x, gap_y = 0.28, 0.22
+    total_w, total_h = 11.72, 4.48
+    card_w = (total_w - gap_x * (columns - 1)) / columns
+    card_h = (total_h - gap_y * (rows - 1)) / rows
+    for index, card in enumerate(cards):
+        col, row = index % columns, index // columns
+        x, y = 0.8 + col * (card_w + gap_x), 1.95 + row * (card_h + gap_y)
+        _add_rect(slide, x, y, card_w, card_h,
+                  palette["card"] if row % 2 == 0 else palette["card_alt"],
+                  line=palette["border"], rounded=True)
+        icon = str(card.get("icon") or "•")[:8]
+        heading = str(card.get("heading") or "")[:70]
+        body = str(card.get("body") or "")[:420]
+        metric = str(card.get("metric_or_badge") or "")[:50]
+        _add_text(slide, icon, x + 0.22, y + 0.18, 0.55, 0.48,
+                  size=22, color=palette["accent"], bold=True)
+        if metric:
+            _add_text(slide, metric, x + 0.82, y + 0.18, card_w - 1.05, 0.34,
+                      size=10, color=palette["accent"], bold=True)
+        _add_text(slide, heading, x + 0.22, y + 0.78, card_w - 0.44, 0.55,
+                  size=17, color=palette["text"], bold=True, valign=MSO_ANCHOR.TOP)
+        _add_text(slide, body, x + 0.22, y + 1.42, card_w - 0.44, card_h - 1.62,
+                  size=13, color=palette["muted"], valign=MSO_ANCHOR.TOP)
+    return True
+
+
 def _render_introduction(slide, item, palette):
     body = str(item.get("body") or item.get("key_message") or "").strip()
     if body:
@@ -410,9 +524,16 @@ def _render_slide(slide, item, index, total, theme, topic, palette=None):
         _add_text(slide, lead, 0.82, 1.58, 11.65, 0.46,
                   size=lead_size, color=palette["muted"], valign=MSO_ANCHOR.TOP)
     intent = str(item.get("intent") or "")
+    gamma_layout_type = str(item.get("gamma_layout_type") or "")
     if not archetype:
         archetype = intent
-    if archetype == "agenda":
+    if gamma_layout_type == "big_stats":
+        _render_big_stats(slide, item, palette)
+    elif gamma_layout_type == "split_image_text":
+        _render_split_image(slide, item, palette)
+    elif archetype in {"single_focus", "two_column"} and item.get("cards"):
+        _render_cards(slide, item, palette)
+    elif archetype == "agenda":
         _render_agenda(slide, item, palette)
     elif archetype == "introduction":
         _render_introduction(slide, item, palette)
@@ -427,13 +548,14 @@ def _render_slide(slide, item, index, total, theme, topic, palette=None):
     elif archetype == "chart":
         _render_chart(slide, item, palette)
     elif archetype == "visual_story":
-        _render_image_placeholder(slide, item, palette)
+        if not _render_image_placeholder(slide, item, palette):
+            _render_cards(slide, item, palette) or _add_bullets(slide, item.get("bullets"), palette)
     elif archetype == "quote":
         _render_quote(slide, item, palette)
     elif archetype == "references":
         _add_bullets(slide, item.get("bullets"), palette, top=2.0, font_size=13, max_items=10)
     elif archetype == "conclusion":
-        _render_single_focus(slide, item, palette)
+        _render_cards(slide, item, palette) or _render_single_focus(slide, item, palette)
     elif role == "table" or intent == "table" or item.get("rows"):
         _render_table(slide, item, palette)
     elif role == "chart" or intent == "chart" or item.get("values"):
@@ -463,8 +585,8 @@ def build_editable_pptx(
     """Build a 16:9 editable PPTX; optionally return its structural quality report."""
     started_at = time.perf_counter()
     palette = _theme_palette(theme)  # Resolve and validate theme tokens once per deck.
-    if not isinstance(slides, list) or not 10 <= len(slides) <= 25:
-        raise ValueError("Taqdimot 10–25 slayd oralig'ida bo'lishi kerak.")
+    if not isinstance(slides, list) or not 10 <= len(slides) <= 30:
+        raise ValueError("Taqdimot 10–30 slayd oralig'ida bo'lishi kerak.")
 
     presentation = Presentation()
     presentation.slide_width = SLIDE_W
@@ -604,8 +726,8 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
 
     source = list(getattr(outline, "slides", []) or [])
     count = int(getattr(outline, "slide_count", 0) or len(source))
-    if not 10 <= count <= 25 or len(source) != count:
-        raise ValueError("Taqdimot 10–25 slayd oralig‘ida va to‘liq bo‘lishi kerak.")
+    if not 10 <= count <= 30 or len(source) != count:
+        raise ValueError("Taqdimot 10–30 slayd oralig‘ida va to‘liq bo‘lishi kerak.")
     topic = str(getattr(outline, "topic", "Tez Slayd")).strip() or "Tez Slayd"
     result: list[dict] = []
     for index, item in enumerate(source):
@@ -619,15 +741,25 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
         sides = getattr(item, "comparison_sides", [])
         steps = getattr(item, "steps", [])
         values = getattr(item, "values", [])
+        gamma_layout_type = str(getattr(item, "layout_type", "") or "")
+        if gamma_layout_type == "key_takeaway_quote" and not str(getattr(item, "quote", "") or "").strip():
+            visual_fields_quote = clean_bullets[0] if clean_bullets else str(getattr(item, "subtitle", "") or title)
+        else:
+            visual_fields_quote = str(getattr(item, "quote", "") or "")
         visual_fields = {
             "intent": visual_type,
             "rows": rows if isinstance(rows, list) else [],
             "comparison_sides": sides if isinstance(sides, list) else [],
             "steps": steps if isinstance(steps, list) else [],
             "values": values if isinstance(values, list) else [],
-            "quote": str(getattr(item, "quote", "") or ""),
+            "quote": visual_fields_quote,
             "attribution": str(getattr(item, "attribution", "") or ""),
             "image_alt": str(getattr(item, "image_alt", "") or ""),
+            "image_query": str(getattr(item, "image_query", "") or ""),
+            "image_url": str(getattr(item, "image_url", "") or ""),
+            "image_path": str(getattr(item, "image_path", "") or ""),
+            "cards": list(getattr(item, "cards", []) or []),
+            "gamma_layout_type": gamma_layout_type,
         }
         # Preserve newer normalized fields when present; older SlideContent
         # objects simply omit them and remain fully compatible.
@@ -640,6 +772,7 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
                 "role": "title", "title": title or topic,
                 "subtitle": str(getattr(item, "subtitle", "") or topic),
                 "bullets": [],
+                **visual_fields,
             })
         elif index == count - 1:
             result.append({
@@ -650,6 +783,7 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
             result.append({
                 "role": "conclusion", "title": title or "Xulosa",
                 "bullets": clean_bullets,
+                **visual_fields,
             })
         elif index == count - 2:
             result.append({
@@ -675,6 +809,34 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
                 "role": role, "title": title, "bullets": clean_bullets,
                 **visual_fields,
             })
+    # Map Gamma's public layout vocabulary to the shared 16-template archetype catalog.
+    gamma_layout_map = {
+        "hero_title": "title",
+        "split_image_text": "visual_story",
+        "bento_grid": "two_column",
+        "big_stats": "chart",
+        "comparison_columns": "comparison",
+        "timeline_steps": "timeline",
+        "key_takeaway_quote": "quote",
+    }
+    for item in result:
+        if item.get("role") in {"title", "thanks"}:
+            continue
+        if item.get("role") == "conclusion":
+            item["selected_archetype"] = "conclusion"
+            continue
+        gamma_layout = str(item.get("layout_type") or "").strip()
+        requested = gamma_layout_map.get(gamma_layout)
+        has_image = bool(item.get("image_path") or item.get("image_url"))
+        if has_image:
+            requested = "visual_story"
+        elif requested == "visual_story":
+            requested = "two_column"
+        elif requested == "quote" and not item.get("quote"):
+            requested = "two_column"
+        if requested:
+            item["selected_archetype"] = requested
+
     # Use the same semantic planner AND manifest resolver as the HTML preview.
     layout_theme = theme or str(getattr(outline, "theme_id", "academic-blue") or "academic-blue")
     tokens = get_theme(layout_theme)

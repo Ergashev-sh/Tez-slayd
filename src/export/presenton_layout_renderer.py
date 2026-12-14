@@ -28,9 +28,13 @@ slide rather than the whole render.
 """
 from __future__ import annotations
 
+import base64
+import io
 import json
 import logging
 from pathlib import Path
+
+from PIL import Image
 from typing import Any
 
 from pptx.enum.text import MSO_AUTO_SIZE, PP_ALIGN
@@ -318,22 +322,46 @@ def _render_vector(slide, component: dict, colors: dict) -> None:
 # Drawing: images (static/*.png, *.jpg under the theme's own folder)
 # ---------------------------------------------------------------------------
 
-def _render_image(slide, component: dict, theme_id: str):
-    src = component.get("data") or component.get("src") or component.get("path") or component.get("file")
-    if not isinstance(src, str) or not src:
-        return None
-    theme_root = (TEMPLATES_ROOT / theme_id).resolve()
-    image_path = (theme_root / src).resolve()
-    if theme_root != image_path and theme_root not in image_path.parents:
-        log.warning("presenton_image_path_rejected theme=%s src=%r", theme_id, src)
-        return None
-    if image_path.suffix.casefold() not in {".png", ".jpg", ".jpeg"} or not image_path.is_file():
-        log.debug("presenton_image_missing theme=%s src=%r", theme_id, src)
+def _render_image(slide, component: dict, theme_id: str, item: dict | None = None):
+    """Render only an order-bound fetched image into a declared image slot."""
+    item = item or {}
+    source = item.get("image_path")
+    stream = None
+    if not source:
+        data_uri = str(item.get("image_url") or "")
+        if data_uri.startswith("data:image/jpeg;base64,"):
+            try:
+                stream = io.BytesIO(base64.b64decode(data_uri.split(",", 1)[1], validate=True))
+                source = stream
+            except (ValueError, TypeError):
+                return None
+    if not source:
+        # Existing Presenton stock/placeholder image nodes remain untouched;
+        # a missing Pexels result must never change template geometry/content.
         return None
     x, y, w, h = _get_box(component)
-    return slide.shapes.add_picture(
-        str(image_path), Emu(_emu_x(x)), Emu(_emu_y(y)), Emu(_emu_w(w)), Emu(_emu_h(h)),
+    picture = slide.shapes.add_picture(
+        source, Emu(_emu_x(x)), Emu(_emu_y(y)), Emu(_emu_w(w)), Emu(_emu_h(h)),
     )
+    try:
+        if isinstance(source, str):
+            with Image.open(source) as image:
+                source_ratio = image.width / max(1, image.height)
+        else:
+            source.seek(0)
+            with Image.open(source) as image:
+                source_ratio = image.width / max(1, image.height)
+            source.seek(0)
+        target_ratio = w / max(0.01, h)
+        if source_ratio > target_ratio:
+            crop = (1 - target_ratio / source_ratio) / 2
+            picture.crop_left = picture.crop_right = crop
+        elif source_ratio < target_ratio:
+            crop = (1 - source_ratio / target_ratio) / 2
+            picture.crop_top = picture.crop_bottom = crop
+    except (OSError, ValueError, TypeError):
+        log.warning("presenton_image_crop_failed theme=%s", theme_id, exc_info=True)
+    return picture
 
 
 # ---------------------------------------------------------------------------
@@ -348,6 +376,23 @@ def _content_for_role(role: str, item: dict) -> Any:
     if role == "body":
         return str(item.get("body") or item.get("key_message") or "").strip()
     if role == "bullets":
+        cards = item.get("cards") or []
+        if isinstance(cards, list) and cards:
+            rendered_cards = []
+            for card in cards[:4]:
+                if not isinstance(card, dict):
+                    continue
+                icon = str(card.get("icon") or "•").strip()
+                heading = str(card.get("heading") or "").strip()
+                body = str(card.get("body") or "").strip()
+                metric = str(card.get("metric_or_badge") or "").strip()
+                if heading and body:
+                    prefix = f"{icon} {heading}"
+                    if metric:
+                        prefix += f" · {metric}"
+                    rendered_cards.append(f"{prefix} — {body}")
+            if rendered_cards:
+                return rendered_cards
         return [str(value).strip() for value in (item.get("bullets") or []) if str(value).strip()]
     return ""
 
@@ -588,9 +633,11 @@ def _render_presenton_element(slide, element: dict, item: dict, theme_id: str, c
         vector["position"] = {"x": x, "y": y}
         _render_vector(slide, vector, colors)
         return 1
-    if kind == "image":
-        log.debug("presenton_image_skipped theme=%s", theme_id)
-        return 0
+    if kind in {"image", "picture"}:
+        image_component = dict(element)
+        image_component["position"] = {"x": x, "y": y}
+        picture = _render_image(slide, image_component, theme_id, item)
+        return 1 if picture is not None else 0
     if kind == "text":
         text_value = replacements.get(id(element), "")
         if not text_value:
@@ -663,6 +710,15 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
     before that check runs. Errors while drawing one component are caught
     and logged individually and do not abort the rest of the slide.
     """
+    gamma_layout_map = {
+        "hero_title": "title",
+        "split_image_text": "visual_story",
+        "bento_grid": "two_column",
+        "big_stats": "chart",
+        "comparison_columns": "comparison",
+        "timeline_steps": "timeline",
+        "key_takeaway_quote": "quote",
+    }
     archetype = str(
         item.get("selected_archetype")
         or (item.get("layout_plan") or {}).get("selected_archetype")
@@ -670,6 +726,14 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
         or item.get("role")
         or "single_focus"
     )
+    archetype = gamma_layout_map.get(archetype, archetype)
+    has_image = bool(item.get("image_path") or item.get("image_url"))
+    if has_image and archetype not in {"title", "thanks"}:
+        archetype = "visual_story"
+    elif archetype == "visual_story" and not has_image:
+        archetype = "two_column"
+    elif archetype == "quote" and not (item.get("quote") or item.get("body")):
+        archetype = "two_column"
     prepared = (prepared_layouts or {}).get(archetype)
     if prepared is None:
         prepared = (prepared_layouts or {}).get("__default__")

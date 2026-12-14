@@ -91,6 +91,7 @@ class Settings:
     bot_token: str = _env("BOT_TOKEN")
     admin_id: int | None = int(_env("ADMIN_ID")) if _env("ADMIN_ID").isdigit() else None
     gemini_api_key: str = _env("GEMINI_API_KEY")
+    pexels_api_key: str = _env("PEXELS_API_KEY")
     gemini_model: str = _env("GEMINI_MODEL", "gemini-3.5-flash-lite")
     gemini_max_output_tokens: int = _env_int("GEMINI_MAX_OUTPUT_TOKENS", 8192)
     app_env: str = _env("APP_ENV", "production")
@@ -325,59 +326,69 @@ _RETRY_DELAYS = [5, 15, 30]
 _RETRYABLE_CODES = {429, 500, 502, 503, 504}
 
 _OUTLINE_PROMPT = """\
-Sen akademik/professional taqdimot strategisisan. Quyidagi mavzu bo'yicha {slide_count} ta slaydli, chuqur, mazmunli va vizual boy PowerPoint taqdimoti uchun tarkib yarat.
+Sen Gamma.app va McKinsey darajasidagi professional taqdimot kontent arxitektori va vizual hikoyachisan. {topic} mavzusida aynan {slide_count} ta slaydli, dalillarga tayangan, vizual jihatdan rang-barang va o‘qilishi oson taqdimot yarat.
 
-Mavzu: {topic}
+ASOSIY MAQSAD
+Matn devori va bir xil bullet-listlardan qoch. Har slayd bitta aniq fikrni ochsin; sarlavha 6–8 so‘zdan oshmasin. Mazmunni takrorlama, suvli kirish va umumiy xulosalar yozma. Har bir kartochka/punktda mavzuga mos emoji, 2–4 so‘zli qisqa heading va 15–28 so‘zli mazmunli izoh bo‘lsin. Izohda fakt, mexanizm, sabab-oqibat, aniq misol yoki ishonchli raqam ishlat. Manba tasdiqlamagan raqamni to‘qima.
 
-Qoidalar:
-- SAYOZLIKTA TO'LIQ TAQIQLANADI: "Bugungi kunda...", "Xulosa qilib aytganda...", "Bu juda muhim" kabi
-  suvli umumlashtirishlar, 3–4 so‘zlik quruq ro'yxatlar va takroriy gaplar yozma.
-- Har bir main slayd uchun 5–9 so‘zli kuchli `title`, 15–25 so‘zli `subtitle`/`lead`, va 4 yoki 5 ta
-  mazmunli `bullets` yoz. Har bullet ichida 2–4 so‘zli qalin sarlavhacha + 15–25 so‘zli chuqur
-  tushuntirish bo'lsin. Har slaydda kamida 1 ta aniq raqam, statistika, taqqoslash yoki real amaliy misol bo'lsin.
-  Umumiy harakatlar o'rniga sabab-oqibat, mexanizm, formula, sana yoki dalil ber.
-- 1-slayd — muqova (`hero`, kuchli sarlavha va tushuntiruvchi subtitle).
-- 2-slayd — "Reja": `agenda`, tartibli 3–5 punkt.
-- 3-slayd — mavzuga kirish va asosiy tushunchalar.
-- Oxirgi slayd — "E'tiboringiz uchun rahmat" (faqat shu sarlavha, bullets bo'sh).
-- Oxiridan 2-slayd — "Foydalanilgan manbalar": faqat haqiqiy va ishonchli manba nomlari/tashkilotlar; URL yoki bibliografik ma'lumotni to'qima.
-- Oxiridan 3-slayd — xulosa va asosiy natijalar.
-- Faqat katalogda mavjud va HTML hamda native PPTX renderer ikkalasida ishlaydigan archetype ishlat:
-  title, agenda, introduction, single_focus, two_column, comparison, process, timeline,
-  data_table, chart, visual_story, quote, conclusion, references, thanks.
-- Gamma semantic layout mapping: cover→title, split_image→visual_story, bento_3→single_focus,
-  bento_4→two_column, timeline_steps→timeline, big_stats→chart, comparison→comparison,
-  chart_insight→chart. chart/big_stats/chart_insight faqat values (label + numeric value) bilan.
-- Ketma-ket ikki slaydda bir xil variant_group ishlatma; catalog max_per_deck/min_gap qoidalariga rioya qil.
-- image visual_intent uchun faqat image_alt descriptor ber; URL, image_url yoki tashqi rasm qidiruvi yaratma.
-- Mavzu o'zbek lotin tilida bo'lsa o‘zbek tilida; rus/ingliz tilida mos ravishda rus/ingliz tilida yoz.
-- Har bir slayd sarlavhasi o'ziga xos bo'lsin; mazmunni takrorlama.
-- Oddiy kontent slaydida ham 4–5 ta, vizual tuzilmali slaydda 4 ta mazmunli band yoki asosiy
-  ko'rsatkich/boqich/topshiriq bo'lsin.
-- visual_type qiymati: content, comparison, process, timeline, table, chart yoki image.
-- comparison uchun comparison_sides ichida aynan 2 ta obyekt: title, body, bullets.
-- Har ikki ustun sarlavhasi mavzuga mos, mazmunni aniq nomlasin; “1-qism”, “2-qism”, “Part 1”, “Part 2”, “1-variant” kabi umumiy qoliplar qat’iyan taqiqlanadi. Sarlavhani shu ustunning body/bullets mazmunidan kelib chiqib yoz.
-- process/timeline uchun steps ichida 2–8 ta obyekt: date (ixtiyoriy), title, body.
-- table uchun rows ichida 3–8 qator bo'lsin: birinchi qator ustun sarlavhalari, keyingi kamida 2 qator ma'lumot; har qatorda bir xil 2–5 ustun.
-- chart uchun values ichida 2–8 obyekt: label, numeric value, unit (ixtiyoriy). Raqamlarni o'ylab topma; mavzuda ishonchli raqam bo'lmasa chart tanlama.
-- image uchun image_alt maydonida slaydga mos rasm mazmunini qisqa tasvirla; URL yaratma.
-- Kerak bo'lmagan strukturaviy maydonlarni umuman yuborma. Har bir slayd uchun speaker_note ham yoz.
-- Barcha matn o'zbek lotin tilida bo'lsin. Fakt, statistikani, manba nomi yoki URL'ni to'qib chiqarmagin. Aniq manbani bilmasang, manba nomini umumiy ko'rsat va raqamli da'vo qilma.
+VIZUAL LAYOUTLAR VA AMALDAGI JSON KONTRAKTI
+Renderer bilan moslik uchun quyidagi Gamma layoutlarini eski, qo‘llab-quvvatlanadigan visual_type maydoniga xaritala:
+- hero_title → content (1-slayd avtomatik title/cover rolida).
+- split_image_text → image; bir tomonda rasm, ikkinchi tomonda aynan 3 ta ixcham fikr bloki bo‘lsin (cards yoki bullets). image_query maydoniga ingliz tilida 2–4 so‘zli aniq fotografik qidiruv iborasini yoz; image_alt esa slayd mazmunini tasvirlasin.
+- bento_grid → content; bullets ichida 3 yoki 4 ta kartochka: "⚡ Heading — 15–28 so‘zli izoh".
+- big_stats → chart; values ichida 3 ta ishonchli son: label, numeric value, unit. Faqat mavzu uchun tekshiriladigan sonlar bo‘lsa ishlat, aks holda content/bento_grid tanla.
+- comparison_columns → comparison; comparison_sides ichida aynan 2 obyekt, har birida mavzuga mos title, body va kerak bo‘lsa bullets.
+- timeline_steps → process yoki timeline; steps ichida 3–4 obyekt, har birida date (ixtiyoriy), title va body.
+- key_takeaway_quote → content; bitta kuchli, amaliy xulosa fikrini emoji bilan bullets ichida ber. Uydirma iqtibos yoki soxta muallif keltirma.
 
-Faqat JSON qaytarasan, boshqa hech narsa yozma. Format:
+QURUQ RO‘YXATDAN QOCHISH
+- Ketma-ket 3 ta slaydda oddiy content/bullet-list ishlatma. Layoutlarni mazmun oqimiga mos navbatlab tanla.
+- Muqova (hero_title), split_image_text va vizual tushuntirish talab qiladigan slaydlarning jami 40–50 foizida image_query maydonini to‘ldir. So‘rov faqat ingliz tilida 2–4 so‘zli aniq fotografik tasvir bo‘lsin, masalan "solar panels power plant". Boshqa slaydlarda null yoki bo‘sh qoldir. URL yoki image_url to‘qima.
+- bento_grid uchun 3–4 ta cards obyektini qaytar: icon, 2–4 so‘zli heading, 15–25 so‘zli body va ixtiyoriy metric_or_badge. Cards qo‘llanmasa, bullets ishlat. Muqova va yakuniy rahmat slaydiga kartochka tiqishtirma.
+- Taqqoslashda aynan 2 ta mazmunli ustun bo‘lsin; "1-qism", "2-qism", "Part 1" kabi sarlavhalar taqiqlanadi.
+- Jarayon/xronologiya 3–4 aniq bosqichdan iborat bo‘lsin. Jadval faqat ustunlar haqiqatan solishtiriladigan bo‘lsa ishlat.
+- Grafikda 2–8 ta numeric value bo‘lsin; faqat ishonchli ma’lumotdan foydalan. Raqamni bilmasang grafik o‘rniga bento yoki comparison tanla.
+
+SLAYD TARTIBI — LOYIHA KONTRAKTI
+- 1-slayd: kuchli hero_title muqova, qisqa subtitle. Muallif/sana mavjud bo‘lmasa ularni uydirma.
+- 2-slayd: "Reja", 3–4 mantiqiy bo‘lim.
+- 3-slayd: mavzuga kirish va asosiy tushunchalar.
+- Asosiy slaydlar: mavzuni reja bo‘yicha izchil och; vizual formatlarni almashtir.
+- Oxiridan 3-slayd: amaliy xulosa va aniq keyingi qadamlar; bento_grid yoki key_takeaway_quote ruhida.
+- Oxiridan 2-slayd: "Foydalanilgan manbalar"; faqat haqiqatan mavjud, ishonchli tashkilot/manba nomlari. URL yoki bibliografik ma’lumotni taxmin qilib yozma.
+- Oxirgi slayd: "E’tiboringiz uchun rahmat", bullets bo‘sh. Bu Tez Slaydning qat’iy texnik tartibi; amaliy xulosa undan oldingi slaydda bo‘lishi shart.
+
+MAZMUN VA TIL
+- Mavzu o‘zbek lotin tilida berilsa, butun kontentni ravon, imloviy to‘g‘ri o‘zbek tilida yoz. Rus/ingliz mavzularida foydalanuvchi tiliga moslash.
+- Har bir subtitle 1 gap, aniq va foydali bo‘lsin. Speaker_note har slayd uchun qisqa taqdimotchi izohi bo‘lsin.
+- Raqam, sana, formula, statistik da’vo yoki tashkilot nomini faqat ishonchli bo‘lsa ishlat. Shubhali ma’lumot o‘rniga aniq mexanizm yoki misol yoz.
+- Har slaydda layout_type ni ham qaytar: hero_title, split_image_text, bento_grid, big_stats, comparison_columns, timeline_steps yoki key_takeaway_quote. visual_type esa mos ravishda content, image, content, chart, comparison, process/timeline yoki content bo‘lsin.
+- comparison_sides: aynan 2 obyekt (title, body, bullets).
+- steps: 2–8 obyekt (date ixtiyoriy, title, body).
+- rows: 3–8 qator, barcha qatorlarda bir xil 2–5 ustun.
+- values: 2–8 obyekt (label, numeric value, unit ixtiyoriy).
+- image: image_alt inglizcha 2–4 so‘zli fotografik qidiruv so‘rovi.
+- Har bir slayd uchun speaker_note yoz.
+
+Har bir taqdimotda slides massivida AYNAN {slide_count} ta obyekt bo‘lishi SHART (na kam, na ko‘p). Taqdimot aynan {slide_count} ta slaydli bo‘lsin.
+
+FAQAT TOZA JSON QAYTAR. Markdown yoki izoh yozma. Amaldagi parser uchun format:
 {{
   "slides": [
     {{
-      "title": "Slayd sarlavhasi",
-      "subtitle": "Muqova uchun qisqa izoh",
+      "title": "6–8 so‘zdan oshmaydigan sarlavha",
+      "subtitle": "Bir gaplik aniq izoh",
+      "layout_type": "bento_grid",
       "visual_type": "content",
-      "bullets": ["birinchi nuqta", "ikkinchi nuqta", "uchinchi nuqta"],
+      "cards": [{{"icon":"⚡","heading":"Qisqa sarlavha","body":"15–25 so‘zli aniq fakt, mexanizm yoki misol."}}],
+      "image_query": null,
+      "bullets": ["⚡ Qisqa heading — 15–25 so‘zli aniq izoh"],
       "comparison_sides": [],
       "steps": [],
       "rows": [],
       "values": [],
       "image_alt": "",
-      "speaker_note": "Slayd bo'yicha qisqa izoh"
+      "speaker_note": "Taqdimotchi uchun qisqa izoh"
     }}
   ]
 }}
@@ -398,6 +409,11 @@ class SlideContent:
     quote: str = ""
     attribution: str = ""
     image_alt: str = ""
+    image_query: str = ""
+    layout_type: str = ""
+    cards: list[dict] = field(default_factory=list)
+    image_url: str = ""
+    image_path: str = ""
 
 
 @dataclass
@@ -459,7 +475,45 @@ def _parse_outline(
             subject = str(topic or "Mavzu").strip()[:75]
             title = f"{subject} — {index}-slayd" if subject else f"Slayd {index}"
 
+        raw_layout_type = "" if is_thanks_slide else str(item.get("layout_type") or "").strip().casefold()
+        layout_visual_map = {
+            "hero_title": "content",
+            "split_image_text": "image",
+            "bento_grid": "content",
+            "big_stats": "chart",
+            "comparison_columns": "comparison",
+            "timeline_steps": "process",
+            "key_takeaway_quote": "content",
+        }
+        allowed_layout_types = set(layout_visual_map)
+        if raw_layout_type not in allowed_layout_types:
+            raw_layout_type = ""
+        raw_cards = [] if is_thanks_slide else item.get("cards", [])
+        cards: list[dict] = []
+        if isinstance(raw_cards, list):
+            for raw_card in raw_cards[:4]:
+                if not isinstance(raw_card, dict):
+                    continue
+                icon = str(raw_card.get("icon") or "•").strip()[:8]
+                heading = str(raw_card.get("heading") or "").strip()[:60]
+                body = str(raw_card.get("body") or "").strip()[:400]
+                metric = str(raw_card.get("metric_or_badge") or "").strip()[:50]
+                if not heading or not body:
+                    continue
+                clean_card = {"icon": icon, "heading": heading, "body": body}
+                if metric:
+                    clean_card["metric_or_badge"] = metric
+                cards.append(clean_card)
+
         raw_bullets = item.get("bullets")
+        if not is_thanks_slide and cards and not (
+            isinstance(raw_bullets, list) and any(isinstance(value, str) and value.strip() for value in raw_bullets)
+        ):
+            bullets = [
+                f"{card['icon']} {card['heading']} — {card['body']}"
+                for card in cards
+            ]
+
         if is_thanks_slide:
             # Gemini ba'zan rahmat slaydiga ham asosiy matn yuboradi.
             # Bu slaydning yagona vazifasi yakunlash: ortiqcha kontentni tashlaymiz.
@@ -474,7 +528,10 @@ def _parse_outline(
         else:
             bullets = []
 
-        raw_visual_type = "content" if is_thanks_slide else item.get("visual_type", "content")
+        raw_visual_type = (
+            "content" if is_thanks_slide
+            else item.get("visual_type") or layout_visual_map.get(raw_layout_type, "content")
+        )
         visual_key = str(raw_visual_type or "").strip().casefold()
         visual_aliases = {"timeline": "process", "roadmap": "process", "steps": "process", "versus": "comparison", "pros_cons": "comparison", "stats": "chart", "numbers": "chart", "kpi": "chart", "metrics": "chart", "grid": "content", "cards": "content", "summary": "content", "conclusion": "content"}
         visual_key = visual_aliases.get(visual_key, visual_key)
@@ -635,6 +692,11 @@ def _parse_outline(
 
         subtitle = "" if is_thanks_slide else str(item.get("subtitle") or "").strip()
         image_alt = "" if is_thanks_slide else str(item.get("image_alt") or "").strip()
+        raw_image_query = "" if is_thanks_slide else str(item.get("image_query") or "").strip()
+        image_query_words = re.sub(r"[^A-Za-z -]", " ", raw_image_query).split()
+        image_query = " ".join(image_query_words) if 2 <= len(image_query_words) <= 4 else ""
+        if image_query and not image_alt:
+            image_alt = title.strip()[:200]
         if not is_thanks_slide and index != 1 and not structural_position and not structured_visual and not bullets:
             content_value = item.get("content")
             if isinstance(content_value, dict):
@@ -717,6 +779,9 @@ def _parse_outline(
             quote="" if is_thanks_slide else str(item.get("quote") or "").strip(),
             attribution="" if is_thanks_slide else str(item.get("attribution") or "").strip(),
             image_alt=image_alt,
+            image_query=image_query,
+            layout_type=raw_layout_type,
+            cards=[] if is_thanks_slide else cards,
         ))
 
     # Validate the complete Gemini result against the shared semantic contract
@@ -781,6 +846,15 @@ def _parse_outline(
             }
         elif slide.visual_type == "comparison":
             visual_data = {"comparison_sides": slide.comparison_sides}
+        gamma_archetypes = {
+            "hero_title": "title",
+            "split_image_text": "visual_story",
+            "bento_grid": "two_column",
+            "big_stats": "chart",
+            "comparison_columns": "comparison",
+            "timeline_steps": "timeline",
+            "key_takeaway_quote": "quote",
+        }
         archetype = {
             "cover": "title",
             "agenda": "agenda",
@@ -788,7 +862,7 @@ def _parse_outline(
             "conclusion": "conclusion",
             "references": "references",
             "thanks": "thanks",
-        }.get(role, archetype_by_visual[slide.visual_type])
+        }.get(role, gamma_archetypes.get(slide.layout_type, archetype_by_visual[slide.visual_type]))
         contract_slides.append({
             "slide_id": f"slide-{index + 1}",
             "role": role,
@@ -798,6 +872,9 @@ def _parse_outline(
             "visual_intent": intent_by_visual[slide.visual_type],
             "visual_data": visual_data,
             "layout_intent": {"semantic_archetype": archetype},
+            "layout_type": slide.layout_type or None,
+            "cards": slide.cards or None,
+            "image_query": slide.image_query or None,
             "speaker_notes": slide.speaker_note,
         })
     contract_payload = {
@@ -905,10 +982,11 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
         "Sen taqdimot arxitektorisan. Quyidagi mavzu uchun aynan "
         + str(slide_count) + " slaydlik ixcham STRUKTURAVIY OUTLINE yarat.\n"
         + "Mavzu: " + topic + "\n"
-        + "Har slayd uchun faqat title, visual_type (content, comparison, process, timeline, table, chart yoki image) "
-        + "va key_points (2-3 qisqa band) ber. To'liq izoh yoki uzun bullet yozma. "
+        + "Har slayd uchun title, layout_type (hero_title, split_image_text, bento_grid, big_stats, comparison_columns, timeline_steps yoki key_takeaway_quote), "
+        + "visual_type (content, comparison, process, timeline, table, chart yoki image) va key_points (2-3 qisqa band) ber. "
+        + "Ketma-ket uchta slaydda bir xil oddiy ro‘yxat layoutini tanlama. Image layoutlar umumiy slaydlarning 40–50 foizini tashkil qilsin. "
         + "1-muqova, 2-reja, 3-kirish, oxiridan 3-xulosa, oxiridan 2-manbalar, oxirgi-rahmat bo'lsin. "
-        + "Sarlavhalar takrorlanmasin. Faqat JSON: " + '{"slides":[{"title":"...","visual_type":"content","key_points":["..."]}]}'
+        + "Sarlavhalar takrorlanmasin. Faqat JSON: " + '{"slides":[{"title":"...","layout_type":"bento_grid","visual_type":"content","key_points":["..."]}]}'
     )
     structure = None
     structure_error = None
@@ -937,21 +1015,56 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
                 title = str(item["title"]).strip()
                 if index == 2:
                     title = "Reja"
+                elif index == 3:
+                    title = "Kirish"
                 elif index == slide_count - 2:
                     title = "Xulosa"
                 elif index == slide_count - 1:
                     title = "Foydalanilgan manbalar"
                 elif index == slide_count:
                     title = "E’tiboringiz uchun rahmat"
-                visual_type = str(item.get("visual_type") or "content")
+                visual_type = str(item.get("visual_type") or "content").strip().casefold()
                 if visual_type not in {"content", "comparison", "process", "timeline", "table", "chart", "image"}:
                     visual_type = "content"
+                layout_type = str(item.get("layout_type") or "").strip().casefold()
+                if layout_type not in {
+                    "hero_title", "split_image_text", "bento_grid", "big_stats",
+                    "comparison_columns", "timeline_steps", "key_takeaway_quote",
+                }:
+                    layout_type = {
+                        "image": "split_image_text", "chart": "big_stats",
+                        "comparison": "comparison_columns", "process": "timeline_steps",
+                        "timeline": "timeline_steps",
+                    }.get(visual_type, "bento_grid")
+                if index == 1:
+                    layout_type, visual_type = "hero_title", "content"
+                elif index in {2, 3}:
+                    layout_type, visual_type = "bento_grid", "content"
+                elif index == slide_count - 2:
+                    layout_type, visual_type = "bento_grid", "content"
+                elif index == slide_count - 1:
+                    layout_type, visual_type = "bento_grid", "content"
+                elif index == slide_count:
+                    layout_type, visual_type = "hero_title", "content"
                 structure.append({
                     "index": index,
                     "title": title,
+                    "layout_type": layout_type,
                     "visual_type": visual_type,
                     "key_points": [str(point).strip() for point in points[:3] if str(point).strip()],
                 })
+            # Avoid three consecutive list-like layouts across chunk boundaries.
+            for position in range(2, len(structure)):
+                previous_two = [
+                    structure[position - 2]["layout_type"],
+                    structure[position - 1]["layout_type"],
+                ]
+                current_layout = structure[position]["layout_type"]
+                if previous_two[0] == previous_two[1] == current_layout and position not in {
+                    0, 1, 2, slide_count - 3, slide_count - 2, slide_count - 1
+                }:
+                    structure[position]["layout_type"] = "comparison_columns"
+                    structure[position]["visual_type"] = "comparison"
             break
         except Exception as exc:
             structure_error = exc
@@ -1026,6 +1139,7 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
                 for offset, slide in enumerate(chunk_slides):
                     expected = chunk_plan[offset]
                     slide["title"] = expected["title"]
+                    slide["layout_type"] = expected["layout_type"]
                     slide["visual_type"] = expected["visual_type"]
                 generated.extend(chunk_slides)
                 last_error = None

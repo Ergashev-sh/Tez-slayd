@@ -30,7 +30,7 @@ log = logging.getLogger("tez-slayd.miniapp")
 ROOT = Path(__file__).resolve().parent
 DESIGN_ROOT = ROOT / "New dizayn" / "src"
 MAX_INIT_DATA_AGE = 24 * 60 * 60
-SLIDE_MIN, SLIDE_MAX = 10, 25
+SLIDE_MIN, SLIDE_MAX = 10, 30
 BASE_PRICE_UZS, EXTRA_SLIDE_UZS = 0, 0
 TEMPLATES = {
     template_id: metadata["display_name"]
@@ -207,6 +207,11 @@ def _editor_word_count(slide: dict) -> int:
     values.extend(slide.get("bullets", []) if isinstance(slide.get("bullets"), list) else [])
     values.extend(slide.get("steps", []) if isinstance(slide.get("steps"), list) else [])
     values.extend(slide.get("image_alt", "").split())
+    cards = slide.get("cards", [])
+    if isinstance(cards, list):
+        for card in cards[:4]:
+            if isinstance(card, dict):
+                values.extend(str(card.get(field) or "") for field in ("heading", "body", "metric_or_badge"))
     return sum(len(str(value).split()) for value in values)
 
 
@@ -227,8 +232,8 @@ def _validate_editor_state(raw_state: object, cached: dict) -> dict:
         raise ValueError("Noma'lum theme_id.")
     slides = raw_state.get("slides")
     original = cached["slides"]
-    if not isinstance(slides, list) or len(slides) != len(original) or not 10 <= len(slides) <= 25:
-        raise ValueError("Slaydlar soni buyurtmadagi 10–25 qiymat bilan teng bo'lishi kerak.")
+    if not isinstance(slides, list) or len(slides) != len(original) or not 10 <= len(slides) <= 30:
+        raise ValueError("Slaydlar soni buyurtmadagi 10–30 qiymat bilan teng bo'lishi kerak.")
     manifest = builtin.build_manifest(theme_id)
     catalog_by_archetype = {item["archetype"]: item for item in manifest["layout_catalog"]}
     normalized = []
@@ -304,8 +309,25 @@ def _validate_editor_state(raw_state: object, cached: dict) -> dict:
                 if not isinstance(value, dict) or isinstance(value.get("value"), bool) or not isinstance(value.get("value"), (int, float)):
                     raise ValueError(f"{index}.values chart qiymati noto'g'ri.")
                 item["values"].append({"label": _sanitize_editor_text(value.get("label", ""), f"{index}.chart.label", maximum=100, required=True), "value": value["value"]})
-        if archetype in {"two_column", "comparison"} and not (isinstance(item.get("comparison_sides"), list) and len(item["comparison_sides"]) == 2):
-            raise ValueError(f"{index}-slayd comparison layout uchun ikki tomonli ma'lumot kerak.")
+        has_comparison_sides = (
+            isinstance(item.get("comparison_sides"), list)
+            and len(item["comparison_sides"]) == 2
+        )
+        has_bento_cards = (
+            archetype == "two_column"
+            and isinstance(item.get("cards"), list)
+            and 3 <= len(item["cards"]) <= 4
+        )
+        has_split_text = (
+            archetype == "two_column"
+            and item.get("gamma_layout_type") == "split_image_text"
+            and isinstance(item.get("bullets"), list)
+            and len(item["bullets"]) >= 3
+        )
+        if archetype in {"two_column", "comparison"} and not (
+            has_comparison_sides or has_bento_cards or has_split_text
+        ):
+            raise ValueError(f"{index}-slayd comparison/bento layout uchun kartochka yoki ikki tomonli ma'lumot kerak.")
         if archetype in {"process", "timeline"} and not (item.get("steps") or item.get("events")):
             raise ValueError(f"{index}-slayd sequence layout uchun bosqichlar kerak.")
         if archetype == "data_table" and not item.get("rows"):
@@ -316,11 +338,11 @@ def _validate_editor_state(raw_state: object, cached: dict) -> dict:
             raise ValueError(f"{index}-slayd quote layout uchun quote matni kerak.")
         if archetype == "visual_story":
             item["image_alt"] = _sanitize_editor_text(raw.get("image_alt", source.get("image_alt", "Vizual sxema")), f"{index}.image_alt", maximum=500)
-            item.pop("image_url", None)
+            # image_url is copied only from the server-side order cache, never from client input.
         # The selected archetype is authoritative: discard competing visual
         # payloads so HTML and native PPTX cannot choose a different branch.
         visual_fields = ("comparison_sides", "steps", "events", "rows", "values",
-                         "image_alt", "image_url", "quote", "attribution")
+                         "image_alt", "quote", "attribution")
         if archetype == "single_focus":
             if not item.get("body"):
                 fragments = []
@@ -590,9 +612,11 @@ def _create_generation_task(
 async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
                                 slide_count: int, template_id: str, template_name: str) -> None:
     """Generate a native editable PPTX and deliver only that presentation file."""
+    image_temp_dir = None
     try:
         import webhook_app
         from src.export.pptx_native import export_outline, outline_to_native_slides
+        from src.services.image_fetcher import fetch_slide_images
         from src.templates.builtin import build_manifest
 
         bot = webhook_app._bot
@@ -607,9 +631,21 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
             progress_callback=lambda value, stage: _set_order_progress(order_id, value, stage),
         )
         _set_order_progress(order_id, 70, "Matn tayyor")
+        image_assets, image_temp_dir = await fetch_slide_images(
+            outline.slides, main_bot.settings.pexels_api_key, order_id,
+        )
+        for slide_index, asset in image_assets.items():
+            slide = outline.slides[slide_index]
+            slide.image_path = asset["image_path"]
+            slide.image_url = asset["image_url"]
         deck = await export_outline(outline, template_id)
         _set_order_progress(order_id, 85, "Slaydlar render qilinmoqda")
         editor_slides = outline_to_native_slides(outline, theme=template_id)
+        # Editor preview/export keeps the optimized image as a data URI; the
+        # temporary filesystem copy is only needed while the initial PPTX builds.
+        for item in editor_slides:
+            item["image_path"] = ""
+        # Keep temporary image files alive until all render/export work is complete.
         manifest = build_manifest(template_id)
         layout_ids = {item["archetype"]: item["layout_id"] for item in manifest["layout_catalog"]}
         for item in editor_slides:
@@ -683,6 +719,9 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
     except Exception:
         log.exception("Mini App order generation failed: order_id=%s", order_id)
         raise
+    finally:
+        if image_temp_dir is not None:
+            image_temp_dir.cleanup()
 
 
 def register_miniapp_routes(app) -> None:
@@ -1463,7 +1502,7 @@ def register_miniapp_routes(app) -> None:
         if len(topic) < 3 or len(topic) > 900:
             return jsonify({"ok": False, "error": "Mavzu 3–900 belgi oralig‘ida bo‘lishi kerak."}), 400
         if isinstance(slide_count, bool) or not isinstance(slide_count, int) or not SLIDE_MIN <= slide_count <= SLIDE_MAX:
-            return jsonify({"ok": False, "error": "Slaydlar soni 10–25 oralig‘ida bo‘lishi kerak."}), 400
+            return jsonify({"ok": False, "error": "Slaydlar soni 10–30 oralig‘ida bo‘lishi kerak."}), 400
         if template_id not in TEMPLATES:
             return jsonify({"ok": False, "error": "Tanlangan dizayn topilmadi."}), 400
         telegram_id = int(user["id"])
@@ -1673,6 +1712,7 @@ def register_miniapp_routes(app) -> None:
                     "steps": item.get("steps", []), "events": item.get("events", []),
                     "values": item.get("values", []), "quote": item.get("quote", ""),
                     "attribution": item.get("attribution", ""), "image_alt": item.get("image_alt", ""),
+                    "image_url": item.get("image_url", ""),
                     "selected_archetype": item["selected_archetype"], "layout_id": item["layout_id"],
                     "role": item.get("role", "content"),
                 } for item in cached["slides"]],

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 MIN_SLIDES = 10
-MAX_SLIDES = 25
+MAX_SLIDES = 30
 FIXED_SLIDES = 6  # title, agenda, introduction, conclusion, references, thanks
 
 

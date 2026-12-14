@@ -42,7 +42,7 @@ def make_payload(count=10):
 
 class ContentContractTests(unittest.TestCase):
     def test_valid_payload_for_supported_boundaries(self):
-        for count in (10, 12, 17, 20, 25):
+        for count in (10, 12, 17, 20, 25, 30):
             with self.subTest(slide_count=count):
                 result = validate_presentation(make_payload(count), expected_slide_count=count)
                 self.assertEqual(result["slide_count"], count)
@@ -227,6 +227,49 @@ class ContentContractTests(unittest.TestCase):
             result["slides"][3]["visual_data"],
             {"image_alt": "Laboratoriyada tajriba"},
         )
+
+    def test_gamma_layout_cards_and_image_query_are_optional_and_normalized(self):
+        payload = make_payload()
+        slide = payload["slides"][3]
+        slide["layout_type"] = "bento_grid"
+        slide["layout_intent"] = {"semantic_archetype": "bento_grid"}
+        slide["cards"] = [
+            {"icon": "📊", "heading": "Ma’lumotlar bazasi", "body": "Ma’lumotlar bazasi foydalanuvchi so‘rovlarini tartiblaydi, saqlaydi va indekslar yordamida kerakli yozuvlarni tez topishga imkon beradi."},
+            {"icon": "⚙️", "heading": "Qayta ishlash", "body": "Server so‘rovni qabul qiladi, biznes qoidalarini tekshiradi va natijani foydalanuvchiga yagona formatda xavfsiz tarzda qaytaradi."},
+            {"icon": "🔒", "heading": "Kirish nazorati", "body": "Ruxsatlar foydalanuvchining rolini tekshiradi, maxfiy yozuvlarni himoyalaydi va ruxsatsiz amallarni bajarilishidan oldin har bir so‘rov uchun to‘xtatadi."},
+        ]
+        result = validate_presentation(payload)
+        self.assertEqual(result["slides"][3]["layout_type"], "bento_grid")
+        self.assertEqual(len(result["slides"][3]["cards"]), 3)
+        self.assertEqual(result["slides"][3]["layout_intent"]["semantic_archetype"], "two_column")
+
+    def test_gamma_image_layout_accepts_english_two_to_four_word_query(self):
+        payload = make_payload()
+        slide = payload["slides"][3]
+        slide["layout_type"] = "split_image_text"
+        slide["layout_intent"] = {"semantic_archetype": "split_image_text"}
+        slide["visual_intent"] = "image"
+        slide["visual_data"] = {"image_alt": "Laboratoriya tajribasi"}
+        slide["body_blocks"] = [{
+            "type": "bullets",
+            "items": [
+                "Namuna steril idishga olinadi va laboratoriya tekshiruviga tayyorlanadi.",
+                "Asboblar kimyoviy tarkibni o‘lchab, natijalarni standart ko‘rsatkichlar bilan solishtiradi.",
+                "Mutaxassis aniqlangan og‘ishlarni izohlab, xavfsiz amaliy tavsiyalarni shakllantiradi.",
+            ],
+        }]
+        slide["image_query"] = "modern chemistry laboratory"
+        result = validate_presentation(payload)
+        self.assertEqual(result["slides"][3]["image_query"], "modern chemistry laboratory")
+        self.assertEqual(result["slides"][3]["layout_intent"]["semantic_archetype"], "visual_story")
+
+    def test_gamma_image_query_rejects_invalid_word_count_or_non_english(self):
+        for query in ("success", "sun’iy intellekt laboratoriyasi"):
+            payload = make_payload()
+            payload["slides"][3]["image_query"] = query
+            with self.subTest(query=query), self.assertRaises(ContractError):
+                validate_presentation(payload)
+
 
 if __name__ == "__main__":
     unittest.main()

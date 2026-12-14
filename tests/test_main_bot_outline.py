@@ -35,7 +35,7 @@ def make_outline(count: int) -> dict:
 
 class MainBotOutlineTests(unittest.TestCase):
     def test_accepts_every_supported_slide_count(self):
-        for count in range(10, 26):
+        for count in range(10, 31):
             with self.subTest(slide_count=count):
                 result = _parse_outline(
                     json.dumps(make_outline(count), ensure_ascii=False),
@@ -47,9 +47,9 @@ class MainBotOutlineTests(unittest.TestCase):
                 self.assertEqual(result.slides[-1].bullets, [])
 
     def test_rejects_slide_count_outside_supported_range(self):
-        for count in (9, 26):
+        for count in (9, 31):
             with self.subTest(slide_count=count):
-                with self.assertRaisesRegex(ValueError, "10 dan 25"):
+                with self.assertRaisesRegex(ValueError, "10 dan 30"):
                     _parse_outline("{}", "Mavzu", count)
 
     def test_rejects_wrong_number_of_generated_slides(self):

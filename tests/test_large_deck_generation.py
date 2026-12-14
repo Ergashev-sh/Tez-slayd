@@ -64,7 +64,10 @@ class LargeDeckGenerationTests(unittest.TestCase):
                 "Reja sarlavhasi 18", "E’tiboringiz uchun rahmat",
             ],
         )
-        self.assertTrue(all(slide["visual_type"] == "content" for slide in slides))
+        layouts = [slide["layout_type"] for slide in slides]
+        self.assertIn("comparison_columns", layouts)
+        for index in range(2, len(layouts)):
+            self.assertFalse(layouts[index] == layouts[index - 1] == layouts[index - 2])
 
     def test_21_slide_deck_keeps_batches_bounded_with_small_final_batch(self):
         calls = []

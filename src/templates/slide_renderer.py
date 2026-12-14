@@ -30,6 +30,37 @@ def _safe_text(value: Any) -> str:
     return escape(str(value if value is not None else ""), quote=True)
 
 
+def _has_image_slot(theme: str, archetype: str) -> bool:
+    """Match HTML image placement to the image slots available in the PPTX layout."""
+    if not archetype:
+        return False
+    if not builtin.is_presenton_template(theme):
+        return archetype in {"title", "visual_story"}
+    try:
+        from src.export.presenton_layout_renderer import load_template, select_layout
+        template = load_template(theme)
+        if not template:
+            return False
+        layout = select_layout(template, archetype)
+
+        def contains_image(value: Any) -> bool:
+            if isinstance(value, dict):
+                kind = str(value.get("type") or "").casefold()
+                if kind in {"image", "picture"}:
+                    return True
+                return any(contains_image(child) for child in value.values())
+            if isinstance(value, list):
+                return any(contains_image(child) for child in value)
+            return False
+
+        return contains_image(layout)
+    except Exception:
+        logging.getLogger("tez-slayd.html-renderer").debug(
+            "image_slot_lookup_failed theme=%s archetype=%s", theme, archetype, exc_info=True,
+        )
+        return False
+
+
 def _render_bullets(items: Any, ordered: bool = False, css_class: str = "") -> str:
     if not isinstance(items, (list, tuple)):
         return ""
@@ -120,16 +151,88 @@ def _render_sequence(items: Any) -> str:
     return _render_bullets(rendered, ordered=True, css_class="sequence-list")
 
 
+def _render_cards(cards: Any) -> str:
+    if not isinstance(cards, (list, tuple)):
+        return ""
+    clean = []
+    for card in cards[:4]:
+        if not isinstance(card, dict):
+            continue
+        icon = _safe_text(card.get("icon") or "•")
+        heading = _safe_text(card.get("heading") or "")
+        body = _safe_text(card.get("body") or "")
+        metric = _safe_text(card.get("metric_or_badge") or "")
+        if not heading or not body:
+            continue
+        badge = f'<small class="gamma-card-metric">{metric}</small>' if metric else ""
+        clean.append(
+            '<article class="gamma-card">'
+            f'<div class="gamma-card-icon" aria-hidden="true">{icon}</div>'
+            f'{badge}<h3>{heading}</h3><p>{body}</p></article>'
+        )
+    return '<div class="gamma-card-grid">' + "".join(clean) + '</div>' if clean else ""
+
+
+def _render_big_stats(values: Any) -> str:
+    if not isinstance(values, (list, tuple)):
+        return ""
+    cards = []
+    for value in values[:3]:
+        if not isinstance(value, dict) or isinstance(value.get("value"), bool):
+            continue
+        number = value.get("value")
+        if not isinstance(number, (int, float)):
+            continue
+        metric = _safe_text(f"{number:g}{str(value.get('unit') or '')}")
+        label = _safe_text(value.get("label") or "")
+        cards.append(
+            '<article class="gamma-stat-card">'
+            f'<strong>{metric}</strong><span>{label}</span></article>'
+        )
+    return '<div class="gamma-stat-grid">' + "".join(cards) + '</div>' if len(cards) == 3 else ""
+
+
+def _render_split_image(image_url: str, alt: str, has_slot: bool, cards: Any, bullets: Any) -> str:
+    if not has_slot or not image_url.startswith(("https://", "http://", "data:image/jpeg;base64,")):
+        return _render_cards(cards) or _render_bullets(bullets)
+    visual = f'<figure class="slide-image"><img src="{_safe_text(image_url)}" alt="{alt}" loading="lazy"></figure>'
+    if isinstance(cards, list) and cards:
+        text_content = []
+        for card in cards[:3]:
+            if not isinstance(card, dict):
+                continue
+            heading = _safe_text(card.get("heading") or "")
+            body = _safe_text(card.get("body") or "")
+            icon = _safe_text(card.get("icon") or "•")
+            if heading and body:
+                text_content.append(
+                    f'<article class="gamma-split-card"><h3>{icon} {heading}</h3><p>{body}</p></article>'
+                )
+        copy = '<div class="gamma-split-cards">' + "".join(text_content) + '</div>'
+    else:
+        copy = '<div class="gamma-split-copy">' + _render_bullets(bullets) + '</div>'
+    return f'<div class="gamma-split-layout">{visual}{copy}</div>'
+
+
 def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = None) -> str:
     role = slide.get("role", "content")
     if not isinstance(role, str) or role not in ROLES:
         role = "content"
+    archetype = (
+        (layout or {}).get("selected_archetype")
+        or slide.get("selected_archetype")
+        or slide.get("layout_type")
+        or ("visual_story" if role == "image" else role)
+    )
+    has_image_slot = _has_image_slot(theme, str(archetype))
     title = _safe_text(slide.get("title", ""))
     subtitle = _safe_text(slide.get("subtitle", ""))
     body = _safe_text(slide.get("body", ""))
     eyebrow = _safe_text(slide.get("eyebrow", f"TEZ SLAYD · {number:02d}"))
     content = f'<p class="slide-body">{body}</p>' if body else ""
     bullets = slide.get("bullets", slide.get("content", []))
+    cards = slide.get("cards", [])
+    gamma_layout_type = slide.get("gamma_layout_type") or slide.get("layout_type") or ""
     rows = slide.get("rows", [])
     sides = slide.get("comparison_sides", [])
     steps = slide.get("steps", slide.get("events", slide.get("dates", [])))
@@ -138,6 +241,14 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
 
     if role in {"agenda", "references"}:
         content += _render_bullets(bullets)
+    elif gamma_layout_type == "big_stats":
+        content += _render_big_stats(slide.get("values")) or _render_bullets(bullets)
+    elif gamma_layout_type == "split_image_text":
+        content += _render_split_image(
+            str(slide.get("image_url") or "").strip(),
+            _safe_text(slide.get("image_alt") or "Mavzuga mos rasm"),
+            has_image_slot, cards, bullets,
+        )
     elif role == "table" or (isinstance(rows, list) and rows):
         if _valid_table_rows(rows):
             content += '<div class="table-wrap"><table>' + "".join(
@@ -146,34 +257,17 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
             ) + "</table></div>"
         else:
             content += _render_bullets(bullets)
-    elif role == "image" or slide.get("intent") == "visual_story" or slide.get("image_url"):
+    elif role == "image" or slide.get("intent") == "visual_story":
         image_url = str(slide.get("image_url") or "").strip()
-        alt = _safe_text(slide.get("image_alt", "Illustration"))
-        if image_url.startswith(("https://", "http://")):
+        alt = _safe_text(slide.get("image_alt") or slide.get("image_query") or "Illustration")
+        if has_image_slot and image_url.startswith(("https://", "http://", "data:image/jpeg;base64,")):
             content += f'<figure class="slide-image"><img src="{_safe_text(image_url)}" alt="{alt}" loading="lazy"></figure>'
         else:
-            visual_caption = _safe_text(slide.get("image_alt") or "Mavzuga mos vizual sxema")
-            content += (
-                f'<figure class="image-placeholder" role="img" aria-label="{alt}">'
-                '<svg viewBox="0 0 640 330" aria-hidden="true" focusable="false">'
-                '<defs><linearGradient id="visualGradient" x1="0" y1="0" x2="1" y2="1">'
-                '<stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#0f766e"/>'
-                '</linearGradient></defs>'
-                '<rect x="0" y="0" width="640" height="330" rx="24" fill="url(#visualGradient)"/>'
-                '<circle cx="510" cy="74" r="92" fill="#ffffff" opacity=".14"/>'
-                '<circle cx="112" cy="282" r="126" fill="#ffffff" opacity=".10"/>'
-                '<rect x="82" y="72" width="212" height="172" rx="18" fill="#ffffff" opacity=".94"/>'
-                '<rect x="112" y="105" width="150" height="14" rx="7" fill="#2563eb" opacity=".8"/>'
-                '<rect x="112" y="137" width="118" height="10" rx="5" fill="#94a3b8"/>'
-                '<rect x="112" y="160" width="138" height="10" rx="5" fill="#cbd5e1"/>'
-                '<rect x="112" y="194" width="54" height="28" rx="8" fill="#0f766e" opacity=".9"/>'
-                '<rect x="322" y="128" width="224" height="116" rx="18" fill="#ffffff" opacity=".18" stroke="#ffffff" stroke-width="3"/>'
-                '<path d="M350 212 L398 178 L438 194 L500 150" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>'
-                '<circle cx="350" cy="212" r="8" fill="#ffffff"/><circle cx="398" cy="178" r="8" fill="#ffffff"/>'
-                '<circle cx="438" cy="194" r="8" fill="#ffffff"/><circle cx="500" cy="150" r="8" fill="#ffffff"/>'
-                '</svg>'
-                f'<figcaption>{visual_caption}</figcaption></figure>'
-            )
+            # Optional image failure is non-fatal: keep the slide's actual content,
+            # never render an empty grey image frame.
+            content += _render_cards(cards) or _render_bullets(bullets)
+    elif cards:
+        content += _render_cards(cards)
     elif _valid_comparison_sides(sides):
         content += '<div class="comparison-grid">' + "".join(
             '<section class="comparison-side"><h2>' + _safe_text(side.get("title", ""))
@@ -185,8 +279,9 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
         ) + '</div>'
     elif _valid_sequence(steps):
         content += _render_sequence(steps)
-    elif quote and attribution:
-        content += f'<blockquote class="slide-quote"><p>{_safe_text(quote)}</p><cite>{_safe_text(attribution)}</cite></blockquote>'
+    elif quote:
+        citation = f'<cite>{_safe_text(attribution)}</cite>' if attribution else ""
+        content += f'<blockquote class="slide-quote"><p>{_safe_text(quote)}</p>{citation}</blockquote>'
     elif role == "chart" or slide.get("intent") == "chart":
         chart_data = _chart_numbers(slide.get("values"))
         if chart_data:
@@ -201,6 +296,15 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
             content += _render_bullets(bullets)
     else:
         content += _render_bullets(bullets)
+
+    if has_image_slot and role not in {"image", "title", "thanks"} and slide.get("image_url"):
+        image_url = str(slide.get("image_url") or "").strip()
+        if image_url.startswith(("https://", "http://", "data:image/jpeg;base64,")):
+            content += (
+                '<figure class="slide-image slide-image-inline" style="margin:12px 0 0;max-height:170px;overflow:hidden;border-radius:14px;">'
+                '<img src="' + _safe_text(image_url) + '" alt="' + _safe_text(slide.get("image_alt") or "Mavzuga mos rasm")
+                + '" loading="lazy" style="display:block;width:100%;height:170px;object-fit:cover;"></figure>'
+            )
 
     if role == "thanks" and not title:
         title = "E’tiboringiz uchun rahmat"
@@ -243,11 +347,21 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
         f' data-layout-capacity-words="{max_words}"'
         if isinstance(max_words, int) and not isinstance(max_words, bool) else ""
     )
+    cover_image_html = ""
+    cover_image = str(slide.get("image_url") or "").strip()
+    if role == "title" and cover_image.startswith(("https://", "http://", "data:image/jpeg;base64,")):
+        cover_image_html = (
+            '<figure class="slide-image slide-image-cover" style="position:absolute;right:4%;top:18%;width:38%;height:54%;overflow:hidden;border-radius:18px;z-index:1;">'
+            '<img src="' + _safe_text(cover_image) + '" alt="' + _safe_text(slide.get("image_alt") or "Mavzuga mos muqova rasmi")
+            + '" loading="lazy" style="width:100%;height:100%;object-fit:cover;"></figure>'
+        )
+    cover_main_style = "position:relative;z-index:2;max-width:58%;" if cover_image_html else "position:relative;z-index:2;"
     return (
         f'<article class="slide theme-{theme} role-{role}" data-slide="{number}"'
         f'{layout_attr}{layout_id_attr}{regions_attr}{capacity_attr}{overflow_attr}{source_attr}{schema_attr}{revision_attr}>'
         f'<div class="slide-top"><span>{eyebrow}</span><span>{number:02d}</span></div>'
-        f'<div class="slide-main"><div class="slide-copy"><h1>{title}</h1>'
+        f'{cover_image_html}'
+        f'<div class="slide-main" style="{cover_main_style}"><div class="slide-copy"><h1>{title}</h1>'
         f'{subtitle_html}{content}</div></div>'
         f'<div class="slide-footer"><span>TEZ SLAYD</span>'
         f'<span>{number:02d} / {{total}}</span></div></article>'
