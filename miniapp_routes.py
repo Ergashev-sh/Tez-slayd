@@ -207,6 +207,11 @@ def _editor_word_count(slide: dict) -> int:
     values.extend(slide.get("bullets", []) if isinstance(slide.get("bullets"), list) else [])
     values.extend(slide.get("steps", []) if isinstance(slide.get("steps"), list) else [])
     values.extend(slide.get("image_alt", "").split())
+    cards = slide.get("cards", [])
+    if isinstance(cards, list):
+        for card in cards[:4]:
+            if isinstance(card, dict):
+                values.extend(str(card.get(field) or "") for field in ("heading", "body", "metric_or_badge"))
     return sum(len(str(value).split()) for value in values)
 
 
