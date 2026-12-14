@@ -20,6 +20,7 @@ from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Inches, Pt
+from PIL import Image
 
 from quality_engine import (
     apply_quality_pass, comparison_heading_from_content,
@@ -177,7 +178,36 @@ def _add_slide_number(slide, number, total, palette):
               size=8, color=palette["muted"], align=PP_ALIGN.RIGHT)
 
 
+def _add_picture_cover(slide, source, x: float, y: float, width: float, height: float):
+    """Add an image without distortion by cropping its center to the target box."""
+    if not source:
+        return None
+    try:
+        with Image.open(source) as image:
+            source_ratio = image.width / max(1, image.height)
+        target_ratio = width / max(0.01, height)
+        picture = slide.shapes.add_picture(source, Inches(x), Inches(y), Inches(width), Inches(height))
+        if source_ratio > target_ratio:
+            crop = (1 - target_ratio / source_ratio) / 2
+            picture.crop_left = picture.crop_right = crop
+        elif source_ratio < target_ratio:
+            crop = (1 - source_ratio / target_ratio) / 2
+            picture.crop_top = picture.crop_bottom = crop
+        return picture
+    except (OSError, ValueError, TypeError):
+        log.warning("slide_image_embed_failed source=%r", source, exc_info=True)
+        return None
+
+
 def _render_cover(slide, item, topic, palette):
+    image_path = item.get("image_path")
+    if image_path and _add_picture_cover(slide, image_path, 7.05, 1.25, 5.55, 4.95):
+        _add_text(slide, item.get("title") or topic, 0.85, 2.0, 5.75, 1.9,
+                  size=32, color=palette["text"], bold=True)
+        _add_rect(slide, 0.9, 4.08, 1.8, 0.055, palette["accent"])
+        _add_text(slide, item.get("subtitle") or topic, 0.9, 4.38, 5.65, 1.0,
+                  size=17, color=palette["muted"], valign=MSO_ANCHOR.TOP)
+        return
     _add_text(slide, item.get("title") or topic, 0.85, 2.25, 11.65, 1.65,
               size=38, color=palette["text"], bold=True, align=PP_ALIGN.CENTER)
     _add_rect(slide, 5.25, 4.12, 2.8, 0.055, palette["accent"])
@@ -313,15 +343,18 @@ def _render_chart(slide, item, palette):
 
 
 def _render_image_placeholder(slide, item, palette):
-    _add_rect(slide, 3.3, 2.0, 6.75, 3.55, palette["card"],
-              line=palette["border"], rounded=True)
-    _add_oval(slide, 8.55, 2.28, 0.95, palette["border"])
-    _add_oval(slide, 3.72, 4.45, 1.35, palette["border"])
-    _add_rect(slide, 4.35, 2.85, 2.2, 1.85, palette["bg"],
-              line=palette["accent"], rounded=True)
-    _add_rect(slide, 4.7, 3.2, 1.45, 0.12, palette["accent"], rounded=True)
-    _add_rect(slide, 4.7, 3.55, 1.15, 0.1, palette["border"], rounded=True)
-    _add_rect(slide, 4.7, 3.85, 1.35, 0.1, palette["border"], rounded=True)
+    image_path = item.get("image_path")
+    picture = _add_picture_cover(slide, image_path, 3.3, 2.0, 6.75, 3.55) if image_path else None
+    if not picture:
+        _add_rect(slide, 3.3, 2.0, 6.75, 3.55, palette["card"],
+                  line=palette["border"], rounded=True)
+        _add_oval(slide, 8.55, 2.28, 0.95, palette["border"])
+        _add_oval(slide, 3.72, 4.45, 1.35, palette["border"])
+        _add_rect(slide, 4.35, 2.85, 2.2, 1.85, palette["bg"],
+                  line=palette["accent"], rounded=True)
+        _add_rect(slide, 4.7, 3.2, 1.45, 0.12, palette["accent"], rounded=True)
+        _add_rect(slide, 4.7, 3.55, 1.15, 0.1, palette["border"], rounded=True)
+        _add_rect(slide, 4.7, 3.85, 1.35, 0.1, palette["border"], rounded=True)
     _add_text(slide, item.get("image_alt") or "Mavzuga mos vizual izoh",
               3.55, 5.65, 6.25, 0.55, size=13, color=palette["muted"],
               align=PP_ALIGN.CENTER)
@@ -628,6 +661,9 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
             "quote": str(getattr(item, "quote", "") or ""),
             "attribution": str(getattr(item, "attribution", "") or ""),
             "image_alt": str(getattr(item, "image_alt", "") or ""),
+            "image_query": str(getattr(item, "image_query", "") or ""),
+            "image_url": str(getattr(item, "image_url", "") or ""),
+            "image_path": str(getattr(item, "image_path", "") or ""),
         }
         # Preserve newer normalized fields when present; older SlideContent
         # objects simply omit them and remain fully compatible.
