@@ -20,6 +20,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from . import catalog
+from design_system.themes import THEMES as DESIGN_THEMES
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -69,6 +70,21 @@ _THEME_TOKENS: dict[str, dict[str, str]] = {
         "border": "6366F1", "font_family": "Aptos", "radius": "14px",
     },
 }
+
+_THEME_TOKENS.update({
+    theme_id: {
+        "bg_canvas": theme.bg_canvas.lstrip("#"),
+        "bg_card": theme.bg_card.lstrip("#"),
+        "bg_card_alt": theme.bg_card_alt.lstrip("#"),
+        "text_primary": theme.text_primary.lstrip("#"),
+        "text_muted": theme.text_secondary.lstrip("#"),
+        "accent": theme.accent_primary.lstrip("#"),
+        "border": theme.border_color.lstrip("#"),
+        "font_family": theme.font_body,
+        "radius": theme.border_radius,
+    }
+    for theme_id, theme in DESIGN_THEMES.items()
+})
 
 _PRESENTON_ROOT = Path(__file__).resolve().parent / "presenton"
 _REGISTRY_PATH = _PRESENTON_ROOT / "registry.json"
@@ -162,6 +178,11 @@ _THEMES: dict[str, dict[str, str]] = {
     "royal-indigo": {"display_name": "Strategiya Indigo",
                       "theme_class": "theme-royal-indigo"},
 }
+
+_THEMES.update({
+    theme_id: {"display_name": theme.name, "theme_class": f"theme-{theme_id}"}
+    for theme_id, theme in DESIGN_THEMES.items()
+})
 
 # Presenton registry contains only small metadata, palette and layout summaries.
 # Full template.json files are opened exclusively by load_presenton_template().
@@ -274,6 +295,8 @@ def build_manifest(template_id: str) -> dict:
         ],
         "assets": dict(_SHARED_ASSETS),
     }
+    if template_id in DESIGN_THEMES:
+        manifest["assets"]["theme_tokens_css"] = "New dizayn/src/static/css/themes.css"
     if is_presenton_template(template_id):
         metadata = _PRESENTON_REGISTRY[template_id]
         manifest["source"] = "user-supplied Presenton template archive"
