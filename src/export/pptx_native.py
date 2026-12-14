@@ -758,7 +758,7 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
     gamma_layout_map = {
         "hero_title": "title",
         "split_image_text": "visual_story",
-        "bento_grid": "two_column",
+        "bento_grid": "single_focus",
         "big_stats": "chart",
         "comparison_columns": "comparison",
         "timeline_steps": "timeline",
@@ -776,7 +776,7 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
         if has_image:
             requested = "visual_story"
         elif requested == "visual_story":
-            requested = "two_column" if item.get("cards") else "single_focus"
+            requested = "single_focus"
         elif requested == "quote" and not item.get("quote"):
             requested = "single_focus"
         if requested:
