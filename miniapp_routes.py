@@ -519,9 +519,10 @@ def _set_order_progress(order_id: int, progress: int, stage: str) -> None:
                 generation_queue.update_progress(conn, int(job["id"]), value, label)
             conn.execute(
                 """UPDATE miniapp_orders
-                   SET progress=MAX(progress,?),progress_stage=?,updated_at=CURRENT_TIMESTAMP
+                   SET progress=MAX(progress,?),progress_stage=CASE WHEN ?>=progress THEN ? ELSE progress_stage END,
+                       updated_at=CURRENT_TIMESTAMP
                    WHERE id=? AND status IN ('queued','processing','sent')""",
-                (value, label, order_id),
+                (value, value, label, order_id),
             )
     except sqlite3.OperationalError as exc:
         generation_queue.record_sqlite_busy(exc)
