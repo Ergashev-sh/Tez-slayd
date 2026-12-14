@@ -21,6 +21,9 @@
     clear() { this.value = null; }
   };
 
+  let adminOrdersPollingTimer = null;
+  let adminOrdersLoading = false;
+
   const state = {
     balance: 0,
     isAdmin: false,
@@ -792,9 +795,10 @@
     }
   }
 
-  async function loadAdminOrders() {
+  async function loadAdminOrders({ silent = false } = {}) {
     const container = document.getElementById("adminOrdersList");
-    if (!container || !state.isAdmin || !tg || !tg.initData) return;
+    if (!container || !state.isAdmin || !tg || !tg.initData || adminOrdersLoading) return;
+    adminOrdersLoading = true;
     if (!container.dataset.retryHandlerBound) {
       container.dataset.retryHandlerBound = "1";
       container.addEventListener("click", async (event) => {
@@ -827,7 +831,7 @@
       });
     }
     const filter = document.getElementById("adminOrderStatusFilter")?.value || "";
-    container.innerHTML = '<p class="empty-state">Buyurtmalar yuklanmoqda...</p>';
+    if (!silent) container.innerHTML = '<p class="empty-state">Buyurtmalar yuklanmoqda...</p>';
     try {
       const query = filter ? "?status=" + encodeURIComponent(filter) : "";
       const response = await fetch("/api/admin/orders" + query, { headers: apiHeaders() });
@@ -835,6 +839,8 @@
       if (!response.ok || !data.ok) throw new Error(data.error || "Buyurtmalar yuklanmadi.");
       if (!data.orders.length) {
         container.innerHTML = '<p class="empty-state">Buyurtmalar topilmadi.</p>';
+        if (adminOrdersPollingTimer) clearInterval(adminOrdersPollingTimer);
+        adminOrdersPollingTimer = null;
         return;
       }
       const labels = { queued: "Navbatda", processing: "Jarayonda", sent: "Yuborilgan", failed: "Xatolik" };
@@ -847,13 +853,30 @@
           <p><strong>Mavzu:</strong> ${escapeHtml(order.topic)}</p>
           <p>Telegram ID: <code>${escapeHtml(order.telegram_id)}</code></p>
           <p>${Number(order.slide_count)} ta slayd • ${escapeHtml(order.template_name || "—")}</p>
+          ${(["queued", "processing"].includes(order.status) || ["queued", "processing"].includes(order.job_status)) ? (() => {
+            const percent = Math.max(0, Math.min(100, Number(order.progress) || 0));
+            return '<div class="admin-order-progress" aria-label="Bajarilish ' + percent + ' foiz">' +
+              '<div class="admin-order-progress-heading"><span>' + escapeHtml(order.progress_stage || (order.status === "queued" ? "Navbatga olindi" : "Jarayonda")) + '</span><strong>' + percent + '%</strong></div>' +
+              '<div class="admin-order-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '"><span style="width:' + percent + '%"></span></div></div>';
+          })() : ""}
           <p><strong>${formatSom(order.amount_uzs)}</strong> • ${escapeHtml(order.created_at || "")}</p>
           ${order.file_name ? `<p>Fayl: ${escapeHtml(order.file_name)}</p>` : ""}
           ${(order.last_error || order.error_message) ? `<p class="order-error"><strong>Xatolik:</strong> ${escapeHtml(order.last_error || order.error_message)}</p>` : ""}
           ${(order.status === "failed" || order.job_status === "failed" || (order.job_status === "processing" && (!Number(order.job_locked_at) || Number(order.job_locked_at) < Date.now() / 1000 - 180)) || Boolean(order.last_error || order.error_message)) ? `<button type="button" class="btn btn-primary btn-sm" data-admin-order-retry="${Number(order.id)}">Qayta ishga tushirish</button>` : ""}
         </article>`).join("");
+      const hasActiveOrders = data.orders.some((order) =>
+        ["queued", "processing"].includes(order.status) || ["queued", "processing"].includes(order.job_status)
+      );
+      if (hasActiveOrders && !adminOrdersPollingTimer) {
+        adminOrdersPollingTimer = setInterval(() => loadAdminOrders({ silent: true }), 3000);
+      } else if (!hasActiveOrders && adminOrdersPollingTimer) {
+        clearInterval(adminOrdersPollingTimer);
+        adminOrdersPollingTimer = null;
+      }
     } catch (error) {
       container.innerHTML = `<p class="empty-state">${escapeHtml(error.message || "Xatolik")}</p>`;
+    } finally {
+      adminOrdersLoading = false;
     }
   }
 

@@ -121,9 +121,16 @@ def _ensure_orders_table(conn: sqlite3.Connection) -> None:
             file_name TEXT,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            finished_at TEXT
+            finished_at TEXT,
+            progress INTEGER NOT NULL DEFAULT 0,
+            progress_stage TEXT NOT NULL DEFAULT 'Navbatga olindi'
         )
     """)
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(miniapp_orders)")}
+    if "progress" not in columns:
+        conn.execute("ALTER TABLE miniapp_orders ADD COLUMN progress INTEGER NOT NULL DEFAULT 0")
+    if "progress_stage" not in columns:
+        conn.execute("ALTER TABLE miniapp_orders ADD COLUMN progress_stage TEXT NOT NULL DEFAULT 'Navbatga olindi'")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_miniapp_orders_user "
         "ON miniapp_orders(telegram_id, id DESC)"
@@ -495,6 +502,33 @@ def _update_order(order_id: int, status: str, *, file_name: str | None = None) -
         return result
 
 
+
+def _set_order_progress(order_id: int, progress: int, stage: str) -> None:
+    """Mirror progress to the order and queue in a short, bounded transaction."""
+    value = max(0, min(100, int(progress)))
+    label = str(stage or "").strip()[:120] or "Jarayonda"
+    try:
+        with _db_connection() as conn:
+            if not conn.in_transaction:
+                conn.execute("BEGIN IMMEDIATE")
+            job = conn.execute(
+                "SELECT id FROM generation_jobs WHERE order_id=? AND status='processing'",
+                (order_id,),
+            ).fetchone()
+            if job:
+                generation_queue.update_progress(conn, int(job["id"]), value, label)
+            conn.execute(
+                """UPDATE miniapp_orders
+                   SET progress=MAX(progress,?),progress_stage=CASE WHEN ?>=progress THEN ? ELSE progress_stage END,
+                       updated_at=CURRENT_TIMESTAMP
+                   WHERE id=? AND status IN ('queued','processing','sent')""",
+                (value, value, label, order_id),
+            )
+    except sqlite3.OperationalError as exc:
+        generation_queue.record_sqlite_busy(exc)
+        log.warning("Progress update deferred by SQLite contention: order_id=%s", order_id)
+
+
 def _fail_and_refund(order_id: int, message: str) -> None:
     """Mark a failed order and refund its charge exactly once."""
     with _db_connection() as conn:
@@ -567,8 +601,14 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
         transition = _update_order(order_id, "processing")
         if transition not in {"updated", "unchanged"}:
             raise RuntimeError(f"order_not_processable:{transition}")
-        outline = await main_bot.generate_outline(topic, slide_count)
+        _set_order_progress(order_id, 5, "Navbatga olindi")
+        outline = await main_bot.generate_outline(
+            topic, slide_count,
+            progress_callback=lambda value, stage: _set_order_progress(order_id, value, stage),
+        )
+        _set_order_progress(order_id, 70, "Matn tayyor")
         deck = await export_outline(outline, template_id)
+        _set_order_progress(order_id, 85, "Slaydlar render qilinmoqda")
         editor_slides = outline_to_native_slides(outline, theme=template_id)
         manifest = build_manifest(template_id)
         layout_ids = {item["archetype"]: item["layout_id"] for item in manifest["layout_catalog"]}
@@ -599,6 +639,7 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
             ).fetchone()
         if current_order is None or current_order["status"] != "processing":
             raise RuntimeError("order_no_longer_processing")
+        _set_order_progress(order_id, 95, "Telegramga yuklanmoqda")
         await bot.send_document(
             chat_id=telegram_id,
             document=BufferedInputFile(deck.pptx, filename=pptx_name),
@@ -608,6 +649,7 @@ async def _generate_and_deliver(order_id: int, telegram_id: int, topic: str,
         delivered = _update_order(order_id, "sent", file_name=pptx_name)
         if delivered not in {"updated", "unchanged"}:
             raise RuntimeError(f"order_delivery_transition_failed:{delivered}")
+        _set_order_progress(order_id, 100, "Yakunlandi")
 
         # Warehouse archiving is best-effort; it must not affect user delivery.
         try:
@@ -986,7 +1028,9 @@ def register_miniapp_routes(app) -> None:
                 query = """SELECT o.id,o.telegram_id,o.topic,o.slide_count,o.template_name,
                                   o.amount_uzs,o.status,o.error_message,
                                   COALESCE(g.last_error,o.error_message) AS last_error,
-                                  o.file_name,o.created_at,o.updated_at,g.status AS job_status,g.locked_at AS job_locked_at
+                                  o.file_name,o.created_at,o.updated_at,g.status AS job_status,g.locked_at AS job_locked_at,
+                                  COALESCE(g.progress,o.progress,0) AS progress,
+                                  COALESCE(NULLIF(g.progress_stage,''),o.progress_stage,'Navbatga olindi') AS progress_stage
                            FROM miniapp_orders o
                            LEFT JOIN generation_jobs g ON g.order_id=o.id"""
                 params = ()
@@ -1067,6 +1111,7 @@ def register_miniapp_routes(app) -> None:
                 updated = conn.execute(
                     """UPDATE miniapp_orders
                        SET status='queued',error_message=NULL,finished_at=NULL,
+                           progress=5,progress_stage='Navbatga olindi',
                            updated_at=CURRENT_TIMESTAMP
                        WHERE id=? AND status IN ('failed','processing','queued')""",
                     (order_id,),

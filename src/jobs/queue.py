@@ -64,6 +64,8 @@ def ensure_generation_jobs(conn: sqlite3.Connection) -> None:
             locked_at REAL,
             last_error TEXT,
             refund_done INTEGER NOT NULL DEFAULT 0,
+            progress INTEGER NOT NULL DEFAULT 0,
+            progress_stage TEXT NOT NULL DEFAULT 'Navbatga olindi',
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )
@@ -75,16 +77,39 @@ def ensure_generation_jobs(conn: sqlite3.Connection) -> None:
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(generation_jobs)")}
     if "refund_done" not in columns:
         conn.execute("ALTER TABLE generation_jobs ADD COLUMN refund_done INTEGER NOT NULL DEFAULT 0")
+    if "progress" not in columns:
+        conn.execute("ALTER TABLE generation_jobs ADD COLUMN progress INTEGER NOT NULL DEFAULT 0")
+    if "progress_stage" not in columns:
+        conn.execute("ALTER TABLE generation_jobs ADD COLUMN progress_stage TEXT NOT NULL DEFAULT 'Navbatga olindi'")
 
 
 def enqueue_generation_job(conn: sqlite3.Connection, order_id: int,
                            payload: dict[str, Any]) -> None:
     ensure_generation_jobs(conn)
     conn.execute(
-        """INSERT INTO generation_jobs(order_id,payload,status,next_run_at)
-           VALUES(?,?,'queued',?)""",
+        """INSERT INTO generation_jobs(order_id,payload,status,next_run_at,progress,progress_stage)
+           VALUES(?,?,'queued',?,5,'Navbatga olindi')""",
         (order_id, json.dumps(payload, ensure_ascii=False, separators=(",", ":")), time.time()),
     )
+
+
+
+def update_progress(conn: sqlite3.Connection, job_id: int, progress: int,
+                    stage: str, attempt: int | None = None) -> bool:
+    """Persist one short progress update without changing job/retry state."""
+    value = max(0, min(100, int(progress)))
+    label = str(stage or "").strip()[:120] or "Jarayonda"
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    sql = """UPDATE generation_jobs
+             SET progress=MAX(progress,?),progress_stage=CASE WHEN ?>=progress THEN ? ELSE progress_stage END,
+                 updated_at=CURRENT_TIMESTAMP
+             WHERE id=? AND status='processing'"""
+    params: tuple = (value, value, label, job_id)
+    if attempt is not None:
+        sql += " AND attempts=?"
+        params += (attempt,)
+    return conn.execute(sql, params).rowcount == 1
 
 
 def claim_next_job(conn: sqlite3.Connection, now: float | None = None) -> dict | None:
@@ -108,6 +133,7 @@ def claim_next_job(conn: sqlite3.Connection, now: float | None = None) -> dict |
         return None
     cur = conn.execute(
         """UPDATE generation_jobs SET status='processing',attempts=attempts+1,
+           progress=5,progress_stage='Navbatga olindi',
            locked_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='queued'""",
         (current, int(row["id"])),
     )
@@ -142,8 +168,8 @@ def complete_job(conn: sqlite3.Connection, job_id: int,
     """Complete only the currently-owned attempt; attempt fences stale workers."""
     if not conn.in_transaction:
         conn.execute("BEGIN IMMEDIATE")
-    sql = """UPDATE generation_jobs SET status='completed',locked_at=NULL,last_error=NULL,
-             updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'"""
+    sql = """UPDATE generation_jobs SET status='completed',progress=100,progress_stage='Yakunlandi',
+             locked_at=NULL,last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'"""
     params: tuple = (job_id,)
     if attempt is not None:
         sql += " AND attempts=?"
