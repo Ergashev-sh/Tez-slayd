@@ -61,6 +61,7 @@ class SlideImageRenderingTests(unittest.TestCase):
             },
             3,
             "academic-blue",
+            {"selected_archetype": "visual_story"},
         )
         self.assertIn("Sun&#x27;iy intellekt tarmoqlari", html)
         self.assertIn('src="' + data_uri + '"', html)
