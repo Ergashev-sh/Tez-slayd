@@ -1015,6 +1015,8 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
                 title = str(item["title"]).strip()
                 if index == 2:
                     title = "Reja"
+                elif index == 3:
+                    title = "Kirish"
                 elif index == slide_count - 2:
                     title = "Xulosa"
                 elif index == slide_count - 1:
@@ -1036,7 +1038,7 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
                     }.get(visual_type, "bento_grid")
                 if index == 1:
                     layout_type, visual_type = "hero_title", "content"
-                elif index == 2:
+                elif index in {2, 3}:
                     layout_type, visual_type = "bento_grid", "content"
                 elif index == slide_count - 2:
                     layout_type, visual_type = "bento_grid", "content"
@@ -1052,9 +1054,13 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
                     "key_points": [str(point).strip() for point in points[:3] if str(point).strip()],
                 })
             # Avoid three consecutive list-like layouts across chunk boundaries.
-            for position in range(3, len(structure)):
-                last_three = [entry["layout_type"] for entry in structure[position - 3:position]]
-                if len(set(last_three)) == 1 and position not in {
+            for position in range(2, len(structure)):
+                previous_two = [
+                    structure[position - 2]["layout_type"],
+                    structure[position - 1]["layout_type"],
+                ]
+                current_layout = structure[position]["layout_type"]
+                if previous_two[0] == previous_two[1] == current_layout and position not in {
                     0, 1, 2, slide_count - 3, slide_count - 2, slide_count - 1
                 }:
                     structure[position]["layout_type"] = "comparison_columns"
