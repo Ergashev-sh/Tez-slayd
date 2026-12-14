@@ -381,7 +381,7 @@ Faqat JSON qaytarasan, boshqa hech narsa yozma. Format:
       "rows": [],
       "values": [],
       "image_alt": "",
-      "image_query": "modern chemistry laboratory",
+      "image_query": "",
       "speaker_note": "Slayd bo'yicha qisqa izoh"
     }}
   ]
