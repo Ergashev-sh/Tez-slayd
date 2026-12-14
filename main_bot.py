@@ -380,7 +380,7 @@ FAQAT TOZA JSON QAYTAR. Markdown yoki izoh yozma. Amaldagi parser uchun format:
       "subtitle": "Bir gaplik aniq izoh",
       "layout_type": "bento_grid",
       "visual_type": "content",
-      "cards": [{"icon":"⚡","heading":"Qisqa sarlavha","body":"15–25 so‘zli aniq fakt, mexanizm yoki misol."}],
+      "cards": [{{"icon":"⚡","heading":"Qisqa sarlavha","body":"15–25 so‘zli aniq fakt, mexanizm yoki misol."}}],
       "image_query": null,
       "bullets": ["⚡ Qisqa heading — 15–25 so‘zli aniq izoh"],
       "comparison_sides": [],
