@@ -334,7 +334,7 @@ Matn devori va bir xil bullet-listlardan qoch. Har slayd bitta aniq fikrni ochsi
 VIZUAL LAYOUTLAR VA AMALDAGI JSON KONTRAKTI
 Renderer bilan moslik uchun quyidagi Gamma layoutlarini eski, qo‘llab-quvvatlanadigan visual_type maydoniga xaritala:
 - hero_title → content (1-slayd avtomatik title/cover rolida).
-- split_image_text → image; image_query maydoniga ingliz tilida 2–4 so‘zli aniq fotografik qidiruv iborasini yoz; image_alt esa slayd mazmunini tasvirlasin.
+- split_image_text → image; bir tomonda rasm, ikkinchi tomonda aynan 3 ta ixcham fikr bloki bo‘lsin (cards yoki bullets). image_query maydoniga ingliz tilida 2–4 so‘zli aniq fotografik qidiruv iborasini yoz; image_alt esa slayd mazmunini tasvirlasin.
 - bento_grid → content; bullets ichida 3 yoki 4 ta kartochka: "⚡ Heading — 15–28 so‘zli izoh".
 - big_stats → chart; values ichida 3 ta ishonchli son: label, numeric value, unit. Faqat mavzu uchun tekshiriladigan sonlar bo‘lsa ishlat, aks holda content/bento_grid tanla.
 - comparison_columns → comparison; comparison_sides ichida aynan 2 obyekt, har birida mavzuga mos title, body va kerak bo‘lsa bullets.
