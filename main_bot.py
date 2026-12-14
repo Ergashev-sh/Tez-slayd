@@ -898,7 +898,7 @@ def _build_outline_repair_prompt(base_prompt: str, validation_error: str) -> str
     )
 
 
-async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_prompt: str) -> str:
+async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_prompt: str, progress_callback=None) -> str:
     """Generate a compact structural outline first, then detailed slide content in chunks."""
     log = logging.getLogger("tez-slayd.gemini")
     structure_prompt = (
@@ -960,6 +960,9 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
                 await asyncio.sleep(_RETRY_DELAYS[min(attempt, len(_RETRY_DELAYS) - 1)])
     if structure is None:
         raise ValueError(f"Strukturaviy outline yaratilmadi: {structure_error}") from structure_error
+    if progress_callback:
+        progress_callback(15, "Reja tuzilmoqda")
+        progress_callback(20, "Matn yozilmoqda")
 
     # 8–10 slides per chunk where mathematically possible; 13–17 slides
     # necessarily produce a smaller final batch.
@@ -1033,13 +1036,15 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
                     await asyncio.sleep(_RETRY_DELAYS[min(attempt, len(_RETRY_DELAYS) - 1)])
         if last_error is not None:
             raise ValueError(f"Gemini chunk {chunk_index} yaratilmadi: {last_error}") from last_error
+        if progress_callback:
+            progress_callback(20 + int(50 * chunk_index / len(sizes)), "Matn yozilmoqda")
         global_start = global_end + 1
     if len(generated) != slide_count:
         raise ValueError(f"Chunk yig'indisi xato: {len(generated)} / {slide_count} slayd.")
     return json.dumps({"slides": generated}, ensure_ascii=False)
 
 
-async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
+async def generate_outline(topic: str, slide_count: int, progress_callback=None) -> PresentationOutline:
     """Gemini orqali taqdimot tarkibini yaratadi (avtomatik retry bilan)."""
     log = logging.getLogger("tez-slayd.gemini")
     get_slide_structure(slide_count)
@@ -1054,12 +1059,19 @@ async def generate_outline(topic: str, slide_count: int) -> PresentationOutline:
         try:
             log.info("Gemini so'rovi (urinish %d/%d): mavzu=%r", attempt + 1, _MAX_RETRIES, topic)
             if slide_count > 12:
-                response_text = await _generate_outline_chunks(provider, topic, slide_count, prompt)
+                response_text = await _generate_outline_chunks(
+                    provider, topic, slide_count, prompt, progress_callback=progress_callback,
+                )
             else:
+                if progress_callback:
+                    progress_callback(15, "Reja tuzilmoqda")
+                    progress_callback(20, "Matn yozilmoqda")
                 response_text = await provider.generate_json(
                     prompt, max_output_tokens=settings.gemini_max_output_tokens
                 )
             outline = _parse_outline(response_text, topic, slide_count)
+            if progress_callback:
+                progress_callback(70, "Matn yozilmoqda")
             if first_valid_outline is None:
                 first_valid_outline = outline
             from src.templates.builtin import _LAYOUT_CAPACITY
