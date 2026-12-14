@@ -228,5 +228,40 @@ class ContentContractTests(unittest.TestCase):
             {"image_alt": "Laboratoriyada tajriba"},
         )
 
+    def test_gamma_layout_cards_and_image_query_are_optional_and_normalized(self):
+        payload = make_payload()
+        slide = payload["slides"][3]
+        slide["layout_type"] = "bento_grid"
+        slide["layout_intent"] = {"semantic_archetype": "bento_grid"}
+        slide["cards"] = [
+            {"icon": "📊", "heading": "Ma’lumotlar bazasi", "body": "Ma’lumotlar bazasi foydalanuvchi so‘rovlarini tartiblaydi, saqlaydi va indekslar yordamida kerakli yozuvlarni tez topishga imkon beradi."},
+            {"icon": "⚙️", "heading": "Qayta ishlash", "body": "Server so‘rovni qabul qiladi, biznes qoidalarini tekshiradi va natijani foydalanuvchiga yagona formatda qaytaradi."},
+            {"icon": "🔒", "heading": "Kirish nazorati", "body": "Ruxsatlar foydalanuvchining rolini tekshiradi, maxfiy yozuvlarni himoyalaydi va ruxsatsiz amallarni bajarilishidan oldin to‘xtatadi."},
+        ]
+        result = validate_presentation(payload)
+        self.assertEqual(result["slides"][3]["layout_type"], "bento_grid")
+        self.assertEqual(len(result["slides"][3]["cards"]), 3)
+        self.assertEqual(result["slides"][3]["layout_intent"]["semantic_archetype"], "two_column")
+
+    def test_gamma_image_layout_accepts_english_two_to_four_word_query(self):
+        payload = make_payload()
+        slide = payload["slides"][3]
+        slide["layout_type"] = "split_image_text"
+        slide["layout_intent"] = {"semantic_archetype": "split_image_text"}
+        slide["visual_intent"] = "image"
+        slide["visual_data"] = {"image_alt": "Laboratoriya tajribasi"}
+        slide["image_query"] = "modern chemistry laboratory"
+        result = validate_presentation(payload)
+        self.assertEqual(result["slides"][3]["image_query"], "modern chemistry laboratory")
+        self.assertEqual(result["slides"][3]["layout_intent"]["semantic_archetype"], "visual_story")
+
+    def test_gamma_image_query_rejects_invalid_word_count_or_non_english(self):
+        for query in ("success", "sun’iy intellekt laboratoriyasi"):
+            payload = make_payload()
+            payload["slides"][3]["image_query"] = query
+            with self.subTest(query=query), self.assertRaises(ContractError):
+                validate_presentation(payload)
+
+
 if __name__ == "__main__":
     unittest.main()
