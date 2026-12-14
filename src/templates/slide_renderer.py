@@ -279,8 +279,9 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
         ) + '</div>'
     elif _valid_sequence(steps):
         content += _render_sequence(steps)
-    elif quote and attribution:
-        content += f'<blockquote class="slide-quote"><p>{_safe_text(quote)}</p><cite>{_safe_text(attribution)}</cite></blockquote>'
+    elif quote:
+        citation = f'<cite>{_safe_text(attribution)}</cite>' if attribution else ""
+        content += f'<blockquote class="slide-quote"><p>{_safe_text(quote)}</p>{citation}</blockquote>'
     elif role == "chart" or slide.get("intent") == "chart":
         chart_data = _chart_numbers(slide.get("values"))
         if chart_data:
