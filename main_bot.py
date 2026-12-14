@@ -351,7 +351,7 @@ QURUQ RO‘YXATDAN QOCHISH
 
 SLAYD TARTIBI — LOYIHA KONTRAKTI
 - 1-slayd: kuchli hero_title muqova, qisqa subtitle. Muallif/sana mavjud bo‘lmasa ularni uydirma.
-- 2-slayd: "Reja", 3–5 mantiqiy bo‘lim.
+- 2-slayd: "Reja", 3–4 mantiqiy bo‘lim.
 - 3-slayd: mavzuga kirish va asosiy tushunchalar.
 - Asosiy slaydlar: mavzuni reja bo‘yicha izchil och; vizual formatlarni almashtir.
 - Oxiridan 3-slayd: amaliy xulosa va aniq keyingi qadamlar; bento_grid yoki key_takeaway_quote ruhida.
