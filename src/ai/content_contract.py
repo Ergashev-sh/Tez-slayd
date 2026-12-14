@@ -312,6 +312,9 @@ def validate_presentation(payload: Any, *, expected_slide_count: int | None = No
         if gamma_layout in {"hero_title", "split_image_text"}:
             _require(bool(image_query),
                      f"{prefix}.image_query muqova va split_image_text layoutlari uchun majburiy.")
+        if gamma_layout == "bento_grid":
+            _require(3 <= len(cards) <= 4,
+                     f"{prefix}.bento_grid 3–4 ta cards kartochkasini talab qiladi.")
         if gamma_layout == "big_stats":
             values = (visual_data or {}).get("values", [])
             _require(len(values) == 3, f"{prefix}.big_stats aynan 3 ta statistik qiymat talab qiladi.")
