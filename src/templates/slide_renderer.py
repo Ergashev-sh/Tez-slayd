@@ -260,12 +260,13 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
             '<img src="' + _safe_text(cover_image) + '" alt="' + _safe_text(slide.get("image_alt") or "Mavzuga mos muqova rasmi")
             + '" loading="lazy" style="width:100%;height:100%;object-fit:cover;"></figure>'
         )
+    cover_main_style = "position:relative;z-index:2;max-width:58%;" if cover_image_html else "position:relative;z-index:2;"
     return (
         f'<article class="slide theme-{theme} role-{role}" data-slide="{number}"'
         f'{layout_attr}{layout_id_attr}{regions_attr}{capacity_attr}{overflow_attr}{source_attr}{schema_attr}{revision_attr}>'
         f'<div class="slide-top"><span>{eyebrow}</span><span>{number:02d}</span></div>'
         f'{cover_image_html}'
-        f'<div class="slide-main" style="position:relative;z-index:2;"><div class="slide-copy"><h1>{title}</h1>'
+        f'<div class="slide-main" style="{cover_main_style}"><div class="slide-copy"><h1>{title}</h1>'
         f'{subtitle_html}{content}</div></div>'
         f'<div class="slide-footer"><span>TEZ SLAYD</span>'
         f'<span>{number:02d} / {{total}}</span></div></article>'
