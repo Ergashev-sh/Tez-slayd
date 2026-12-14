@@ -28,9 +28,13 @@ slide rather than the whole render.
 """
 from __future__ import annotations
 
+import base64
+import io
 import json
 import logging
 from pathlib import Path
+
+from PIL import Image
 from typing import Any
 
 from pptx.enum.text import MSO_AUTO_SIZE, PP_ALIGN
@@ -318,22 +322,55 @@ def _render_vector(slide, component: dict, colors: dict) -> None:
 # Drawing: images (static/*.png, *.jpg under the theme's own folder)
 # ---------------------------------------------------------------------------
 
-def _render_image(slide, component: dict, theme_id: str):
-    src = component.get("data") or component.get("src") or component.get("path") or component.get("file")
-    if not isinstance(src, str) or not src:
-        return None
-    theme_root = (TEMPLATES_ROOT / theme_id).resolve()
-    image_path = (theme_root / src).resolve()
-    if theme_root != image_path and theme_root not in image_path.parents:
-        log.warning("presenton_image_path_rejected theme=%s src=%r", theme_id, src)
-        return None
-    if image_path.suffix.casefold() not in {".png", ".jpg", ".jpeg"} or not image_path.is_file():
-        log.debug("presenton_image_missing theme=%s src=%r", theme_id, src)
-        return None
+def _render_image(slide, component: dict, theme_id: str, item: dict | None = None):
+    """Use the fetched slide image when present; otherwise retain template artwork."""
+    item = item or {}
+    source = item.get("image_path")
+    stream = None
+    if not source:
+        data_uri = str(item.get("image_url") or "")
+        if data_uri.startswith("data:image/") and ";base64," in data_uri:
+            try:
+                stream = io.BytesIO(base64.b64decode(data_uri.split(",", 1)[1], validate=True))
+                source = stream
+            except (ValueError, TypeError):
+                stream = None
+    if not source:
+        src = component.get("data") or component.get("src") or component.get("path") or component.get("file")
+        if not isinstance(src, str) or not src:
+            return None
+        theme_root = (TEMPLATES_ROOT / theme_id).resolve()
+        image_path = (theme_root / src).resolve()
+        if theme_root != image_path and theme_root not in image_path.parents:
+            log.warning("presenton_image_path_rejected theme=%s src=%r", theme_id, src)
+            return None
+        if image_path.suffix.casefold() not in {".png", ".jpg", ".jpeg"} or not image_path.is_file():
+            log.debug("presenton_image_missing theme=%s src=%r", theme_id, src)
+            return None
+        source = str(image_path)
     x, y, w, h = _get_box(component)
-    return slide.shapes.add_picture(
-        str(image_path), Emu(_emu_x(x)), Emu(_emu_y(y)), Emu(_emu_w(w)), Emu(_emu_h(h)),
+    picture = slide.shapes.add_picture(
+        source, Emu(_emu_x(x)), Emu(_emu_y(y)), Emu(_emu_w(w)), Emu(_emu_h(h)),
     )
+    try:
+        if isinstance(source, str):
+            with Image.open(source) as image:
+                source_ratio = image.width / max(1, image.height)
+        else:
+            source.seek(0)
+            with Image.open(source) as image:
+                source_ratio = image.width / max(1, image.height)
+            source.seek(0)
+        target_ratio = w / max(0.01, h)
+        if source_ratio > target_ratio:
+            crop = (1 - target_ratio / source_ratio) / 2
+            picture.crop_left = picture.crop_right = crop
+        elif source_ratio < target_ratio:
+            crop = (1 - source_ratio / target_ratio) / 2
+            picture.crop_top = picture.crop_bottom = crop
+    except (OSError, ValueError, TypeError):
+        log.warning("presenton_image_crop_failed theme=%s", theme_id, exc_info=True)
+    return picture
 
 
 # ---------------------------------------------------------------------------
@@ -589,8 +626,8 @@ def _render_presenton_element(slide, element: dict, item: dict, theme_id: str, c
         _render_vector(slide, vector, colors)
         return 1
     if kind == "image":
-        log.debug("presenton_image_skipped theme=%s", theme_id)
-        return 0
+        picture = _render_image(slide, element, theme_id, item)
+        return 1 if picture is not None else 0
     if kind == "text":
         text_value = replacements.get(id(element), "")
         if not text_value:
