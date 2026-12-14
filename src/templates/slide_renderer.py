@@ -348,7 +348,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     )
     cover_image_html = ""
     cover_image = str(slide.get("image_url") or "").strip()
-    if role == "title" and has_image_slot and cover_image.startswith(("https://", "http://", "data:image/jpeg;base64,")):
+    if role == "title" and cover_image.startswith(("https://", "http://", "data:image/jpeg;base64,")):
         cover_image_html = (
             '<figure class="slide-image slide-image-cover" style="position:absolute;right:4%;top:18%;width:38%;height:54%;overflow:hidden;border-radius:18px;z-index:1;">'
             '<img src="' + _safe_text(cover_image) + '" alt="' + _safe_text(slide.get("image_alt") or "Mavzuga mos muqova rasmi")
