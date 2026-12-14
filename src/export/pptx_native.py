@@ -32,6 +32,7 @@ from src.templates.builtin import get_theme
 from src.templates import builtin, catalog
 from design_system.themes import THEMES as DESIGN_THEMES, get_theme as get_design_theme
 from src.export import presenton_layout_renderer
+from services.pptx_engine.icon_renderer import render_icon_badge
 
 
 log = logging.getLogger("tez-slayd.pptx-export")
@@ -47,7 +48,7 @@ def _theme_palette(theme_id: str) -> dict[str, str]:
             "bg": tokens.bg_canvas.lstrip("#"), "accent": tokens.accent_primary.lstrip("#"),
             "text": tokens.text_primary.lstrip("#"), "muted": tokens.text_secondary.lstrip("#"),
             "card": tokens.bg_card.lstrip("#"), "card_alt": tokens.bg_card_alt.lstrip("#"),
-            "border": tokens.border_color.lstrip("#"), "font_family": tokens.font_body,
+            "border": tokens.border_color.lstrip("#"), "accent_soft": tokens.accent_soft.lstrip("#"), "font_family": tokens.font_body,
             "font_heading": tokens.font_heading, "radius": tokens.border_radius,
         }
     tokens = get_theme(theme_id)
