@@ -6,7 +6,7 @@ import base64
 import io
 import logging
 import re
-import tempfile
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +17,17 @@ log = logging.getLogger("tez-slayd.images")
 PEXELS_SEARCH_URL = "https://api.pexels.com/v1/search"
 _TIMEOUT = httpx.Timeout(5.0, connect=3.0)
 _MAX_IMAGE_BYTES = 8 * 1024 * 1024
+
+
+class _JobImageDirectory:
+    """Small cleanup handle for the deterministic per-order temporary folder."""
+
+    def __init__(self, path: Path):
+        self.name = str(path)
+        self.path = path
+
+    def cleanup(self) -> None:
+        shutil.rmtree(self.path, ignore_errors=True)
 
 
 def _valid_query(value: Any) -> str:
@@ -55,8 +66,12 @@ async def fetch_slide_images(slides: list[Any], api_key: str, order_id: int | st
             queries.append((index, query))
     temp_root = Path("/tmp/tezslayd_images")
     temp_root.mkdir(parents=True, exist_ok=True)
-    temp_dir = tempfile.TemporaryDirectory(prefix=f"order-{order_id}-", dir=str(temp_root))
-    root = Path(temp_dir.name)
+    safe_job_id = re.sub(r"[^A-Za-z0-9_-]", "_", str(order_id))[:80] or "job"
+    root = temp_root / safe_job_id
+    # Order IDs are unique per generation. Clear stale leftovers before reuse.
+    shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True, exist_ok=True)
+    temp_dir = _JobImageDirectory(root)
     if not api_key or not queries:
         return {}, temp_dir
 
@@ -89,7 +104,7 @@ async def fetch_slide_images(slides: list[Any], api_key: str, order_id: int | st
                     if not selected:
                         return index, None
                     sources = selected.get("src") or {}
-                    image_url = sources.get("large2x") or sources.get("large") or sources.get("medium")
+                    image_url = sources.get("large") or sources.get("large2x") or sources.get("medium")
                     if not isinstance(image_url, str) or not image_url.startswith("https://"):
                         return index, None
                     image_response = await client.get(image_url)
