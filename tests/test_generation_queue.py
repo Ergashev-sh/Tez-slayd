@@ -29,6 +29,28 @@ class GenerationQueueTests(unittest.TestCase):
     def tearDown(self):
         self.conn.close()
 
+    def test_legacy_generation_jobs_schema_gets_progress_migration(self):
+        legacy = sqlite3.connect(":memory:")
+        legacy.row_factory = sqlite3.Row
+        legacy.execute(
+            """CREATE TABLE generation_jobs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_id INTEGER NOT NULL UNIQUE,
+                payload TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'queued',
+                attempts INTEGER NOT NULL DEFAULT 0,
+                next_run_at REAL NOT NULL DEFAULT 0,
+                locked_at REAL,
+                last_error TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )"""
+        )
+        ensure_generation_jobs(legacy)
+        columns = {row["name"] for row in legacy.execute("PRAGMA table_info(generation_jobs)")}
+        self.assertTrue({"refund_done", "progress", "progress_stage"}.issubset(columns))
+        legacy.close()
+
     def test_job_is_claimed_and_completed_once(self):
         enqueue_generation_job(self.conn, 12, {"topic": "Test"})
         job = claim_next_job(self.conn, now=self.now + 1)
