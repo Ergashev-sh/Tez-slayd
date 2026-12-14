@@ -741,20 +741,25 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
         sides = getattr(item, "comparison_sides", [])
         steps = getattr(item, "steps", [])
         values = getattr(item, "values", [])
+        gamma_layout_type = str(getattr(item, "layout_type", "") or "")
+        if gamma_layout_type == "key_takeaway_quote" and not str(getattr(item, "quote", "") or "").strip():
+            visual_fields_quote = clean_bullets[0] if clean_bullets else str(getattr(item, "subtitle", "") or title)
+        else:
+            visual_fields_quote = str(getattr(item, "quote", "") or "")
         visual_fields = {
             "intent": visual_type,
             "rows": rows if isinstance(rows, list) else [],
             "comparison_sides": sides if isinstance(sides, list) else [],
             "steps": steps if isinstance(steps, list) else [],
             "values": values if isinstance(values, list) else [],
-            "quote": str(getattr(item, "quote", "") or ""),
+            "quote": visual_fields_quote,
             "attribution": str(getattr(item, "attribution", "") or ""),
             "image_alt": str(getattr(item, "image_alt", "") or ""),
             "image_query": str(getattr(item, "image_query", "") or ""),
             "image_url": str(getattr(item, "image_url", "") or ""),
             "image_path": str(getattr(item, "image_path", "") or ""),
             "cards": list(getattr(item, "cards", []) or []),
-            "gamma_layout_type": str(getattr(item, "layout_type", "") or ""),
+            "gamma_layout_type": gamma_layout_type,
         }
         # Preserve newer normalized fields when present; older SlideContent
         # objects simply omit them and remain fully compatible.
