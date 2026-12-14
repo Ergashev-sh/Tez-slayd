@@ -13,7 +13,7 @@ from universal_layout_engine import build_layout_plan
 from src.templates import builtin, catalog
 from design_system.themes import THEMES as DESIGN_THEMES
 
-MAX_SLIDES = 25
+MAX_SLIDES = 30
 THEMES = {
     template_id: metadata["display_name"]
     for template_id, metadata in builtin._THEMES.items()
@@ -447,7 +447,7 @@ def render_deck_html(
 ) -> str:
     """Render up to 25 slides using the shared semantic layout plan."""
     if not isinstance(slides, list) or not 10 <= len(slides) <= MAX_SLIDES:
-        raise ValueError("Taqdimot 10 tadan 25 tagacha slayd bo‘lishi kerak.")
+        raise ValueError("Taqdimot 10 tadan 30 tagacha slayd bo‘lishi kerak.")
     if not isinstance(theme, str) or theme not in THEMES:
         raise ValueError(f"Noma’lum dizayn: {theme}")
 
