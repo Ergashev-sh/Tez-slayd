@@ -849,7 +849,7 @@ def _parse_outline(
         gamma_archetypes = {
             "hero_title": "title",
             "split_image_text": "visual_story",
-            "bento_grid": "single_focus",
+            "bento_grid": "two_column",
             "big_stats": "chart",
             "comparison_columns": "comparison",
             "timeline_steps": "timeline",
