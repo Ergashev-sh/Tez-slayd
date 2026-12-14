@@ -60,6 +60,42 @@ class SlideImageRenderingTests(unittest.TestCase):
         self.assertIn("Oddiy kontent", html)
         self.assertNotIn(data_uri, html)
 
+    def test_html_preview_renders_gamma_cards_without_an_image_placeholder(self):
+        html = _render_slide(
+            {
+                "role": "content",
+                "title": "Tizimning asosiy qismlari",
+                "cards": [
+                    {"icon": "📊", "heading": "Ma’lumotlar bazasi", "body": "Ma’lumotlar bazasi so‘rovlarni tartiblaydi va indekslar yordamida kerakli yozuvlarni tez topishga imkon beradi."},
+                    {"icon": "⚙️", "heading": "Qayta ishlash", "body": "Server so‘rovni qabul qiladi, qoidalarni tekshiradi va natijani yagona formatda xavfsiz tarzda qaytaradi."},
+                    {"icon": "🔒", "heading": "Kirish nazorati", "body": "Ruxsatlar foydalanuvchi rolini tekshiradi, maxfiy yozuvlarni himoyalaydi va ruxsatsiz amallarni bajarilishidan oldin to‘xtatadi."},
+                ],
+            },
+            4,
+            "academic-blue",
+            {"selected_archetype": "two_column"},
+        )
+        self.assertIn("gamma-card-grid", html)
+        self.assertIn("Ma’lumotlar bazasi", html)
+        self.assertNotIn("image-placeholder", html)
+
+    def test_missing_optional_image_falls_back_to_slide_content(self):
+        html = _render_slide(
+            {
+                "role": "image",
+                "intent": "visual_story",
+                "title": "Rasm mavjud emas",
+                "bullets": ["Matnli izoh saqlanadi."],
+                "image_alt": "Modern laboratory",
+            },
+            5,
+            "academic-blue",
+            {"selected_archetype": "visual_story"},
+        )
+        self.assertIn("Matnli izoh saqlanadi.", html)
+        self.assertNotIn("image-placeholder", html)
+
+
     def test_html_preview_keeps_text_and_adds_optional_image(self):
         data_uri = "data:image/jpeg;base64," + "a" * 64
         html = _render_slide(
