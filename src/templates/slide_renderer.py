@@ -149,7 +149,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     elif role == "image" or slide.get("intent") == "visual_story" or slide.get("image_url"):
         image_url = str(slide.get("image_url") or "").strip()
         alt = _safe_text(slide.get("image_alt", "Illustration"))
-        if image_url.startswith(("https://", "http://")):
+        if image_url.startswith(("https://", "http://", "data:image/jpeg;base64,")):
             content += f'<figure class="slide-image"><img src="{_safe_text(image_url)}" alt="{alt}" loading="lazy"></figure>'
         else:
             visual_caption = _safe_text(slide.get("image_alt") or "Mavzuga mos vizual sxema")
@@ -202,6 +202,15 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
     else:
         content += _render_bullets(bullets)
 
+    if role not in {"image", "title", "thanks"} and slide.get("image_url"):
+        image_url = str(slide.get("image_url") or "").strip()
+        if image_url.startswith(("https://", "http://", "data:image/jpeg;base64,")):
+            content += (
+                '<figure class="slide-image slide-image-inline" style="margin:12px 0 0;max-height:170px;overflow:hidden;border-radius:14px;">'
+                '<img src="' + _safe_text(image_url) + '" alt="' + _safe_text(slide.get("image_alt") or "Mavzuga mos rasm")
+                + '" loading="lazy" style="display:block;width:100%;height:170px;object-fit:cover;"></figure>'
+            )
+
     if role == "thanks" and not title:
         title = "E’tiboringiz uchun rahmat"
     if role == "title" and not subtitle:
@@ -243,11 +252,20 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
         f' data-layout-capacity-words="{max_words}"'
         if isinstance(max_words, int) and not isinstance(max_words, bool) else ""
     )
+    cover_image_html = ""
+    cover_image = str(slide.get("image_url") or "").strip()
+    if role == "title" and cover_image.startswith(("https://", "http://", "data:image/jpeg;base64,")):
+        cover_image_html = (
+            '<figure class="slide-image slide-image-cover" style="position:absolute;right:4%;top:18%;width:38%;height:54%;overflow:hidden;border-radius:18px;z-index:1;">'
+            '<img src="' + _safe_text(cover_image) + '" alt="' + _safe_text(slide.get("image_alt") or "Mavzuga mos muqova rasmi")
+            + '" loading="lazy" style="width:100%;height:100%;object-fit:cover;"></figure>'
+        )
     return (
         f'<article class="slide theme-{theme} role-{role}" data-slide="{number}"'
         f'{layout_attr}{layout_id_attr}{regions_attr}{capacity_attr}{overflow_attr}{source_attr}{schema_attr}{revision_attr}>'
         f'<div class="slide-top"><span>{eyebrow}</span><span>{number:02d}</span></div>'
-        f'<div class="slide-main"><div class="slide-copy"><h1>{title}</h1>'
+        f'{cover_image_html}'
+        f'<div class="slide-main" style="position:relative;z-index:2;"><div class="slide-copy"><h1>{title}</h1>'
         f'{subtitle_html}{content}</div></div>'
         f'<div class="slide-footer"><span>TEZ SLAYD</span>'
         f'<span>{number:02d} / {{total}}</span></div></article>'
