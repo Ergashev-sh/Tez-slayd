@@ -15,7 +15,7 @@ from universal_layout_engine import ARCHETYPES as RENDERABLE_ARCHETYPES
 SCHEMA_VERSION = "1.0"
 LANGUAGE = "uz-Latn"
 MIN_SLIDES = 10
-MAX_SLIDES = 25
+MAX_SLIDES = 30
 
 SLIDE_ROLES = frozenset({
     "cover", "agenda", "introduction", "concept", "process",
