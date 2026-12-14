@@ -364,9 +364,7 @@
     editorNode("editorThemeSelect").addEventListener("change", (event) => {
       if (!editorState) return;
       editorState.theme_id = event.target.value;
-      const canonicalThemes = ["midnight_tech","minimal_editorial","corporate_royal","emerald_growth","warm_terracotta","cyber_violet","clean_slate","sunset_pitch"];
-      const catalogTheme = canonicalThemes.includes(editorState.theme_id) ? "minimalist-light" : editorState.theme_id;
-      editorState.slides.forEach((slide) => { slide.layout_id = catalogTheme + ":" + slide.selected_archetype + ":v1"; });
+      editorState.slides.forEach((slide) => { slide.layout_id = editorState.theme_id + ":" + slide.selected_archetype + ":v1"; });
       scheduleEditorPreview();
     });
     editorNode("editorLayoutSelect").addEventListener("change", (event) => {
