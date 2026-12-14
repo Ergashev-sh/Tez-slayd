@@ -219,8 +219,7 @@
     editorNode("editorSubtitleInput").value = slide.subtitle || "";
     editorNode("editorBodyInput").value = slide.body || "";
     editorNode("editorBulletsInput").value = Array.isArray(slide.bullets)
-      ? slide.bullets.map((item) => typeof item === "string" ? item : String(item.text || item.content || "")).join("
-")
+      ? slide.bullets.map((item) => typeof item === "string" ? item : String(item.text || item.content || "")).join("\n")
       : "";
     const layoutSelect = editorNode("editorLayoutSelect");
     layoutSelect.replaceChildren();
