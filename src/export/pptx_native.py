@@ -33,6 +33,7 @@ from src.templates import builtin, catalog
 from design_system.themes import THEMES as DESIGN_THEMES, get_theme as get_design_theme
 from src.export import presenton_layout_renderer
 from services.pptx_engine.icon_renderer import render_icon_badge
+from services.pptx_engine.primitives import fit_text
 
 
 log = logging.getLogger("tez-slayd.pptx-export")
@@ -117,26 +118,16 @@ def _add_text(
     elif text_length > 120:
         size = min(size, 16)
     box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+    fit_text(box, str(text if text is not None else ""), font_name=font, size=size, min_size=8)
     frame = box.text_frame
-    frame.clear()
-    frame.word_wrap = True
-    frame.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
-    frame.word_wrap = True
     frame.vertical_anchor = valign
-    frame.margin_left = Inches(0.04)
-    frame.margin_right = Inches(0.04)
-    frame.margin_top = Inches(0.02)
-    frame.margin_bottom = Inches(0.02)
     paragraph = frame.paragraphs[0]
     if h < 1.0:
         paragraph.line_spacing = Pt(max(11.5, size * 1.08))
     paragraph.alignment = align
     paragraph.space_before = Pt(0)
     paragraph.space_after = Pt(0)
-    run = paragraph.add_run()
-    run.text = str(text if text is not None else "")
-    run.font.name = font
-    run.font.size = Pt(size)
+    run = paragraph.runs[0]
     run.font.bold = bold
     run.font.color.rgb = _rgb(color)
     return box
