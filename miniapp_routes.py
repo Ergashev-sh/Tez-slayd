@@ -235,7 +235,8 @@ def _validate_editor_state(raw_state: object, cached: dict) -> dict:
     original = cached["slides"]
     if not isinstance(slides, list) or len(slides) != len(original) or not 10 <= len(slides) <= 30:
         raise ValueError("Slaydlar soni buyurtmadagi 10–30 qiymat bilan teng bo'lishi kerak.")
-    catalog_theme = theme_id if theme_id in builtin._THEMES or builtin.is_presenton_template(theme_id) else "minimalist-light"\n    manifest = builtin.build_manifest(catalog_theme)
+    catalog_theme = theme_id if theme_id in builtin._THEMES or builtin.is_presenton_template(theme_id) else "minimalist-light"
+    manifest = builtin.build_manifest(catalog_theme)
     catalog_by_archetype = {item["archetype"]: item for item in manifest["layout_catalog"]}
     normalized = []
     for index, (raw, source) in enumerate(zip(slides, original), start=1):
@@ -402,7 +403,8 @@ def _editor_preview_html(state: dict, topic: str) -> str:
         {"output_slide": index, "selected_archetype": slide["selected_archetype"]}
         for index, slide in enumerate(state["slides"], start=1)
     ]}
-    catalog_theme = state["theme_id"] if state["theme_id"] in builtin_templates._THEMES or builtin_templates.is_presenton_template(state["theme_id"]) else "minimalist-light"\n    return render_deck_html(state["slides"], theme=state["theme_id"], title=topic, layout_plan=plans, layout_catalog=build_manifest(catalog_theme)["layout_catalog"])
+    catalog_theme = state["theme_id"] if state["theme_id"] in builtin_templates._THEMES or builtin_templates.is_presenton_template(state["theme_id"]) else "minimalist-light"
+    return render_deck_html(state["slides"], theme=state["theme_id"], title=topic, layout_plan=plans, layout_catalog=build_manifest(catalog_theme)["layout_catalog"])
 
 
 _ORDER_TRANSITIONS = {
