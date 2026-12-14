@@ -646,6 +646,8 @@ def _parse_outline(
         raw_image_query = "" if is_thanks_slide else str(item.get("image_query") or "").strip()
         image_query_words = re.sub(r"[^A-Za-z -]", " ", raw_image_query).split()
         image_query = " ".join(image_query_words) if 2 <= len(image_query_words) <= 4 else ""
+        if image_query and not image_alt:
+            image_alt = title.strip()[:200]
         if not is_thanks_slide and index != 1 and not structural_position and not structured_visual and not bullets:
             content_value = item.get("content")
             if isinstance(content_value, dict):
