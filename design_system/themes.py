@@ -52,7 +52,12 @@ ALIASES = {
     "emerald": "emerald_growth", "nature": "emerald_growth", "emerald-edu": "emerald_growth",
     "warm": "warm_terracotta", "terracotta": "warm_terracotta",
     "clean": "clean_slate", "modern": "clean_slate", "swiss": "clean_slate",
-    "sunset": "sunset_pitch", "creative": "sunset_pitch",\n    "civic": "corporate_royal", "dynamic": "cyber_violet", "executive": "corporate_royal",\n    "general": "cyber_violet", "horizon": "warm_terracotta", "landmark": "minimal_editorial",\n    "momentum": "clean_slate", "mosaic": "sunset_pitch", "nova": "clean_slate",\n    "pulse": "midnight_tech", "signal": "sunset_pitch", "standard": "emerald_growth",\n    "swift": "midnight_tech", "verdant": "emerald_growth",
+    "sunset": "sunset_pitch", "creative": "sunset_pitch",
+    "civic": "corporate_royal", "dynamic": "cyber_violet", "executive": "corporate_royal",
+    "general": "cyber_violet", "horizon": "warm_terracotta", "landmark": "minimal_editorial",
+    "momentum": "clean_slate", "mosaic": "sunset_pitch", "nova": "clean_slate",
+    "pulse": "midnight_tech", "signal": "sunset_pitch", "standard": "emerald_growth",
+    "swift": "midnight_tech", "verdant": "emerald_growth",
 }
 THEMES = MappingProxyType(_THEMES)
 
