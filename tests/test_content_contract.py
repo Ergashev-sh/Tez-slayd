@@ -42,7 +42,7 @@ def make_payload(count=10):
 
 class ContentContractTests(unittest.TestCase):
     def test_valid_payload_for_supported_boundaries(self):
-        for count in (10, 12, 17, 20, 25):
+        for count in (10, 12, 17, 20, 25, 30):
             with self.subTest(slide_count=count):
                 result = validate_presentation(make_payload(count), expected_slide_count=count)
                 self.assertEqual(result["slide_count"], count)
