@@ -328,6 +328,28 @@
   }
 
   function bindDeckEditor() {
+    const previewHost = editorNode("deckEditorFrame").parentElement;
+    if (previewHost && !editorNode("liveThemeSwitcher")) {
+      const switcher = document.createElement("div");
+      switcher.id = "liveThemeSwitcher";
+      switcher.className = "live-theme-switcher";
+      switcher.setAttribute("aria-label", "Dizayn mavzusini tanlash");
+      EDITOR_THEMES.filter(([id]) => ["midnight_tech","minimal_editorial","corporate_royal","emerald_growth","warm_terracotta","cyber_violet","clean_slate","sunset_pitch"].includes(id)).forEach(([id,label]) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.themeId = id;
+        button.textContent = label;
+        button.addEventListener("click", () => {
+          const select = editorNode("editorThemeSelect");
+          select.value = id;
+          select.dispatchEvent(new Event("change", {bubbles:true}));
+          switcher.querySelectorAll("button").forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+        });
+        switcher.appendChild(button);
+      });
+      previewHost.insertBefore(switcher, editorNode("deckEditorFrame"));
+    }
+
     const open = editorNode("openDeckEditorBtn");
     if (open) open.addEventListener("click", () => openDeckEditor(activeOrderId));
     const close = editorNode("closeDeckEditorBtn");
