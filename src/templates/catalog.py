@@ -50,7 +50,7 @@ REQUIRED_COVERAGE: dict[str, tuple[str, ...]] = {
     "thanks": ("thanks",),
 }
 
-TEMPLATE_ID_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
+TEMPLATE_ID_RE = re.compile(r"^[a-z][a-z0-9_-]*$")
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 _STATUSES = {"draft", "active", "archived", "rejected"}
 
@@ -212,7 +212,7 @@ def validate_manifest(manifest: dict, assets_root: Path) -> list[str]:
             errors.append(f"{label} obyekt bo'lishi kerak.")
             continue
         layout_id = entry.get("layout_id")
-        if not isinstance(layout_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]*:[a-z][a-z0-9_]*:v[0-9]+", layout_id):
+        if not isinstance(layout_id, str) or not re.fullmatch(r"[a-z][a-z0-9_-]*:[a-z][a-z0-9_]*:v[0-9]+", layout_id):
             errors.append(f"{label}.layout_id barqaror template:archetype:version formatida bo'lishi kerak.")
         elif layout_id in seen_layout_ids:
             errors.append(f"{label}.layout_id takrorlangan: {layout_id}.")

@@ -30,7 +30,10 @@ from quality_engine import (
 from universal_layout_engine import build_layout_plan
 from src.templates.builtin import get_theme
 from src.templates import builtin, catalog
+from design_system.themes import THEMES as DESIGN_THEMES, get_theme as get_design_theme
 from src.export import presenton_layout_renderer
+from services.pptx_engine.icon_renderer import render_icon_badge
+from services.pptx_engine.primitives import fit_text
 
 
 log = logging.getLogger("tez-slayd.pptx-export")
@@ -40,6 +43,15 @@ SLIDE_H = Inches(7.5)
 
 def _theme_palette(theme_id: str) -> dict[str, str]:
     """Adapt canonical theme tokens to the native renderer's stable palette keys."""
+    if theme_id in DESIGN_THEMES:
+        tokens = get_design_theme(theme_id)
+        return {
+            "bg": tokens.bg_canvas.lstrip("#"), "accent": tokens.accent_primary.lstrip("#"),
+            "text": tokens.text_primary.lstrip("#"), "muted": tokens.text_secondary.lstrip("#"),
+            "card": tokens.bg_card.lstrip("#"), "card_alt": tokens.bg_card_alt.lstrip("#"),
+            "border": tokens.border_color.lstrip("#"), "accent_soft": tokens.accent_soft.lstrip("#"), "font_family": tokens.font_body,
+            "font_heading": tokens.font_heading, "radius": tokens.border_radius,
+        }
     tokens = get_theme(theme_id)
     return {
         "bg": tokens["bg_canvas"],
@@ -106,26 +118,16 @@ def _add_text(
     elif text_length > 120:
         size = min(size, 16)
     box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+    fit_text(box, str(text if text is not None else ""), font_name=font, size=size, min_size=8)
     frame = box.text_frame
-    frame.clear()
-    frame.word_wrap = True
-    frame.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
-    frame.word_wrap = True
     frame.vertical_anchor = valign
-    frame.margin_left = Inches(0.04)
-    frame.margin_right = Inches(0.04)
-    frame.margin_top = Inches(0.02)
-    frame.margin_bottom = Inches(0.02)
     paragraph = frame.paragraphs[0]
     if h < 1.0:
         paragraph.line_spacing = Pt(max(11.5, size * 1.08))
     paragraph.alignment = align
     paragraph.space_before = Pt(0)
     paragraph.space_after = Pt(0)
-    run = paragraph.add_run()
-    run.text = str(text if text is not None else "")
-    run.font.name = font
-    run.font.size = Pt(size)
+    run = paragraph.runs[0]
     run.font.bold = bold
     run.font.color.rgb = _rgb(color)
     return box
@@ -471,12 +473,13 @@ def _render_cards(slide, item, palette):
         _add_rect(slide, x, y, card_w, card_h,
                   palette["card"] if row % 2 == 0 else palette["card_alt"],
                   line=palette["border"], rounded=True)
-        icon = str(card.get("icon") or "•")[:8]
+        icon = str(card.get("icon") or "sparkles")[:32]
         heading = str(card.get("heading") or "")[:70]
         body = str(card.get("body") or "")[:420]
         metric = str(card.get("metric_or_badge") or "")[:50]
-        _add_text(slide, icon, x + 0.22, y + 0.18, 0.55, 0.48,
-                  size=22, color=palette["accent"], bold=True)
+        icon_stream = render_icon_badge(icon, palette.get("accent_soft", palette["card_alt"]), palette["accent"])
+        slide.shapes.add_picture(icon_stream, Inches(x + 0.22), Inches(y + 0.16), width=Inches(0.48), height=Inches(0.48))
+        icon_stream.close()
         if metric:
             _add_text(slide, metric, x + 0.82, y + 0.18, card_w - 1.05, 0.34,
                       size=10, color=palette["accent"], bold=True)
@@ -609,7 +612,8 @@ def build_editable_pptx(
         presenton_layout_renderer.prepare_layout_index(presenton_template)
         if presenton_template is not None else None
     )
-    catalog_entries = builtin.build_manifest(theme)["layout_catalog"]
+    catalog_theme = theme if theme in builtin._THEMES or builtin.is_presenton_template(theme) else "minimalist-light"
+    catalog_entries = builtin.build_manifest(catalog_theme)["layout_catalog"]
     archetype_by_layout_id = {
         entry["layout_id"]: entry["archetype"]
         for entry in catalog_entries
@@ -839,7 +843,8 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
 
     # Use the same semantic planner AND manifest resolver as the HTML preview.
     layout_theme = theme or str(getattr(outline, "theme_id", "academic-blue") or "academic-blue")
-    tokens = get_theme(layout_theme)
+    tokens = get_design_theme(layout_theme).as_dict() if layout_theme in DESIGN_THEMES else get_theme(layout_theme)
+    catalog_theme = layout_theme if layout_theme in builtin._THEMES or builtin.is_presenton_template(layout_theme) else "minimalist-light"
     plan = build_layout_plan(result, {"renderer": "builtin_html"})
     raw_plans = plan["plans"]
     supported = {
@@ -852,7 +857,7 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
         if isinstance(requested, str) and requested in supported:
             slide_plan["selected_archetype"] = requested
     resolved_layouts = catalog.resolve_layout_compatibility(
-        {"layout_catalog": builtin.build_manifest(layout_theme)["layout_catalog"]},
+        {"layout_catalog": builtin.build_manifest(catalog_theme)["layout_catalog"]},
         raw_plans,
     )
     schema_version = getattr(outline, "schema_version", tokens.get("schema_version", "1.0.0"))

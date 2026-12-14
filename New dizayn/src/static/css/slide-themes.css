@@ -347,3 +347,13 @@
   opacity: 0.9;
   line-height: 1.45;
 }
+
+/* Canonical eight themes are also registered in the template catalog. */
+.theme-midnight_tech{--bg-canvas:#0B1120;--bg-card:#1E293B;--bg-card-alt:#26364D;--text-primary:#F8FAFC;--text-muted:#CBD5E1;--accent:#38BDF8;--border:#334155;--font-family:Inter,Arial,sans-serif;--radius:16px;background:var(--bg-canvas);color:var(--text-primary)}
+.theme-minimal_editorial{--bg-canvas:#FAF9F6;--bg-card:#FFFFFF;--bg-card-alt:#F1F0EC;--text-primary:#18181B;--text-muted:#52525B;--accent:#4F46E5;--border:#E4E4E7;--font-family:"Inter",Arial,sans-serif;--radius:16px;background:var(--bg-canvas);color:var(--text-primary)}
+.theme-corporate_royal{--bg-canvas:#0F172A;--bg-card:#1E293B;--bg-card-alt:#27364B;--text-primary:#F8FAFC;--text-muted:#CBD5E1;--accent:#F59E0B;--border:#475569;--font-family:Manrope,Arial,sans-serif;--radius:16px;background:var(--bg-canvas);color:var(--text-primary)}
+.theme-emerald_growth{--bg-canvas:#F0FDF4;--bg-card:#FFFFFF;--bg-card-alt:#DCFCE7;--text-primary:#14532D;--text-muted:#3F6650;--accent:#059669;--border:#BBF7D0;--font-family:Manrope,Arial,sans-serif;--radius:16px;background:var(--bg-canvas);color:var(--text-primary)}
+.theme-warm_terracotta{--bg-canvas:#FDF8F6;--bg-card:#FFFFFF;--bg-card-alt:#FCEDE5;--text-primary:#292524;--text-muted:#78716C;--accent:#EA580C;--border:#FED7AA;--font-family:"DM Sans",Arial,sans-serif;--radius:16px;background:var(--bg-canvas);color:var(--text-primary)}
+.theme-cyber_violet{--bg-canvas:#130924;--bg-card:#22123E;--bg-card-alt:#301A50;--text-primary:#FAF5FF;--text-muted:#D8B4FE;--accent:#A855F7;--border:#4C1D95;--font-family:"Space Grotesk",Arial,sans-serif;--radius:16px;background:var(--bg-canvas);color:var(--text-primary)}
+.theme-clean_slate{--bg-canvas:#F1F5F9;--bg-card:#FFFFFF;--bg-card-alt:#E2E8F0;--text-primary:#0F172A;--text-muted:#475569;--accent:#2563EB;--border:#CBD5E1;--font-family:Manrope,Arial,sans-serif;--radius:16px;background:var(--bg-canvas);color:var(--text-primary)}
+.theme-sunset_pitch{--bg-canvas:#FFFFFF;--bg-card:#FFF1F2;--bg-card-alt:#FFE4E6;--text-primary:#4C0519;--text-muted:#881337;--accent:#E11D48;--border:#FECDD3;--font-family:"DM Sans",Arial,sans-serif;--radius:16px;background:var(--bg-canvas);color:var(--text-primary)}

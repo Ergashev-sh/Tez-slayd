@@ -11,12 +11,18 @@ from typing import Any
 
 from universal_layout_engine import build_layout_plan
 from src.templates import builtin, catalog
+from design_system.themes import THEMES as DESIGN_THEMES
 
-MAX_SLIDES = 25
+MAX_SLIDES = 30
 THEMES = {
     template_id: metadata["display_name"]
     for template_id, metadata in builtin._THEMES.items()
 }
+THEMES.update({theme_id: theme.name for theme_id, theme in DESIGN_THEMES.items()})
+
+
+def _catalog_theme(theme_id: str) -> str:
+    return theme_id if theme_id in builtin._THEMES or builtin.is_presenton_template(theme_id) else "minimalist-light"
 ROLES = {"title", "agenda", "introduction", "content", "image", "table",
          "chart", "conclusion", "references", "thanks"}
 ARCHETYPES = {
@@ -24,6 +30,23 @@ ARCHETYPES = {
     "comparison", "process", "timeline", "data_table", "chart",
     "visual_story", "quote", "conclusion", "references", "thanks",
 }
+
+
+
+def _icon_svg(value: Any) -> str:
+    """Render a fixed Lucide-like SVG; model-provided SVG is never trusted."""
+    name = str(value or "").strip().casefold().replace(" ", "-")
+    paths = {
+        "lightbulb": '<path d="M9 18h6M10 22h4M8 14a7 7 0 1 1 8 0c-1 1-1 2-1 3h-6c0-1-1-2-1-3"/>',
+        "chart": '<path d="M3 3v18h18M7 14l4-4 4 3 5-7"/>',
+        "users": '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/>',
+        "target": '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+        "shield": '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11"/>',
+        "globe": '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/>',
+        "rocket": '<path d="M4 20c4-1 5-3 5-5M12 15l-3-3c2-4 6-7 12-8-1 6-4 10-8 12z"/>',
+    }
+    path = paths.get(name, '<path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/>')
+    return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>'
 
 
 def _safe_text(value: Any) -> str:
@@ -158,7 +181,7 @@ def _render_cards(cards: Any) -> str:
     for card in cards[:4]:
         if not isinstance(card, dict):
             continue
-        icon = _safe_text(card.get("icon") or "•")
+        icon = _icon_svg(card.get("icon"))
         heading = _safe_text(card.get("heading") or "")
         body = _safe_text(card.get("body") or "")
         metric = _safe_text(card.get("metric_or_badge") or "")
@@ -224,7 +247,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
         or slide.get("layout_type")
         or ("visual_story" if role == "image" else role)
     )
-    has_image_slot = _has_image_slot(theme, str(archetype))
+    has_image_slot = _has_image_slot(_catalog_theme(theme), str(archetype))
     title = _safe_text(slide.get("title", ""))
     subtitle = _safe_text(slide.get("subtitle", ""))
     body = _safe_text(slide.get("body", ""))
@@ -424,7 +447,7 @@ def render_deck_html(
 ) -> str:
     """Render up to 25 slides using the shared semantic layout plan."""
     if not isinstance(slides, list) or not 10 <= len(slides) <= MAX_SLIDES:
-        raise ValueError("Taqdimot 10 tadan 25 tagacha slayd bo‘lishi kerak.")
+        raise ValueError("Taqdimot 10 tadan 30 tagacha slayd bo‘lishi kerak.")
     if not isinstance(theme, str) or theme not in THEMES:
         raise ValueError(f"Noma’lum dizayn: {theme}")
 
@@ -453,9 +476,10 @@ def render_deck_html(
                    for plan in raw_plans)):
         raw_plans = generated_plan["plans"]
 
+    catalog_theme = _catalog_theme(theme)
     compatibility_catalog = (
         layout_catalog if isinstance(layout_catalog, list)
-        else builtin.build_manifest(theme)["layout_catalog"]
+        else builtin.build_manifest(catalog_theme)["layout_catalog"]
     )
     resolved_layouts = catalog.resolve_layout_compatibility(
         {"layout_catalog": compatibility_catalog}, raw_plans
@@ -486,11 +510,12 @@ def render_deck_html(
     )
     articles = articles.replace("{total}", str(len(clean)))
     return (
-        '<!doctype html><html lang="uz"><head><meta charset="utf-8">'
+        f'<!doctype html><html lang="uz" data-theme="{_safe_text(theme)}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<title>{_safe_text(title)}</title>'
+        '<link rel="stylesheet" href="/miniapp/static/css/themes.css">'
         '<link rel="stylesheet" href="/miniapp/static/css/slide-themes.css">'
         '<link rel="stylesheet" href="/miniapp/static/css/slide-renderer.css">'
         + (f'<style>{_presenton_theme_css(theme)}</style>' if builtin.is_presenton_template(theme) else '')
-        + '</head><body><main class="deck">' + articles + '</main></body></html>'
+        + f'</head><body><main class="deck">' + articles + '</main></body></html>'
     )

@@ -190,7 +190,11 @@
     ["landmark", "Landmark"], ["modern", "Modern"], ["momentum", "Momentum"],
     ["mosaic", "Mosaic"], ["nova", "Nova"], ["pulse", "Pulse"],
     ["signal", "Signal"], ["standard", "Standard"], ["swift", "Swift"],
-    ["verdant", "Verdant"]
+    ["verdant", "Verdant"],
+    ["midnight_tech", "Midnight Tech"], ["minimal_editorial", "Minimal Editorial"],
+    ["corporate_royal", "Corporate Royal"], ["emerald_growth", "Emerald Growth"],
+    ["warm_terracotta", "Warm Terracotta"], ["cyber_violet", "Cyber Violet"],
+    ["clean_slate", "Clean Slate"], ["sunset_pitch", "Sunset Pitch"]
   ];
   const EDITOR_LAYOUT_LABELS = [
     ["title", "Muqova"], ["agenda", "Reja"], ["introduction", "Kirish"],
@@ -328,6 +332,29 @@
   }
 
   function bindDeckEditor() {
+    const previewHost = editorNode("deckEditorFrame").parentElement;
+    if (previewHost && !editorNode("liveThemeSwitcher")) {
+      const switcher = document.createElement("div");
+      switcher.id = "liveThemeSwitcher";
+      switcher.className = "live-theme-switcher";
+      switcher.setAttribute("aria-label", "Dizayn mavzusini tanlash");
+      const canonicalThemes = new Set(["midnight_tech","minimal_editorial","corporate_royal","emerald_growth","warm_terracotta","cyber_violet","clean_slate","sunset_pitch"]);
+      EDITOR_THEMES.filter(([id]) => canonicalThemes.has(id)).forEach(([id,label]) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.themeId = id;
+        button.textContent = label;
+        button.addEventListener("click", () => {
+          const select = editorNode("editorThemeSelect");
+          select.value = id;
+          select.dispatchEvent(new Event("change", {bubbles:true}));
+          switcher.querySelectorAll("button").forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+        });
+        switcher.appendChild(button);
+      });
+      previewHost.insertBefore(switcher, editorNode("deckEditorFrame"));
+    }
+
     const open = editorNode("openDeckEditorBtn");
     if (open) open.addEventListener("click", () => openDeckEditor(activeOrderId));
     const close = editorNode("closeDeckEditorBtn");

@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from src.templates import builtin, catalog
+from design_system.themes import THEMES as DESIGN_THEMES
 from src.templates.slide_renderer import THEMES as RENDERER_THEMES
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -63,7 +64,7 @@ class ValidateManifestTests(unittest.TestCase):
         }
         self.assertTrue(legacy_ids.issubset(builtin._THEMES))
         self.assertEqual(set(builtin.PRESENTON_TEMPLATE_IDS), presenton_ids)
-        self.assertEqual(set(builtin._THEMES), legacy_ids | presenton_ids)
+        self.assertEqual(set(builtin._THEMES), legacy_ids | presenton_ids | set(DESIGN_THEMES))
         for theme_id in builtin._THEMES:
             with self.subTest(theme=theme_id):
                 tokens = builtin.get_theme(theme_id)
