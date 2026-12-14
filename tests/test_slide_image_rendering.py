@@ -49,6 +49,17 @@ class SlideImageRenderingTests(unittest.TestCase):
             self.assertIsNotNone(picture)
             self.assertEqual(len(slide.shapes), 1)
 
+    def test_html_preview_does_not_inject_image_without_layout_slot(self):
+        data_uri = "data:image/jpeg;base64," + "b" * 32
+        html = _render_slide(
+            {"role": "content", "title": "Oddiy kontent", "bullets": ["Matn saqlanadi."], "image_url": data_uri},
+            4,
+            "academic-blue",
+            {"selected_archetype": "single_focus"},
+        )
+        self.assertIn("Oddiy kontent", html)
+        self.assertNotIn(data_uri, html)
+
     def test_html_preview_keeps_text_and_adds_optional_image(self):
         data_uri = "data:image/jpeg;base64," + "a" * 64
         html = _render_slide(
