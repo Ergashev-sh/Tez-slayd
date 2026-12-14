@@ -250,6 +250,14 @@ class ContentContractTests(unittest.TestCase):
         slide["layout_intent"] = {"semantic_archetype": "split_image_text"}
         slide["visual_intent"] = "image"
         slide["visual_data"] = {"image_alt": "Laboratoriya tajribasi"}
+        slide["body_blocks"] = [{
+            "type": "bullets",
+            "items": [
+                "Namuna steril idishga olinadi va laboratoriya tekshiruviga tayyorlanadi.",
+                "Asboblar kimyoviy tarkibni o‘lchab, natijalarni standart ko‘rsatkichlar bilan solishtiradi.",
+                "Mutaxassis aniqlangan og‘ishlarni izohlab, xavfsiz amaliy tavsiyalarni shakllantiradi.",
+            ],
+        }]
         slide["image_query"] = "modern chemistry laboratory"
         result = validate_presentation(payload)
         self.assertEqual(result["slides"][3]["image_query"], "modern chemistry laboratory")
