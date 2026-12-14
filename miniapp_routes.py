@@ -318,7 +318,15 @@ def _validate_editor_state(raw_state: object, cached: dict) -> dict:
             and isinstance(item.get("cards"), list)
             and 3 <= len(item["cards"]) <= 4
         )
-        if archetype in {"two_column", "comparison"} and not (has_comparison_sides or has_bento_cards):
+        has_split_text = (
+            archetype == "two_column"
+            and item.get("gamma_layout_type") == "split_image_text"
+            and isinstance(item.get("bullets"), list)
+            and len(item["bullets"]) >= 3
+        )
+        if archetype in {"two_column", "comparison"} and not (
+            has_comparison_sides or has_bento_cards or has_split_text
+        ):
             raise ValueError(f"{index}-slayd comparison/bento layout uchun kartochka yoki ikki tomonli ma'lumot kerak.")
         if archetype in {"process", "timeline"} and not (item.get("steps") or item.get("events")):
             raise ValueError(f"{index}-slayd sequence layout uchun bosqichlar kerak.")
