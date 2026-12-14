@@ -970,10 +970,11 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
         "Sen taqdimot arxitektorisan. Quyidagi mavzu uchun aynan "
         + str(slide_count) + " slaydlik ixcham STRUKTURAVIY OUTLINE yarat.\n"
         + "Mavzu: " + topic + "\n"
-        + "Har slayd uchun faqat title, visual_type (content, comparison, process, timeline, table, chart yoki image) "
-        + "va key_points (2-3 qisqa band) ber. To'liq izoh yoki uzun bullet yozma. "
+        + "Har slayd uchun title, layout_type (hero_title, split_image_text, bento_grid, big_stats, comparison_columns, timeline_steps yoki key_takeaway_quote), "
+        + "visual_type (content, comparison, process, timeline, table, chart yoki image) va key_points (2-3 qisqa band) ber. "
+        + "Ketma-ket uchta slaydda bir xil oddiy ro‘yxat layoutini tanlama. Image layoutlar umumiy slaydlarning 40–50 foizini tashkil qilsin. "
         + "1-muqova, 2-reja, 3-kirish, oxiridan 3-xulosa, oxiridan 2-manbalar, oxirgi-rahmat bo'lsin. "
-        + "Sarlavhalar takrorlanmasin. Faqat JSON: " + '{"slides":[{"title":"...","visual_type":"content","key_points":["..."]}]}'
+        + "Sarlavhalar takrorlanmasin. Faqat JSON: " + '{"slides":[{"title":"...","layout_type":"bento_grid","visual_type":"content","key_points":["..."]}]}'
     )
     structure = None
     structure_error = None
@@ -1008,15 +1009,44 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
                     title = "Foydalanilgan manbalar"
                 elif index == slide_count:
                     title = "E’tiboringiz uchun rahmat"
-                visual_type = str(item.get("visual_type") or "content")
+                visual_type = str(item.get("visual_type") or "content").strip().casefold()
                 if visual_type not in {"content", "comparison", "process", "timeline", "table", "chart", "image"}:
                     visual_type = "content"
+                layout_type = str(item.get("layout_type") or "").strip().casefold()
+                if layout_type not in {
+                    "hero_title", "split_image_text", "bento_grid", "big_stats",
+                    "comparison_columns", "timeline_steps", "key_takeaway_quote",
+                }:
+                    layout_type = {
+                        "image": "split_image_text", "chart": "big_stats",
+                        "comparison": "comparison_columns", "process": "timeline_steps",
+                        "timeline": "timeline_steps",
+                    }.get(visual_type, "bento_grid")
+                if index == 1:
+                    layout_type, visual_type = "hero_title", "content"
+                elif index == 2:
+                    layout_type, visual_type = "bento_grid", "content"
+                elif index == slide_count - 2:
+                    layout_type, visual_type = "bento_grid", "content"
+                elif index == slide_count - 1:
+                    layout_type, visual_type = "bento_grid", "content"
+                elif index == slide_count:
+                    layout_type, visual_type = "hero_title", "content"
                 structure.append({
                     "index": index,
                     "title": title,
+                    "layout_type": layout_type,
                     "visual_type": visual_type,
                     "key_points": [str(point).strip() for point in points[:3] if str(point).strip()],
                 })
+            # Avoid three consecutive list-like layouts across chunk boundaries.
+            for position in range(3, len(structure)):
+                last_three = [entry["layout_type"] for entry in structure[position - 3:position]]
+                if len(set(last_three)) == 1 and position not in {
+                    0, 1, 2, slide_count - 3, slide_count - 2, slide_count - 1
+                }:
+                    structure[position]["layout_type"] = "comparison_columns"
+                    structure[position]["visual_type"] = "comparison"
             break
         except Exception as exc:
             structure_error = exc
@@ -1091,6 +1121,7 @@ async def _generate_outline_chunks(provider, topic: str, slide_count: int, base_
                 for offset, slide in enumerate(chunk_slides):
                     expected = chunk_plan[offset]
                     slide["title"] = expected["title"]
+                    slide["layout_type"] = expected["layout_type"]
                     slide["visual_type"] = expected["visual_type"]
                 generated.extend(chunk_slides)
                 last_error = None
