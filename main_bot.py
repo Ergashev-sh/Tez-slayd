@@ -410,6 +410,8 @@ class SlideContent:
     attribution: str = ""
     image_alt: str = ""
     image_query: str = ""
+    layout_type: str = ""
+    cards: list[dict] = field(default_factory=list)
     image_url: str = ""
     image_path: str = ""
 
@@ -473,7 +475,45 @@ def _parse_outline(
             subject = str(topic or "Mavzu").strip()[:75]
             title = f"{subject} — {index}-slayd" if subject else f"Slayd {index}"
 
+        raw_layout_type = "" if is_thanks_slide else str(item.get("layout_type") or "").strip().casefold()
+        layout_visual_map = {
+            "hero_title": "content",
+            "split_image_text": "image",
+            "bento_grid": "content",
+            "big_stats": "chart",
+            "comparison_columns": "comparison",
+            "timeline_steps": "process",
+            "key_takeaway_quote": "content",
+        }
+        allowed_layout_types = set(layout_visual_map)
+        if raw_layout_type not in allowed_layout_types:
+            raw_layout_type = ""
+        raw_cards = [] if is_thanks_slide else item.get("cards", [])
+        cards: list[dict] = []
+        if isinstance(raw_cards, list):
+            for raw_card in raw_cards[:4]:
+                if not isinstance(raw_card, dict):
+                    continue
+                icon = str(raw_card.get("icon") or "•").strip()[:8]
+                heading = str(raw_card.get("heading") or "").strip()[:60]
+                body = str(raw_card.get("body") or "").strip()[:400]
+                metric = str(raw_card.get("metric_or_badge") or "").strip()[:50]
+                if not heading or not body:
+                    continue
+                clean_card = {"icon": icon, "heading": heading, "body": body}
+                if metric:
+                    clean_card["metric_or_badge"] = metric
+                cards.append(clean_card)
+
         raw_bullets = item.get("bullets")
+        if not is_thanks_slide and cards and not (
+            isinstance(raw_bullets, list) and any(isinstance(value, str) and value.strip() for value in raw_bullets)
+        ):
+            bullets = [
+                f"{card['icon']} {card['heading']} — {card['body']}"
+                for card in cards
+            ]
+
         if is_thanks_slide:
             # Gemini ba'zan rahmat slaydiga ham asosiy matn yuboradi.
             # Bu slaydning yagona vazifasi yakunlash: ortiqcha kontentni tashlaymiz.
@@ -488,7 +528,10 @@ def _parse_outline(
         else:
             bullets = []
 
-        raw_visual_type = "content" if is_thanks_slide else item.get("visual_type", "content")
+        raw_visual_type = (
+            "content" if is_thanks_slide
+            else item.get("visual_type") or layout_visual_map.get(raw_layout_type, "content")
+        )
         visual_key = str(raw_visual_type or "").strip().casefold()
         visual_aliases = {"timeline": "process", "roadmap": "process", "steps": "process", "versus": "comparison", "pros_cons": "comparison", "stats": "chart", "numbers": "chart", "kpi": "chart", "metrics": "chart", "grid": "content", "cards": "content", "summary": "content", "conclusion": "content"}
         visual_key = visual_aliases.get(visual_key, visual_key)
@@ -737,6 +780,8 @@ def _parse_outline(
             attribution="" if is_thanks_slide else str(item.get("attribution") or "").strip(),
             image_alt=image_alt,
             image_query=image_query,
+            layout_type=raw_layout_type,
+            cards=[] if is_thanks_slide else cards,
         ))
 
     # Validate the complete Gemini result against the shared semantic contract
