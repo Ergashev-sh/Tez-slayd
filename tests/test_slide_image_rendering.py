@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import io
 import tempfile
 import unittest
@@ -29,6 +30,9 @@ class SlideImageRenderingTests(unittest.TestCase):
             self.assertAlmostEqual(picture.crop_left, picture.crop_right, places=4)
             self.assertEqual(picture.width, 4 * 914400)
             self.assertEqual(picture.height, 4 * 914400)
+            data_uri = "data:image/jpeg;base64," + base64.b64encode(image_path.read_bytes()).decode("ascii")
+            embedded = _add_picture_cover(slide, data_uri, 6, 1, 4, 4)
+            self.assertIsNotNone(embedded)
 
     def test_presenton_image_component_uses_order_asset(self):
         with tempfile.TemporaryDirectory() as directory:
