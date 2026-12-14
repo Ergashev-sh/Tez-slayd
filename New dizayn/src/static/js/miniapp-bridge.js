@@ -190,7 +190,11 @@
     ["landmark", "Landmark"], ["modern", "Modern"], ["momentum", "Momentum"],
     ["mosaic", "Mosaic"], ["nova", "Nova"], ["pulse", "Pulse"],
     ["signal", "Signal"], ["standard", "Standard"], ["swift", "Swift"],
-    ["verdant", "Verdant"]
+    ["verdant", "Verdant"],
+    ["midnight_tech", "Midnight Tech"], ["minimal_editorial", "Minimal Editorial"],
+    ["corporate_royal", "Corporate Royal"], ["emerald_growth", "Emerald Growth"],
+    ["warm_terracotta", "Warm Terracotta"], ["cyber_violet", "Cyber Violet"],
+    ["clean_slate", "Clean Slate"], ["sunset_pitch", "Sunset Pitch"]
   ];
   const EDITOR_LAYOUT_LABELS = [
     ["title", "Muqova"], ["agenda", "Reja"], ["introduction", "Kirish"],
@@ -334,7 +338,8 @@
       switcher.id = "liveThemeSwitcher";
       switcher.className = "live-theme-switcher";
       switcher.setAttribute("aria-label", "Dizayn mavzusini tanlash");
-      EDITOR_THEMES.filter(([id]) => ["midnight_tech","minimal_editorial","corporate_royal","emerald_growth","warm_terracotta","cyber_violet","clean_slate","sunset_pitch"].includes(id)).forEach(([id,label]) => {
+      const canonicalThemes = new Set(["midnight_tech","minimal_editorial","corporate_royal","emerald_growth","warm_terracotta","cyber_violet","clean_slate","sunset_pitch"]);
+      EDITOR_THEMES.filter(([id]) => canonicalThemes.has(id)).forEach(([id,label]) => {
         const button = document.createElement("button");
         button.type = "button";
         button.dataset.themeId = id;
@@ -359,7 +364,8 @@
     editorNode("editorThemeSelect").addEventListener("change", (event) => {
       if (!editorState) return;
       editorState.theme_id = event.target.value;
-      const catalogTheme = ["midnight_tech","minimal_editorial","corporate_royal","emerald_growth","warm_terracotta","cyber_violet","clean_slate","sunset_pitch"].includes(editorState.theme_id) ? "minimalist-light" : editorState.theme_id;
+      const canonicalThemes = ["midnight_tech","minimal_editorial","corporate_royal","emerald_growth","warm_terracotta","cyber_violet","clean_slate","sunset_pitch"];
+      const catalogTheme = canonicalThemes.includes(editorState.theme_id) ? "minimalist-light" : editorState.theme_id;
       editorState.slides.forEach((slide) => { slide.layout_id = catalogTheme + ":" + slide.selected_archetype + ":v1"; });
       scheduleEditorPreview();
     });
@@ -388,8 +394,7 @@
     editorNode("editorBulletsInput").addEventListener("input", (event) => {
       if (!editorState) return;
       editorState.slides[Number(slideSelect.value)].bullets = event.target.value
-        .split(/\r?
-/).map((item) => item.trim()).filter(Boolean);
+        .split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
       scheduleEditorPreview();
     });
     editorNode("exportEditedDeckBtn").addEventListener("click", exportEditedDeck);
