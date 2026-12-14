@@ -323,31 +323,22 @@ def _render_vector(slide, component: dict, colors: dict) -> None:
 # ---------------------------------------------------------------------------
 
 def _render_image(slide, component: dict, theme_id: str, item: dict | None = None):
-    """Use the fetched slide image when present; otherwise retain template artwork."""
+    """Render only an order-bound fetched image into a declared image slot."""
     item = item or {}
     source = item.get("image_path")
     stream = None
     if not source:
         data_uri = str(item.get("image_url") or "")
-        if data_uri.startswith("data:image/") and ";base64," in data_uri:
+        if data_uri.startswith("data:image/jpeg;base64,"):
             try:
                 stream = io.BytesIO(base64.b64decode(data_uri.split(",", 1)[1], validate=True))
                 source = stream
             except (ValueError, TypeError):
-                stream = None
+                return None
     if not source:
-        src = component.get("data") or component.get("src") or component.get("path") or component.get("file")
-        if not isinstance(src, str) or not src:
-            return None
-        theme_root = (TEMPLATES_ROOT / theme_id).resolve()
-        image_path = (theme_root / src).resolve()
-        if theme_root != image_path and theme_root not in image_path.parents:
-            log.warning("presenton_image_path_rejected theme=%s src=%r", theme_id, src)
-            return None
-        if image_path.suffix.casefold() not in {".png", ".jpg", ".jpeg"} or not image_path.is_file():
-            log.debug("presenton_image_missing theme=%s src=%r", theme_id, src)
-            return None
-        source = str(image_path)
+        # Existing Presenton stock/placeholder image nodes remain untouched;
+        # a missing Pexels result must never change template geometry/content.
+        return None
     x, y, w, h = _get_box(component)
     picture = slide.shapes.add_picture(
         source, Emu(_emu_x(x)), Emu(_emu_y(y)), Emu(_emu_w(w)), Emu(_emu_h(h)),
