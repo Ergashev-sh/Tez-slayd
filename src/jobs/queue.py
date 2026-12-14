@@ -132,8 +132,7 @@ def claim_next_job(conn: sqlite3.Connection, now: float | None = None) -> dict |
         return None
     cur = conn.execute(
         """UPDATE generation_jobs SET status='processing',attempts=attempts+1,
-           progress=CASE WHEN progress<5 THEN 5 ELSE progress END,
-           progress_stage=CASE WHEN progress_stage IS NULL OR progress_stage='' THEN 'Navbatga olindi' ELSE progress_stage END,
+           progress=5,progress_stage='Navbatga olindi',
            locked_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='queued'""",
         (current, int(row["id"])),
     )
