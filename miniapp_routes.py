@@ -519,7 +519,7 @@ def _set_order_progress(order_id: int, progress: int, stage: str) -> None:
         conn.execute(
             """UPDATE miniapp_orders
                SET progress=MAX(progress,?),progress_stage=?,updated_at=CURRENT_TIMESTAMP
-               WHERE id=? AND status IN ('queued','processing')""",
+               WHERE id=? AND status IN ('queued','processing','sent')""",
             (value, label, order_id),
         )
 
