@@ -15,6 +15,7 @@ from src.jobs.queue import (
     pending_failed_jobs,
     queue_diagnostics,
     record_sqlite_busy,
+    update_progress,
 )
 
 
@@ -35,7 +36,25 @@ class GenerationQueueTests(unittest.TestCase):
         self.assertEqual(job["attempt"], 1)
         self.assertIsNone(claim_next_job(self.conn, now=self.now + 2))
         complete_job(self.conn, job["id"])
+        completed = self.conn.execute(
+            "SELECT status,progress,progress_stage FROM generation_jobs WHERE id=?", (job["id"],)
+        ).fetchone()
+        self.assertEqual((completed["status"], completed["progress"], completed["progress_stage"]),
+                         ("completed", 100, "Yakunlandi"))
         self.assertIsNone(claim_next_job(self.conn, now=self.now + 200))
+
+    def test_progress_is_monotonic_and_terminal_failure_preserves_last_value(self):
+        enqueue_generation_job(self.conn, 31, {"topic": "Progress"})
+        job = claim_next_job(self.conn, now=self.now + 1)
+        self.assertTrue(update_progress(self.conn, job["id"], 45, "Matn yozilmoqda"))
+        self.assertTrue(update_progress(self.conn, job["id"], 30, "Eski bosqich"))
+        self.conn.execute("UPDATE generation_jobs SET attempts=3 WHERE id=?", (job["id"],))
+        self.assertTrue(fail_job(self.conn, job["id"], 3, "PermanentError", now=self.now + 2))
+        row = self.conn.execute(
+            "SELECT status,progress,progress_stage FROM generation_jobs WHERE id=?", (job["id"],)
+        ).fetchone()
+        self.assertEqual((row["status"], row["progress"], row["progress_stage"]),
+                         ("failed", 45, "Eski bosqich"))
 
     def test_failed_job_retries_then_dead_letters(self):
         enqueue_generation_job(self.conn, 13, {"topic": "Retry"})
