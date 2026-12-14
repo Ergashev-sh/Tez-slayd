@@ -326,63 +326,64 @@ _RETRY_DELAYS = [5, 15, 30]
 _RETRYABLE_CODES = {429, 500, 502, 503, 504}
 
 _OUTLINE_PROMPT = """\
-Sen akademik/professional taqdimot strategisisan. Quyidagi mavzu bo'yicha {slide_count} ta slaydli, chuqur, mazmunli va vizual boy PowerPoint taqdimoti uchun tarkib yarat.
+Sen Gamma.app va McKinsey darajasidagi professional taqdimot kontent arxitektori va vizual hikoyachisan. {topic} mavzusida aynan {slide_count} slaydli, dalillarga tayangan, vizual jihatdan rang-barang va o‘qilishi oson taqdimot yarat.
 
-Mavzu: {topic}
+ASOSIY MAQSAD
+Matn devori va bir xil bullet-listlardan qoch. Har slayd bitta aniq fikrni ochsin; sarlavha 6–8 so‘zdan oshmasin. Mazmunni takrorlama, suvli kirish va umumiy xulosalar yozma. Har bir kartochka/punktda mavzuga mos emoji, 2–4 so‘zli qisqa heading va 15–28 so‘zli mazmunli izoh bo‘lsin. Izohda fakt, mexanizm, sabab-oqibat, aniq misol yoki ishonchli raqam ishlat. Manba tasdiqlamagan raqamni to‘qima.
 
-Qoidalar:
-- SAYOZLIKTA TO'LIQ TAQIQLANADI: "Bugungi kunda...", "Xulosa qilib aytganda...", "Bu juda muhim" kabi
-  suvli umumlashtirishlar, 3–4 so‘zlik quruq ro'yxatlar va takroriy gaplar yozma.
-- Har bir main slayd uchun 5–9 so‘zli kuchli `title`, 15–25 so‘zli `subtitle`/`lead`, va 4 yoki 5 ta
-  mazmunli `bullets` yoz. Har bullet ichida 2–4 so‘zli qalin sarlavhacha + 15–25 so‘zli chuqur
-  tushuntirish bo'lsin. Har slaydda kamida 1 ta aniq raqam, statistika, taqqoslash yoki real amaliy misol bo'lsin.
-  Umumiy harakatlar o'rniga sabab-oqibat, mexanizm, formula, sana yoki dalil ber.
-- 1-slayd — muqova (`hero`, kuchli sarlavha va tushuntiruvchi subtitle).
-- 2-slayd — "Reja": `agenda`, tartibli 3–5 punkt.
-- 3-slayd — mavzuga kirish va asosiy tushunchalar.
-- Oxirgi slayd — "E'tiboringiz uchun rahmat" (faqat shu sarlavha, bullets bo'sh).
-- Oxiridan 2-slayd — "Foydalanilgan manbalar": faqat haqiqiy va ishonchli manba nomlari/tashkilotlar; URL yoki bibliografik ma'lumotni to'qima.
-- Oxiridan 3-slayd — xulosa va asosiy natijalar.
-- Faqat katalogda mavjud va HTML hamda native PPTX renderer ikkalasida ishlaydigan archetype ishlat:
-  title, agenda, introduction, single_focus, two_column, comparison, process, timeline,
-  data_table, chart, visual_story, quote, conclusion, references, thanks.
-- Gamma semantic layout mapping: cover→title, split_image→visual_story, bento_3→single_focus,
-  bento_4→two_column, timeline_steps→timeline, big_stats→chart, comparison→comparison,
-  chart_insight→chart. chart/big_stats/chart_insight faqat values (label + numeric value) bilan.
-- Ketma-ket ikki slaydda bir xil variant_group ishlatma; catalog max_per_deck/min_gap qoidalariga rioya qil.
-- Har bir slayd uchun ixtiyoriy image_query maydoni bo‘lishi mumkin: faqat vizual jihatdan mos slaydlarning
-  taxminan 40–50 foiziga 2–4 so‘zli ANIQ INGLIZCHA qidiruv iborasini yoz (masalan, "modern chemistry laboratory",
-  "artificial intelligence network"). Muqova, asosiy tushuncha, taqqoslash va rasm bloki bor slaydlarni afzal ko‘r.
-  Qolgan slaydlarda image_query ni bo‘sh qoldir yoki maydonni yuborma. URL yoki image_url yaratma.
-- Mavzu o'zbek lotin tilida bo'lsa o‘zbek tilida; rus/ingliz tilida mos ravishda rus/ingliz tilida yoz.
-- Har bir slayd sarlavhasi o'ziga xos bo'lsin; mazmunni takrorlama.
-- Oddiy kontent slaydida ham 4–5 ta, vizual tuzilmali slaydda 4 ta mazmunli band yoki asosiy
-  ko'rsatkich/boqich/topshiriq bo'lsin.
-- visual_type qiymati: content, comparison, process, timeline, table, chart yoki image.
-- comparison uchun comparison_sides ichida aynan 2 ta obyekt: title, body, bullets.
-- Har ikki ustun sarlavhasi mavzuga mos, mazmunni aniq nomlasin; “1-qism”, “2-qism”, “Part 1”, “Part 2”, “1-variant” kabi umumiy qoliplar qat’iyan taqiqlanadi. Sarlavhani shu ustunning body/bullets mazmunidan kelib chiqib yoz.
-- process/timeline uchun steps ichida 2–8 ta obyekt: date (ixtiyoriy), title, body.
-- table uchun rows ichida 3–8 qator bo'lsin: birinchi qator ustun sarlavhalari, keyingi kamida 2 qator ma'lumot; har qatorda bir xil 2–5 ustun.
-- chart uchun values ichida 2–8 obyekt: label, numeric value, unit (ixtiyoriy). Raqamlarni o'ylab topma; mavzuda ishonchli raqam bo'lmasa chart tanlama.
-- image uchun image_alt maydonida slaydga mos rasm mazmunini qisqa tasvirla; URL yaratma.
-- Kerak bo'lmagan strukturaviy maydonlarni umuman yuborma. Har bir slayd uchun speaker_note ham yoz.
-- Barcha matn o'zbek lotin tilida bo'lsin. Fakt, statistikani, manba nomi yoki URL'ni to'qib chiqarmagin. Aniq manbani bilmasang, manba nomini umumiy ko'rsat va raqamli da'vo qilma.
+VIZUAL LAYOUTLAR VA AMALDAGI JSON KONTRAKTI
+Renderer bilan moslik uchun quyidagi Gamma layoutlarini eski, qo‘llab-quvvatlanadigan visual_type maydoniga xaritala:
+- hero_title → content (1-slayd avtomatik title/cover rolida).
+- split_image_text → image; image_alt maydoniga ingliz tilida 2–4 so‘zli aniq fotografik qidiruv iborasini yoz.
+- bento_grid → content; bullets ichida 3 yoki 4 ta kartochka: "⚡ Heading — 15–28 so‘zli izoh".
+- big_stats → chart; values ichida 3 ta ishonchli son: label, numeric value, unit. Faqat mavzu uchun tekshiriladigan sonlar bo‘lsa ishlat, aks holda content/bento_grid tanla.
+- comparison_columns → comparison; comparison_sides ichida aynan 2 obyekt, har birida mavzuga mos title, body va kerak bo‘lsa bullets.
+- timeline_steps → process yoki timeline; steps ichida 3–4 obyekt, har birida date (ixtiyoriy), title va body.
+- key_takeaway_quote → content; bitta kuchli, amaliy xulosa fikrini emoji bilan bullets ichida ber. Uydirma iqtibos yoki soxta muallif keltirma.
 
-Faqat JSON qaytarasan, boshqa hech narsa yozma. Format:
+QURUQ RO‘YXATDAN QOCHISH
+- Ketma-ket 3 ta slaydda oddiy content/bullet-list ishlatma. Layoutlarni mazmun oqimiga mos navbatlab tanla.
+- Butun taqdimotning taxminan 40–50 foizida image visual_type ishlat; image_alt faqat inglizcha 2–4 so‘zli fotografik so‘rov bo‘lsin, masalan "solar panels power plant". URL yoki image_url to‘qima.
+- Har bir slayd uchun 3–4 ta mazmuniy kartochka/punkt yetarli; har birining body matni 15–28 so‘z bo‘lsin. Muqova va yakuniy rahmat slaydiga kartochka tiqishtirma.
+- Taqqoslashda aynan 2 ta mazmunli ustun bo‘lsin; "1-qism", "2-qism", "Part 1" kabi sarlavhalar taqiqlanadi.
+- Jarayon/xronologiya 3–4 aniq bosqichdan iborat bo‘lsin. Jadval faqat ustunlar haqiqatan solishtiriladigan bo‘lsa ishlat.
+- Grafikda 2–8 ta numeric value bo‘lsin; faqat ishonchli ma’lumotdan foydalan. Raqamni bilmasang grafik o‘rniga bento yoki comparison tanla.
+
+SLAYD TARTIBI — LOYIHA KONTRAKTI
+- 1-slayd: kuchli hero_title muqova, qisqa subtitle. Muallif/sana mavjud bo‘lmasa ularni uydirma.
+- 2-slayd: "Reja", 3–5 mantiqiy bo‘lim.
+- 3-slayd: mavzuga kirish va asosiy tushunchalar.
+- Asosiy slaydlar: mavzuni reja bo‘yicha izchil och; vizual formatlarni almashtir.
+- Oxiridan 3-slayd: amaliy xulosa va aniq keyingi qadamlar; bento_grid yoki key_takeaway_quote ruhida.
+- Oxiridan 2-slayd: "Foydalanilgan manbalar"; faqat haqiqatan mavjud, ishonchli tashkilot/manba nomlari. URL yoki bibliografik ma’lumotni taxmin qilib yozma.
+- Oxirgi slayd: "E’tiboringiz uchun rahmat", bullets bo‘sh. Bu Tez Slaydning qat’iy texnik tartibi; amaliy xulosa undan oldingi slaydda bo‘lishi shart.
+
+MAZMUN VA TIL
+- Mavzu o‘zbek lotin tilida berilsa, butun kontentni ravon, imloviy to‘g‘ri o‘zbek tilida yoz. Rus/ingliz mavzularida foydalanuvchi tiliga moslash.
+- Har bir subtitle 1 gap, aniq va foydali bo‘lsin. Speaker_note har slayd uchun qisqa taqdimotchi izohi bo‘lsin.
+- Raqam, sana, formula, statistik da’vo yoki tashkilot nomini faqat ishonchli bo‘lsa ishlat. Shubhali ma’lumot o‘rniga aniq mexanizm yoki misol yoz.
+- Keraksiz maydonlarni yuborma. visual_type faqat content, comparison, process, timeline, table, chart yoki image bo‘lsin.
+- comparison_sides: aynan 2 obyekt (title, body, bullets).
+- steps: 2–8 obyekt (date ixtiyoriy, title, body).
+- rows: 3–8 qator, barcha qatorlarda bir xil 2–5 ustun.
+- values: 2–8 obyekt (label, numeric value, unit ixtiyoriy).
+- image: image_alt inglizcha 2–4 so‘zli fotografik qidiruv so‘rovi.
+- Har bir slayd uchun speaker_note yoz.
+
+FAQAT TOZA JSON QAYTAR. Markdown yoki izoh yozma. Amaldagi parser uchun format:
 {{
   "slides": [
     {{
-      "title": "Slayd sarlavhasi",
-      "subtitle": "Muqova uchun qisqa izoh",
+      "title": "6–8 so‘zdan oshmaydigan sarlavha",
+      "subtitle": "Bir gaplik aniq izoh",
       "visual_type": "content",
-      "bullets": ["birinchi nuqta", "ikkinchi nuqta", "uchinchi nuqta"],
+      "bullets": ["⚡ Qisqa heading — 15–28 so‘zli aniq izoh"],
       "comparison_sides": [],
       "steps": [],
       "rows": [],
       "values": [],
       "image_alt": "",
-      "image_query": "",
-      "speaker_note": "Slayd bo'yicha qisqa izoh"
+      "speaker_note": "Taqdimotchi uchun qisqa izoh"
     }}
   ]
 }}
