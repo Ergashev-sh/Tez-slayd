@@ -2011,3 +2011,7 @@ html[data-theme="dark"] .tpl-thumb .mini-slide-heading {
   background: var(--primary);
   transition: width 250ms ease;
 }
+
+.live-theme-switcher{display:flex;gap:7px;overflow-x:auto;padding:8px 2px;margin-bottom:10px;scrollbar-width:thin}
+.live-theme-switcher button{flex:0 0 auto;border:1px solid var(--border-color,#dbe3ef);border-radius:999px;padding:7px 11px;background:var(--bg-card,#fff);color:var(--text-primary,#172033);font-size:12px;font-weight:700}
+.live-theme-switcher button[aria-pressed="true"]{background:var(--accent-soft,#dbeafe);border-color:var(--accent-primary,#2563eb);color:var(--accent-primary,#2563eb)}
