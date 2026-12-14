@@ -37,10 +37,12 @@ TEMPLATES = {
     template_id: metadata["display_name"]
     for template_id, metadata in builtin_templates._THEMES.items()
 }
+TEMPLATES.update({theme_id: theme.name for theme_id, theme in DESIGN_THEMES.items()})
 TEMPLATE_ACCENTS = {
     template_id: builtin_templates.get_theme(template_id)["accent"]
-    for template_id in TEMPLATES
+    for template_id in builtin_templates._THEMES
 }
+TEMPLATE_ACCENTS.update({theme_id: theme.accent_primary.lstrip("#") for theme_id, theme in DESIGN_THEMES.items()})
 
 
 def _verify_init_data(raw: str) -> dict:
