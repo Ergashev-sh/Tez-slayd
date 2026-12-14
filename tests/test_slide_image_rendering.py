@@ -96,6 +96,50 @@ class SlideImageRenderingTests(unittest.TestCase):
         self.assertNotIn("image-placeholder", html)
 
 
+    def test_html_preview_renders_three_large_stat_tiles(self):
+        html = _render_slide(
+            {
+                "role": "chart",
+                "title": "Asosiy ko‘rsatkichlar",
+                "gamma_layout_type": "big_stats",
+                "values": [
+                    {"label": "Samaradorlik", "value": 87, "unit": "%"},
+                    {"label": "Tezlik", "value": 3.5, "unit": "x"},
+                    {"label": "Uzluksizlik", "value": 24, "unit": "/7"},
+                ],
+            },
+            6,
+            "academic-blue",
+            {"selected_archetype": "chart"},
+        )
+        self.assertIn("gamma-stat-grid", html)
+        self.assertIn("87%", html)
+        self.assertIn("3.5x", html)
+        self.assertIn("24/7", html)
+
+    def test_html_preview_renders_split_image_and_supporting_cards(self):
+        data_uri = "data:image/jpeg;base64," + "c" * 64
+        html = _render_slide(
+            {
+                "role": "image",
+                "title": "Laboratoriya jarayoni",
+                "gamma_layout_type": "split_image_text",
+                "image_url": data_uri,
+                "image_alt": "Chemistry laboratory",
+                "cards": [
+                    {"icon": "🧪", "heading": "Namuna olish", "body": "Mutaxassis namuna tarkibini tekshirish uchun steril idishga kerakli miqdordagi suyuqlikni oladi."},
+                    {"icon": "📊", "heading": "Natijani tahlil", "body": "Asboblar o‘lchovlarni qayd etadi, natijalarni standart qiymatlar bilan solishtiradi va og‘ishlarni aniqlaydi."},
+                ],
+            },
+            7,
+            "academic-blue",
+            {"selected_archetype": "visual_story"},
+        )
+        self.assertIn("gamma-split-layout", html)
+        self.assertIn('src="' + data_uri + '"', html)
+        self.assertIn("Namuna olish", html)
+
+
     def test_html_preview_keeps_text_and_adds_optional_image(self):
         data_uri = "data:image/jpeg;base64," + "a" * 64
         html = _render_slide(
