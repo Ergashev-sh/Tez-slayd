@@ -45,8 +45,8 @@ async def fetch_slide_images(slides: list[Any], api_key: str, order_id: int | st
     """Fetch unique landscape images concurrently; returns (index map, temp dir).
 
     Missing credentials, HTTP errors, bad images and timeouts are non-fatal.
-    At most three search/download tasks run concurrently and every request has
-    a five-second total timeout.
+    At most five search/download tasks run concurrently. Each slide task has
+    a hard five-second deadline; failures are isolated to that slide.
     """
     queries = []
     for index, slide in enumerate(slides):
@@ -60,7 +60,7 @@ async def fetch_slide_images(slides: list[Any], api_key: str, order_id: int | st
     if not api_key or not queries:
         return {}, temp_dir
 
-    semaphore = asyncio.Semaphore(3)
+    semaphore = asyncio.Semaphore(5)
     used_photo_ids: set[int] = set()
     id_lock = asyncio.Lock()
 
@@ -110,13 +110,19 @@ async def fetch_slide_images(slides: list[Any], api_key: str, order_id: int | st
                     log.warning("pexels_image_unavailable slide=%s query=%r error=%s", index + 1, query, exc)
                     return index, None
 
-        tasks = [asyncio.create_task(retrieve(index, query)) for index, query in queries]
-        done, pending = await asyncio.wait(tasks, timeout=4.5)
-        for task in pending:
-            task.cancel()
-        if pending:
-            await asyncio.gather(*pending, return_exceptions=True)
-        results = await asyncio.gather(*done, return_exceptions=True)
+        async def bounded_retrieve(index: int, query: str):
+            try:
+                return await asyncio.wait_for(retrieve(index, query), timeout=5.0)
+            except asyncio.TimeoutError:
+                log.warning("pexels_image_timeout slide=%s query=%r", index + 1, query)
+                return index, None
+
+        # Launch every slide query together; the semaphore bounds active HTTP
+        # work while gather preserves partial successes if one slide fails.
+        results = await asyncio.gather(
+            *(bounded_retrieve(index, query) for index, query in queries),
+            return_exceptions=True,
+        )
     images = {}
     for result in results:
         if isinstance(result, tuple) and result[1]:
