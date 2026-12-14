@@ -30,7 +30,7 @@ log = logging.getLogger("tez-slayd.miniapp")
 ROOT = Path(__file__).resolve().parent
 DESIGN_ROOT = ROOT / "New dizayn" / "src"
 MAX_INIT_DATA_AGE = 24 * 60 * 60
-SLIDE_MIN, SLIDE_MAX = 10, 25
+SLIDE_MIN, SLIDE_MAX = 10, 30
 BASE_PRICE_UZS, EXTRA_SLIDE_UZS = 0, 0
 TEMPLATES = {
     template_id: metadata["display_name"]
@@ -232,8 +232,8 @@ def _validate_editor_state(raw_state: object, cached: dict) -> dict:
         raise ValueError("Noma'lum theme_id.")
     slides = raw_state.get("slides")
     original = cached["slides"]
-    if not isinstance(slides, list) or len(slides) != len(original) or not 10 <= len(slides) <= 25:
-        raise ValueError("Slaydlar soni buyurtmadagi 10–25 qiymat bilan teng bo'lishi kerak.")
+    if not isinstance(slides, list) or len(slides) != len(original) or not 10 <= len(slides) <= 30:
+        raise ValueError("Slaydlar soni buyurtmadagi 10–30 qiymat bilan teng bo'lishi kerak.")
     manifest = builtin.build_manifest(theme_id)
     catalog_by_archetype = {item["archetype"]: item for item in manifest["layout_catalog"]}
     normalized = []
@@ -1485,7 +1485,7 @@ def register_miniapp_routes(app) -> None:
         if len(topic) < 3 or len(topic) > 900:
             return jsonify({"ok": False, "error": "Mavzu 3–900 belgi oralig‘ida bo‘lishi kerak."}), 400
         if isinstance(slide_count, bool) or not isinstance(slide_count, int) or not SLIDE_MIN <= slide_count <= SLIDE_MAX:
-            return jsonify({"ok": False, "error": "Slaydlar soni 10–25 oralig‘ida bo‘lishi kerak."}), 400
+            return jsonify({"ok": False, "error": "Slaydlar soni 10–30 oralig‘ida bo‘lishi kerak."}), 400
         if template_id not in TEMPLATES:
             return jsonify({"ok": False, "error": "Tanlangan dizayn topilmadi."}), 400
         telegram_id = int(user["id"])
