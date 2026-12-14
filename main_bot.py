@@ -846,6 +846,15 @@ def _parse_outline(
             }
         elif slide.visual_type == "comparison":
             visual_data = {"comparison_sides": slide.comparison_sides}
+        gamma_archetypes = {
+            "hero_title": "title",
+            "split_image_text": "visual_story",
+            "bento_grid": "two_column",
+            "big_stats": "chart",
+            "comparison_columns": "comparison",
+            "timeline_steps": "timeline",
+            "key_takeaway_quote": "quote",
+        }
         archetype = {
             "cover": "title",
             "agenda": "agenda",
@@ -853,7 +862,7 @@ def _parse_outline(
             "conclusion": "conclusion",
             "references": "references",
             "thanks": "thanks",
-        }.get(role, archetype_by_visual[slide.visual_type])
+        }.get(role, gamma_archetypes.get(slide.layout_type, archetype_by_visual[slide.visual_type]))
         contract_slides.append({
             "slide_id": f"slide-{index + 1}",
             "role": role,
@@ -863,6 +872,9 @@ def _parse_outline(
             "visual_intent": intent_by_visual[slide.visual_type],
             "visual_data": visual_data,
             "layout_intent": {"semantic_archetype": archetype},
+            "layout_type": slide.layout_type or None,
+            "cards": slide.cards or None,
+            "image_query": slide.image_query or None,
             "speaker_notes": slide.speaker_note,
         })
     contract_payload = {
