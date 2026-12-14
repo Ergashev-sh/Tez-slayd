@@ -677,8 +677,8 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
 
     source = list(getattr(outline, "slides", []) or [])
     count = int(getattr(outline, "slide_count", 0) or len(source))
-    if not 10 <= count <= 25 or len(source) != count:
-        raise ValueError("Taqdimot 10–25 slayd oralig‘ida va to‘liq bo‘lishi kerak.")
+    if not 10 <= count <= 30 or len(source) != count:
+        raise ValueError("Taqdimot 10–30 slayd oralig‘ida va to‘liq bo‘lishi kerak.")
     topic = str(getattr(outline, "topic", "Tez Slayd")).strip() or "Tez Slayd"
     result: list[dict] = []
     for index, item in enumerate(source):
