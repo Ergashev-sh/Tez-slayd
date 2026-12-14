@@ -102,9 +102,10 @@ def update_progress(conn: sqlite3.Connection, job_id: int, progress: int,
     if not conn.in_transaction:
         conn.execute("BEGIN IMMEDIATE")
     sql = """UPDATE generation_jobs
-             SET progress=MAX(progress,?),progress_stage=?,updated_at=CURRENT_TIMESTAMP
+             SET progress=MAX(progress,?),progress_stage=CASE WHEN ?>=progress THEN ? ELSE progress_stage END,
+                 updated_at=CURRENT_TIMESTAMP
              WHERE id=? AND status='processing'"""
-    params: tuple = (value, label, job_id)
+    params: tuple = (value, value, label, job_id)
     if attempt is not None:
         sql += " AND attempts=?"
         params += (attempt,)
