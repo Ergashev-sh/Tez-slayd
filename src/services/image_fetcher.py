@@ -53,7 +53,9 @@ async def fetch_slide_images(slides: list[Any], api_key: str, order_id: int | st
         query = _valid_query(getattr(slide, "image_query", ""))
         if query:
             queries.append((index, query))
-    temp_dir = tempfile.TemporaryDirectory(prefix=f"tezslayd-{order_id}-", dir="/tmp")
+    temp_root = Path("/tmp/tezslayd_images")
+    temp_root.mkdir(parents=True, exist_ok=True)
+    temp_dir = tempfile.TemporaryDirectory(prefix=f"order-{order_id}-", dir=str(temp_root))
     root = Path(temp_dir.name)
     if not api_key or not queries:
         return {}, temp_dir
@@ -104,7 +106,7 @@ async def fetch_slide_images(slides: list[Any], api_key: str, order_id: int | st
                         "photographer": str(selected.get("photographer") or "")[:120],
                         "source_url": str(selected.get("url") or "")[:500],
                     }
-                except (httpx.HTTPError, ValueError, KeyError, OSError) as exc:
+                except Exception as exc:
                     log.warning("pexels_image_unavailable slide=%s query=%r error=%s", index + 1, query, exc)
                     return index, None
 
