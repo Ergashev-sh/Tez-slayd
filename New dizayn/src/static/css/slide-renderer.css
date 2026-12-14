@@ -488,3 +488,40 @@ body {
   grid-template-columns: 1fr 1fr;
   column-gap: .45in;
 }
+
+
+/* Gamma-style editable content cards used by the 16:9 Mini App preview. */
+.gamma-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(8px, 1.2vw, 18px);
+  width: 100%;
+  align-content: center;
+  margin: .12in 0;
+}
+.gamma-card {
+  min-width: 0;
+  padding: clamp(10px, 1.5vw, 22px);
+  border: 1px solid var(--border, #dbe3ef);
+  border-radius: var(--radius, 14px);
+  background: var(--bg-card, #fff);
+  box-shadow: 0 5px 18px rgba(15, 23, 42, .045);
+  overflow-wrap: anywhere;
+}
+.gamma-card-icon { font-size: clamp(18px, 2.4vw, 28px); line-height: 1.1; margin-bottom: 6px; }
+.gamma-card h3 { margin: 0 0 6px; font-size: clamp(12px, 1.45vw, 18pt); line-height: 1.15; font-weight: 800; }
+.gamma-card p { margin: 0; font-size: clamp(10px, 1.1vw, 14pt); line-height: 1.35; color: var(--text-muted, #64748b); }
+.gamma-card-metric {
+  display: inline-block;
+  margin-bottom: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--bg-card-alt, #eff6ff);
+  color: var(--accent, #2563eb);
+  font-weight: 750;
+}
+@media screen and (max-width: 620px) {
+  .gamma-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .gamma-card { padding: 9px; }
+  .gamma-card p { font-size: 10px; }
+}
