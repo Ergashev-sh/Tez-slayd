@@ -87,7 +87,7 @@ async def fetch_slide_images(slides: list[Any], api_key: str, order_id: int | st
                     if not selected:
                         return index, None
                     sources = selected.get("src") or {}
-                    image_url = sources.get("large") or sources.get("medium")
+                    image_url = sources.get("large2x") or sources.get("large") or sources.get("medium")
                     if not isinstance(image_url, str) or not image_url.startswith("https://"):
                         return index, None
                     image_response = await client.get(image_url)
@@ -108,8 +108,13 @@ async def fetch_slide_images(slides: list[Any], api_key: str, order_id: int | st
                     log.warning("pexels_image_unavailable slide=%s query=%r error=%s", index + 1, query, exc)
                     return index, None
 
-        results = await asyncio.gather(*(retrieve(index, query) for index, query in queries),
-                                       return_exceptions=True)
+        tasks = [asyncio.create_task(retrieve(index, query)) for index, query in queries]
+        done, pending = await asyncio.wait(tasks, timeout=4.5)
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        results = [task.result() if not task.cancelled() else None for task in done]
     images = {}
     for result in results:
         if isinstance(result, tuple) and result[1]:
