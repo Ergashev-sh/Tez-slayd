@@ -191,6 +191,8 @@ def _add_picture_cover(slide, source, x: float, y: float, width: float, height: 
     try:
         with Image.open(source) as image:
             source_ratio = image.width / max(1, image.height)
+        if hasattr(source, "seek"):
+            source.seek(0)
         target_ratio = width / max(0.01, height)
         picture = slide.shapes.add_picture(source, Inches(x), Inches(y), Inches(width), Inches(height))
         if source_ratio > target_ratio:
