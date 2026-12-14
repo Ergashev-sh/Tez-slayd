@@ -713,7 +713,7 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
     gamma_layout_map = {
         "hero_title": "title",
         "split_image_text": "visual_story",
-        "bento_grid": "single_focus",
+        "bento_grid": "two_column",
         "big_stats": "chart",
         "comparison_columns": "comparison",
         "timeline_steps": "timeline",
@@ -731,9 +731,9 @@ def render_slide(slide, item: dict, index: int, total: int, theme_id: str, templ
     if has_image and archetype not in {"title", "thanks"}:
         archetype = "visual_story"
     elif archetype == "visual_story" and not has_image:
-        archetype = "single_focus"
+        archetype = "two_column"
     elif archetype == "quote" and not (item.get("quote") or item.get("body")):
-        archetype = "single_focus"
+        archetype = "two_column"
     prepared = (prepared_layouts or {}).get(archetype)
     if prepared is None:
         prepared = (prepared_layouts or {}).get("__default__")
