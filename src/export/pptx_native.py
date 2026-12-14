@@ -354,18 +354,11 @@ def _render_image_placeholder(slide, item, palette):
     image_path = item.get("image_path") or item.get("image_url")
     picture = _add_picture_cover(slide, image_path, 3.3, 2.0, 6.75, 3.55) if image_path else None
     if not picture:
-        _add_rect(slide, 3.3, 2.0, 6.75, 3.55, palette["card"],
-                  line=palette["border"], rounded=True)
-        _add_oval(slide, 8.55, 2.28, 0.95, palette["border"])
-        _add_oval(slide, 3.72, 4.45, 1.35, palette["border"])
-        _add_rect(slide, 4.35, 2.85, 2.2, 1.85, palette["bg"],
-                  line=palette["accent"], rounded=True)
-        _add_rect(slide, 4.7, 3.2, 1.45, 0.12, palette["accent"], rounded=True)
-        _add_rect(slide, 4.7, 3.55, 1.15, 0.1, palette["border"], rounded=True)
-        _add_rect(slide, 4.7, 3.85, 1.35, 0.1, palette["border"], rounded=True)
+        return False
     _add_text(slide, item.get("image_alt") or "Mavzuga mos vizual izoh",
               3.55, 5.65, 6.25, 0.55, size=13, color=palette["muted"],
               align=PP_ALIGN.CENTER)
+    return True
 
 
 def _render_quote(slide, item, palette):
@@ -414,6 +407,42 @@ def _render_single_focus(slide, item, palette):
         _add_bullets(slide, remaining, palette, top=4.65, font_size=13, max_items=4)
 
 
+def _render_cards(slide, item, palette):
+    """Render 3–4 concise Gamma cards as editable PowerPoint shapes."""
+    cards = item.get("cards") or []
+    cards = [card for card in cards[:4] if isinstance(card, dict)
+             and str(card.get("heading") or "").strip()
+             and str(card.get("body") or "").strip()]
+    if not cards:
+        return False
+    columns = 2 if len(cards) > 2 else len(cards)
+    rows = (len(cards) + columns - 1) // columns
+    gap_x, gap_y = 0.28, 0.22
+    total_w, total_h = 11.72, 4.48
+    card_w = (total_w - gap_x * (columns - 1)) / columns
+    card_h = (total_h - gap_y * (rows - 1)) / rows
+    for index, card in enumerate(cards):
+        col, row = index % columns, index // columns
+        x, y = 0.8 + col * (card_w + gap_x), 1.95 + row * (card_h + gap_y)
+        _add_rect(slide, x, y, card_w, card_h,
+                  palette["card"] if row % 2 == 0 else palette["card_alt"],
+                  line=palette["border"], rounded=True)
+        icon = str(card.get("icon") or "•")[:8]
+        heading = str(card.get("heading") or "")[:70]
+        body = str(card.get("body") or "")[:420]
+        metric = str(card.get("metric_or_badge") or "")[:50]
+        _add_text(slide, icon, x + 0.22, y + 0.18, 0.55, 0.48,
+                  size=22, color=palette["accent"], bold=True)
+        if metric:
+            _add_text(slide, metric, x + 0.82, y + 0.18, card_w - 1.05, 0.34,
+                      size=10, color=palette["accent"], bold=True)
+        _add_text(slide, heading, x + 0.22, y + 0.78, card_w - 0.44, 0.55,
+                  size=17, color=palette["text"], bold=True, valign=MSO_ANCHOR.TOP)
+        _add_text(slide, body, x + 0.22, y + 1.42, card_w - 0.44, card_h - 1.62,
+                  size=13, color=palette["muted"], valign=MSO_ANCHOR.TOP)
+    return True
+
+
 def _render_introduction(slide, item, palette):
     body = str(item.get("body") or item.get("key_message") or "").strip()
     if body:
@@ -453,7 +482,9 @@ def _render_slide(slide, item, index, total, theme, topic, palette=None):
     intent = str(item.get("intent") or "")
     if not archetype:
         archetype = intent
-    if archetype == "agenda":
+    if archetype in {"single_focus", "two_column"} and item.get("cards"):
+        _render_cards(slide, item, palette)
+    elif archetype == "agenda":
         _render_agenda(slide, item, palette)
     elif archetype == "introduction":
         _render_introduction(slide, item, palette)
@@ -468,7 +499,8 @@ def _render_slide(slide, item, index, total, theme, topic, palette=None):
     elif archetype == "chart":
         _render_chart(slide, item, palette)
     elif archetype == "visual_story":
-        _render_image_placeholder(slide, item, palette)
+        if not _render_image_placeholder(slide, item, palette):
+            _render_cards(slide, item, palette) or _add_bullets(slide, item.get("bullets"), palette)
     elif archetype == "quote":
         _render_quote(slide, item, palette)
     elif archetype == "references":
@@ -672,6 +704,7 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
             "image_query": str(getattr(item, "image_query", "") or ""),
             "image_url": str(getattr(item, "image_url", "") or ""),
             "image_path": str(getattr(item, "image_path", "") or ""),
+            "cards": list(getattr(item, "cards", []) or []),
         }
         # Preserve newer normalized fields when present; older SlideContent
         # objects simply omit them and remain fully compatible.
@@ -720,6 +753,31 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
                 "role": role, "title": title, "bullets": clean_bullets,
                 **visual_fields,
             })
+    # Map Gamma's public layout vocabulary to the shared 16-template archetype catalog.
+    gamma_layout_map = {
+        "hero_title": "title",
+        "split_image_text": "visual_story",
+        "bento_grid": "two_column",
+        "big_stats": "chart",
+        "comparison_columns": "comparison",
+        "timeline_steps": "timeline",
+        "key_takeaway_quote": "quote",
+    }
+    for item in result:
+        if item.get("role") in {"title", "thanks"}:
+            continue
+        gamma_layout = str(item.get("layout_type") or "").strip()
+        requested = gamma_layout_map.get(gamma_layout)
+        has_image = bool(item.get("image_path") or item.get("image_url"))
+        if has_image:
+            requested = "visual_story"
+        elif requested == "visual_story":
+            requested = "two_column" if item.get("cards") else "single_focus"
+        elif requested == "quote" and not item.get("quote"):
+            requested = "single_focus"
+        if requested:
+            item["selected_archetype"] = requested
+
     # Use the same semantic planner AND manifest resolver as the HTML preview.
     layout_theme = theme or str(getattr(outline, "theme_id", "academic-blue") or "academic-blue")
     tokens = get_theme(layout_theme)
