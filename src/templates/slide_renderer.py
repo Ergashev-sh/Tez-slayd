@@ -146,7 +146,7 @@ def _render_slide(slide: dict, number: int, theme: str, layout: dict | None = No
             ) + "</table></div>"
         else:
             content += _render_bullets(bullets)
-    elif role == "image" or slide.get("intent") == "visual_story" or slide.get("image_url"):
+    elif role == "image" or slide.get("intent") == "visual_story":
         image_url = str(slide.get("image_url") or "").strip()
         alt = _safe_text(slide.get("image_alt", "Illustration"))
         if image_url.startswith(("https://", "http://", "data:image/jpeg;base64,")):
