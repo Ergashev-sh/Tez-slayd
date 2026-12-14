@@ -91,6 +91,7 @@ class Settings:
     bot_token: str = _env("BOT_TOKEN")
     admin_id: int | None = int(_env("ADMIN_ID")) if _env("ADMIN_ID").isdigit() else None
     gemini_api_key: str = _env("GEMINI_API_KEY")
+    pexels_api_key: str = _env("PEXELS_API_KEY")
     gemini_model: str = _env("GEMINI_MODEL", "gemini-3.5-flash-lite")
     gemini_max_output_tokens: int = _env_int("GEMINI_MAX_OUTPUT_TOKENS", 8192)
     app_env: str = _env("APP_ENV", "production")
@@ -349,7 +350,10 @@ Qoidalar:
   bento_4→two_column, timeline_steps→timeline, big_stats→chart, comparison→comparison,
   chart_insight→chart. chart/big_stats/chart_insight faqat values (label + numeric value) bilan.
 - Ketma-ket ikki slaydda bir xil variant_group ishlatma; catalog max_per_deck/min_gap qoidalariga rioya qil.
-- image visual_intent uchun faqat image_alt descriptor ber; URL, image_url yoki tashqi rasm qidiruvi yaratma.
+- Har bir slayd uchun ixtiyoriy image_query maydoni bo‘lishi mumkin: faqat vizual jihatdan mos slaydlarning
+  taxminan 40–50 foiziga 2–4 so‘zli ANIQ INGLIZCHA qidiruv iborasini yoz (masalan, "modern chemistry laboratory",
+  "artificial intelligence network"). Muqova, asosiy tushuncha, taqqoslash va rasm bloki bor slaydlarni afzal ko‘r.
+  Qolgan slaydlarda image_query ni bo‘sh qoldir yoki maydonni yuborma. URL yoki image_url yaratma.
 - Mavzu o'zbek lotin tilida bo'lsa o‘zbek tilida; rus/ingliz tilida mos ravishda rus/ingliz tilida yoz.
 - Har bir slayd sarlavhasi o'ziga xos bo'lsin; mazmunni takrorlama.
 - Oddiy kontent slaydida ham 4–5 ta, vizual tuzilmali slaydda 4 ta mazmunli band yoki asosiy
@@ -377,6 +381,7 @@ Faqat JSON qaytarasan, boshqa hech narsa yozma. Format:
       "rows": [],
       "values": [],
       "image_alt": "",
+      "image_query": "modern chemistry laboratory",
       "speaker_note": "Slayd bo'yicha qisqa izoh"
     }}
   ]
@@ -398,6 +403,9 @@ class SlideContent:
     quote: str = ""
     attribution: str = ""
     image_alt: str = ""
+    image_query: str = ""
+    image_url: str = ""
+    image_path: str = ""
 
 
 @dataclass
@@ -635,6 +643,9 @@ def _parse_outline(
 
         subtitle = "" if is_thanks_slide else str(item.get("subtitle") or "").strip()
         image_alt = "" if is_thanks_slide else str(item.get("image_alt") or "").strip()
+        raw_image_query = "" if is_thanks_slide else str(item.get("image_query") or "").strip()
+        image_query_words = re.sub(r"[^A-Za-z -]", " ", raw_image_query).split()
+        image_query = " ".join(image_query_words) if 2 <= len(image_query_words) <= 4 else ""
         if not is_thanks_slide and index != 1 and not structural_position and not structured_visual and not bullets:
             content_value = item.get("content")
             if isinstance(content_value, dict):
@@ -717,6 +728,7 @@ def _parse_outline(
             quote="" if is_thanks_slide else str(item.get("quote") or "").strip(),
             attribution="" if is_thanks_slide else str(item.get("attribution") or "").strip(),
             image_alt=image_alt,
+            image_query=image_query,
         ))
 
     # Validate the complete Gemini result against the shared semantic contract
