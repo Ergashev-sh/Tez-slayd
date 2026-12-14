@@ -361,6 +361,50 @@ def _render_image_placeholder(slide, item, palette):
     return True
 
 
+def _render_big_stats(slide, item, palette):
+    values = item.get("values") or []
+    valid = [value for value in values[:3] if isinstance(value, dict)
+             and isinstance(value.get("value"), (int, float))
+             and not isinstance(value.get("value"), bool)]
+    if len(valid) != 3:
+        _render_chart(slide, item, palette)
+        return
+    gap, card_w, card_h = 0.28, 3.78, 3.45
+    for index, value in enumerate(valid):
+        x, y = 0.82 + index * (card_w + gap), 2.25
+        _add_rect(slide, x, y, card_w, card_h,
+                  palette["card"] if index % 2 == 0 else palette["card_alt"],
+                  line=palette["border"], rounded=True)
+        number = f"{value['value']:g}{str(value.get('unit') or '')}"
+        _add_text(slide, number, x + 0.18, y + 0.72, card_w - 0.36, 1.0,
+                  size=34, color=palette["accent"], bold=True, align=PP_ALIGN.CENTER)
+        _add_text(slide, str(value.get("label") or ""), x + 0.22, y + 1.9,
+                  card_w - 0.44, 0.9, size=15, color=palette["text"],
+                  bold=True, align=PP_ALIGN.CENTER)
+    return
+
+
+def _render_split_image(slide, item, palette):
+    image_path = item.get("image_path") or item.get("image_url")
+    picture = _add_picture_cover(slide, image_path, 0.82, 2.0, 5.35, 3.95) if image_path else None
+    cards = [card for card in (item.get("cards") or [])[:3]
+             if isinstance(card, dict) and card.get("heading") and card.get("body")]
+    if not picture:
+        return _render_cards(slide, item, palette) or _add_bullets(
+            slide, item.get("bullets"), palette, top=2.05, font_size=14, max_items=4
+        )
+    if cards:
+        for index, card in enumerate(cards):
+            y = 2.0 + index * 1.38
+            _add_text(slide, f"{str(card.get('icon') or '•')[:8]} {str(card['heading'])[:60]}",
+                      6.55, y, 5.7, 0.38, size=15, color=palette["accent"], bold=True)
+            _add_text(slide, str(card["body"])[:420], 6.55, y + 0.42, 5.7, 0.82,
+                      size=12.5, color=palette["text"], valign=MSO_ANCHOR.TOP)
+    else:
+        _add_bullets(slide, item.get("bullets"), palette, top=2.0, font_size=14, max_items=4)
+    return True
+
+
 def _render_quote(slide, item, palette):
     quote = str(item.get("quote") or item.get("body") or "")
     attribution = str(item.get("attribution") or "")
@@ -480,9 +524,14 @@ def _render_slide(slide, item, index, total, theme, topic, palette=None):
         _add_text(slide, lead, 0.82, 1.58, 11.65, 0.46,
                   size=lead_size, color=palette["muted"], valign=MSO_ANCHOR.TOP)
     intent = str(item.get("intent") or "")
+    gamma_layout_type = str(item.get("gamma_layout_type") or "")
     if not archetype:
         archetype = intent
-    if archetype in {"single_focus", "two_column"} and item.get("cards"):
+    if gamma_layout_type == "big_stats":
+        _render_big_stats(slide, item, palette)
+    elif gamma_layout_type == "split_image_text":
+        _render_split_image(slide, item, palette)
+    elif archetype in {"single_focus", "two_column"} and item.get("cards"):
         _render_cards(slide, item, palette)
     elif archetype == "agenda":
         _render_agenda(slide, item, palette)
@@ -705,6 +754,7 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
             "image_url": str(getattr(item, "image_url", "") or ""),
             "image_path": str(getattr(item, "image_path", "") or ""),
             "cards": list(getattr(item, "cards", []) or []),
+            "gamma_layout_type": str(getattr(item, "layout_type", "") or ""),
         }
         # Preserve newer normalized fields when present; older SlideContent
         # objects simply omit them and remain fully compatible.
