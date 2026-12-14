@@ -30,6 +30,7 @@ from quality_engine import (
 from universal_layout_engine import build_layout_plan
 from src.templates.builtin import get_theme
 from src.templates import builtin, catalog
+from design_system.themes import THEMES as DESIGN_THEMES, get_theme as get_design_theme
 from src.export import presenton_layout_renderer
 
 
@@ -40,6 +41,15 @@ SLIDE_H = Inches(7.5)
 
 def _theme_palette(theme_id: str) -> dict[str, str]:
     """Adapt canonical theme tokens to the native renderer's stable palette keys."""
+    if theme_id in DESIGN_THEMES:
+        tokens = get_design_theme(theme_id)
+        return {
+            "bg": tokens.bg_canvas.lstrip("#"), "accent": tokens.accent_primary.lstrip("#"),
+            "text": tokens.text_primary.lstrip("#"), "muted": tokens.text_secondary.lstrip("#"),
+            "card": tokens.bg_card.lstrip("#"), "card_alt": tokens.bg_card_alt.lstrip("#"),
+            "border": tokens.border_color.lstrip("#"), "font_family": tokens.font_body,
+            "font_heading": tokens.font_heading, "radius": tokens.border_radius,
+        }
     tokens = get_theme(theme_id)
     return {
         "bg": tokens["bg_canvas"],
@@ -609,7 +619,8 @@ def build_editable_pptx(
         presenton_layout_renderer.prepare_layout_index(presenton_template)
         if presenton_template is not None else None
     )
-    catalog_entries = builtin.build_manifest(theme)["layout_catalog"]
+    catalog_theme = theme if theme in builtin._THEMES or builtin.is_presenton_template(theme) else "minimalist-light"
+    catalog_entries = builtin.build_manifest(catalog_theme)["layout_catalog"]
     archetype_by_layout_id = {
         entry["layout_id"]: entry["archetype"]
         for entry in catalog_entries
@@ -839,7 +850,8 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
 
     # Use the same semantic planner AND manifest resolver as the HTML preview.
     layout_theme = theme or str(getattr(outline, "theme_id", "academic-blue") or "academic-blue")
-    tokens = get_theme(layout_theme)
+    tokens = get_design_theme(layout_theme) if layout_theme in DESIGN_THEMES else get_theme(layout_theme)
+    catalog_theme = layout_theme if layout_theme in builtin._THEMES or builtin.is_presenton_template(layout_theme) else "minimalist-light"
     plan = build_layout_plan(result, {"renderer": "builtin_html"})
     raw_plans = plan["plans"]
     supported = {
@@ -852,7 +864,7 @@ def outline_to_native_slides(outline: Any, theme: str | None = None) -> list[dic
         if isinstance(requested, str) and requested in supported:
             slide_plan["selected_archetype"] = requested
     resolved_layouts = catalog.resolve_layout_compatibility(
-        {"layout_catalog": builtin.build_manifest(layout_theme)["layout_catalog"]},
+        {"layout_catalog": builtin.build_manifest(catalog_theme)["layout_catalog"]},
         raw_plans,
     )
     schema_version = getattr(outline, "schema_version", tokens.get("schema_version", "1.0.0"))
