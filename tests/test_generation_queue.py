@@ -54,7 +54,7 @@ class GenerationQueueTests(unittest.TestCase):
             "SELECT status,progress,progress_stage FROM generation_jobs WHERE id=?", (job["id"],)
         ).fetchone()
         self.assertEqual((row["status"], row["progress"], row["progress_stage"]),
-                         ("failed", 45, "Eski bosqich"))
+                         ("failed", 45, "Matn yozilmoqda"))
 
     def test_failed_job_retries_then_dead_letters(self):
         enqueue_generation_job(self.conn, 13, {"topic": "Retry"})
